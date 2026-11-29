@@ -8,6 +8,10 @@
 //! `dovetail project rename-id <id> <new> [--name <name>]` changes a project's id (ADR 0033
 //! points 4–6): `dovetail_core::merge_project` and `dovetail_core::rename_id`. Both are CLI only
 //! and refuse while Dovetail is open on either project. `--dry-run` prints every step.
+//!
+//! `dovetail project set-dir <id> <path>` (or `--clear`) sets a project's working directory
+//! (`dovetail_core::working_dir`), and `dovetail project rename-repo <id> <old> <new>` renames
+//! one of its repos (`dovetail_core::rename_repo`); both with Dovetail closed on the project.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
@@ -17,7 +21,7 @@ use dovetail_core::app::upgrade::answering_sockets;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
 use dovetail_core::tracking::projects;
-use dovetail_core::{merge_project, relocate, rename_id};
+use dovetail_core::{merge_project, relocate, rename_id, rename_repo, working_dir};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -33,6 +37,46 @@ pub enum Sub {
     Merge(MergeArgs),
     /// Change a project's id (its data folder, recipe and setup state follow).
     RenameId(RenameIdArgs),
+    /// Set (or with --clear, unset) a project's working directory.
+    SetDir(SetDirArgs),
+    /// Rename one of a project's repos.
+    RenameRepo(RenameRepoArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct SetDirArgs {
+    /// The project's id.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// The folder (created when missing).
+    #[arg(
+        value_name = "PATH",
+        required_unless_present = "clear",
+        conflicts_with = "clear"
+    )]
+    pub path: Option<PathBuf>,
+    /// Unset the working directory: the coordinator goes back to the data folder.
+    #[arg(long)]
+    pub clear: bool,
+    /// Print every change and stop.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct RenameRepoArgs {
+    /// The project's id.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// The repo's name now.
+    #[arg(value_name = "OLD")]
+    pub old: String,
+    /// Its new name.
+    #[arg(value_name = "NEW")]
+    pub new: String,
+    /// Print every change and stop.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -95,7 +139,43 @@ pub fn run(args: Args) -> Result<()> {
         Sub::Move(args) => move_repo(args),
         Sub::Merge(args) => merge(&Paths::from_env(), &args),
         Sub::RenameId(args) => rename_id(&Paths::from_env(), &args),
+        Sub::SetDir(args) => set_dir(&Paths::from_env(), &args),
+        Sub::RenameRepo(args) => rename_repo(&Paths::from_env(), &args),
     }
+}
+
+fn set_dir(paths: &Paths, args: &SetDirArgs) -> Result<()> {
+    let plan = working_dir::plan_working_dir(paths, &args.id, args.path.as_deref())?;
+    for line in plan.describe() {
+        println!("{line}");
+    }
+    if args.dry_run {
+        println!("dry run: nothing was changed");
+        return Ok(());
+    }
+    let done = working_dir::apply_working_dir(paths, &plan)?;
+    println!();
+    for line in done.summary() {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+fn rename_repo(paths: &Paths, args: &RenameRepoArgs) -> Result<()> {
+    let plan = rename_repo::plan_rename_repo(paths, &args.id, &args.old, &args.new)?;
+    for line in plan.describe() {
+        println!("{line}");
+    }
+    if args.dry_run {
+        println!("dry run: nothing was changed");
+        return Ok(());
+    }
+    let done = rename_repo::apply_rename_repo(paths, &plan)?;
+    println!();
+    for line in done.summary(&plan) {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 fn merge(paths: &Paths, args: &MergeArgs) -> Result<()> {

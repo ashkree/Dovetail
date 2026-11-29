@@ -10,6 +10,8 @@ pub(crate) mod read;
 pub(crate) mod registration;
 pub mod relocate;
 pub mod rename_id;
+pub mod rename_repo;
+pub mod working_dir;
 
 pub use registration::RegisterError;
 

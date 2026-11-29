@@ -79,6 +79,40 @@ If step 2 or 4 fails, nothing is deleted and `<from>` is still registered; the e
 
 With Dovetail closed on it, `dovetail project rename-id <id> <new-id> [--name <display name>] [--dry-run]` changes a project's id (ADR 0033). The new id must be free, not `tangents`, and a valid id (lower case letters, digits, single dashes). In order: the registry row is renamed (with its repos) in one transaction; the data folder `<data>/projects/<id>/` moves to `<new-id>/` (if that fails the registry is renamed back); the recipe moves to `<new-id>.toml` (with `name` set when `--name` is given, and values naming the old data folder re-pointed) and so does the setup state; worktrees still under the data folder are repaired with `git worktree repair` and their symlinks re-pointed; Claude Code's per-folder state follows every folder that named the old id (the coordinator's `home/`, those worktrees) and the stored paths are updated; task lists `dovetail-<id>-…` become `dovetail-<new-id>-…` in `state.db` and in Claude Code's `tasks/` folders. A step after the folder move that fails is listed with how to finish it by hand; the rest go on. One Activity note records the rename; history is not rewritten.
 
+## Setting a working directory
+
+`:project dir <path>` in the app, or with Dovetail closed `dovetail project set-dir <id> <path>` (`--clear` to unset, `--dry-run` to print the changes and stop). The folder is created when missing, must not be another project's working directory, and gets `.dovetail/` in its `.git/info/exclude` when it is in a git repo (ADR 0031). Research files are rebuilt into `<path>/.dovetail/research/` at once (unless the recipe sets `research_dir`); the files in the old place stay. The coordinator moves too: from the CLI it gets a new session and a held note with the handoff and the open tasks, so it starts fresh in the new folder the next time Dovetail opens the project; its old transcript stays where it was. One Activity note records the change.
+
+## Renaming a repo
+
+With Dovetail closed on the project, `dovetail project rename-repo <id> <old-name> <new-name> [--dry-run]` (CLI only). The name is made kebab case and must be free in the project. Slices keep their repo, which they store by id; what stores the name follows: the registry, queued slice starts (`slice_queue.repo`), and the recipe's `[repos.<name>]` tables (headers renamed, comments kept). The coordinator gets a held note with the new name, and one Activity note records it.
+
+## Example: folding a project into its company folder
+
+This is the sequence for ssgit, for you to run with Dovetail closed. Before it, `ssgit` is a project whose only repo is the outer `~/Documents/ssgit` (no commits), and `ssgit-landing-page` is the big project, registered at the symlink `~/Documents/ssgit-landing-page` that points at `~/Documents/ssgit/projects/landing-page`. After it, there is one project `ssgit`: working directory `~/Documents/ssgit`, one repo `landing-page` at its real path, every task of both (ssgit's renumbered after landing-page's). Run each command with `--dry-run` first and read what it prints; `scripts/try-project-move.sh` runs the whole sequence on scratch data and shows each dry run.
+
+```sh
+# 1. Fold ssgit into ssgit-landing-page; the outer repo stops being a repo of the project.
+dovetail project merge ssgit ssgit-landing-page --drop-repos --dry-run
+dovetail project merge ssgit ssgit-landing-page --drop-repos
+# 2. The merged project takes the id and name ssgit.
+dovetail project rename-id ssgit-landing-page ssgit --name ssgit --dry-run
+dovetail project rename-id ssgit-landing-page ssgit --name ssgit
+# 3. The company folder becomes its working directory (research goes to .dovetail/research).
+dovetail project set-dir ssgit ~/Documents/ssgit --dry-run
+dovetail project set-dir ssgit ~/Documents/ssgit
+# 4. Re-point the repo from the symlink to the real folder, and remove the symlink.
+dovetail project move ssgit ~/Documents/ssgit/projects/landing-page --remove-link --dry-run
+dovetail project move ssgit ~/Documents/ssgit/projects/landing-page --remove-link
+# 5. Name the repo after its folder.
+dovetail project rename-repo ssgit ssgit-landing-page landing-page --dry-run
+dovetail project rename-repo ssgit ssgit-landing-page landing-page
+# 6. Open it.
+cd ~/Documents/ssgit && dovetail
+```
+
+The coordinator starts fresh in `~/Documents/ssgit`, seeded with the handoff and the open tasks. Old ssgit's coordinator and subagents are in the merged project as archived agents. `~/Documents/ssgit/research/` is left as it was.
+
 ## Claude profiles
 
 A profile is a Claude Code account, kept in its own config folder (ADR 0009). Each project picks one, and every session of the project runs under it. A project without one uses your default `~/.claude`, as before.

@@ -359,6 +359,11 @@ impl Db {
         self.run(move |c, _| registry::finish_merge(&mut c.registry, &from, &into, drop_repos))
     }
 
+    /// Renames project `id`'s repo `old` to `new` (`dovetail project rename-repo`).
+    pub fn rename_repo(&self, id: String, old: String, new: String) -> Pending<Project> {
+        self.run(move |c, _| registry::rename_repo(&c.registry, &id, &old, &new))
+    }
+
     /// Renames project `id`.
     pub fn rename_project(&self, id: String, name: String) -> Pending<Project> {
         self.run(move |c, _| registry::rename(&c.registry, &id, &name))
@@ -832,6 +837,12 @@ impl Db {
     /// Every agent's folders and lists, archived ones too ([`sessions::agent_folders`]).
     pub fn agent_folders(&self) -> Pending<Vec<sessions::AgentFolder>> {
         self.run(|c, _| sessions::agent_folders(c.state()?))
+    }
+
+    /// Points queued slice starts that asked for repo `old` (by name) at `new`: the state half
+    /// of `dovetail project rename-repo`. How many rows changed.
+    pub fn rename_queued_repo(&self, old: String, new: String) -> Pending<usize> {
+        self.run(move |c, _| sessions::rename_queued_repo(c.state()?, &old, &new))
     }
 
     /// Renames the task lists that start with `old` to start with `new` instead

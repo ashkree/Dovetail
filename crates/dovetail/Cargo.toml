@@ -23,5 +23,10 @@ serde.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
 
+[dev-dependencies]
+# The ssgit try-out test seeds and reads scratch databases (both already in the workspace).
+rusqlite.workspace = true
+tempfile.workspace = true
+
 [lints]
 workspace = true

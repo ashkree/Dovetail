@@ -289,6 +289,43 @@ impl Fresh {
     }
 }
 
+/// The seed of the fresh coordinator after a working-directory change (ADR 0031 §5): where it
+/// runs now, the latest handoff and the open tasks. The app sends it at the restart; the CLI
+/// (`dovetail project set-dir`, apps closed) holds it as a coordinator note for the next start.
+pub(crate) fn working_dir_seed(
+    today: Date,
+    old_dir: &Path,
+    new_dir: &Path,
+    transcript: Option<&Path>,
+    handoff: Option<&str>,
+    tasks: &[Task],
+) -> String {
+    let transcript_note = transcript
+        .map(|p| format!(" The previous session's transcript is at {}.", p.display()))
+        .unwrap_or_default();
+    let handoff_block = match handoff {
+        Some(text) => format!("# Handoff\n\n{text}"),
+        None => "No previous handoff.".to_owned(),
+    };
+    format!(
+        "This is a fresh coordinator session for {today} in `{}`. The project's working \
+         directory changed from `{}` (files there were left untouched).{transcript_note}\n\n\
+         {handoff_block}\n\n# Open tasks\n\n{}\n\n\
+         Read this, check anything you need to, then tell the user in a few lines what you \
+         would pick up first. Start no work until they answer.",
+        new_dir.display(),
+        old_dir.display(),
+        open_tasks(tasks)
+    )
+}
+
+/// The `## Handoff` part of the handoff file at `path`; `None` when there is none or it is empty.
+pub(crate) fn read_handoff(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let body = handoff(&text).to_owned();
+    (!body.is_empty()).then_some(body)
+}
+
 /// The notice posted in the coordinator's chat when it gets a new session. It says where the
 /// previous transcript is, when that is known: no item is raised (task #38).
 fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
@@ -655,24 +692,13 @@ impl Core {
         let today = today();
         let latest_handoff = self.latest_handoff();
         let tasks = self.db.load_tasks().await.unwrap_or_default();
-        let transcript_note = row
-            .transcript_path
-            .as_ref()
-            .map(|p| format!(" The previous session's transcript is at {}.", p.display()))
-            .unwrap_or_default();
-        let handoff_block = match &latest_handoff {
-            Some(text) => format!("# Handoff\n\n{text}"),
-            None => "No previous handoff.".to_owned(),
-        };
-        let seed = format!(
-            "This is a fresh coordinator session for {today} in `{}`. The project's working \
-             directory changed from `{}` (files there were left untouched).{transcript_note}\n\n\
-             {handoff_block}\n\n# Open tasks\n\n{}\n\n\
-             Read this, check anything you need to, then tell the user in a few lines what you \
-             would pick up first. Start no work until they answer.",
-            new_dir.display(),
-            old_dir.display(),
-            open_tasks(&tasks)
+        let seed = working_dir_seed(
+            today,
+            old_dir,
+            new_dir,
+            row.transcript_path.as_deref(),
+            latest_handoff.as_deref(),
+            &tasks,
         );
         let kind = Fresh::WorkingDir {
             date: today,
@@ -704,9 +730,7 @@ impl Core {
 
     /// The saved handoff, if there is one: the seed of a fresh coordinator.
     fn latest_handoff(&self) -> Option<String> {
-        let text = std::fs::read_to_string(self.handoff_path()?).ok()?;
-        let body = handoff(&text).to_owned();
-        (!body.is_empty()).then_some(body)
+        read_handoff(&self.handoff_path()?)
     }
 
     /// The local date of the coordinator's newest conversation entry, read before anything is

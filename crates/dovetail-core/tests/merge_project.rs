@@ -507,3 +507,48 @@ fn a_project_is_not_merged_twice() {
         ProjectOpError::AlreadyMerged { .. }
     ));
 }
+
+#[test]
+fn set_dir_and_rename_repo_refuse_what_they_cannot_do() {
+    use dovetail_core::{rename_repo, working_dir};
+    let s = setup();
+    let p = &s.paths;
+    let taken = s.root.join("company");
+    let plan = working_dir::plan_working_dir(p, "alpha", Some(&taken)).unwrap();
+    assert!(plan.create, "a missing folder is created");
+    assert!(!taken.exists(), "not by the plan");
+    working_dir::apply_working_dir(p, &plan).unwrap();
+    assert!(taken.is_dir());
+    // One working directory per project.
+    assert!(matches!(
+        working_dir::plan_working_dir(p, "beta", Some(&taken)).unwrap_err(),
+        ProjectOpError::Db(_)
+    ));
+    // Cleared, the coordinator goes back to the data folder.
+    let plan = working_dir::plan_working_dir(p, "alpha", None).unwrap();
+    assert_eq!(plan.home.1, p.project_home("alpha"));
+    let done = working_dir::apply_working_dir(p, &plan).unwrap();
+    assert_eq!(done.project.working_dir, None);
+
+    // beta's repo is called `landing-page` (its folder); alpha's `ssgit`.
+    assert!(matches!(
+        rename_repo::plan_rename_repo(p, "beta", "nope", "x").unwrap_err(),
+        ProjectOpError::Db(_)
+    ));
+    assert!(matches!(
+        rename_repo::plan_rename_repo(p, "beta", "landing-page", "--").unwrap_err(),
+        ProjectOpError::Project(_)
+    ));
+    let plan = rename_repo::plan_rename_repo(p, "beta", "landing-page", "Site").unwrap();
+    assert_eq!(plan.new, "site", "names are kebab case");
+    fs::create_dir_all(&p.runtime).unwrap();
+    let _listener = std::os::unix::net::UnixListener::bind(p.socket("beta")).unwrap();
+    assert!(matches!(
+        rename_repo::plan_rename_repo(p, "beta", "landing-page", "site").unwrap_err(),
+        ProjectOpError::Open(_)
+    ));
+    assert!(matches!(
+        working_dir::plan_working_dir(p, "beta", Some(&taken)).unwrap_err(),
+        ProjectOpError::Open(_)
+    ));
+}

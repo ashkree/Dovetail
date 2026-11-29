@@ -62,7 +62,7 @@ enum Command {
     Upgrade(upgrade::Args),
     /// Move slice worktrees into each repo's `.worktrees/` (one-off).
     Worktrees(worktrees::Args),
-    /// Change a registered project (move a repo).
+    /// Change a registered project (move or rename a repo, merge, rename its id, set its folder).
     Project(project::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
@@ -359,5 +359,60 @@ mod tests {
         ));
         assert!(parse(&["project", "rename-id", "a"]).is_err());
         assert!(parse(&["project"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "set-dir",
+            "ssgit",
+            "~/Documents/ssgit",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::SetDir(args),
+        })) = cli.command
+        else {
+            panic!("not a set-dir");
+        };
+        assert_eq!(
+            args.path.as_deref(),
+            Some(std::path::Path::new("~/Documents/ssgit"))
+        );
+        assert!(args.dry_run && !args.clear);
+        assert!(matches!(
+            parse(&["project", "set-dir", "a", "--clear"])
+                .unwrap()
+                .command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::SetDir(project::SetDirArgs {
+                    path: None,
+                    clear: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "set-dir", "a"]).is_err());
+        assert!(parse(&["project", "set-dir", "a", "/x", "--clear"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "rename-repo",
+            "ssgit",
+            "ssgit-landing-page",
+            "landing-page",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::RenameRepo(args),
+        })) = cli.command
+        else {
+            panic!("not a rename-repo");
+        };
+        assert_eq!(
+            (args.id.as_str(), args.old.as_str(), args.new.as_str()),
+            ("ssgit", "ssgit-landing-page", "landing-page")
+        );
+        assert!(!args.dry_run);
+        assert!(parse(&["project", "rename-repo", "a", "b"]).is_err());
     }
 }

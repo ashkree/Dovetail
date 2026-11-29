@@ -251,6 +251,38 @@ pub fn set_name_text(text: &str, name: &str) -> String {
     }
 }
 
+/// Recipe text with the `[repos.<old>]` tables (and their sub-tables, like `[repos.<old>.env]`)
+/// renamed to `[repos.<new>]` (plan M6: a renamed repo). Only the table headers change; every
+/// other byte, comments included, stays as it was. Returns the new text and the headers changed,
+/// or `None` when no table named `old`.
+pub fn rename_repo_tables(text: &str, old: &str, new: &str) -> Option<(String, Vec<String>)> {
+    let mut out = String::with_capacity(text.len());
+    let mut headers = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let rest = line.trim_start();
+        let renamed = rest.strip_prefix('[').and_then(|after| {
+            // `[repos.web]`, `[repos.web.env]`, and the quoted `[repos."web"]`.
+            let after_dot = after.trim_start().strip_prefix("repos")?.trim_start();
+            let key = after_dot.strip_prefix('.')?.trim_start();
+            let tail = [old.to_owned(), format!("\"{old}\""), format!("'{old}'")]
+                .into_iter()
+                .find_map(|form| key.strip_prefix(form.as_str()).map(str::to_owned))?;
+            let next = tail.trim_start();
+            (next.starts_with(']') || next.starts_with('.')).then(|| format!("[repos.{new}{tail}"))
+        });
+        match renamed {
+            Some(header) => {
+                out.push_str(indent);
+                out.push_str(&header);
+                headers.push(header.split(']').next().unwrap_or("").to_owned() + "]");
+            }
+            None => out.push_str(line),
+        }
+    }
+    (!headers.is_empty()).then_some((out, headers))
+}
+
 /// Recipe text with every path value that starts with `old` (the whole path, or `old` followed by
 /// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `[env]` and the
 /// `[repos.*]` tables are read; every other byte, comments included, stays as it was. Returns the
@@ -484,6 +516,24 @@ mod tests {
         assert_eq!(docs.env["C"], "3");
         assert_eq!(recipe.for_repo("api"), recipe);
         assert!(Recipe::parse("[repos.web]\nsymlink = []\n").is_err());
+    }
+
+    /// Plan M6: a renamed repo's tables follow it; comments, other repos' tables and values stay.
+    #[test]
+    fn a_renamed_repos_tables_follow_it() {
+        let text = "# top\n[repos.web] # the site\nsetup = []\n[repos.web.env]\nA = \"repos.web\"\n\
+                    [repos.webapp]\nsetup = []\n[repos.\"web\"]\n";
+        let (out, headers) = rename_repo_tables(text, "web", "site").expect("renamed");
+        assert_eq!(
+            out,
+            "# top\n[repos.site] # the site\nsetup = []\n[repos.site.env]\nA = \"repos.web\"\n\
+             [repos.webapp]\nsetup = []\n[repos.site]\n"
+        );
+        assert_eq!(
+            headers,
+            ["[repos.site]", "[repos.site.env]", "[repos.site]"]
+        );
+        assert!(rename_repo_tables(text, "api", "x").is_none());
     }
 
     /// ADR 0033: a moved repo's path is rewritten in `research_dir`, `[env]` and `[repos.*]`,

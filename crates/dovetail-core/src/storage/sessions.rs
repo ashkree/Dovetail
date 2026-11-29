@@ -783,6 +783,18 @@ pub(super) fn agent_folders(conn: &mut Connection) -> Result<Vec<AgentFolder>, D
     Ok(out)
 }
 
+/// Points queued slice starts for repo `old` at `new`; how many rows changed.
+pub(super) fn rename_queued_repo(
+    conn: &Connection,
+    old: &str,
+    new: &str,
+) -> Result<usize, DbError> {
+    Ok(conn.execute(
+        "UPDATE slice_queue SET repo = ?2 WHERE repo = ?1",
+        params![old, new],
+    )?)
+}
+
 /// Every task-list id stored with prefix `old` (`agents.task_list_id`, `todo_items.list_id`)
 /// gets `new` in its place, in one transaction. Returns how many rows changed.
 pub(super) fn rename_task_lists(

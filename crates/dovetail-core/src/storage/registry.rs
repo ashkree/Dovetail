@@ -467,6 +467,32 @@ pub(super) fn move_repo(
     Ok(project)
 }
 
+/// Renames project `id`'s repo `old` to `new` (plan M6); its id, and so every slice's link to
+/// it, stays. Refused when the project has no repo `old` or has one named `new` already.
+pub(super) fn rename_repo(
+    conn: &Connection,
+    id: &str,
+    old: &str,
+    new: &str,
+) -> Result<Project, DbError> {
+    let project = require(conn, id)?;
+    if project.repo_named(new).is_some() {
+        return Err(DbError::Refused(format!(
+            "project {id} already has a repo named {new}"
+        )));
+    }
+    let changed = conn.execute(
+        "UPDATE repos SET name = ?3 WHERE project_id = ?1 AND name = ?2",
+        params![id, old, new],
+    )?;
+    if changed == 0 {
+        return Err(DbError::NotFound(format!(
+            "project {id} has no repo named {old}"
+        )));
+    }
+    require(conn, id)
+}
+
 /// Renames project `id`; its id stays.
 pub(super) fn rename(conn: &Connection, id: &str, name: &str) -> Result<Project, DbError> {
     conn.execute(

@@ -193,7 +193,7 @@ impl ProjectOp {
 
 /// Validates, expands `~`, creates if missing, canonicalizes, and runs `ensure_git_exclude` on a
 /// custom `working_dir` (ADR 0031).
-fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
+pub(crate) fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
     let trimmed = path.to_str().map(|s| Path::new(s.trim())).unwrap_or(path);
     if trimmed.as_os_str().is_empty() {
         return Err(ProjectError::EmptyWorkingDir);
