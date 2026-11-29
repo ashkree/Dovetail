@@ -323,6 +323,11 @@ pub(crate) enum Input {
     OpenerFailed(String),
     /// The editor run in the UI's terminal exited; the message says why it failed, if it did.
     EditorExited(Option<String>),
+    /// A repo move's stopped sessions have all exited, or its wait ran out
+    /// ([`crate::tracking::registration::MOVE_EXIT_WAIT`]): carry on with move `token`.
+    MoveSessionsStopped {
+        token: u64,
+    },
     /// Native `claude` started for a take-over (M14).
     NativeStarted {
         agent: AgentId,
@@ -652,6 +657,7 @@ impl Core {
                 Input::Preview { agent, run, report } => self.on_preview(&agent, run, report),
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
                 Input::NativeExited { agent, end } => self.native_exited(&agent, end),
+                Input::MoveSessionsStopped { token } => self.finish_move(token).await,
             }
             if self.quitting.is_none() {
                 self.start_queued().await;

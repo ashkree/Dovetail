@@ -50,6 +50,10 @@ pub(crate) struct TrackingState {
     /// The project's repos changed while the coordinator ran (ADR 0021 point 4): what to tell it
     /// once it has restarted with its new `--add-dir` flags.
     pub(crate) reattach: Option<String>,
+    /// A repo move waiting for the sessions it stopped to exit before it carries their state.
+    pub(crate) moving: Option<registration::PendingMove>,
+    /// Numbers repo moves, so a late timer finds no move to finish.
+    pub(crate) move_token: u64,
 }
 
 impl TrackingState {
@@ -60,6 +64,8 @@ impl TrackingState {
             effort_tags: HashMap::new(),
             sent_back: HashMap::new(),
             reattach: None,
+            moving: None,
+            move_token: 0,
         }
     }
 }

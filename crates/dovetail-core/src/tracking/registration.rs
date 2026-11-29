@@ -1,6 +1,7 @@
 //! Registering the open folder as a project (ADR 0005), and the project state the core runs
 //! on before and after.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,6 +24,22 @@ pub enum RegisterError {
     /// Storage failed.
     #[error(transparent)]
     Db(#[from] DbError),
+}
+
+/// How long a repo move waits for the sessions it stopped to exit: their shutdown grace, then a
+/// second for the kill and reap ([`crate::engine::shutdown::QUIT_GRACE`]).
+pub(crate) const MOVE_EXIT_WAIT: std::time::Duration =
+    crate::engine::shutdown::QUIT_GRACE.saturating_add(std::time::Duration::from_secs(1));
+
+/// A repo move between stopping the sessions whose folder changes and applying it.
+#[derive(Debug)]
+pub(crate) struct PendingMove {
+    /// Which move this is ([`crate::tracking::TrackingState::move_token`]).
+    pub(crate) token: u64,
+    /// What it will do.
+    pub(crate) plan: relocate::MovePlan,
+    /// The stopped sessions not exited yet.
+    pub(crate) waiting: HashSet<AgentId>,
 }
 
 /// The warning shown until the folder is a project.
@@ -291,8 +308,9 @@ impl Core {
 
     /// `:project move` (ADR 0033 point 1): re-points a repo of the open project that the user
     /// moved. Refused while the coordinator or an agent the move touches has a turn running.
-    /// Afterwards the coordinator restarts resumed (new `--add-dir`, maybe a new folder), and
-    /// agents whose folder changed are stopped: they resume there when next opened or messaged.
+    /// Agents whose folder changes are stopped first, and the move goes on once they have exited
+    /// ([`Core::finish_move`]). Afterwards the coordinator restarts resumed (new `--add-dir`,
+    /// maybe a new folder); the stopped agents resume in the new place when next opened.
     pub(crate) async fn move_repo(
         &mut self,
         project: ProjectId,
@@ -309,6 +327,9 @@ impl Core {
         else {
             return self.fail(relocate::RelocateError::NotOpen(project.0).to_string());
         };
+        if self.tracking.moving.is_some() {
+            return self.fail("a repo move is already waiting for its sessions to stop");
+        }
         let rows: Vec<AgentRow> = self.agents.rows.values().cloned().collect();
         let (db, paths) = (self.db.clone(), self.paths.clone());
         let planned = tokio::task::spawn_blocking(move || {
@@ -324,24 +345,81 @@ impl Core {
         if !busy.is_empty() {
             return self.fail(relocate::RelocateError::Busy(busy.join(", ")).to_string());
         }
-        let coordinator = AgentId(crate::engine::COORDINATOR.into());
-        // Their folders change under them: stop them now; they resume in the new place.
-        for moved in plan.agents.iter().filter(|a| a.agent != coordinator) {
+        // Their folders change under them: stop them, and carry their state only once each
+        // has exited, never under a live writer.
+        let mut waiting = HashSet::new();
+        for moved in &plan.agents {
             if let Some(live) = self.sessions.live.get_mut(&moved.agent) {
                 live.stopping = true;
                 live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
+                waiting.insert(moved.agent.clone());
             }
         }
+        self.tracking.move_token += 1;
+        let token = self.tracking.move_token;
+        let empty = waiting.is_empty();
+        self.tracking.moving = Some(PendingMove {
+            token,
+            plan,
+            waiting,
+        });
+        if empty {
+            return self.finish_move(token).await;
+        }
+        let inputs = self.inputs.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(MOVE_EXIT_WAIT).await;
+            let _ = inputs.send(crate::engine::Input::MoveSessionsStopped { token });
+        });
+    }
+
+    /// A session exited: when it was the last one a repo move waits for, the move goes on.
+    pub(crate) fn move_session_exited(&mut self, agent: &AgentId) {
+        let Some(pending) = self.tracking.moving.as_mut() else {
+            return;
+        };
+        if pending.waiting.remove(agent) && pending.waiting.is_empty() {
+            let token = pending.token;
+            let _ = self
+                .inputs
+                .send(crate::engine::Input::MoveSessionsStopped { token });
+        }
+    }
+
+    /// The second half of a repo move, once its stopped sessions have exited or the wait ran
+    /// out: the agents still running keep their Claude Code state where it was (listed in the
+    /// note); everything else is applied.
+    pub(crate) async fn finish_move(&mut self, token: u64) {
+        let Some(PendingMove { mut plan, .. }) = self
+            .tracking
+            .moving
+            .take_if(|pending| pending.token == token)
+        else {
+            return;
+        };
+        let mut skipped = Vec::new();
+        plan.agents.retain(|a| {
+            let running = self.sessions.live.contains_key(&a.agent);
+            if running && a.claude_home.is_some() {
+                skipped.push(format!(
+                    "{} was still running, so its Claude Code state stays filed under {}",
+                    a.name,
+                    a.from.display()
+                ));
+            }
+            !running
+        });
         let (db, paths) = (self.db.clone(), self.paths.clone());
         let applied = {
             let plan = plan.clone();
             tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan)).await
         };
-        let report = match applied {
+        let mut report = match applied {
             Ok(Ok(report)) => report,
             Ok(Err(e)) => return self.fail(e.to_string()),
             Err(e) => return self.fail(format!("the move did not run: {e}")),
         };
+        report.problems.extend(skipped);
         self.tracking.project = ProjectState::Registered(report.project.clone());
         let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
         for id in ids {

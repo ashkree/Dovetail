@@ -518,3 +518,80 @@ fn apply_move_updates_the_registry_and_rewrites_the_recipe() {
         report.summary()
     );
 }
+
+/// A coordinator still running (idle, between turns) when its working directory moves with the
+/// repo: the move stops it, and carries its Claude Code folder once it has exited.
+fn live_coordinator_in_the_repo() -> (tempfile::TempDir, Harness, PathBuf, PathBuf, PathBuf) {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    let notes = repo.join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    register(&paths, &repo, Some(notes.clone()));
+    let home = dir.path().join("profiles/mine");
+    // Paused after the first turn's `result`: idle, but its process has not exited.
+    let fake = fresh_fixture(4);
+    let mut h = Harness::start_with(fake, paths, None, profiles_config(dir.path()));
+    prompt(&h, "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| finished_turns(s) > 0);
+    let folder = claude_project_folder(&home, &notes);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("memory.md"), "kept").unwrap();
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    h.send(move_command(&new));
+    (dir, h, home, notes, new)
+}
+
+fn move_note(s: &dovetail_api::Snapshot) -> Option<String> {
+    s.activity
+        .iter()
+        .find(|a| a.text.starts_with("moved repo from"))
+        .map(|a| a.text.clone())
+}
+
+#[test]
+fn a_stopped_session_is_carried_once_it_has_exited() {
+    let (_dir, mut h, home, notes, new) = live_coordinator_in_the_repo();
+    wait_sent_shutdown(&h.fake);
+    // Not carried while it still runs.
+    h.drain(Duration::from_millis(200));
+    assert!(move_note(&h.snap).is_none(), "applied before the exit");
+    assert!(
+        claude_project_folder(&home, &notes)
+            .join("memory.md")
+            .exists()
+    );
+    h.fake.resume();
+    h.wait_for("the move", |s| move_note(s).is_some());
+    let note = move_note(&h.snap).unwrap();
+    assert!(!note.contains("not done"), "{note}");
+    assert_eq!(
+        read(&claude_project_folder(&home, &new.join("notes")).join("memory.md")),
+        "kept"
+    );
+    h.quit();
+}
+
+#[test]
+fn a_session_that_does_not_exit_in_time_is_not_carried_and_is_named() {
+    let (_dir, mut h, home, notes, new) = live_coordinator_in_the_repo();
+    wait_sent_shutdown(&h.fake);
+    h.wait_for("the move after the wait", |s| move_note(s).is_some());
+    let note = move_note(&h.snap).unwrap();
+    assert!(
+        note.contains("coordinator was still running, so its Claude Code state stays filed under"),
+        "{note}"
+    );
+    // Never renamed under a live writer.
+    assert!(
+        claude_project_folder(&home, &notes)
+            .join("memory.md")
+            .exists()
+    );
+    assert!(!claude_project_folder(&home, &new.join("notes")).exists());
+    // The rest of the move happened.
+    h.wait_for("the repo at its new path", |s| moved_to(s, &new));
+    h.fake.resume();
+    h.quit();
+}

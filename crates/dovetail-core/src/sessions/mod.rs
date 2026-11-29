@@ -1501,6 +1501,7 @@ impl Core {
         }
         // Stopped for a take-over: native starts now (M14).
         self.takeover_headless_exited(agent);
+        self.move_session_exited(agent);
         self.refresh_status(agent);
     }
 }
