@@ -1,14 +1,13 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 147
 expression: filtered
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣R research · ␣r reading                                                                     │
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ┌ Keys ────────────────────────────────────────────┐┌ Keys ────────────────────────────────────────────────────────┐ │
-│ │› worktree                                   3/118││ open the slice's worktree in the editor                      │ │
+│ │› worktree                                   3/113││ open the slice's worktree in the editor                      │ │
 │ │                                                  ││ Agents                                                       │ │
 │ │▌▸ open the slice's worktree in the edit :worktree││                                                              │ │
 │ │ ▸ copy the slice's worktree path y :worktree-path││ here                                                         │ │

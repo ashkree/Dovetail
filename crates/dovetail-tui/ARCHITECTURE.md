@@ -55,7 +55,7 @@ src/
   buffers/          views shown inside regions (Buffer trait, ViewCx, Effect, Buffers)
     mod.rs            Buffer trait, Effect, Buffers container, pane/title/footer/body_height helpers
     list.rs           shared ListCursor<K> for ID-keyed list selection and viewport scroll
-    tasks/            tree, board, task_detail, task_research, worktrees
+    tasks/            tree (and the TreeView both trees share), efforts_tree, task_detail, task_research
     chat/             conversation, side_panel, feed (ActivityBuffer, MessagesBuffer)
     inbox/            list (InboxBuffer), inbox_detail
     reading/          library, reader, ask, tangents

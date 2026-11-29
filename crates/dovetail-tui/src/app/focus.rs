@@ -59,18 +59,18 @@ impl App {
     }
 
     /// Who `i` talks to (plan A11): the agent in the main region when it has focus, the agent
-    /// selected in the tree when the tree has focus, the side chat shown when the side panel
-    /// has focus, otherwise the coordinator.
+    /// selected in a tree (the side column's or the efforts tree) when it has focus, the side chat
+    /// shown when the side panel has focus, otherwise the coordinator.
     pub(super) fn chat_target(&self) -> Option<AgentId> {
         if self.regions.focused_buffer() == BufferKind::SidePanel
             && let Some(agent) = self.buffers.panel.agent()
         {
             return Some(agent.clone());
         }
-        let from_tree = if self.regions.focused_buffer() == BufferKind::Tree {
-            self.buffers.tree.selected_agent(&cx!(self))
-        } else {
-            None
+        let from_tree = match self.regions.focused_buffer() {
+            BufferKind::Tree => self.buffers.tree.selected_agent(&cx!(self)),
+            BufferKind::Efforts => self.buffers.efforts.selected_agent(&cx!(self)),
+            _ => None,
         };
         let from_main = (self.regions.focus() == RegionId::Main
             && self.regions.buffer(RegionId::Main) == BufferKind::Conversation)
@@ -151,7 +151,7 @@ impl App {
                 .inbox_detail
                 .current(&self.snap)
                 .and_then(|item| task_of(&item.agent)),
-            BufferKind::Board => self.buffers.board.selected_task(&self.snap),
+            BufferKind::Efforts => self.buffers.efforts.selected_task(&cx!(self)),
             BufferKind::Library => self.buffers.library.selected_task(),
             BufferKind::Reader | BufferKind::Ask => self.buffers.reader.task(),
             // Side chats have no task.
@@ -163,13 +163,13 @@ impl App {
     }
 
     /// Shows a task's detail in the main region.
-    /// `from_board`: opened from a board card, so `Esc` goes back to the board. Every other
-    /// way in (tree, picker, quick capture) goes back to the conversation.
-    pub(super) fn open_task(&mut self, id: TaskId, from_board: bool) {
+    /// `from_efforts`: opened from the efforts tree, so `Esc` goes back to it. Every other way in
+    /// (the side column's tree, picker, quick capture) goes back to the conversation.
+    pub(super) fn open_task(&mut self, id: TaskId, from_efforts: bool) {
         if self.reading_mode() {
             self.leave_reading_mode();
         }
-        self.detail_from_board = from_board;
+        self.detail_from_efforts = from_efforts;
         self.buffers.task_detail.show(id);
         self.regions.show(RegionId::Main, BufferKind::TaskDetail);
         self.regions.set_focus(RegionId::Main);

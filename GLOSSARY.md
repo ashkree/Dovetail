@@ -50,6 +50,10 @@ _Avoid_: status, summary, handoff (which is the whole set of cards a fresh coord
 A card the coordinator posts in the chat, in a fixed template, suggesting a new effort or new criteria for one. The user answers in the chat with yes, no or edits; edits produce a revised proposal, and only a yes creates anything.
 _Avoid_: draft effort, effort request
 
+**Efforts tree** (v1 TUI, ADR 0032 §3):
+The full-width view in the main region (`<leader>e`, `:efforts`) listing the project's efforts, each with its tasks and their agents; it replaced the kanban board.
+_Avoid_: board, kanban, effort list
+
 **Running effort** (v2):
 An effort that counts against the machine's soft limit on parallel lines of work; the count shows and never blocks.
 _Avoid_: active effort, open effort
@@ -252,7 +256,7 @@ _Avoid_: GUI, viewer, canvas window, desktop app
 
 **Canvas** (v2):
 An effort's board: one per effort, from the start, holding its blocks and their cards (ADR 0027).
-_Avoid_: board (the v1 kanban view), whiteboard, map
+_Avoid_: board (the v1 kanban view, removed by ADR 0032), whiteboard, map
 
 **Block** (v2):
 A framed region on a canvas with a layout (question tree, options compare, free area) and a title. Agents and the user add blocks; Dovetail places them in empty space (ADR 0027).

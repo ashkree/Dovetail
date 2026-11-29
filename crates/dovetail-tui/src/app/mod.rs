@@ -154,8 +154,8 @@ pub struct App {
     overlay_chat: Option<overlay::ChatMark>,
     /// The last in-buffer search term, for `n` and `N`.
     search: Option<String>,
-    /// The task detail was opened from the board, so `Esc` goes back to the board.
-    detail_from_board: bool,
+    /// The task detail was opened from the efforts tree, so `Esc` goes back to it.
+    detail_from_efforts: bool,
     note: Option<String>,
     outbox: Vec<Command>,
     /// Pending handshakes and in-flight requests.
@@ -194,7 +194,7 @@ impl App {
             overlay: None,
             overlay_chat: None,
             search: None,
-            detail_from_board: false,
+            detail_from_efforts: false,
             note: None,
             outbox: Vec::new(),
             pending: Pending::default(),
@@ -256,6 +256,7 @@ impl App {
     pub fn animating(&self) -> bool {
         self.activity.busy(self.now_ms).is_some()
             || self.buffers.tree.shows_working()
+            || self.buffers.efforts.shows_working()
             || self.buffers.conversation.shows_working()
             || self.buffers.panel.conversation().shows_working()
             || self.buffers.ask.conversation().shows_working()
@@ -1133,7 +1134,7 @@ impl App {
             Action::SearchPrev => self.search_jump(false),
             Action::ShowActivity => self.toggle_main(BufferKind::Activity),
             Action::ShowMessages => self.toggle_main(BufferKind::Messages),
-            Action::ShowBoard => self.toggle_main(BufferKind::Board),
+            Action::ShowEfforts => self.toggle_main(BufferKind::Efforts),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
                 match self.focused_slice_worktree() {
                     None => self.note = Some("no slice worktree here".into()),
@@ -1161,9 +1162,9 @@ impl App {
                 if main == BufferKind::InboxDetail {
                     self.focus_inbox();
                 }
-                // A task opened from the board goes back to the board.
-                let back = if main == BufferKind::TaskDetail && self.detail_from_board {
-                    BufferKind::Board
+                // A task opened from the efforts tree goes back to it.
+                let back = if main == BufferKind::TaskDetail && self.detail_from_efforts {
+                    BufferKind::Efforts
                 } else {
                     BufferKind::Conversation
                 };
@@ -1223,11 +1224,18 @@ impl App {
                     activity: &self.activity,
                 };
                 let mut effects = Vec::new();
-                self.buffers
+                let handled = self
+                    .buffers
                     .get_mut(kind)
                     .on_action(action, &cx, &mut effects);
                 for effect in effects {
                     self.apply_effect(effect);
+                }
+                // The efforts tree's `h`/`l` with nothing to fold keep their region focus (B2).
+                match action {
+                    Action::TreeCollapse if !handled => self.regions.focus_left(),
+                    Action::TreeExpand if !handled => self.regions.focus_right(),
+                    _ => {}
                 }
             }
         }
@@ -1241,8 +1249,8 @@ impl App {
             Effect::OpenAgent(id) => self.open_agent_in_main(id),
             Effect::OpenTask(id) => {
                 // Effects come from the focused buffer.
-                let from_board = self.regions.focused_buffer() == BufferKind::Board;
-                self.open_task(id, from_board);
+                let from_efforts = self.regions.focused_buffer() == BufferKind::Efforts;
+                self.open_task(id, from_efforts);
             }
             Effect::OpenInboxItem(id) => self.open_inbox_item(id),
             Effect::OpenResearch { task, what, title } => {
@@ -1319,7 +1327,7 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::ToggleFocusMode
             | Action::ShowActivity
             | Action::ShowMessages
-            | Action::ShowBoard
+            | Action::ShowEfforts
             | Action::ToggleSidePanel
             | Action::NewSideChat
             | Action::NewTangent

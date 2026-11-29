@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/discoverability.rs
 expression: "render(&mut app, 100, 18)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣R resear┌ ␣ ────────────────────────────────────────────────────────────┐
+│ ␣c session · ␣e efforts · ␣R rese┌ ␣ ────────────────────────────────────────────────────────────┐
 └──────────────────────────────────│ Move                                       s…  +agents        │
 ┌ coordinator ─────────────────────│ n   focus the inbox                        Tasks              │
 │                                  │ ␣   find any task, agent or inbox item     t   capture a task │
@@ -11,7 +11,7 @@ expression: "render(&mut app, 100, 18)"
 │   ── coordinator · 10:14 ◐ ──────│ z   focus mode: hide the side column       p…  +projects      │
 │                                  │ a   activity feed                                             │
 │   It needs a key. slice-7 can onl│ m   message timeline                                          │
-│   with FS_EVAL_VIRTUAL_KEY set.▌ │ b   task board                                                │
+│   with FS_EVAL_VIRTUAL_KEY set.▌ │ e   efforts tree                                              │
 │                                  │ R   list tasks that have research                             │
 │   ⠋ Mortising… 0s                │ ?   show or hide the side chats                               │
 │                                  │ r   reading mode: library, reader and Ask                     │

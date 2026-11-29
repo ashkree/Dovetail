@@ -43,7 +43,7 @@ fn tab_row(width: u16, setup: impl FnOnce(&mut App)) -> String {
         .to_string()
 }
 
-const FULL: &str = " ␣c session · ␣b board · ␣R research · ␣r reading";
+const FULL: &str = " ␣c session · ␣e efforts · ␣R research · ␣r reading";
 
 #[test]
 fn tab_row_at_120_columns() {
@@ -57,7 +57,7 @@ fn tab_row_at_80_columns_still_fits_whole() {
 
 #[test]
 fn tab_row_below_80_columns_shows_keys_only_and_never_overflows() {
-    assert_eq!(tab_row(40, |_| {}), " ␣c ␣b ␣R ␣r");
+    assert_eq!(tab_row(40, |_| {}), " ␣c ␣e ␣R ␣r");
     let narrow = tab_row(10, |_| {});
     assert!(narrow.chars().count() <= 10, "{narrow:?}");
 }
@@ -65,7 +65,7 @@ fn tab_row_below_80_columns_shows_keys_only_and_never_overflows() {
 #[test]
 fn the_tab_keys_come_from_the_keymap() {
     let keys: Vec<_> = TABS.iter().map(|t| key_label(t.action).unwrap()).collect();
-    assert_eq!(keys, ["␣c", "␣b", "␣R", "␣r"]);
+    assert_eq!(keys, ["␣c", "␣e", "␣R", "␣r"]);
 }
 
 /// The label of the tab drawn bold and underlined, per view.
@@ -100,8 +100,8 @@ fn the_active_tab_follows_the_view_at_80_and_120() {
     for width in [80, 120] {
         assert_eq!(active_tab(width, |_| {}), ["␣c session"], "{width}");
         assert_eq!(
-            active_tab(width, |a| leader(a, "b")),
-            ["␣b board"],
+            active_tab(width, |a| leader(a, "e")),
+            ["␣e efforts"],
             "{width}"
         );
         assert_eq!(

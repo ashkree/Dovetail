@@ -27,6 +27,7 @@ impl App {
         // Each conversation says again, as it draws, whether a spinner is on screen.
         self.buffers.conversation.clear_working();
         self.buffers.tree.clear_working();
+        self.buffers.efforts.clear_working();
         self.buffers.panel.conversation_mut().clear_working();
         self.buffers.ask.conversation_mut().clear_working();
         if self.reading_mode() {

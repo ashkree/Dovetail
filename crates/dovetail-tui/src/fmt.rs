@@ -42,6 +42,11 @@ pub fn tokens(n: u64) -> String {
     }
 }
 
+/// A cost in US dollars as `$0.84` or `$12.40`.
+pub fn usd(amount: f64) -> String {
+    format!("${amount:.2}")
+}
+
 /// A run time as `45s`, `3m 05s` or `1h 02m`.
 pub fn duration(ms: u64) -> String {
     let s = ms / 1_000;

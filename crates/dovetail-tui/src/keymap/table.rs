@@ -192,7 +192,7 @@ const MESSAGES: Scope = Scope::Buffer(BufferKind::Messages);
 const DETAIL: Scope = Scope::Buffer(BufferKind::TaskDetail);
 const INBOX_DETAIL: Scope = Scope::Buffer(BufferKind::InboxDetail);
 const CONVERSATION: Scope = Scope::Buffer(BufferKind::Conversation);
-const BOARD: Scope = Scope::Buffer(BufferKind::Board);
+const EFFORTS: Scope = Scope::Buffer(BufferKind::Efforts);
 const SIDE_PANEL: Scope = Scope::Buffer(BufferKind::SidePanel);
 const LIBRARY: Scope = Scope::Buffer(BufferKind::Library);
 const READER: Scope = Scope::Buffer(BufferKind::Reader);
@@ -234,7 +234,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader><leader>", Action::PickAny),
     bind(N, G, "<leader>a", Action::ShowActivity),
     bind(N, G, "<leader>m", Action::ShowMessages),
-    bind(N, G, "<leader>b", Action::ShowBoard),
+    bind(N, G, "<leader>e", Action::ShowEfforts),
     bind(N, G, "<leader>R", Action::ListResearch),
     bind(N, G, "<leader>sn", Action::NewSlice),
     bind(N, G, "<leader>sq", Action::NewSideChat),
@@ -359,19 +359,20 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, TREE, "dd", Action::TaskArchive),
     // On a slice row `e` opens its worktree (the tree resolves the row kind); `y` copies its path.
     bind(N, TREE, "y", Action::CopySliceWorktreePath),
-    // Board (task #22, decided 2026-11-09): `Tab`/`Shift-Tab` move between columns, `H`/`L`
-    // move the card to the previous or next status, `<`/`>` move it up or down its column.
-    // `h`/`l` stay region focus (B2).
-    bind(N, BOARD, "<Esc>", Action::BackToConversation),
-    bind(N, BOARD, "<Tab>", Action::BoardColumnRight),
-    bind(N, BOARD, "<S-Tab>", Action::BoardColumnLeft),
-    bind(N, BOARD, "H", Action::BoardMoveCardLeft),
-    bind(N, BOARD, "L", Action::BoardMoveCardRight),
-    bind(N, BOARD, "<lt>", Action::BoardCardUp),
-    bind(N, BOARD, ">", Action::BoardCardDown),
-    bind(N, BOARD, "<CR>", Action::BoardOpen),
-    bind(N, BOARD, "a", Action::QuickCapture),
-    bind(N, BOARD, "s", Action::TaskCycleStatus),
+    // Efforts tree (ADR 0032 §3): the task tree's keys, plus `h`/`l` to fold and unfold. Where
+    // there is nothing to fold or no parent to go to, `h`/`l` keep their region focus (B2).
+    bind(N, EFFORTS, "<Esc>", Action::BackToConversation),
+    bind(N, EFFORTS, "<CR>", Action::TreeOpen),
+    bind(N, EFFORTS, "o", Action::TreeToggleFold),
+    bind(N, EFFORTS, "h", Action::TreeCollapse),
+    bind(N, EFFORTS, "l", Action::TreeExpand),
+    bind(N, EFFORTS, "a", Action::QuickCapture),
+    bind(N, EFFORTS, "e", Action::TaskEditTitle),
+    bind(N, EFFORTS, "y", Action::CopySliceWorktreePath),
+    bind(N, EFFORTS, "s", Action::TaskCycleStatus),
+    bind(N, EFFORTS, "b", Action::TaskCycleBucket),
+    bind(N, EFFORTS, "p", Action::TaskCyclePLevel),
+    bind(N, EFFORTS, "dd", Action::TaskArchive),
     // An inbox item in full goes back with Esc; the answer keys are in `INBOX_ANSWERS`.
     bind(N, INBOX_DETAIL, "<Esc>", Action::BackToConversation),
     // Modal confirm dialogs (driver switching).

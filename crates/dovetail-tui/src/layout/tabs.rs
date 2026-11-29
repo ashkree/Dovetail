@@ -45,9 +45,9 @@ pub const TABS: &[Tab] = &[
         active: |v| !v.reading && !v.research_list && v.main == BufferKind::Conversation,
     },
     Tab {
-        label: "board",
-        action: Action::ShowBoard,
-        active: |v| !v.reading && v.main == BufferKind::Board,
+        label: "efforts",
+        action: Action::ShowEfforts,
+        active: |v| !v.reading && v.main == BufferKind::Efforts,
     },
     Tab {
         label: "research",

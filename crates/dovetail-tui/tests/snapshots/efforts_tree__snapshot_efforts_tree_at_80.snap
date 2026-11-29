@@ -1,0 +1,38 @@
+---
+source: crates/dovetail-tui/tests/efforts_tree.rs
+expression: "render(&mut app, 80, 34)"
+---
+┌ screens ─────────────────────────────────────────────────────────────────────┐
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌ efforts · business · 2 open ─────────┐┌ inbox ───────────────────────────────┐
+│ ▾ business-surface  feature · o… 1/3 ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
+│   ▾ ⚠ in progress  #2 get_deci… ⚠  ⚑ ││   ? slice-4  Which route pref… 10:12 │
+│       ⚠ ◆ slice-7  manual  needs you ││   ✓ slice-4  Handler wired; t… 10:09 │
+│   ▾ ⚠ in progress  #1 business su… ⚠ ││                                      │
+│     ▾ ◐ ◆ slice-4  edits   … working ││                                      │
+│           ✓ write route tests        ││                                      │
+│           ◐ wire handler to registry ││                                      │
+│           ○ update OpenAPI spec ⊘ b… ││                                      │
+│         ✓ ◇ rebase  subagent    done ││                                      │
+│         ◐ ◇ explore… 12 tools · Grep ││ y allow · d deny · r reply · x dism… │
+│                                      │└──────────────────────────────────────┘
+│ ▾ eval-keys  research · open         │┌ tasks 4 · agents 3 ──────────────────┐
+│     ○ to do        #3 idea: eval ke… ││ ◐ ◆ coordinator              working │
+│                                      ││ ▾ Now (2)                            │
+│ ▸ legacy-api  cleanup · closed       ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│ ▾ unsorted                    1 task ││         ⎇ dovetail/slice-4           │
+│     ○ to do        #4 docs sweep P0  ││         ✓ write route tests          │
+│                                      ││         ◐ wire handler to registry   │
+│                                      ││         ○ update OpenAPI spec ⊘ blo… │
+│                                      ││       ✓ ◇ rebase                done │
+│                                      ││       ◐ ◇ explore c… 12 tools · Grep │
+│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
+│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│                                      ││         ⎇ dovetail/slice-7           │
+│                                      ││ ▾ Next (1)                           │
+│                                      ││   ○ #3 idea: eval key flow P2        │
+│ ⏎ open · h/l fold · s a e y dd       ││ ⏎ open · o fold · dd archive         │
+└──────────────────────────────────────┘└──────────────────────────────────────┘
+ NORMAL   business                                                      ctx 62%
