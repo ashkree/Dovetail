@@ -1,4 +1,4 @@
-//! Integration tests for the `visual` domain: maps, canvases (blocks, cards, links), slice
+//! Integration tests for the `visual` domain: canvases (blocks, cards, links), slice
 //! previews, and declared design variants.
 
 mod common;
@@ -9,135 +9,16 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use dovetail_api::{Command, Snapshot, agent::AgentId, conversation::EntryKind, task::NewTask};
 use dovetail_api::{
-    Command, Event, ServerMsg, Snapshot, agent::AgentId, apply, conversation::EntryKind,
-    task::NewTask,
-};
-use dovetail_api::{
-    agent::AgentCommand,
-    app::AppEvent,
-    canvas::CanvasCommand,
-    conversation::ConversationCommand,
-    design::DesignCommand,
-    map::{Map, MapCommand, MapEvent, MapId, MapKind},
-    task::TaskCommand,
+    agent::AgentCommand, canvas::CanvasCommand, conversation::ConversationCommand,
+    design::DesignCommand, task::TaskCommand,
 };
 use dovetail_core::config::Config;
+use dovetail_tools::Tool;
 use dovetail_tools::project::archive_result::ARCHIVED;
-use dovetail_tools::{Tool, map::DrawMap};
-use dovetail_tools::{canvas::CanvasTool, design::DesignTool, map::MapTool};
+use dovetail_tools::{canvas::CanvasTool, design::DesignTool};
 use tempfile::TempDir;
-
-#[test]
-fn draw_map_stores_a_map_on_the_shelf_and_loads_it() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    let (text, is_error) = draw(&h, checkout_map("Checkout"));
-    assert!(!is_error, "{text}");
-    assert!(
-        text.starts_with(r#"{"id":"checkout","version":1}"#),
-        "{text}"
-    );
-    h.wait_for("the shelf entry", |s| s.maps.len() == 1);
-    let shelf = &h.snap.maps[0];
-    assert_eq!(shelf.kind, MapKind::Structure);
-    assert_eq!(shelf.drawn_by, Some(AgentId(COORDINATOR.into())));
-    assert_eq!(shelf.task, None, "the coordinator has no task");
-    let map = load_map(&mut h, "checkout", None).expect("loads");
-    assert_eq!((map.version, map.content.nodes.len()), (1, 2));
-    assert!(load_map(&mut h, "nope", None).is_err());
-    // A second map with the same title gets its own id.
-    let (text, _) = draw(&h, checkout_map("Checkout"));
-    assert!(
-        text.starts_with(r#"{"id":"checkout-2","version":1}"#),
-        "{text}"
-    );
-    h.wait_for("both maps", |s| s.maps.len() == 2);
-
-    // The shelf survives a restart.
-    let paths = h.paths.clone();
-    let _state = h.quit();
-    let h = Harness::start_on(fixture("plain_turn"), paths);
-    assert_eq!(h.snap.maps.len(), 2);
-    h.quit();
-}
-
-#[test]
-fn draw_map_refuses_an_invalid_map_with_every_problem() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    let mut map = checkout_map("Checkout");
-    map["nodes"][1]["kind"] = serde_json::json!("table");
-    map["connections"][0]["to"] = serde_json::json!("ordrs");
-    let (text, is_error) = draw(&h, map);
-    assert!(is_error);
-    assert!(
-        text.starts_with("The map was not saved: 2 problems"),
-        "{text}"
-    );
-    assert!(
-        text.contains(r#"kind "table" is not a node kind"#),
-        "{text}"
-    );
-    assert!(text.contains(r#"no node has id "ordrs""#), "{text}");
-    // A misspelt field is a schema error, not silently dropped.
-    let mut map = checkout_map("Checkout");
-    map["nodez"] = serde_json::json!([]);
-    let (text, is_error) = draw(&h, map);
-    assert!(is_error && text.contains("nodez"), "{text}");
-    h.drain(Duration::from_millis(100));
-    assert!(h.snap.maps.is_empty());
-    h.quit();
-}
-
-#[test]
-fn draw_map_with_an_existing_id_adds_a_version() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    draw(&h, checkout_map("Checkout"));
-    let mut redraw = checkout_map("Checkout, with Stripe");
-    redraw["map"]["id"] = serde_json::json!("checkout");
-    let (text, is_error) = draw(&h, redraw);
-    assert!(!is_error, "{text}");
-    assert!(
-        text.starts_with(r#"{"id":"checkout","version":2}"#),
-        "{text}"
-    );
-    h.wait_for("version 2", |s| {
-        s.maps.first().is_some_and(|m| m.version == 2)
-    });
-    assert_eq!(h.snap.maps.len(), 1);
-    assert_eq!(h.snap.maps[0].title, "Checkout, with Stripe");
-    // The earlier version is kept.
-    let first = load_map(&mut h, "checkout", Some(1)).expect("version 1");
-    assert_eq!(first.content.title, "Checkout");
-    assert_eq!(
-        load_map(&mut h, "checkout", None).expect("latest").version,
-        2
-    );
-    assert!(load_map(&mut h, "checkout", Some(3)).is_err());
-    // A map keeps its type.
-    let mut lanes = login_lanes("api");
-    lanes["map"]["id"] = serde_json::json!("checkout");
-    let (text, is_error) = draw(&h, lanes);
-    assert!(is_error && text.contains("a map keeps its type"), "{text}");
-    h.quit();
-}
-
-#[test]
-fn draw_map_checks_lane_links_against_structure_maps() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    let (text, is_error) = draw(&h, login_lanes("api"));
-    assert!(is_error, "{text}");
-    assert!(
-        text.contains(r#"lanes[1] ("web"): "node" is "api", but no structure map"#),
-        "{text}"
-    );
-    draw(&h, checkout_map("Checkout"));
-    let (text, is_error) = draw(&h, login_lanes("api"));
-    assert!(!is_error, "{text}");
-    h.wait_for("both maps", |s| s.maps.len() == 2);
-    // Most recently drawn first.
-    assert_eq!(h.snap.maps[0].kind, MapKind::Swimlane);
-    h.quit();
-}
 
 /// Blocks placed by the core, a card made incoming, placed, moved and linked, all still there
 /// after a restart; the commands that make no sense are refused and change nothing.
@@ -394,10 +275,6 @@ fn a_reply_becomes_an_idea_and_a_reference_must_exist() {
         card: reference(RefKind::Task, "77"),
         link_from: None,
     }));
-    h.send(Command::Canvas(CanvasCommand::AddCard {
-        card: reference(RefKind::Map, "no-such-map"),
-        link_from: None,
-    }));
     h.send(Command::Task(TaskCommand::Create(NewTask {
         title: "Pick a provider".into(),
         p_level: None,
@@ -422,7 +299,7 @@ fn a_reply_becomes_an_idea_and_a_reference_must_exist() {
         .expect("card")
         .clone();
     assert!(!card.missing && card.text.is_empty());
-    assert_eq!(h.failures.len(), 2, "{:?}", h.failures);
+    assert_eq!(h.failures.len(), 1, "{:?}", h.failures);
     assert!(
         h.failures[0].contains("there is no task 77"),
         "{:?}",
@@ -890,71 +767,6 @@ fn declared_variants_and_picks_survive_a_restart() {
     assert_eq!(h.snap.variants[0].selection["theme"], "dark");
     drop(dir);
     h.quit();
-}
-
-fn draw(h: &Harness, map: serde_json::Value) -> (String, bool) {
-    result_text(socket_call(
-        &h.socket(),
-        tool(COORDINATOR, Tool::Map(MapTool::Draw(DrawMap(map)))),
-    ))
-}
-
-fn checkout_map(title: &str) -> serde_json::Value {
-    serde_json::json!({
-        "map": { "title": title, "type": "structure" },
-        "nodes": [
-            { "id": "api", "kind": "endpoint", "label": "POST /checkout", "description": "Takes the order." },
-            { "id": "orders", "kind": "data", "label": "orders", "description": "Orders table." }
-        ],
-        "connections": [ { "from": "api", "to": "orders", "label": "writes" } ]
-    })
-}
-
-fn login_lanes(lane_node: &str) -> serde_json::Value {
-    serde_json::json!({
-        "map": { "title": "Logging in", "type": "swimlane" },
-        "nodes": [
-            { "id": "user", "kind": "actor", "label": "User", "description": "Signs in." },
-            { "id": "check", "kind": "endpoint", "label": "/login", "description": "Checks it." }
-        ],
-        "lanes": [
-            { "id": "you", "label": "User" },
-            { "id": "web", "label": "Web", "node": lane_node }
-        ],
-        "flows": [ { "name": "Log in", "steps": [
-            { "node": "user", "lane": "you", "note": "Types a password." },
-            { "node": "check", "lane": "web", "arrow": "submits", "note": "Checks it." }
-        ] } ]
-    })
-}
-
-/// Sends `LoadMap` and waits for its answer, folding events in on the way.
-fn load_map(h: &mut Harness, id: &str, version: Option<u32>) -> Result<Map, String> {
-    h.send(Command::Map(MapCommand::Load {
-        id: MapId(id.into()),
-        version,
-    }));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let left = deadline
-            .checked_duration_since(Instant::now())
-            .expect("timed out waiting for the map");
-        match h.link.messages.recv_timeout(left).expect("a message") {
-            ServerMsg::Event { seq, event } => {
-                let answer = match &event {
-                    Event::Map(MapEvent::Loaded(map)) => Some(Ok(map.clone())),
-                    Event::App(AppEvent::CommandFailed { message }) => Some(Err(message.clone())),
-                    _ => None,
-                };
-                apply(&mut h.snap, seq, event);
-                if let Some(answer) = answer {
-                    return answer;
-                }
-            }
-            ServerMsg::Snapshot(s) => h.snap = s,
-            ServerMsg::Hello { .. } => {}
-        }
-    }
 }
 
 fn idea(effort: dovetail_api::effort::EffortId, text: &str) -> dovetail_api::canvas::NewCard {

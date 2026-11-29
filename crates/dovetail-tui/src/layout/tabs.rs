@@ -55,11 +55,6 @@ pub const TABS: &[Tab] = &[
         active: |v| !v.reading && v.main == BufferKind::Worktrees,
     },
     Tab {
-        label: "maps",
-        action: Action::ShowMaps,
-        active: |v| !v.reading && matches!(v.main, BufferKind::MapShelf | BufferKind::MapOutline),
-    },
-    Tab {
         label: "research",
         action: Action::ListResearch,
         active: |v| !v.reading && v.research_list,

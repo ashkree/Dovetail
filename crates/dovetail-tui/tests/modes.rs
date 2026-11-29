@@ -1,30 +1,10 @@
-//! The mode state machine (Normal, Insert, Command, Map) driven through `App`: every
+//! The mode state machine (Normal, Insert, Command) driven through `App`: every
 //! transition, what `Esc` does in each mode, and the transitions that must not happen.
 
 mod support;
 
-use dovetail_mock::{MockConfig, MockCore};
-use dovetail_tui::{App, Mode};
+use dovetail_tui::Mode;
 use support::*;
-
-/// An app in MAP mode: the shelf (`<leader>M`), `Enter` on the first map, the core's answer.
-fn in_map_mode() -> App {
-    let mut core = MockCore::new(MockConfig::default());
-    let mut app = app_with(core.state().clone());
-    type_keys(&mut app, " M");
-    app.on_key(enter(), 100);
-    for command in app.take_commands() {
-        core.handle(command);
-    }
-    while core.peek_delay() == 0 {
-        let Some(scheduled) = core.next_message() else {
-            break;
-        };
-        app.on_server(scheduled.msg);
-    }
-    assert_eq!(app.mode(), Mode::Map, "setup");
-    app
-}
 
 #[test]
 fn normal_to_insert_and_back_by_submit_and_by_esc() {
@@ -82,37 +62,6 @@ fn esc_in_normal_mode_stays_in_normal_mode() {
     app.on_key(esc(), 1);
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.take_commands().is_empty());
-}
-
-#[test]
-fn esc_in_map_mode_goes_to_normal_and_stays_there() {
-    let mut app = in_map_mode();
-    app.on_key(esc(), 0);
-    assert_eq!(app.mode(), Mode::Normal);
-    app.on_key(esc(), 1);
-    app.on_key(esc(), 2);
-    assert_eq!(app.mode(), Mode::Normal, "Esc never re-enters MAP mode");
-}
-
-#[test]
-fn map_mode_to_command_and_to_insert_goes_through_normal() {
-    let mut app = in_map_mode();
-    app.on_key(key(':'), 0);
-    assert_eq!(app.mode(), Mode::Command);
-    app.on_key(esc(), 1);
-    assert_eq!(app.mode(), Mode::Normal);
-    app.on_key(key('i'), 2);
-    assert_eq!(app.mode(), Mode::Insert);
-    app.on_key(esc(), 3);
-    assert_eq!(app.mode(), Mode::Normal);
-}
-
-#[test]
-fn map_mode_cannot_be_entered_without_a_map() {
-    let mut app = app_with(world());
-    // `<leader>v` is "back to the map"; with no map open it does nothing.
-    type_keys(&mut app, " v");
-    assert_eq!(app.mode(), Mode::Normal);
 }
 
 #[test]

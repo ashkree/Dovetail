@@ -166,7 +166,7 @@ fn choosing_a_runnable_entry_runs_it() {
 fn choosing_an_entry_that_works_elsewhere_only_closes() {
     let mut app = app_with(world());
     run_command(&mut app, "keys");
-    type_keys(&mut app, "MapZoomIn");
+    type_keys(&mut app, "InboxAllow");
     app.on_key(enter(), 2_000);
     assert!(app.take_commands().is_empty());
     assert_eq!(app.mode(), Mode::Normal);

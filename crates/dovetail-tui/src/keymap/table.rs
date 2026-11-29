@@ -184,7 +184,6 @@ const fn bind(mode: Mode, scope: Scope, keys: &'static str, action: Action) -> B
 }
 
 const N: Mode = Mode::Normal;
-const M: Mode = Mode::Map;
 const G: Scope = Scope::Global;
 const TREE: Scope = Scope::Buffer(BufferKind::Tree);
 const INBOX: Scope = Scope::Buffer(BufferKind::Inbox);
@@ -195,8 +194,6 @@ const INBOX_DETAIL: Scope = Scope::Buffer(BufferKind::InboxDetail);
 const CONVERSATION: Scope = Scope::Buffer(BufferKind::Conversation);
 const BOARD: Scope = Scope::Buffer(BufferKind::Board);
 const WORKTREES: Scope = Scope::Buffer(BufferKind::Worktrees);
-const MAP_SHELF: Scope = Scope::Buffer(BufferKind::MapShelf);
-const MAP_OUTLINE: Scope = Scope::Buffer(BufferKind::MapOutline);
 const SIDE_PANEL: Scope = Scope::Buffer(BufferKind::SidePanel);
 const LIBRARY: Scope = Scope::Buffer(BufferKind::Library);
 const READER: Scope = Scope::Buffer(BufferKind::Reader);
@@ -226,7 +223,6 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<C-c>", Action::QuitOnRepeat),
     bind(Mode::Insert, G, "<C-c>", Action::QuitOnRepeat),
     bind(Mode::Command, G, "<C-c>", Action::QuitOnRepeat),
-    bind(M, G, "<C-c>", Action::QuitOnRepeat),
     bind(N, G, "i", Action::EnterInsert),
     bind(N, G, "<leader>c", Action::FocusCoordinator),
     bind(N, G, "<leader><Tab>", Action::AlternateAgent),
@@ -241,9 +237,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader>m", Action::ShowMessages),
     bind(N, G, "<leader>b", Action::ShowBoard),
     bind(N, G, "<leader>g", Action::ShowWorktrees),
-    bind(N, G, "<leader>M", Action::ShowMaps),
     bind(N, G, "<leader>R", Action::ListResearch),
-    bind(N, G, "<leader>v", Action::MapMode),
     bind(N, G, "<leader>sn", Action::NewSlice),
     bind(N, G, "<leader>sq", Action::NewSideChat),
     bind(N, G, "<leader>?", Action::ToggleSidePanel),
@@ -385,48 +379,6 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, WORKTREES, "e", Action::WorktreeEdit),
     bind(N, WORKTREES, "c", Action::WorktreeCopyPath),
     bind(N, WORKTREES, "X", Action::WorktreeRemove),
-    // Maps (M15e): the shelf opens a map in the outline; `o` folds a group, `f` switches the
-    // flow, `]]`/`[[` walk its steps. Esc goes outline -> shelf -> conversation.
-    bind(N, MAP_SHELF, "<Esc>", Action::BackToConversation),
-    bind(N, MAP_SHELF, "<CR>", Action::MapOpen),
-    bind(N, MAP_OUTLINE, "<Esc>", Action::BackToConversation),
-    bind(N, MAP_OUTLINE, "o", Action::MapToggleFold),
-    bind(N, MAP_OUTLINE, "f", Action::MapNextFlow),
-    bind(N, MAP_OUTLINE, "]]", Action::MapNextStep),
-    bind(N, MAP_OUTLINE, "[[", Action::MapPrevStep),
-    // MAP mode (decisions 23f, 23g, 24): the map fills the screen. `hjkl` select the nearest
-    // node that way, `Tab`/`Shift-Tab` follow connections, `Enter` drills into a group and
-    // `Backspace` comes back up, `n`/`p` walk the flow and `f` switches it, `+ - 0` zoom,
-    // `Ctrl-hjkl` pan (B2), `v` shows or hides the outline, `u` asks for a redraw (23h).
-    // `c` (comments) is v1.1 and `s` stays unbound (B6).
-    bind(M, G, "<Esc>", Action::LeaveMapMode),
-    bind(M, G, ":", Action::EnterCommand),
-    bind(M, G, "h", Action::MapSelectLeft),
-    bind(M, G, "j", Action::MapSelectDown),
-    bind(M, G, "k", Action::MapSelectUp),
-    bind(M, G, "l", Action::MapSelectRight),
-    bind(M, G, "<Left>", Action::MapSelectLeft),
-    bind(M, G, "<Down>", Action::MapSelectDown),
-    bind(M, G, "<Up>", Action::MapSelectUp),
-    bind(M, G, "<Right>", Action::MapSelectRight),
-    bind(M, G, "<Tab>", Action::MapFollow),
-    bind(M, G, "<S-Tab>", Action::MapFollowBack),
-    bind(M, G, "<CR>", Action::MapDrillIn),
-    bind(M, G, "<BS>", Action::MapDrillOut),
-    bind(M, G, "n", Action::MapNextStep),
-    bind(M, G, "p", Action::MapPrevStep),
-    bind(M, G, "f", Action::MapNextFlow),
-    bind(M, G, "+", Action::MapZoomIn),
-    // `=` is `+` without Shift on most keyboards.
-    bind(M, G, "=", Action::MapZoomIn),
-    bind(M, G, "-", Action::MapZoomOut),
-    bind(M, G, "0", Action::MapZoomFit),
-    bind(M, G, "<C-h>", Action::MapPanLeft),
-    bind(M, G, "<C-j>", Action::MapPanDown),
-    bind(M, G, "<C-k>", Action::MapPanUp),
-    bind(M, G, "<C-l>", Action::MapPanRight),
-    bind(M, G, "v", Action::MapToggleOutline),
-    bind(M, G, "u", Action::MapRedraw),
     // An inbox item in full goes back with Esc; the answer keys are in `INBOX_ANSWERS`.
     bind(N, INBOX_DETAIL, "<Esc>", Action::BackToConversation),
     // Modal confirm dialogs (driver switching).
@@ -971,49 +923,6 @@ mod tests {
             feed_all(&mut r, &map, &[G], "]]", 10),
             Resolved::Action(Action::GoBottom)
         );
-    }
-
-    #[test]
-    fn map_keys_resolve_in_their_own_buffers_only() {
-        let map = Keymap::default_map();
-        let shelf = [MAP_SHELF, G];
-        let outline = [MAP_OUTLINE, G];
-        let resolve = |scopes: &[Scope], text: &str| {
-            let mut r = Resolver::default();
-            feed_all(&mut r, &map, scopes, text, 0)
-        };
-        assert_eq!(
-            resolve(&[G], "<leader>M"),
-            Resolved::Action(Action::ShowMaps)
-        );
-        assert_eq!(
-            resolve(&[G], "<leader>R"),
-            Resolved::Action(Action::ListResearch)
-        );
-        assert_eq!(resolve(&shelf, "<CR>"), Resolved::Action(Action::MapOpen));
-        assert_eq!(
-            resolve(&outline, "o"),
-            Resolved::Action(Action::MapToggleFold)
-        );
-        assert_eq!(
-            resolve(&outline, "f"),
-            Resolved::Action(Action::MapNextFlow)
-        );
-        assert_eq!(
-            resolve(&outline, "]]"),
-            Resolved::Action(Action::MapNextStep)
-        );
-        assert_eq!(
-            resolve(&outline, "[["),
-            Resolved::Action(Action::MapPrevStep)
-        );
-        assert_eq!(
-            resolve(&outline, "<Esc>"),
-            Resolved::Action(Action::BackToConversation)
-        );
-        // Not leaked into other buffers.
-        assert_eq!(resolve(&shelf, "o"), Resolved::Unmatched);
-        assert_eq!(resolve(&TREE_SCOPES, "]]"), Resolved::Unmatched);
     }
 
     #[test]

@@ -151,8 +151,6 @@ impl App {
             // Side chats have no task.
             BufferKind::Activity
             | BufferKind::Messages
-            | BufferKind::MapShelf
-            | BufferKind::MapOutline
             | BufferKind::SidePanel
             | BufferKind::Tangents => None,
         }

@@ -9,7 +9,6 @@ use crate::design::{Preview, VariantSet};
 use crate::effort::Effort;
 use crate::inbox::InboxItem;
 use crate::journal::JournalState;
-use crate::map::MapSummary;
 use crate::model::ModelOption;
 use crate::project::ProjectSummary;
 use crate::research::ResearchSummary;
@@ -80,10 +79,6 @@ pub struct Snapshot {
     /// refresh).
     #[serde(default)]
     pub worktrees: Vec<WorktreeInfo>,
-    /// The map shelf: every map of the open project, most recently drawn first. Content is
-    /// fetched with [`crate::map::MapCommand::Load`].
-    #[serde(default)]
-    pub maps: Vec<MapSummary>,
     /// Each task's research (rounds, finding and source counts), for tasks that have any.
     /// Content is fetched with [`crate::research::ResearchCommand::Load`].
     #[serde(default)]

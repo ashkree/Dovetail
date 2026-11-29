@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/m4.rs
 expression: "render(&mut app, 100, 30)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                        │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                  │
 └─┌ Switch ─────────────────────────────────┐┌ Preview ──────────────────────────────────────────┐─┘
 ┌ │› slice                               4/5││ ◐ slice-4                                         │─┐
 │ │                                         ││ slice · dovetail/slice-4 · working                │ │

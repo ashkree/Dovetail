@@ -59,7 +59,7 @@ impl CanvasTool {
                         Some(r) if r.trim().is_empty() => Err(ToolError::Empty("reference")),
                         Some(_) => Ok(()),
                         None => Err(ToolError::BadCard(
-                            "a finding, source, decision, map or task card needs its `reference`: the id of what it points at",
+                            "a finding, source, decision or task card needs its `reference`: the id of what it points at",
                         )),
                     }
                 }
@@ -113,14 +113,13 @@ pub struct CanvasAddCard {
     /// it answers, in an options compare the option it is evidence for.
     #[serde(default)]
     pub under: Option<CardId>,
-    /// What the card is: `idea` or `question` with `text`, or `finding`, `source`, `decision`,
-    /// `map` or `task` with `reference`.
+    /// What the card is: `idea` or `question` with `text`, or `finding`, `source`, `decision`
+    /// or `task` with `reference`.
     pub kind: CardKind,
     /// The words of an idea or a question.
     #[serde(default)]
     pub text: String,
-    /// The id of what a finding, source, decision, map or task card points at (a map's id is
-    /// text; the others are numbers). It must exist.
+    /// The id of what a finding, source, decision or task card points at. It must exist.
     #[serde(default)]
     pub reference: Option<String>,
 }

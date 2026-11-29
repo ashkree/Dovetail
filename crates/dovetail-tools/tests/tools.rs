@@ -24,7 +24,7 @@ fn roundtrip<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(valu
 #[test]
 fn old_tool_names_parse_as_the_new_tools() {
     let renamed: Vec<_> = TOOLS.iter().filter(|t| t.old_name.is_some()).collect();
-    assert_eq!(renamed.len(), 12);
+    assert_eq!(renamed.len(), 11);
     for spec in renamed {
         let old = spec.old_name.unwrap_or_default();
         assert!(

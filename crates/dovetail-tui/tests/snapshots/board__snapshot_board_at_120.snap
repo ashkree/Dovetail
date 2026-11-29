@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/board.rs
 expression: "render(&mut app, 120, 34)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                                            │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ board · business · 4 open ──────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │

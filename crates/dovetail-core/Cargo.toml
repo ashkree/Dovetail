@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 dovetail-api.workspace = true
 dovetail-driver.workspace = true
-dovetail-maps.workspace = true
 dovetail-tools.workspace = true
 rusqlite.workspace = true
 rustix.workspace = true

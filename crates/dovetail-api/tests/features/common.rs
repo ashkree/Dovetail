@@ -12,10 +12,6 @@ use dovetail_api::effort::{
     Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus, WhereWasI,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion};
-use dovetail_api::map::{
-    Connection, Flow, FlowStep, Group, Lane, LaneId, Map, MapContent, MapId, MapKind, MapSummary,
-    Node, NodeId, NodeKind,
-};
 use dovetail_api::model::ReasoningEffort;
 use dovetail_api::research::{
     FindingId, FindingSummary, ResearchKind, ResearchListing, ResearchSummary, RoundSummary,
@@ -412,63 +408,6 @@ pub fn worktree_infos() -> Vec<WorktreeInfo> {
             ..base
         },
     ]
-}
-
-pub fn map_summary() -> MapSummary {
-    MapSummary {
-        id: MapId("checkout".into()),
-        title: "Checkout".into(),
-        kind: MapKind::Structure,
-        task: Some(TaskId(3)),
-        drawn_by: Some(id("slice-a")),
-        version: 2,
-        created_ms: 1_700_000_000_000,
-        updated_ms: 1_700_000_100_000,
-    }
-}
-
-pub fn sample_map() -> Map {
-    let node = |id: &str| Node {
-        id: NodeId(id.into()),
-        kind: NodeKind::Logic,
-        label: id.into(),
-        description: "d".into(),
-        file: Some("src/a.rs".into()),
-        pseudocode: Some("x = 1".into()),
-    };
-    Map {
-        id: MapId("checkout".into()),
-        version: 2,
-        content: MapContent {
-            title: "Checkout".into(),
-            kind: MapKind::Swimlane,
-            nodes: vec![node("a"), node("b")],
-            groups: vec![Group {
-                parent: NodeId("a".into()),
-                children: vec![NodeId("b".into())],
-            }],
-            connections: vec![Connection {
-                from: NodeId("a".into()),
-                to: NodeId("b".into()),
-                label: "calls".into(),
-            }],
-            flows: vec![Flow {
-                name: "f".into(),
-                steps: vec![FlowStep {
-                    node: NodeId("b".into()),
-                    connection: Some(0),
-                    arrow: Some("calls".into()),
-                    note: "n".into(),
-                    lane: Some(LaneId("l".into())),
-                }],
-            }],
-            lanes: vec![Lane {
-                id: LaneId("l".into()),
-                label: "L".into(),
-                node: Some(NodeId("api".into())),
-            }],
-        },
-    }
 }
 
 pub fn research_summary() -> ResearchSummary {

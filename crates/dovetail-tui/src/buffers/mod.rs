@@ -4,13 +4,11 @@
 pub mod chat;
 pub mod inbox;
 mod list;
-pub mod maps;
 pub mod reading;
 pub mod tasks;
 
 pub(crate) use tasks::task_research::blocking_round;
 
-use dovetail_api::visual::map::MapId;
 use dovetail_api::{
     Command, Snapshot,
     activity::inbox::InboxId,
@@ -33,9 +31,6 @@ pub use inbox::inbox_detail::InboxDetailBuffer;
 pub use inbox::list::{InboxBuffer, ordered as inbox_order};
 pub(crate) use inbox::list::{input_summary, tangents_title, unfiled_title};
 pub(crate) use list::ListCursor;
-pub use maps::map_canvas::Canvas as MapCanvas;
-pub use maps::map_outline::{MapOutlineBuffer, MouseKind as MapMouse, Reaction as MapReaction};
-pub use maps::map_shelf::MapShelfBuffer;
 pub use reading::ask::{AskBuffer, ask_agent};
 pub use reading::library::{self, LibraryBuffer};
 pub use reading::reader::{self, ReadTarget, ReaderBuffer};
@@ -101,8 +96,6 @@ pub enum Effect {
     OpenTask(TaskId),
     /// Show an inbox item in full.
     OpenInboxItem(InboxId),
-    /// Fetch a map and show it in the outline.
-    OpenMap(MapId),
     /// Fetch a research document of a task and read it in the task detail.
     OpenResearch {
         /// The task.
@@ -221,10 +214,6 @@ pub struct Buffers {
     pub board: BoardBuffer,
     /// The worktree view.
     pub worktrees: WorktreesBuffer,
-    /// The map shelf.
-    pub map_shelf: MapShelfBuffer,
-    /// One map as an outline.
-    pub map_outline: MapOutlineBuffer,
     /// The side panel: side chats beside the conversation.
     pub panel: SidePanelBuffer,
     /// Reading mode's library.
@@ -250,8 +239,6 @@ impl Buffers {
             messages: MessagesBuffer::default(),
             board: BoardBuffer::default(),
             worktrees: WorktreesBuffer::default(),
-            map_shelf: MapShelfBuffer::default(),
-            map_outline: MapOutlineBuffer::default(),
             panel: SidePanelBuffer::default(),
             library: LibraryBuffer::default(),
             reader: ReaderBuffer::default(),
@@ -272,8 +259,6 @@ impl Buffers {
             BufferKind::Messages => &mut self.messages,
             BufferKind::Board => &mut self.board,
             BufferKind::Worktrees => &mut self.worktrees,
-            BufferKind::MapShelf => &mut self.map_shelf,
-            BufferKind::MapOutline => &mut self.map_outline,
             BufferKind::SidePanel => &mut self.panel,
             BufferKind::Library => &mut self.library,
             BufferKind::Reader => &mut self.reader,

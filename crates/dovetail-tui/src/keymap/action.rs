@@ -170,8 +170,6 @@ pub enum Action {
     /// Show the worktree view in the main region and refresh its data (or go back if it is
     /// showing).
     ShowWorktrees,
-    /// Show the map shelf in the main region (or go back if it is showing).
-    ShowMaps,
     /// Return the main region to the conversation.
     BackToConversation,
     /// Open the Activity or message item's agent.
@@ -257,55 +255,6 @@ pub enum Action {
     WorktreeCopyPath,
     /// Remove the selected worktree by archiving its slice; asks first if work is unsaved.
     WorktreeRemove,
-    // --- maps ---
-    /// Open the selected shelf map in the outline.
-    MapOpen,
-    /// Fold or unfold the selected group in the outline.
-    MapToggleFold,
-    /// Show the map's next flow.
-    MapNextFlow,
-    /// Select the node of the flow's next step.
-    MapNextStep,
-    /// Select the node of the flow's previous step.
-    MapPrevStep,
-    /// Enter MAP mode on the map in the main region (`<leader>v`, decision 23f).
-    MapMode,
-    /// Leave MAP mode; the map stays open.
-    LeaveMapMode,
-    /// MAP mode `h`: the nearest node to the left on the canvas.
-    MapSelectLeft,
-    /// MAP mode `j`: the nearest node below (the next row in the outline alone).
-    MapSelectDown,
-    /// MAP mode `k`: the nearest node above (the previous row in the outline alone).
-    MapSelectUp,
-    /// MAP mode `l`: the nearest node to the right.
-    MapSelectRight,
-    /// MAP mode `Tab`: follow the selected node's first outgoing connection.
-    MapFollow,
-    /// MAP mode `Shift-Tab`: follow its first incoming connection back.
-    MapFollowBack,
-    /// MAP mode `Enter`: drill into the selected group.
-    MapDrillIn,
-    /// MAP mode `Backspace`: back up a level.
-    MapDrillOut,
-    /// MAP mode `+`: zoom in.
-    MapZoomIn,
-    /// MAP mode `-`: zoom out.
-    MapZoomOut,
-    /// MAP mode `0`: fit the whole map.
-    MapZoomFit,
-    /// MAP mode `Ctrl-h`: pan left.
-    MapPanLeft,
-    /// MAP mode `Ctrl-j`: pan down.
-    MapPanDown,
-    /// MAP mode `Ctrl-k`: pan up.
-    MapPanUp,
-    /// MAP mode `Ctrl-l`: pan right.
-    MapPanRight,
-    /// MAP mode `v`: show or hide the outline beside the canvas.
-    MapToggleOutline,
-    /// MAP mode `u`: ask the coordinator to redraw the map from the current code (23h).
-    MapRedraw,
     // --- inbox ---
     /// Allow a permission request once.
     InboxAllow,
@@ -351,8 +300,6 @@ pub enum Group {
     Projects,
     /// Reading mode, citations and tangents.
     Reading,
-    /// Maps.
-    Maps,
     /// Answering the inbox.
     Inbox,
     /// The app itself: quitting, the day, upgrades, help.
@@ -370,7 +317,6 @@ impl Group {
             Group::Tasks => "Tasks",
             Group::Projects => "Projects",
             Group::Reading => "Reading",
-            Group::Maps => "Maps",
             Group::Inbox => "Inbox",
             Group::App => "App",
         }
@@ -470,7 +416,6 @@ registry! {
     ShowMessages: Views, "message timeline";
     ShowBoard: Views, "task board";
     ShowWorktrees: Views, "worktrees";
-    ShowMaps: Views, "maps";
     BackToConversation: Views, "back to the conversation";
     FeedOpen: Views, "open the item's agent";
     NewSlice: Agents, "start a slice (name, then brief)";
@@ -509,30 +454,6 @@ registry! {
     WorktreeEdit: Views, "worktrees: open in the editor";
     WorktreeCopyPath: Views, "worktrees: copy the path";
     WorktreeRemove: Views, "worktrees: remove (archives the slice)";
-    MapOpen: Maps, "open the map";
-    MapToggleFold: Maps, "fold or unfold the group";
-    MapNextFlow: Maps, "next flow";
-    MapNextStep: Maps, "next step of the flow";
-    MapPrevStep: Maps, "previous step of the flow";
-    MapMode: Maps, "MAP mode: the map full screen";
-    LeaveMapMode: Maps, "leave MAP mode";
-    MapSelectLeft: Maps, "select the node to the left";
-    MapSelectDown: Maps, "select the node below";
-    MapSelectUp: Maps, "select the node above";
-    MapSelectRight: Maps, "select the node to the right";
-    MapFollow: Maps, "follow the first outgoing connection";
-    MapFollowBack: Maps, "follow the first incoming connection";
-    MapDrillIn: Maps, "drill into the group";
-    MapDrillOut: Maps, "back up a level";
-    MapZoomIn: Maps, "zoom in";
-    MapZoomOut: Maps, "zoom out";
-    MapZoomFit: Maps, "fit the whole map";
-    MapPanLeft: Maps, "pan left";
-    MapPanDown: Maps, "pan down";
-    MapPanUp: Maps, "pan up";
-    MapPanRight: Maps, "pan right";
-    MapToggleOutline: Maps, "show or hide the outline";
-    MapRedraw: Maps, "ask for the map to be redrawn";
     InboxAllow: Inbox, "allow once";
     InboxAllowAlways: Inbox, "allow and add the offered rule";
     InboxDeny: Inbox, "deny";

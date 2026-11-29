@@ -682,7 +682,6 @@ impl Core {
             Command::Status(cmd) => self.handle_status_command(cmd),
             Command::Canvas(cmd) => self.handle_canvas_command(cmd).await,
             Command::Design(cmd) => self.handle_design_command(cmd).await,
-            Command::Map(cmd) => self.handle_map_command(cmd).await,
             Command::Research(cmd) => self.handle_research_command(cmd).await,
             Command::Library(cmd) => self.handle_library_command(cmd).await,
             Command::Worktree(cmd) => self.handle_worktree_command(cmd),
@@ -837,7 +836,6 @@ impl Core {
             tasks,
             research,
             decisions: self.db.load_decisions().await?,
-            maps: self.db.load_maps().await?,
             agents: self.agents.rows.values().map(|r| r.agent.clone()).collect(),
             inbox: self
                 .activity

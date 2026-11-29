@@ -14,7 +14,7 @@ pub mod visual;
 // `dovetail_tools::task::ListTasks` as well as `dovetail_tools::tracking::task::ListTasks`.
 pub use agents::report;
 pub use tracking::{coordination, project, task};
-pub use visual::{canvas, design, map};
+pub use visual::{canvas, design};
 
 pub use catalog::{
     Role, Suite, TOOLS, ToolSpec, deprecated_alias, deprecation_note, tool_spec, tools_in,
@@ -27,7 +27,6 @@ use serde::{Deserialize, Serialize};
 use canvas::CanvasTool;
 use coordination::CoordinationTool;
 use design::DesignTool;
-use map::MapTool;
 use project::ProjectTool;
 use report::ReportTool;
 use research::ResearchTool;
@@ -51,8 +50,6 @@ pub enum Tool {
     Coordination(CoordinationTool),
     /// Tools in the `research` suite.
     Research(ResearchTool),
-    /// Tools in the `maps` suite.
-    Map(MapTool),
     /// Tools in the `canvas` suite.
     Canvas(CanvasTool),
     /// Tools in the `design` suite.
@@ -68,7 +65,6 @@ impl Tool {
             Tool::Project(t) => t.name(),
             Tool::Coordination(t) => t.name(),
             Tool::Research(t) => t.name(),
-            Tool::Map(t) => t.name(),
             Tool::Canvas(t) => t.name(),
             Tool::Design(t) => t.name(),
         }
@@ -117,7 +113,6 @@ impl Tool {
             }
             "research_propose" => Tool::Research(ResearchTool::Propose(args(name, arguments)?)),
             "research_get" => Tool::Research(ResearchTool::Get(args(name, arguments)?)),
-            "maps_draw" => Tool::Map(MapTool::Draw(args(name, arguments)?)),
             "canvas_add_block" => Tool::Canvas(CanvasTool::AddBlock(args(name, arguments)?)),
             "canvas_add_card" => Tool::Canvas(CanvasTool::AddCard(args(name, arguments)?)),
             "canvas_link_cards" => Tool::Canvas(CanvasTool::LinkCards(args(name, arguments)?)),
@@ -143,7 +138,6 @@ impl Tool {
             Tool::Project(t) => t.validate(role),
             Tool::Coordination(t) => t.validate(role),
             Tool::Research(t) => t.validate(role),
-            Tool::Map(t) => t.validate(role),
             Tool::Canvas(t) => t.validate(role),
             Tool::Design(t) => t.validate(role),
         }

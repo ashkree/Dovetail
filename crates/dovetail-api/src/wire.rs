@@ -15,7 +15,6 @@ use crate::feed::ActivityEvent;
 use crate::inbox::{InboxCommand, InboxEvent};
 use crate::journal::{JournalCommand, JournalEvent};
 use crate::library::{LibraryCommand, LibraryEvent};
-use crate::map::{MapCommand, MapEvent};
 use crate::mcp::{McpCommand, McpEvent};
 use crate::model::{ModelCommand, ModelEvent};
 use crate::project::{ProjectCommand, ProjectEvent};
@@ -97,8 +96,6 @@ pub enum Command {
     Worktree(WorktreeCommand),
     /// A command about projects.
     Project(ProjectCommand),
-    /// A command about maps.
-    Map(MapCommand),
     /// A command about research.
     Research(ResearchCommand),
     /// A command about the library.
@@ -136,8 +133,6 @@ pub enum Event {
     Status(StatusEvent),
     /// An event about decision logs.
     Decision(DecisionEvent),
-    /// An event about maps.
-    Map(MapEvent),
     /// An event about research.
     Research(ResearchEvent),
     /// An event about tangents.

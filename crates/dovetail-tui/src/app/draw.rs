@@ -34,9 +34,8 @@ impl App {
             return;
         }
         let screen = frame.area();
-        // MAP mode gives the map the whole width, as focus mode does the conversation; neither
-        // shows the tab row.
-        let full = self.focus_mode || self.mode == Mode::Map;
+        // Focus mode gives the conversation the whole width and hides the tab row.
+        let full = self.focus_mode;
         let mut areas = layout(screen, prompting, !full);
         if full {
             areas = areas.focused();
@@ -206,7 +205,6 @@ impl App {
             Mode::Normal => theme.mode_normal,
             Mode::Insert => theme.mode_insert,
             Mode::Command => theme.mode_command,
-            Mode::Map => theme.mode_map,
         };
         let snap = &self.snap;
         let mut left = vec![

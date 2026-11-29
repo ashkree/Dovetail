@@ -8,7 +8,6 @@
 #![warn(missing_docs)]
 
 mod browse;
-mod maps;
 mod research;
 mod rng;
 mod tangents;
@@ -51,7 +50,6 @@ use dovetail_api::{
     inbox::{InboxCommand, InboxEvent},
     journal::{JournalCommand, JournalEvent},
     library::{LibraryCommand, LibraryEvent},
-    map::{Map, MapCommand, MapEvent, MapId},
     mcp::{McpCommand, McpEvent},
     model::ModelCommand,
     project::ProjectCommand,
@@ -124,8 +122,6 @@ pub struct MockCore {
     mcp: Vec<dovetail_api::mcp::McpServer>,
     /// Tokens in each session's context, as the core counts them from the stream (M13c).
     context_tokens: BTreeMap<AgentId, u64>,
-    /// Each seeded map's content, latest version only, for [`MapCommand::Load`].
-    maps: BTreeMap<MapId, Map>,
     /// The seeded task's research content, for [`ResearchCommand::Load`].
     research: research::Research,
     /// Pages [`AppCommand::OpenExternal`] was asked to open, oldest first; the mock opens nothing.
@@ -158,10 +154,6 @@ impl MockCore {
             clipboard: VecDeque::new(),
             mcp: world::mcp_servers(),
             context_tokens: BTreeMap::new(),
-            maps: maps::seeded(config.start_ms)
-                .into_iter()
-                .map(|(_, map)| (map.id.clone(), map))
-                .collect(),
             research: research::seeded(config.start_ms),
             tangents: tangents::seeded(config.start_ms).1,
             opened: Vec::new(),
@@ -745,16 +737,6 @@ impl MockCore {
                     self.emit(Event::Worktree(WorktreeEvent::Upserted(info)));
                 }
             }
-            Command::Map(MapCommand::Load { id, version }) => match self.maps.get(&id) {
-                Some(map) if version.is_none_or(|v| v == map.version) => {
-                    self.emit(Event::Map(MapEvent::Loaded(map.clone())));
-                }
-                Some(map) => self.fail(format!(
-                    "the mock keeps only version {} of map {}",
-                    map.version, id.0
-                )),
-                None => self.fail(format!("there is no map {}", id.0)),
-            },
             Command::App(AppCommand::Resync) => self
                 .ready
                 .push_back(ServerMsg::Snapshot(self.state.trimmed())),

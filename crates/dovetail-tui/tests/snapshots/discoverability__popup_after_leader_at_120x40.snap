@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/discoverability.rs
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                                            │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
@@ -16,29 +16,29 @@ expression: screen
 │   ── coordinator · 10:08 ────────────────────────────────────────────   ││                                           │
 │                                                                         ││                                           │
 │   Told slice-4 to stay out of src/decision.rs until slice-7 hands it    ││                                           │
-│   back.                                                                 │┌ ␣ ────────────────────────────────────────┐
+│   back.                                                                 ││                                           │
+│                                                                         ││ y allow · d deny · r reply · x dismiss    │
+│                                                                         │└───────────────────────────────────────────┘
+│   ── You · 10:14 ────────────────────────────────────────────────────   │┌ ␣ ────────────────────────────────────────┐
 │                                                                         ││ Move                                      │
-│                                                                         ││ n   focus the inbox                       │
-│   ── You · 10:14 ────────────────────────────────────────────────────   ││ ␣   find any task, agent or inbox item    │
+│   What's blocking slice-7?                                              ││ n   focus the inbox                       │
+│                                                                         ││ ␣   find any task, agent or inbox item    │
 │                                                                         ││ Views                                     │
-│   What's blocking slice-7?                                              ││ z   focus mode: hide the side column      │
+│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ z   focus mode: hide the side column      │
 │                                                                         ││ a   activity feed                         │
-│                                                                         ││ m   message timeline                      │
-│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ b   task board                            │
+│   It needs a key. slice-7 can only reach the eval path with             ││ m   message timeline                      │
+│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ b   task board                            │
 │                                                                         ││ g   worktrees                             │
-│   It needs a key. slice-7 can only reach the eval path with             ││ M   maps                                  │
-│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ R   list tasks that have research         │
+│                                                                         ││ R   list tasks that have research         │
 │                                                                         ││ ?   show or hide the side chats           │
 │                                                                         ││ r   reading mode: library, reader and Ask │
 │                                                                         ││ Agents                                    │
 │                                                                         ││ c   show the coordinator                  │
 │                                                                         ││ ⇥   back to the previous agent            │
-│                                                                         ││ s…  +agents                               │
+│   ⠋ Mortising… 0s                                                       ││ s…  +agents                               │
 │                                                                         ││ Tasks                                     │
-│   ⠋ Mortising… 0s                                                       ││ t   capture a task                        │
-│                                                                         ││ Projects                                  │
-└─────────────────────────────────────────────────────────────────────────┘│ p…  +projects                             │
-┌ chat › coordinator ─────────────────────────────────────────────────────┐│ Maps                                      │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ v   MAP mode: the map full screen         │
+└─────────────────────────────────────────────────────────────────────────┘│ t   capture a task                        │
+┌ chat › coordinator ─────────────────────────────────────────────────────┐│ Projects                                  │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ p…  +projects                             │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business  ␣ …                                                                                         ctx 62%

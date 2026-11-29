@@ -34,15 +34,15 @@
 //!     "DOVETAIL_AGENT_ID": "<agent id>",
 //!     "DOVETAIL_SOCKET": "<$XDG_RUNTIME_DIR/dovetail/<project-id>.sock>",
 //!     "DOVETAIL_ROLE": "coordinator",
-//!     "DOVETAIL_SUITES": "core,tasks,project,coordination,research,maps"
+//!     "DOVETAIL_SUITES": "core,tasks,project,coordination,research"
 //!   }
 //! }}}
 //! ```
 //!
 //! With the server named `dovetail`, Claude Code sees the tools as `mcp__dovetail__<tool>`, each
-//! named `<suite>_<verb>` (`core_ask_user`, `tasks_create`, `maps_draw`; the table is
+//! named `<suite>_<verb>` (`core_ask_user`, `tasks_create`; the table is
 //! `dovetail_tools::TOOLS`). By default the coordinator gets every suite, slices Core,
-//! Coordination and Maps, and side chats Core.
+//! Coordination and Design, and side chats Core.
 //!
 //! For one release each renamed tool is also listed under its old name (`ask_user`), with an
 //! open schema and a description naming the new tool, so a resumed conversation that calls it

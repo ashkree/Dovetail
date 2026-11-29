@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/worktrees.rs
 expression: "render(&mut app, 120, 34)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                                            │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ worktrees · Dovetail · 3 · refreshing… ─────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ slice         branch               sync  changes  unpushed  PR  setup   ││ ▸ ⚠ inbox-keys  Bash · cargo test … 08:59 │

@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/layout_b.rs
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                                            │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ inbox item ─────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ? slice-4  Question  10:14                                              ││   ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:13 │

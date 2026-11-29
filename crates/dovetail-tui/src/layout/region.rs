@@ -28,10 +28,6 @@ pub enum BufferKind {
     Board,
     /// Slice worktrees with their sync, PR and setup state.
     Worktrees,
-    /// The shelf of maps, newest first.
-    MapShelf,
-    /// One map as an outline.
-    MapOutline,
     /// The side panel: side chats, one at a time, with a chat bar.
     SidePanel,
     /// Reading mode's library: projects, research, decisions and docs (ADR 0018).

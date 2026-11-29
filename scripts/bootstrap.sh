@@ -36,7 +36,7 @@ for f in "$repo_root"/config/roles/*.md; do
   fi
   # ADR 0016 renamed the tools (`ask_user` is `core_ask_user`, ...). The old names still answer
   # for one release, with a deprecation note; a prompt that still uses them needs --force.
-  if grep -qE '`(ask_user|report_status|log_decision|create_task|start_slice|add_project|draw_map)`' "$dest"; then
+  if grep -qE '`(ask_user|report_status|log_decision|create_task|start_slice|add_project)`' "$dest"; then
     warn "$(basename "$f") still names the old tools (ADR 0016); run scripts/bootstrap.sh --force to install the renamed ones"
   fi
 done
@@ -89,9 +89,9 @@ command -v git   >/dev/null && ok "$(git --version)"   || fail "git not found"
 command -v dvtl  >/dev/null && ok "dvtl (short name for dovetail)" || warn "dvtl not found on PATH (scripts/install.sh installs it next to dovetail)"
 command -v nvim  >/dev/null && ok "nvim (notes and worktree hand-off)" || warn "nvim not found (needed later for notes hand-off)"
 if [[ "${TERM:-}" == *kitty* || -n "${KITTY_WINDOW_ID:-}" ]]; then
-  ok "kitty detected (map image canvas available)"
+  ok "kitty detected (reading-mode figure graphics available)"
 else
-  warn "not running in kitty: maps fall back to the outline view"
+  warn "not running in kitty: reading-mode figures fall back to text"
 fi
 
 echo "Memory caps (systemd-run --user)"

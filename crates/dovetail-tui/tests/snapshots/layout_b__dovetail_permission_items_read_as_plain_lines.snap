@@ -8,7 +8,7 @@ expression: all
 │   ⚠ coordinator  start slice demo-… 10:15 │
 │                                           │
 ----
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────
 ┌ inbox item ─────────────────────────────────────────────────────────────┐
 │ ⚠ slice-7  Write  10:15                                                 │
@@ -23,7 +23,7 @@ expression: all
 │                                                                         │
 │                                                                         │
 ----
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────
 ┌ inbox item ─────────────────────────────────────────────────────────────┐
 │ ⚠ slice-4  Remove worktree  10:15                                       │
@@ -38,7 +38,7 @@ expression: all
 │                                                                         │
 │                                                                         │
 ----
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────
 ┌ inbox item ─────────────────────────────────────────────────────────────┐
 │ ⚠ coordinator  Start slice  10:15                                       │

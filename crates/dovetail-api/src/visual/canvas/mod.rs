@@ -93,8 +93,6 @@ pub enum CardKind {
     Decision,
     /// A question to answer; its words are in [`Card::text`].
     Question,
-    /// A map; shows its latest version (a reference).
-    Map,
     /// A task (a reference).
     Task,
 }
@@ -116,8 +114,6 @@ pub enum RefKind {
     Source,
     /// A row of `decisions`.
     Decision,
-    /// A row of `maps` (its id is text).
-    Map,
     /// A row of `tasks`.
     Task,
 }
@@ -129,13 +125,12 @@ impl RefKind {
             RefKind::Finding => CardKind::Finding,
             RefKind::Source => CardKind::Source,
             RefKind::Decision => CardKind::Decision,
-            RefKind::Map => CardKind::Map,
             RefKind::Task => CardKind::Task,
         }
     }
 }
 
-/// What a card points at: the kind of row and its id, as text because maps have text ids.
+/// What a card points at: the kind of row and its id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CardRef {
     /// Which table.
@@ -208,7 +203,7 @@ pub struct NewCard {
     pub block: Option<BlockId>,
     /// What it is. A reference's `kind` must match [`RefKind::card_kind`].
     pub kind: CardKind,
-    /// What it points at; required for a finding, source, decision, map or task card, and absent
+    /// What it points at; required for a finding, source, decision or task card, and absent
     /// for an idea or a question.
     #[serde(default)]
     pub reference: Option<CardRef>,

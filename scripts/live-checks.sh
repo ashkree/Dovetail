@@ -7,7 +7,7 @@
 #
 # Checks: driver, permissions, hook, resume, mcp, app (slices, messaging and archive run in app).
 # Not covered yet (suggested, by hand in `app`): research rounds and findings, tangents
-# (side chats), reading mode, maps, take-over, profiles.
+# (side chats), reading mode, take-over, profiles.
 # Everything uses separate XDG dirs under the scratch root, never your real Dovetail state, and
 # streams are recorded (DOVETAIL_RECORD_STREAMS=1) so new fixtures can be cut from them.
 # Each check prints PASS, FAIL or LOOK (needs your eyes). Logs stay in $ROOT for review.
@@ -117,13 +117,13 @@ check_mcp() {
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | DOVETAIL_ROLE=slice timeout 5 "$DT" mcp)"
   [[ "$out" == *core_ask_user* && "$out" != *project_start_slice* && "$out" != *project_add* \
     && "$out" != *'"start_slice"'* && "$out" != *tasks_* ]] \
-    && pass "mcp: a slice sees no coordinator tools (Core, Coordination, Maps)" || fail "mcp: $out"
+    && pass "mcp: a slice sees no coordinator tools (Core, Coordination, Design)" || fail "mcp: $out"
   # ADR 0016: for one release the old names are listed too, pointing at the new ones.
   [[ "$out" == *'"name":"ask_user"'* && "$out" == *'Call `core_ask_user` instead'* ]] \
     && pass "mcp: old names still listed as deprecated aliases" || fail "mcp: $out"
   out="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | DOVETAIL_ROLE=side-chat DOVETAIL_SUITES=core timeout 5 "$DT" mcp)"
-  [[ "$out" == *core_log_decision* && "$out" != *maps_draw* && "$out" != *research_* ]] \
+  [[ "$out" == *core_log_decision* && "$out" != *coordination_* && "$out" != *research_* ]] \
     && pass "mcp: a side chat sees Core only" || fail "mcp: $out"
   # Stdin stays open a moment: on end of input the bridge exits without waiting for its answer.
   out="$({ printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"core_report_status","arguments":{"status":"x"}}}'; sleep 1; } |

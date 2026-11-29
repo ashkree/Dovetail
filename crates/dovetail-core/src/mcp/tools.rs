@@ -147,7 +147,6 @@ impl Core {
             }
             Tool::Canvas(tool) => self.handle_canvas_tool(&agent, tool).await,
             Tool::Design(tool) => self.handle_design_tool(&agent, tool).await,
-            Tool::Map(tool) => self.handle_map_tool(&agent, tool).await,
             Tool::Research(tool) => self.handle_research_tool(&agent, tool).await,
             Tool::Project(ProjectTool::StartSlice(start)) => {
                 self.handle_start_slice_tool(&agent, start).await
@@ -201,11 +200,11 @@ mod tests {
             assert!(!Tool::allowed(name, slice), "{name}");
             assert!(Tool::allowed(name, coordinator), "{name}");
         }
-        for name in ["core_ask_user", "ask_user", "maps_draw", "draw_map"] {
+        for name in ["core_ask_user", "ask_user", "design_declare_variants"] {
             assert!(Tool::allowed(name, slice), "{name}");
         }
         let side_chat = Role::SideChat.default_suites();
         assert!(Tool::allowed("core_log_decision", side_chat));
-        assert!(!Tool::allowed("maps_draw", side_chat));
+        assert!(!Tool::allowed("design_declare_variants", side_chat));
     }
 }

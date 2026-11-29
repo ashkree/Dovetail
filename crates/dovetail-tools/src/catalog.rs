@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Role {
     /// The coordinator: every suite.
     Coordinator,
-    /// A slice: Core, Coordination, Maps and Design.
+    /// A slice: Core, Coordination and Design.
     Slice,
     /// A side chat: Core only (ADR 0011, ADR 0016).
     SideChat,
@@ -41,7 +41,7 @@ impl Role {
     pub fn default_suites(self) -> &'static [Suite] {
         match self {
             Role::Coordinator => Suite::ALL,
-            Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Maps, Suite::Design],
+            Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Design],
             Role::SideChat => &[Suite::Core],
             Role::Ask => &[],
         }
@@ -64,8 +64,6 @@ pub enum Suite {
     Coordination,
     /// Research rounds, reports and proposals (ADR 0015).
     Research,
-    /// Maps (decision 25).
-    Maps,
     /// The effort canvas: add a block, add a card (into a block or incoming), link two cards
     /// (ADR 0025, ADR 0027). Coordinator only for now.
     Canvas,
@@ -81,7 +79,6 @@ impl Suite {
         Suite::Project,
         Suite::Coordination,
         Suite::Research,
-        Suite::Maps,
         Suite::Canvas,
         Suite::Design,
     ];
@@ -94,7 +91,6 @@ impl Suite {
             Suite::Project => "project",
             Suite::Coordination => "coordination",
             Suite::Research => "research",
-            Suite::Maps => "maps",
             Suite::Canvas => "canvas",
             Suite::Design => "design",
         }
@@ -220,11 +216,6 @@ pub const TOOLS: &[ToolSpec] = &[
         name: "coordination_claim_criterion",
         suite: Suite::Coordination,
         old_name: None,
-    },
-    ToolSpec {
-        name: "maps_draw",
-        suite: Suite::Maps,
-        old_name: Some("draw_map"),
     },
     ToolSpec {
         name: "canvas_add_block",

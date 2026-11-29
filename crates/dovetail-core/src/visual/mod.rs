@@ -1,19 +1,13 @@
-//! Visual domain: canvas blocks/cards, design variants, slice previews, and map drawing.
+//! Visual domain: canvas blocks/cards, design variants, and slice previews.
 
 pub(crate) mod canvas;
 pub(crate) mod db;
 pub(crate) mod design;
-pub(crate) mod map;
 pub(crate) mod preview;
 
-use dovetail_api::Event;
 use dovetail_api::agents::agent::AgentId;
-use dovetail_api::visual::{
-    canvas::CanvasCommand,
-    design::DesignCommand,
-    map::{MapCommand, MapEvent},
-};
-use dovetail_tools::{SocketResponseBody, canvas::CanvasTool, design::DesignTool, map::MapTool};
+use dovetail_api::visual::{canvas::CanvasCommand, design::DesignCommand};
+use dovetail_tools::{SocketResponseBody, canvas::CanvasTool, design::DesignTool};
 
 use crate::engine::Core;
 
@@ -64,19 +58,6 @@ impl Core {
         }
     }
 
-    pub(crate) async fn handle_map_command(&mut self, command: MapCommand) {
-        match command {
-            MapCommand::Load { id, version } => match self.db.load_map(id.clone(), version).await {
-                Ok(Some(map)) => self.emit(Event::Map(MapEvent::Loaded(map))),
-                Ok(None) => self.fail(match version {
-                    Some(v) => format!("map {} has no version {v}", id.0),
-                    None => format!("there is no map {}", id.0),
-                }),
-                Err(e) => self.fail(e.to_string()),
-            },
-        }
-    }
-
     pub(crate) async fn handle_canvas_tool(
         &mut self,
         agent: &AgentId,
@@ -98,16 +79,6 @@ impl Core {
             DesignTool::DeclareVariants(declared) => {
                 self.declare_variants_tool(agent, declared).await
             }
-        }
-    }
-
-    pub(crate) async fn handle_map_tool(
-        &mut self,
-        agent: &AgentId,
-        tool: MapTool,
-    ) -> SocketResponseBody {
-        match tool {
-            MapTool::Draw(draw) => self.draw_map(agent, draw.0).await,
         }
     }
 }
