@@ -65,7 +65,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | [`dovetail-api`](../crates/dovetail-api/src/lib.rs) | The vocabulary between core and UI: `Snapshot`, `Event`, `Command`, `apply()`. Data only, no behaviour beyond `apply`. | nothing else |
 | [`dovetail-tools`](../crates/dovetail-tools/src/lib.rs) | The agent-to-core vocabulary: the MCP tool catalogue, role/suite gating, input validation, and unix-socket messages. Data and validation only. | api |
 | [`dovetail-driver`](../crates/dovetail-driver/src/lib.rs) | Runs Claude Code (`stream-json`) and `agy` (ACP JSON-RPC) behind `SessionDriver`, turns output into typed `DriverEvent`s, writes requests back, and probes usage (`SessionDriver::usage`). A fake driver replays recorded streams for tests. | api |
-| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver, maps |
+| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver |
 | [`dovetail-mock`](../crates/dovetail-mock/src/lib.rs) | A pretend core with scripted data. Hands out the same `CoreLink`, so the UI cannot tell. | api |
 | [`dovetail-tui`](../crates/dovetail-tui/src/lib.rs) | The terminal UI. Keeps its own snapshot, draws it, sends commands. Must not depend on `dovetail-tools`. | api only |
 | [`dovetail`](../crates/dovetail/src/main.rs) | The binary. With no subcommand it wires core and TUI together. Subcommands: `mcp` (bridge), `hook` (worktree), `add`, `login`, `upgrade`. | all |
@@ -159,12 +159,13 @@ Two files. All access goes through the DB thread: callers use typed methods such
 ```
  ~/.local/share/dovetail/
  ├── registry.db                      one for the machine
- │     projects (id, name, kind, repo_path, git_common_dir, last_opened_ms)
+ │     projects (id, name, account, working_dir, last_opened_ms)
+ │     repos (id, project_id, name, path, git_common_dir, root_commits, remotes)
  │
  └── projects/<id>/
        ├── state.db                   one per project
        ├── worktrees/<slice>/         slice checkouts
-       ├── journal/                   end-of-day files
+       ├── handoff.md                 the latest handoff, short-lived (ADR 0032)
        └── research/                  readable copies of findings
 ```
 
@@ -178,7 +179,7 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
         ├─◄ decisions ─◄ decision_evidence ─► findings / sources
         ├─◄ agents               (agents.task_id, may be empty)
         ├─◄ slice_queue          (slice starts waiting for a free place)
-        ├─◄ maps ─◄ map_versions
+        ├─◄ maps ─◄ map_versions   (legacy rows, unused since ADR 0032)
         ├─◄ research_rounds ─◄ findings ─◄ finding_sources ─► sources
         └─◄ reports
 
@@ -201,7 +202,7 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
 | `inbox_items` | One Needs-you item; `resolved_ms` is set when it is answered | [`storage/sessions.rs`](../crates/dovetail-core/src/storage/sessions.rs) |
 | `decisions` | One decision-log entry; never edited, only superseded | [`tracking/db/tasks.rs`](../crates/dovetail-core/src/tracking/db/tasks.rs) |
 | `research_rounds`, `findings`, `sources`, `reports` | Research: a round of subagents, what each reported, what each read, the written report | [`research/db.rs`](../crates/dovetail-core/src/research/db.rs) |
-| `maps`, `map_versions` | A drawn map and every version of it | [`visual/db/maps.rs`](../crates/dovetail-core/src/visual/db/maps.rs) |
+| `maps`, `map_versions` | Legacy: maps drawn before ADR 0032 dropped them; kept, never read | migration `0012_maps.sql` |
 
 **Example: one slice's footprint.** Starting slice `api-guest` on task 52 writes: one `agents` row (`id = slice-api-guest`, `task_id = 52`, `branch = dovetail/api-guest`), one `conversation_entries` row for its brief, one `activity` row "slice api-guest started", and sets `tasks.status` of 52 to `in_progress`.
 

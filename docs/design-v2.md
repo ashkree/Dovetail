@@ -44,7 +44,7 @@ TUI process (dovetail, also dvtl)
 ### Terms
 
 - **Home**: the first screen. It lists all projects, like the Google Docs file list. Entering a project opens its workspace. In the TUI it is a provisional start screen: `dvtl` opens it and `dvtl <project>` goes straight into a project (ADR 0030; the design session settles it).
-- **Project**: a named workspace. It holds any number of repos (including none) and one Claude account. It is not tied to a folder and is never found from the current folder.
+- **Project**: a named workspace. It holds one optional working directory, any number of repos (including none) and one Claude account (ADR 0031). Opening Dovetail in its working directory or one of its repos finds it; a moved repo is re-pointed, never re-registered (ADR 0033).
 - **Repo**: a git repository attached to a project.
 - **Account**: the Claude Code account a project's sessions run under (v1's "profile", ADR 0009).
 - **Effort**: one line of work in a project. It has a kind (feature, fix, cleanup, research, experiment), a defining question or goal, and acceptance criteria.
@@ -183,7 +183,7 @@ Question tree                  Options compare                 Free board
   - **Question tree**: the question at the root, sub-questions as branches, findings attached to the branch they answer. Unanswered branches stay visibly open.
   - **Options compare**: options as columns, criteria as rows, evidence cards in the cells.
   - **Free board**.
-- **Card kinds:** finding, source, idea, decision, question, map.
+- **Card kinds:** finding, source, idea, decision, question (maps dropped, ADR 0032).
 - Research output arrives as cards in an **incoming** strip. The agent adds and links cards but never moves the user's.
 - Each card has a button that inserts its identifier into the chat and attaches its content. Any chat reply can become a card.
 - Long reports keep a reading view. Findings are cards only.
@@ -211,8 +211,8 @@ ADR 0030 §7:
 
 | | |
 | --- | --- |
-| **Later** | Board, maps, daily review, tangents, side chats, take-over, worktree view, quick capture, cross-project inbox, Home counts. What TUI v1 already has keeps working meanwhile |
-| **Dropped** | Focus mode, message timeline, previews and declared variants |
+| **Later** | Tangents, side chats, take-over, quick capture, cross-project inbox, Home counts. What TUI v1 already has keeps working meanwhile |
+| **Dropped** | Focus mode, message timeline, previews and declared variants; the kanban board (replaced by the efforts tree), the worktree view, built-in maps and the daily review (ADR 0032) |
 | **Not built** | Provisions for messages from outside agents |
 
 ## 9. What v2 replaces, refines and keeps
@@ -225,19 +225,19 @@ ADR 0030 §7:
 | Decision 6a, pane model | Buffers, fixed layout, splits later | Settled in the TUI design session (ADR 0030 §7) |
 | Decision 6b, project focus | One active project | Home lists all projects: a provisional start screen in the TUI (ADR 0030) |
 | Decision 11, tasks | User tasks with agents under them; In progress when a slice starts, Done when the user marks it | Every task belongs to an effort; Dovetail sets status (To do → In progress → Review → Done); starting an agent needs a task; Now / Next / Later buckets dropped (ADR 0030) |
-| Decision 12, worktrees | Coordinator in the main checkout | Coordinator in the project's state folder with every repo attached; a slice works in exactly one repo |
+| Decision 12, worktrees | Coordinator in the main checkout | Coordinator in the project's working directory (or its state folder when none) with every repo attached; a slice works in exactly one repo, in `<repo>/.worktrees/` (ADRs 0031, 0034) |
 | Decision 15, layout B (+ ADR 0006, ADR 0008) | Conversation left, inbox over tree right | Binds the TUI as built; the design session settles the new main layout |
-| Decision 16, extra views | Board, worktree view, focus mode | Board and worktree view later; focus mode dropped |
+| Decision 16, extra views | Board, worktree view, focus mode | Board replaced by the full-screen efforts tree; worktree view dropped, its actions on slice rows (ADR 0032); focus mode dropped |
 | Decision 16a–c, readability | Terminal cells, 120-col column, transparent | Refined by ADR 0030 §5: kitty target, centred column, heading sizes, wide blocks scroll sideways, solid backgrounds on content panes |
-| Decision 17, daily cycle | Morning review, end-of-day | Later |
+| Decision 17, daily cycle | Morning review, end-of-day | Dropped; handoffs are internal and short-lived (ADR 0032) |
 | Decision 21, quick capture | `<leader>t`, `dovetail add`, Unsorted | Later; "Unsorted" is now an effort |
 | Decision 22, context fill / handoff | Coordinator writes a handoff | A fresh coordinator gets every effort's "where was I" card as its handoff |
-| Decision 23, visual maps | Kitty image canvas + outline | Later; a map can sit on a canvas as a card; maps and canvas stay separate models |
+| Decision 23, visual maps | Kitty image canvas + outline | Dropped; diagrams come from external tools such as Excalidraw MCP (ADR 0032) |
 | Message timeline (Decisions 3, 8; digest §8) | Planned buffer | Dropped |
-| ADR 0005, explicit projects, any folder | A project is a folder, found from the current folder | Project is a named workspace, never found from a folder; holds 0..n repos |
+| ADR 0005, explicit projects, any folder | A project is a folder, found from the current folder | Project is a named workspace with an optional working directory and 0..n repos, found from either (ADRs 0031, 0033) |
 | ADR 0009, profiles | A profile per project | Same mechanism, now called the project's **account** |
 | ADR 0011, side chats; ADR 0017, tangents | Built in the TUI | Later |
-| ADR 0012, end-of-day handoff | | Later (daily review) |
+| ADR 0012, end-of-day handoff | | Dropped: the daily journal is retired; `:handoff` and driver-switch handoffs stay internal (ADR 0032) |
 | ADR 0013, focus mode | | Dropped |
 | ADR 0015, research capture | Research-only project kind; finding = raw report | Research output arrives as canvas cards; long reports keep a reading view; project kind see Open points |
 | ADR 0018, reading mode | TUI layout preset | TUI readability per ADR 0030 §5; long reading goes to the reader page (§7) |
@@ -288,7 +288,7 @@ tasks ◄── agents.task_id              (nullable)
       ◄── findings.task_id            (+ round_id)
       ◄── reports.task_id
       ◄── decisions.task_id
-      ◄── maps.task_id                (nullable)
+      ◄── maps.task_id                (legacy rows, ADR 0032)
 conversation_entries (agent_id, …)    ─┐ only agent_id: a chat line does not
 inbox_items          (agent_id, …)    ─┘ know which line of work it belongs to
 ```
@@ -348,7 +348,7 @@ chat line ── effort_id 7 ──► shows in the "Payment providers" thread
 
 ### Design choices
 
-1. **Cards point, they do not copy.** A card points at a row (finding, source, decision, map, task) through `ref_id`. Only ideas and questions, which exist nowhere else, keep their own `text`.
+1. **Cards point, they do not copy.** A card points at a row (finding, source, decision, task) through `ref_id`. Only ideas and questions, which exist nowhere else, keep their own `text`.
 2. **Research stays attached to tasks.** A research effort holds one or more question tasks; rounds, findings and reports hang off those as today. No research data moves.
 3. **Migration adds, never converts.** Each project gets one "Unsorted" effort and every existing task gets its id. Existing chat lines get no tag and show under "All".
 
@@ -410,7 +410,7 @@ Not made yet. `AGENTS.md`, `docs/architecture.md`, `README.md` and `GLOSSARY.md`
 - Header: point to `docs/design-v2.md` as the baseline that wins.
 - §1 decision log: mark the replaced decisions from the table above.
 - §2 architecture diagram: the TUI hosting the core, the page server, `dovetail serve` last.
-- §7 data: project not tied to a folder; projects with 0..n repos; efforts; a project is no longer identified by a folder or git common dir (a repo may still be).
+- §7 data: a project with an optional working directory and 0..n repos (ADR 0031); efforts; a repo is identified by its git common dir and fingerprint, so a moved repo keeps its project (ADR 0033).
 - §8 coordination: slice reports through Dovetail's tools; message timeline dropped.
 - §10 UI essentials: Layout B replaced (pending the mock).
 - §12 roadmap: v2 release split.
