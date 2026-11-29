@@ -35,7 +35,7 @@ pub use reading::ask::{AskBuffer, ask_agent};
 pub use reading::library::{self, LibraryBuffer};
 pub use reading::reader::{self, ReadTarget, ReaderBuffer};
 pub use reading::tangents::TangentsBuffer;
-pub use tasks::board::{BoardBuffer, COLUMNS as BOARD_COLUMNS};
+pub use tasks::efforts_tree::EffortsTreeBuffer;
 pub use tasks::task_detail::{self, TaskDetailBuffer};
 pub use tasks::tree::{TreeBuffer, p_label};
 
@@ -209,8 +209,8 @@ pub struct Buffers {
     pub activity: ActivityBuffer,
     /// The message timeline.
     pub messages: MessagesBuffer,
-    /// The board.
-    pub board: BoardBuffer,
+    /// The efforts tree (ADR 0032 §3).
+    pub efforts: EffortsTreeBuffer,
     /// The side panel: side chats beside the conversation.
     pub panel: SidePanelBuffer,
     /// Reading mode's library.
@@ -234,7 +234,7 @@ impl Buffers {
             inbox_detail: InboxDetailBuffer::default(),
             activity: ActivityBuffer::default(),
             messages: MessagesBuffer::default(),
-            board: BoardBuffer::default(),
+            efforts: EffortsTreeBuffer::default(),
             panel: SidePanelBuffer::default(),
             library: LibraryBuffer::default(),
             reader: ReaderBuffer::default(),
@@ -253,7 +253,7 @@ impl Buffers {
             BufferKind::InboxDetail => &mut self.inbox_detail,
             BufferKind::Activity => &mut self.activity,
             BufferKind::Messages => &mut self.messages,
-            BufferKind::Board => &mut self.board,
+            BufferKind::Efforts => &mut self.efforts,
             BufferKind::SidePanel => &mut self.panel,
             BufferKind::Library => &mut self.library,
             BufferKind::Reader => &mut self.reader,

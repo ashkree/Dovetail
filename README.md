@@ -55,7 +55,7 @@ Modal, neovim-style, no mouse required (the mouse works in map mode).
 | `<leader>ss` | Telescope-style agent switcher with a live conversation preview |
 | `<leader><Tab>` | Toggle between the current agent and the previous one |
 | `<leader>s…` | Sessions: new slice, take over, interrupt, cycle permission mode |
-| `<leader>b` / `<leader>z` | Board / focus mode |
+| `<leader>e` / `<leader>z` | Efforts tree / focus mode |
 | `<leader>t` | Quick capture a task |
 | `<leader>/` | Search everything (v1.1) |
 | `<leader>v` | Enter map mode (full-screen map, mouse on) |

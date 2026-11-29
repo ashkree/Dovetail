@@ -24,8 +24,8 @@ pub enum BufferKind {
     Activity,
     /// The message timeline.
     Messages,
-    /// Tasks as a kanban, one column per status.
-    Board,
+    /// The efforts tree: efforts, their tasks and their agents, full width (ADR 0032 §3).
+    Efforts,
     /// The side panel: side chats, one at a time, with a chat bar.
     SidePanel,
     /// Reading mode's library: projects, research, decisions and docs (ADR 0018).

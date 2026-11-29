@@ -11,6 +11,10 @@ use dovetail_api::{
     },
     conversation::{ConversationEntry, ConversationTail, EntryId, EntryKind},
     decision::{Alternative, Decision, DecisionAuthor, DecisionId},
+    effort::{
+        Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus,
+        UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
+    },
     inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion},
     mcp::{McpServer, McpStatus, McpTool},
     model::{DriverKind, ModelOption, ReasoningEffort},
@@ -306,6 +310,23 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
     // Related both ways: the tree and the inbox keys are built side by side.
     tasks[0].related = vec![TaskId(2)];
     tasks[1].related = vec![TaskId(1)];
+    // Each task in an effort, serving one of its criteria; #4 serves none (the drift flag), and
+    // #8 is still Unsorted.
+    for (task, effort, criterion) in [
+        (1, LAYOUT_B, Some(1)),
+        (3, LAYOUT_B, Some(2)),
+        (4, LAYOUT_B, None),
+        (9, LAYOUT_B, Some(1)),
+        (2, INBOX_ANSWERS, Some(4)),
+        (5, INBOX_ANSWERS, Some(5)),
+        (6, SESSION_MEMORY, None),
+        (7, SESSION_MEMORY, None),
+        (10, SESSION_MEMORY, None),
+    ] {
+        let t = &mut tasks[task - 1];
+        t.effort = effort;
+        t.criterion = criterion.map(CriterionId);
+    }
 
     let mut coordinator = session(
         COORDINATOR,
@@ -561,8 +582,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         now_ms,
         project: Some(project.clone()),
         projects: vec![project, other, research, crate::tangents::project()],
-        // The mock has no efforts; every task reads as Unsorted.
-        efforts: Vec::new(),
+        efforts: efforts(),
         // Nor blocks or cards (ADR 0025): the terminal UI shows none.
         blocks: Vec::new(),
         cards: Vec::new(),
@@ -604,6 +624,106 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
     };
     snapshot.totals = totals_of(&snapshot);
     snapshot
+}
+
+const LAYOUT_B: EffortId = EffortId(2);
+const INBOX_ANSWERS: EffortId = EffortId(3);
+const SESSION_MEMORY: EffortId = EffortId(4);
+
+/// The seeded efforts: Unsorted, as every project has, then three lines of work in different
+/// states: criteria met, claimed and open; criteria all open; and research with none yet.
+fn efforts() -> Vec<Effort> {
+    let criterion =
+        |id: i64, effort: EffortId, text: &str, state, evidence: Option<&str>| Criterion {
+            id: CriterionId(id),
+            effort,
+            text: text.into(),
+            state,
+            evidence: evidence.map(str::to_owned),
+        };
+    let effort = |id: EffortId, name: &str, kind, goal: &str, criteria| Effort {
+        id,
+        name: name.into(),
+        kind,
+        question_or_goal: goal.into(),
+        status: EffortStatus::Open,
+        where_was_i: WhereWasI::default(),
+        criteria,
+    };
+    vec![
+        effort(
+            UNSORTED_EFFORT,
+            UNSORTED_EFFORT_NAME,
+            EffortKind::Cleanup,
+            "Tasks not sorted into an effort yet",
+            vec![],
+        ),
+        Effort {
+            where_was_i: WhereWasI {
+                last_done: "Bucket grouping merged (PR #1231)".into(),
+                waits_on_you: "Approve the claimed criterion".into(),
+                next_step: "Fuzzy picker over tasks and agents".into(),
+            },
+            ..effort(
+                LAYOUT_B,
+                "layout-b",
+                EffortKind::Feature,
+                "Conversation, inbox and task tree on one screen",
+                vec![
+                    criterion(
+                        1,
+                        LAYOUT_B,
+                        "Tasks group by bucket",
+                        CriterionState::Met,
+                        Some("PR #1231"),
+                    ),
+                    criterion(
+                        2,
+                        LAYOUT_B,
+                        "Any task or agent is two keys away",
+                        CriterionState::Claimed,
+                        Some("picker demo"),
+                    ),
+                    criterion(
+                        3,
+                        LAYOUT_B,
+                        "Long replies stay readable",
+                        CriterionState::Open,
+                        None,
+                    ),
+                ],
+            )
+        },
+        effort(
+            INBOX_ANSWERS,
+            "inbox-answers",
+            EffortKind::Feature,
+            "Answer every permission request and question from the keyboard",
+            vec![
+                criterion(
+                    4,
+                    INBOX_ANSWERS,
+                    "y A d D r x answer an item",
+                    CriterionState::Open,
+                    None,
+                ),
+                criterion(
+                    5,
+                    INBOX_ANSWERS,
+                    "A task can be captured in one line",
+                    CriterionState::Open,
+                    None,
+                ),
+            ],
+        ),
+        effort(
+            SESSION_MEMORY,
+            "session-memory",
+            EffortKind::Research,
+            "Which memory cap keeps six sessions under 16 GB?",
+            vec![],
+        ),
+    ]
 }
 
 /// The seeded side chat's answer.

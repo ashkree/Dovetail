@@ -162,8 +162,8 @@ pub enum Action {
     ShowActivity,
     /// Show the message timeline in the main region (or go back if it is showing).
     ShowMessages,
-    /// Show the board in the main region (or go back if it is showing).
-    ShowBoard,
+    /// Show the efforts tree in the main region (or go back if it is showing).
+    ShowEfforts,
     /// Return the main region to the conversation.
     BackToConversation,
     /// Open the Activity or message item's agent.
@@ -228,21 +228,13 @@ pub enum Action {
     TreeMoveUp,
     /// Archive the selected task.
     TaskArchive,
-    // --- board ---
-    /// Move the cursor to the column on the left, wrapping from the first to the last.
-    BoardColumnLeft,
-    /// Move the cursor to the column on the right, wrapping from the last to the first.
-    BoardColumnRight,
-    /// Move the selected card to the previous status (its column on the left).
-    BoardMoveCardLeft,
-    /// Move the selected card to the next status (its column on the right).
-    BoardMoveCardRight,
-    /// Move the selected card up within its column.
-    BoardCardUp,
-    /// Move the selected card down within its column.
-    BoardCardDown,
-    /// Open the selected card's task detail.
-    BoardOpen,
+    // --- efforts tree ---
+    /// Fold the selected node, or move to its parent when it is folded or has nothing to fold.
+    /// Where there is no parent, it focuses the region to the left, as `h` does elsewhere.
+    TreeCollapse,
+    /// Unfold the selected node, or step onto its first child when it is unfolded. On a leaf it
+    /// focuses the region to the right, as `l` does elsewhere.
+    TreeExpand,
     // --- slice worktree ---
     /// Open the focused slice's worktree in the editor, with the UI suspended.
     OpenSliceWorktree,
@@ -406,7 +398,7 @@ registry! {
     PickAny: Move, "find any task, agent or inbox item";
     ShowActivity: Views, "activity feed";
     ShowMessages: Views, "message timeline";
-    ShowBoard: Views, "task board";
+    ShowEfforts: Views, "efforts tree";
     BackToConversation: Views, "back to the conversation";
     FeedOpen: Views, "open the item's agent";
     NewSlice: Agents, "start a slice (name, then brief)";
@@ -435,13 +427,8 @@ registry! {
     TreeMoveDown: Tasks, "move the task down within Now";
     TreeMoveUp: Tasks, "move the task up within Now";
     TaskArchive: Tasks, "archive the task";
-    BoardColumnLeft: Tasks, "board: column to the left";
-    BoardColumnRight: Tasks, "board: column to the right";
-    BoardMoveCardLeft: Tasks, "board: move the card to the previous status";
-    BoardMoveCardRight: Tasks, "board: move the card to the next status";
-    BoardCardUp: Tasks, "board: move the card up";
-    BoardCardDown: Tasks, "board: move the card down";
-    BoardOpen: Tasks, "board: open the card's task";
+    TreeCollapse: Tasks, "fold, or go to the parent";
+    TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";
     CopySliceWorktreePath: Agents, "copy the slice's worktree path";
     InboxAllow: Inbox, "allow once";

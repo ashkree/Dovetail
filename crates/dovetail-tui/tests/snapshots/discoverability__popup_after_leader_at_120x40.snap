@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/discoverability.rs
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣R research · ␣r reading                                                                     │
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
@@ -28,7 +28,7 @@ expression: screen
 │                                                                         ││ z   focus mode: hide the side column      │
 │   It needs a key. slice-7 can only reach the eval path with             ││ a   activity feed                         │
 │   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ m   message timeline                      │
-│                                                                         ││ b   task board                            │
+│                                                                         ││ e   efforts tree                          │
 │                                                                         ││ R   list tasks that have research         │
 │                                                                         ││ ?   show or hide the side chats           │
 │                                                                         ││ r   reading mode: library, reader and Ask │

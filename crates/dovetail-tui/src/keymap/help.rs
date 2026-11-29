@@ -246,7 +246,7 @@ fn commands_of(action: Action) -> impl Iterator<Item = &'static str> {
         .map(|&(name, _)| name)
 }
 
-/// Where else the action has keys: `Board: H`, `typing: <C-v>`.
+/// Where else the action has keys: `Efforts: h`, `typing: <C-v>`.
 fn keys_elsewhere(map: &Keymap, scopes: &[Scope], action: Action) -> Vec<String> {
     map.bindings_of(action)
         .into_iter()
@@ -359,8 +359,8 @@ mod tests {
         let rows = rows(&[Scope::Global], "<leader>");
         let s = rows.iter().find(|r| r.keys == "s…").expect("an s group");
         assert_eq!(s.text, "+agents");
-        let board = rows.iter().find(|r| r.keys == "b").expect("board");
-        assert_eq!(board.text, Action::ShowBoard.describe());
+        let efforts = rows.iter().find(|r| r.keys == "e").expect("efforts");
+        assert_eq!(efforts.text, Action::ShowEfforts.describe());
     }
 
     #[test]

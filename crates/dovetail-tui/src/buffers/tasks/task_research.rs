@@ -244,7 +244,7 @@ impl Section {
     }
 }
 
-fn counts(summary: &ResearchSummary) -> String {
+pub(crate) fn counts(summary: &ResearchSummary) -> String {
     let rounds = summary.rounds.iter().filter(|r| !r.queued).count();
     let mut out = format!(
         "{rounds} round{} · {} finding{} · {} source{}",

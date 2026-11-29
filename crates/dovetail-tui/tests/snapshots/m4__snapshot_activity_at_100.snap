@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/m4.rs
 expression: "render(&mut app, 100, 24)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣R research · ␣r reading                                                 │
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ activity · today ────────────────────────────────────────┐┌ inbox ───────────────────────────────┐
 │ 10:10  ·   morning review applied                        ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
