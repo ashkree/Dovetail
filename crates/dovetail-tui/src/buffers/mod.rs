@@ -38,7 +38,6 @@ pub use reading::tangents::TangentsBuffer;
 pub use tasks::board::{BoardBuffer, COLUMNS as BOARD_COLUMNS};
 pub use tasks::task_detail::{self, TaskDetailBuffer};
 pub use tasks::tree::{TreeBuffer, p_label};
-pub use tasks::worktrees::WorktreesBuffer;
 
 use crate::keymap::Action;
 use crate::layout::region::BufferKind;
@@ -212,8 +211,6 @@ pub struct Buffers {
     pub messages: MessagesBuffer,
     /// The board.
     pub board: BoardBuffer,
-    /// The worktree view.
-    pub worktrees: WorktreesBuffer,
     /// The side panel: side chats beside the conversation.
     pub panel: SidePanelBuffer,
     /// Reading mode's library.
@@ -238,7 +235,6 @@ impl Buffers {
             activity: ActivityBuffer::default(),
             messages: MessagesBuffer::default(),
             board: BoardBuffer::default(),
-            worktrees: WorktreesBuffer::default(),
             panel: SidePanelBuffer::default(),
             library: LibraryBuffer::default(),
             reader: ReaderBuffer::default(),
@@ -258,7 +254,6 @@ impl Buffers {
             BufferKind::Activity => &mut self.activity,
             BufferKind::Messages => &mut self.messages,
             BufferKind::Board => &mut self.board,
-            BufferKind::Worktrees => &mut self.worktrees,
             BufferKind::SidePanel => &mut self.panel,
             BufferKind::Library => &mut self.library,
             BufferKind::Reader => &mut self.reader,

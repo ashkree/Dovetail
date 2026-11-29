@@ -37,7 +37,6 @@ use dovetail_api::{
     agents::model::DriverKind,
     app::{AppCommand, AppEvent},
     apply,
-    code::worktree::WorktreeCommand,
     research::{ResearchCommand, ResearchEvent},
     tracking::decision::DecisionCommand,
     tracking::project::{ProjectCommand, ProjectEvent},
@@ -324,7 +323,7 @@ impl App {
         std::mem::take(&mut self.outbox)
     }
 
-    /// A command that must run with the terminal lent out (`e` in the worktree view,
+    /// A command that must run with the terminal lent out (`e` on a slice row,
     /// `<leader>st`). The loop
     /// lets go of the terminal (alternate screen, raw mode, key reading) and then sends it; from
     /// here until [`AppEvent::TerminalReturned`] arrives, [`App::terminal_away`] is true.
@@ -468,9 +467,6 @@ impl App {
                     && self.buffers.task_detail.task() == Some(summary.task)
                 {
                     self.request_research_listing(summary.task);
-                }
-                if let Some(note) = self.buffers.worktrees.on_event(&event) {
-                    self.note = Some(note);
                 }
                 if self.pending.awaiting_lend {
                     match &event {
@@ -1138,17 +1134,19 @@ impl App {
             Action::ShowActivity => self.toggle_main(BufferKind::Activity),
             Action::ShowMessages => self.toggle_main(BufferKind::Messages),
             Action::ShowBoard => self.toggle_main(BufferKind::Board),
-            // A research project has no repo, so no worktree view: one line says why.
-            Action::ShowWorktrees if self.in_research_project() => {
-                self.note = Some("a research project has no repo, so no worktrees".into());
-            }
-            Action::ShowWorktrees => {
-                let opening = self.regions.buffer(RegionId::Main) != BufferKind::Worktrees;
-                self.toggle_main(BufferKind::Worktrees);
-                if opening {
-                    self.buffers.worktrees.begin_refresh(&self.snap);
-                    self.outbox
-                        .push(Command::Worktree(WorktreeCommand::Refresh));
+            Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
+                match self.focused_slice_worktree() {
+                    None => self.note = Some("no slice worktree here".into()),
+                    Some(path) if action == Action::OpenSliceWorktree => {
+                        self.apply_effect(Effect::OpenEditor(path));
+                    }
+                    Some(path) => {
+                        // A failure comes back as `CommandFailed`, which replaces the note.
+                        self.outbox.push(Command::App(AppCommand::Copy {
+                            text: path.display().to_string(),
+                        }));
+                        self.note = Some(format!("copied {}", path.display()));
+                    }
                 }
             }
             Action::BackToConversation => {
@@ -1321,7 +1319,6 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::ShowActivity
             | Action::ShowMessages
             | Action::ShowBoard
-            | Action::ShowWorktrees
             | Action::ToggleSidePanel
             | Action::NewSideChat
             | Action::NewTangent

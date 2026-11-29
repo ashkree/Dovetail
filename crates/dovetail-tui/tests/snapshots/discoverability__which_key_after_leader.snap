@@ -8,7 +8,6 @@ expression: "popup_text(&CONVERSATION, \"<leader>\")"
 [Views] a    activity feed
 [Views] m    message timeline
 [Views] b    task board
-[Views] g    worktrees
 [Views] R    list tasks that have research
 [Views] ?    show or hide the side chats
 [Views] r    reading mode: library, reader and Ask

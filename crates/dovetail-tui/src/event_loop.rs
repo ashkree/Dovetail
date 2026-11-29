@@ -5,7 +5,7 @@
 //! the timeout of a half-typed key sequence, or a usage-limit reset passing. With nothing
 //! changing it sleeps forever.
 //!
-//! **Lending the terminal** (`e` in the worktree view, [`AppCommand::OpenEditor`]; `<leader>st`,
+//! **Lending the terminal** (`e` on a slice row in the tree, [`AppCommand::OpenEditor`]; `<leader>st`,
 //! [`AppCommand::TakeOver`]). The input thread reads one key, hands it over, and waits for a go
 //! before reading the next, so it is never inside a read when a key asks for the terminal. If
 //! the key leaves a hand-off in the app ([`App::take_handoff`]), the loop sends the commands
@@ -516,13 +516,13 @@ mod tests {
         assert!(screen.contains("alpha from the core"), "{screen}");
     }
 
-    /// `e` in the worktree view lends the terminal to the core's editor and takes it back:
+    /// `e` on a slice row in the tree lends the terminal to the core's editor and takes it back:
     /// the terminal is released before `OpenEditor` goes out, the input thread reads no key
     /// while the editor runs, and the terminal is reclaimed (and the next key read) only once
     /// `TerminalReturned` arrives.
     #[test]
     fn e_lends_the_terminal_to_the_editor_and_takes_it_back() {
-        let (log, app) = press_on(&std::env::temp_dir(), &[' ', 'g', 'e']);
+        let (log, app) = press_on(&std::env::temp_dir(), &['l', 'j', 'e']);
         assert_eq!(
             log,
             ["release", "editor", "reclaim", "next key read"],
@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn e_on_a_missing_worktree_never_lets_go_of_the_terminal() {
         let missing = std::env::temp_dir().join("dovetail-no-such-worktree-4f1c");
-        let (log, app) = press_on(&missing, &[' ', 'g', 'e']);
+        let (log, app) = press_on(&missing, &['l', 'j', 'e']);
         assert_eq!(log, ["next key read"]);
         assert!(!app.terminal_away());
         assert_eq!(
@@ -674,13 +674,7 @@ mod tests {
         drive(&mut terminal, &mut app, &rx, &mut io, &clock).expect("loop");
         input.join().expect("input");
         core.join().expect("core");
-        let mut log = log.lock().expect("log").clone();
-        // The fake core logs on its own thread, so the refresh `␣g` sent may land anywhere;
-        // check it, then leave it out of the ordered steps.
-        if keys.contains(&'g') {
-            let refresh = log.iter().position(|l| l == "Worktree(Refresh)");
-            log.remove(refresh.expect("␣g asked for a refresh"));
-        }
+        let log = log.lock().expect("log").clone();
         (log, app)
     }
 

@@ -193,7 +193,6 @@ const DETAIL: Scope = Scope::Buffer(BufferKind::TaskDetail);
 const INBOX_DETAIL: Scope = Scope::Buffer(BufferKind::InboxDetail);
 const CONVERSATION: Scope = Scope::Buffer(BufferKind::Conversation);
 const BOARD: Scope = Scope::Buffer(BufferKind::Board);
-const WORKTREES: Scope = Scope::Buffer(BufferKind::Worktrees);
 const SIDE_PANEL: Scope = Scope::Buffer(BufferKind::SidePanel);
 const LIBRARY: Scope = Scope::Buffer(BufferKind::Library);
 const READER: Scope = Scope::Buffer(BufferKind::Reader);
@@ -236,7 +235,6 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader>a", Action::ShowActivity),
     bind(N, G, "<leader>m", Action::ShowMessages),
     bind(N, G, "<leader>b", Action::ShowBoard),
-    bind(N, G, "<leader>g", Action::ShowWorktrees),
     bind(N, G, "<leader>R", Action::ListResearch),
     bind(N, G, "<leader>sn", Action::NewSlice),
     bind(N, G, "<leader>sq", Action::NewSideChat),
@@ -359,6 +357,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, TREE, "J", Action::TreeMoveDown),
     bind(N, TREE, "K", Action::TreeMoveUp),
     bind(N, TREE, "dd", Action::TaskArchive),
+    // On a slice row `e` opens its worktree (the tree resolves the row kind); `y` copies its path.
+    bind(N, TREE, "y", Action::CopySliceWorktreePath),
     // Board (task #22, decided 2026-11-09): `Tab`/`Shift-Tab` move between columns, `H`/`L`
     // move the card to the previous or next status, `<`/`>` move it up or down its column.
     // `h`/`l` stay region focus (B2).
@@ -372,13 +372,6 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, BOARD, "<CR>", Action::BoardOpen),
     bind(N, BOARD, "a", Action::QuickCapture),
     bind(N, BOARD, "s", Action::TaskCycleStatus),
-    // Worktree view (the brief's "Worktrees"): Enter opens the session, `e` the editor, `c`
-    // copies the path, `X` removes (asking first if work is unpushed).
-    bind(N, WORKTREES, "<Esc>", Action::BackToConversation),
-    bind(N, WORKTREES, "<CR>", Action::WorktreeOpen),
-    bind(N, WORKTREES, "e", Action::WorktreeEdit),
-    bind(N, WORKTREES, "c", Action::WorktreeCopyPath),
-    bind(N, WORKTREES, "X", Action::WorktreeRemove),
     // An inbox item in full goes back with Esc; the answer keys are in `INBOX_ANSWERS`.
     bind(N, INBOX_DETAIL, "<Esc>", Action::BackToConversation),
     // Modal confirm dialogs (driver switching).

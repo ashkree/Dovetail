@@ -214,17 +214,6 @@ fn project_new_without_research_says_how() {
     assert!(app.note().is_some_and(|n| n.contains("--research")));
 }
 
-#[test]
-fn a_research_project_has_no_worktree_view() {
-    let mut app = app_with(with_projects(true));
-    leader(&mut app, "g");
-    assert!(app.take_commands().is_empty(), "no RefreshWorktrees");
-    assert_eq!(
-        app.note(),
-        Some("a research project has no repo, so no worktrees")
-    );
-}
-
 fn recipe_started(profiles: &[&str]) -> ServerMsg {
     ServerMsg::Event {
         seq: 1,

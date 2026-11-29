@@ -18,14 +18,6 @@ const NEW_USAGE: &str = "usage: :project new <name> --research (a code project: 
                          its folder and :project add)";
 
 impl App {
-    /// The open project is a research project: no repo, no worktrees, no slices.
-    pub(super) fn in_research_project(&self) -> bool {
-        self.snap
-            .project
-            .as_ref()
-            .is_some_and(|p| p.kind == ProjectKind::Research)
-    }
-
     /// `<leader>pp`: every registered project, research ones marked.
     pub(super) fn open_project_picker(&mut self) {
         let items = switcher::project_items(&self.snap, &self.theme);

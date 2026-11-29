@@ -26,8 +26,6 @@ pub enum BufferKind {
     Messages,
     /// Tasks as a kanban, one column per status.
     Board,
-    /// Slice worktrees with their sync, PR and setup state.
-    Worktrees,
     /// The side panel: side chats, one at a time, with a chat bar.
     SidePanel,
     /// Reading mode's library: projects, research, decisions and docs (ADR 0018).
