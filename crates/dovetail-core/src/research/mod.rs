@@ -486,50 +486,27 @@ impl Core {
             return;
         };
         self.ensure_research_git_exclude();
-        if let Ok(unfiled) = self.db.all_unfiled().await {
-            let dir = files::unfiled_dir(&root);
-            for (row, sources) in unfiled {
-                let missing = !dir.join(&row.path).exists();
-                if missing {
-                    self.write_finding_files(&dir, &row, &sources);
-                }
-            }
-        }
-        let (all, tasks) = match (self.db.all_research().await, self.db.load_tasks().await) {
-            (Ok(all), Ok(tasks)) => (all, tasks),
-            (Err(e), _) | (_, Err(e)) => {
+        let rows = (
+            self.db.all_unfiled().await,
+            self.db.all_research().await,
+            self.db.load_tasks().await,
+        );
+        let (unfiled, all, tasks) = match rows {
+            (Ok(unfiled), Ok(all), Ok(tasks)) => (unfiled, all, tasks),
+            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
                 tracing::warn!("loading research to rebuild its files: {e}");
                 return;
             }
         };
-        if all.is_empty() {
-            return;
+        let rebuilt =
+            tokio::task::spawn_blocking(move || write_missing_files(&root, &unfiled, all, &tasks))
+                .await
+                .unwrap_or_default();
+        if !rebuilt.problems.is_empty() {
+            self.fail(format!("research: writing {}", rebuilt.problems.join("; ")));
         }
-        let jobs: Vec<(TaskId, String, TaskResearch)> = all
-            .into_iter()
-            .map(|(task, r)| {
-                let title = tasks
-                    .iter()
-                    .find(|t| t.id == task)
-                    .map_or_else(|| "task".to_owned(), |t| t.title.clone());
-                (task, title, r)
-            })
-            .collect();
-        let rebuilt = tokio::task::spawn_blocking(move || {
-            let mut n = 0;
-            for (task, title, r) in jobs {
-                let dir = files::task_dir(&root, task, &title);
-                match files::rebuild(&dir, task, &title, &r) {
-                    Ok(k) => n += k,
-                    Err(e) => tracing::warn!("rebuilding research files in {}: {e}", dir.display()),
-                }
-            }
-            n
-        })
-        .await
-        .unwrap_or(0);
-        if rebuilt > 0 {
-            tracing::info!("rebuilt {rebuilt} missing research files");
+        if rebuilt.written > 0 {
+            tracing::info!("rebuilt {} missing research files", rebuilt.written);
         }
     }
 
@@ -974,6 +951,95 @@ pub(crate) fn root_of(
         project.working_dir.as_deref(),
         recipe.research_dir.as_deref(),
     )
+}
+
+/// What [`write_missing_files`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rebuilt {
+    /// Where the files go.
+    pub root: PathBuf,
+    /// Files written.
+    pub written: usize,
+    /// Files that could not be written, with the error.
+    pub problems: Vec<String>,
+}
+
+/// Writes every research file missing under `root` (the database is the source of truth):
+/// unfiled findings and their sources, and each task's folder. Blocking.
+fn write_missing_files(
+    root: &std::path::Path,
+    unfiled: &[(FindingRow, Vec<SourceRow>)],
+    all: Vec<(TaskId, TaskResearch)>,
+    tasks: &[Task],
+) -> Rebuilt {
+    let mut out = Rebuilt {
+        root: root.to_owned(),
+        ..Rebuilt::default()
+    };
+    let write =
+        |path: std::path::PathBuf, content: String, out: &mut Rebuilt| match files::write_atomic(
+            &path, &content,
+        ) {
+            Ok(()) => out.written += 1,
+            Err(e) => out.problems.push(format!("{}: {e}", path.display())),
+        };
+    let dir = files::unfiled_dir(root);
+    for (row, sources) in unfiled {
+        if dir.join(&row.path).exists() {
+            continue;
+        }
+        for s in sources {
+            if let Some(rel) = files::source_path(s)
+                && !dir.join(&rel).exists()
+            {
+                write(dir.join(rel), files::source_md(s), &mut out);
+            }
+        }
+        write(
+            dir.join(&row.path),
+            files::finding_md(row, sources),
+            &mut out,
+        );
+    }
+    for (task, r) in all {
+        let title = tasks
+            .iter()
+            .find(|t| t.id == task)
+            .map_or_else(|| "task".to_owned(), |t| t.title.clone());
+        let dir = files::task_dir(root, task, &title);
+        match files::rebuild(&dir, task, &title, &r) {
+            Ok(k) => out.written += k,
+            Err(e) => out.problems.push(format!("{}: {e}", dir.display())),
+        }
+    }
+    out
+}
+
+/// Writes the research files of `project` that are missing, into its research root, from `db`
+/// (which has the project's `state.db` open): what the app does at start, for the CLI (a merge
+/// rebuilds the merged project's files). Blocking: call it outside a tokio runtime.
+pub fn rebuild_files(
+    db: &crate::storage::Db,
+    paths: &crate::paths::Paths,
+    project: &crate::projects::Project,
+) -> Result<Rebuilt, RebuildError> {
+    let root = root_of(paths, project)?;
+    ensure_exclude_for_root(project, &root);
+    let unfiled = db.all_unfiled().wait()?;
+    let all = db.all_research().wait()?;
+    let tasks = db.load_tasks().wait()?;
+    Ok(write_missing_files(&root, &unfiled, all, &tasks))
+}
+
+/// Why research files could not be rebuilt.
+#[derive(Debug, thiserror::Error)]
+pub enum RebuildError {
+    /// The research root is not known (the recipe is unreadable or names a bad folder).
+    #[error(transparent)]
+    Root(#[from] ResearchDirError),
+    /// Reading the rows failed.
+    #[error(transparent)]
+    Db(#[from] DbError),
 }
 
 /// Ensures `.dovetail/` is in `.git/info/exclude` when `root` sits inside `<working_dir>/.dovetail`.

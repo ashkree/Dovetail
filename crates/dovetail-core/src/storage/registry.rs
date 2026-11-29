@@ -520,3 +520,95 @@ pub(super) fn touch(conn: &Connection, id: &str, now_ms: i64) -> Result<(), DbEr
     )?;
     Ok(())
 }
+
+/// Gives project `id` the id `new` (ADR 0033 point 5), and the display name `name` when given,
+/// in one transaction: a new project row, its repos moved over, the old row deleted. Refused
+/// when `new` is taken or reserved.
+pub(super) fn rename_id(
+    conn: &mut Connection,
+    id: &str,
+    new: &str,
+    name: Option<&str>,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let old = require(&tx, id)?;
+    if new == TANGENTS_PROJECT || get(&tx, new)?.is_some() {
+        return Err(DbError::Refused(format!("project id {new} is taken")));
+    }
+    tx.execute(
+        &format!(
+            "INSERT INTO projects ({COLUMNS}) \
+             SELECT ?2, COALESCE(?3, name), account, working_dir, last_opened_ms \
+             FROM projects WHERE id = ?1"
+        ),
+        params![id, new, name],
+    )?;
+    tx.execute(
+        "UPDATE repos SET project_id = ?2 WHERE project_id = ?1",
+        params![id, new],
+    )?;
+    tx.execute("DELETE FROM projects WHERE id = ?1", [id])?;
+    let project = require(&tx, new)?;
+    if project.repos.len() != old.repos.len() {
+        return Err(DbError::Corrupt(format!(
+            "renaming {id} to {new}: {} repos became {}",
+            old.repos.len(),
+            project.repos.len()
+        )));
+    }
+    tx.commit()?;
+    Ok(project)
+}
+
+/// The registry half of merging project `from` into `into` (ADR 0033 point 4), in one
+/// transaction: `from`'s repos move to `into` (keeping their ids, which agents store) or, with
+/// `drop_repos`, are detached; then `from`'s row is deleted. Refused when a repo of `from` has
+/// the name or path of one of `into`'s.
+pub(super) fn finish_merge(
+    conn: &mut Connection,
+    from: &str,
+    into: &str,
+    drop_repos: bool,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let source = require(&tx, from)?;
+    let target = require(&tx, into)?;
+    if drop_repos {
+        tx.execute("DELETE FROM repos WHERE project_id = ?1", [from])?;
+    } else {
+        if let Some(clash) = repo_clash(&source, &target) {
+            return Err(DbError::Refused(clash));
+        }
+        tx.execute(
+            "UPDATE repos SET project_id = ?2 WHERE project_id = ?1",
+            params![from, into],
+        )?;
+    }
+    tx.execute("DELETE FROM projects WHERE id = ?1", [from])?;
+    let project = require(&tx, into)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+/// Why `from`'s repos cannot join `into`'s: a repo name or path both have. Repo names are unique
+/// in a project.
+pub(crate) fn repo_clash(from: &Project, into: &Project) -> Option<String> {
+    from.repos.iter().find_map(|r| {
+        into.repos.iter().find_map(|other| {
+            if other.name == r.name {
+                Some(format!(
+                    "both projects have a repo named {}: remove it from one of them first, \
+                     or merge with --drop-repos",
+                    r.name
+                ))
+            } else if other.path == r.path {
+                Some(format!(
+                    "both projects have the repo at {}",
+                    r.path.display()
+                ))
+            } else {
+                None
+            }
+        })
+    })
+}

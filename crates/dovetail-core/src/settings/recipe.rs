@@ -222,6 +222,35 @@ pub fn set_profile_text(text: &str, profile: &str) -> Option<String> {
     (found && parsed.profile.as_deref() == Some(profile)).then_some(out)
 }
 
+/// Recipe text with the top-level `name` set to `name`: its line replaced (comments and every
+/// other byte kept), or a `name = …` line put first when there is none.
+pub fn set_name_text(text: &str, name: &str) -> String {
+    let line = format!("name = {}", toml::Value::String(name.to_owned()));
+    let mut out = String::with_capacity(text.len() + line.len() + 1);
+    let mut found = false;
+    let mut in_table = false;
+    for l in text.split_inclusive('\n') {
+        let trimmed = l.trim_start();
+        in_table |= trimmed.starts_with('[');
+        let is_name = !in_table
+            && trimmed
+                .strip_prefix("name")
+                .is_some_and(|rest| rest.trim_start().starts_with('='));
+        if is_name && !found {
+            found = true;
+            out.push_str(&line);
+            out.push_str(if l.ends_with('\n') { "\n" } else { "" });
+        } else {
+            out.push_str(l);
+        }
+    }
+    if found {
+        out
+    } else {
+        format!("{line}\n{text}")
+    }
+}
+
 /// Recipe text with every path value that starts with `old` (the whole path, or `old` followed by
 /// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `[env]` and the
 /// `[repos.*]` tables are read; every other byte, comments included, stays as it was. Returns the
@@ -354,6 +383,21 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_name_line_is_replaced_or_put_first() {
+        // The whole line is replaced, its comment too; a `name` inside a table stays.
+        let text = "# c\nname = \"old\" # old\n[env]\nname = \"x\"\n";
+        let out = set_name_text(text, "new \"one\"");
+        assert_eq!(out, "# c\nname = 'new \"one\"'\n[env]\nname = \"x\"\n");
+        assert_eq!(
+            Recipe::parse(&out).unwrap().name.as_deref(),
+            Some("new \"one\"")
+        );
+        let none = set_name_text("[env]\nA = \"1\"\n", "p");
+        assert_eq!(none, "name = \"p\"\n[env]\nA = \"1\"\n");
+        assert_eq!(Recipe::parse(&none).unwrap().name.as_deref(), Some("p"));
+    }
+
     #[test]
     fn a_repos_preview_line_replaces_the_projects() {
         let r = super::Recipe::parse(

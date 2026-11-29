@@ -3,16 +3,21 @@
 //! `dovetail project move <id> [--repo <name>] <path>` re-points a repo the user moved: the same
 //! checks and changes as `:project move` in the app (`dovetail_core::relocate`). It refuses while
 //! Dovetail is open on the project, since the app holds the sessions it would change.
+//!
+//! `dovetail project merge <from> <into> [--drop-repos]` folds one project into another, and
+//! `dovetail project rename-id <id> <new> [--name <name>]` changes a project's id (ADR 0033
+//! points 4–6): `dovetail_core::merge_project` and `dovetail_core::rename_id`. Both are CLI only
+//! and refuse while Dovetail is open on either project. `--dry-run` prints every step.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use dovetail_core::app::upgrade::answering_sockets;
-use dovetail_core::relocate;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
 use dovetail_core::tracking::projects;
+use dovetail_core::{merge_project, relocate, rename_id};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -24,6 +29,42 @@ pub struct Args {
 pub enum Sub {
     /// Re-point a repo you moved to its new folder (Dovetail never moves folders itself).
     Move(MoveArgs),
+    /// Fold project FROM into project INTO, which keeps its numbers; FROM then no longer exists.
+    Merge(MergeArgs),
+    /// Change a project's id (its data folder, recipe and setup state follow).
+    RenameId(RenameIdArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct MergeArgs {
+    /// The project merged in (deleted afterwards).
+    #[arg(value_name = "FROM")]
+    pub from: String,
+    /// The project it is merged into.
+    #[arg(value_name = "INTO")]
+    pub into: String,
+    /// Detach FROM's repos instead of moving them to INTO (their folders are not touched).
+    #[arg(long)]
+    pub drop_repos: bool,
+    /// Print every change and stop.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct RenameIdArgs {
+    /// The project's id.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Its new id.
+    #[arg(value_name = "NEW_ID")]
+    pub new_id: String,
+    /// Its new display name.
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+    /// Print every change and stop.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -52,7 +93,43 @@ pub struct MoveArgs {
 pub fn run(args: Args) -> Result<()> {
     match args.command {
         Sub::Move(args) => move_repo(args),
+        Sub::Merge(args) => merge(&Paths::from_env(), &args),
+        Sub::RenameId(args) => rename_id(&Paths::from_env(), &args),
     }
+}
+
+fn merge(paths: &Paths, args: &MergeArgs) -> Result<()> {
+    let plan = merge_project::plan_merge(paths, &args.from, &args.into, args.drop_repos)?;
+    for line in plan.describe() {
+        println!("{line}");
+    }
+    if args.dry_run {
+        println!("dry run: nothing was changed");
+        return Ok(());
+    }
+    let done = merge_project::apply_merge(paths, &plan)?;
+    println!();
+    for line in done.summary(&plan) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+fn rename_id(paths: &Paths, args: &RenameIdArgs) -> Result<()> {
+    let plan = rename_id::plan_rename(paths, &args.id, &args.new_id, args.name.as_deref())?;
+    for line in plan.describe() {
+        println!("{line}");
+    }
+    if args.dry_run {
+        println!("dry run: nothing was changed");
+        return Ok(());
+    }
+    let done = rename_id::apply_rename(paths, &plan)?;
+    println!();
+    for line in done.summary(&plan) {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 fn move_repo(args: MoveArgs) -> Result<()> {

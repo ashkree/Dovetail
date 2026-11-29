@@ -3,11 +3,13 @@
 pub(crate) mod db;
 pub(crate) mod efforts;
 pub mod home;
+pub mod merge_project;
 pub(crate) mod project_admin;
 pub mod projects;
 pub(crate) mod read;
 pub(crate) mod registration;
 pub mod relocate;
+pub mod rename_id;
 
 pub use registration::RegisterError;
 

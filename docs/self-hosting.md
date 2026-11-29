@@ -63,6 +63,22 @@ Move the folder yourself, then tell Dovetail where it went (ADR 0033): `:project
 
 If you skip that and just run `dovetail` in the moved folder, Dovetail notices: the folder is not registered, but it shares a root commit or remote with a registered repo whose stored path no longer holds it (gone, a different repo, or a symlink to here). A clone never counts, because the original is still in place. The app shows "This looks like <project>, moved from <old path>. Update its location? (y/n)". `y` makes the same move as above and reopens in that project; `n` leaves the folder as "not a Dovetail project yet". If another Dovetail has the project open it refuses ("close Dovetail in <project> first"). If two projects match, there is no prompt: a warning names both, and you pick with `dovetail project move <id> <path>`. A repo with no commits and no remote is never detected.
 
+## Merging two projects
+
+With Dovetail closed on both, `dovetail project merge <from> <into> [--drop-repos] [--dry-run]` folds `<from>` into `<into>` (ADR 0033). `--dry-run` prints every step and changes nothing (it reads copies of the databases). `<into>` keeps its numbers; `<from>`'s rows come in with new ids, so its task numbers change (the output lists `#old -> #new`, and so does an Activity note; old text keeps the numbers it was written with). `<from>`'s agents come in archived, its coordinator named "`<coordinator>` (`<from name>`, before merge)". The steps, in order:
+
+1. `<from>`'s `state.db` is imported into `<into>`'s in one transaction, with the row counts checked per table. A failure here changes nothing.
+2. Claude Code's task-list folders (`<claude home>/tasks/dovetail-<from>-…`) are renamed to the new list ids, never overwriting a file.
+3. An Activity note in `<into>` records the merge; missing research files are written into `<into>`'s research folder.
+4. In one registry transaction, `<from>`'s repos move to `<into>` (refused up front if both have a repo of the same name or path), or with `--drop-repos` are detached (their folders are not touched); then `<from>` is deleted from the registry.
+5. Only then `<from>`'s recipe, data folder and setup state are deleted.
+
+If step 2 or 4 fails, nothing is deleted and `<from>` is still registered; the error lists what is left to do by hand. Do not run the merge again: it refuses anyway, since `<into>` already holds `<from>`'s agents. Worktrees of `<from>`'s agents in `<repo>/.worktrees/` are left as they are and listed; remove them with `git worktree remove <path>` once you no longer need them. A merge refuses while `<from>` still has worktrees under its data folder (run `dovetail worktrees migrate --project <from>` first).
+
+## Renaming a project's id
+
+With Dovetail closed on it, `dovetail project rename-id <id> <new-id> [--name <display name>] [--dry-run]` changes a project's id (ADR 0033). The new id must be free, not `tangents`, and a valid id (lower case letters, digits, single dashes). In order: the registry row is renamed (with its repos) in one transaction; the data folder `<data>/projects/<id>/` moves to `<new-id>/` (if that fails the registry is renamed back); the recipe moves to `<new-id>.toml` (with `name` set when `--name` is given, and values naming the old data folder re-pointed) and so does the setup state; worktrees still under the data folder are repaired with `git worktree repair` and their symlinks re-pointed; Claude Code's per-folder state follows every folder that named the old id (the coordinator's `home/`, those worktrees) and the stored paths are updated; task lists `dovetail-<id>-…` become `dovetail-<new-id>-…` in `state.db` and in Claude Code's `tasks/` folders. A step after the folder move that fails is listed with how to finish it by hand; the rest go on. One Activity note records the rename; history is not rewritten.
+
 ## Claude profiles
 
 A profile is a Claude Code account, kept in its own config folder (ADR 0009). Each project picks one, and every session of the project runs under it. A project without one uses your default `~/.claude`, as before.

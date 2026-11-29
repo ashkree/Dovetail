@@ -292,6 +292,72 @@ mod tests {
         assert_eq!(args.repo.as_deref(), Some("web"));
         assert!(args.dry_run && args.force && args.remove_link);
         assert!(parse(&["project", "move", "shop"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "merge",
+            "ssgit",
+            "ssgit-landing-page",
+            "--drop-repos",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Merge(args),
+        })) = cli.command
+        else {
+            panic!("not a merge");
+        };
+        assert_eq!(
+            (args.from.as_str(), args.into.as_str()),
+            ("ssgit", "ssgit-landing-page")
+        );
+        assert!(args.drop_repos && !args.dry_run);
+        let cli = parse(&["project", "merge", "a", "b", "--dry-run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::Merge(project::MergeArgs {
+                    drop_repos: false,
+                    dry_run: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "merge", "a"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "rename-id",
+            "ssgit-landing-page",
+            "ssgit",
+            "--name",
+            "ssgit",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::RenameId(args),
+        })) = cli.command
+        else {
+            panic!("not a rename-id");
+        };
+        assert_eq!(
+            (args.id.as_str(), args.new_id.as_str()),
+            ("ssgit-landing-page", "ssgit")
+        );
+        assert_eq!(args.name.as_deref(), Some("ssgit"));
+        assert!(!args.dry_run);
+        let cli = parse(&["project", "rename-id", "a", "b", "--dry-run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::RenameId(project::RenameIdArgs {
+                    name: None,
+                    dry_run: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "rename-id", "a"]).is_err());
         assert!(parse(&["project"]).is_err());
     }
 }

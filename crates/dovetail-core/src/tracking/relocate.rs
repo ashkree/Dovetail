@@ -537,6 +537,12 @@ pub fn adopt_moved(
 
 /// Posts the move's Activity note in the project's history.
 pub fn record(db: &Db, report: &MoveReport) -> Result<(), RelocateError> {
+    Ok(note(db, report.summary())?)
+}
+
+/// Posts `text` as a Lifecycle Activity note in the project `db` has open, from outside the core
+/// (the CLI, before the app starts): a move, a merge, an id rename. Blocking.
+pub fn note(db: &Db, text: String) -> Result<(), DbError> {
     let id = db.max_ids().wait()?.activity + 1;
     let at_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -546,10 +552,9 @@ pub fn record(db: &Db, report: &MoveReport) -> Result<(), RelocateError> {
         at_ms,
         agent: None,
         kind: dovetail_api::activity::ActivityKind::Lifecycle,
-        text: report.summary(),
+        text,
     })
-    .wait()?;
-    Ok(())
+    .wait()
 }
 
 /// What the stored path holds now; [`RelocateError::NotMoved`] when it is still the repo.

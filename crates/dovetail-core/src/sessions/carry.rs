@@ -132,31 +132,61 @@ fn carry_with_json(
     old_cwd: &Path,
     new_cwd: &Path,
 ) -> Result<CarryReport, CarryError> {
-    let from = claude_project_folder(home, old_cwd);
-    let to = claude_project_folder(home, new_cwd);
+    let mut report = carry_folder(
+        &claude_project_folder(home, old_cwd),
+        &claude_project_folder(home, new_cwd),
+    )?;
+    report.entry = copy_entry(json, old_cwd, new_cwd)?;
+    Ok(report)
+}
+
+/// Moves folder `from` to `to`: renamed as a whole when `to` is absent, else merged into it file
+/// by file, never overwriting (a file both have stays in `from` and is listed as a clash). A
+/// missing `from` is a no-op. The report's `entry` is always [`EntryCarry::Absent`]. Also used
+/// for Claude Code's `tasks/<list id>/` folders when a task-list id changes (ADR 0033 M5).
+pub fn carry_folder(from: &Path, to: &Path) -> Result<CarryReport, CarryError> {
     let mut report = CarryReport {
-        from: from.clone(),
-        to: to.clone(),
+        from: from.to_owned(),
+        to: to.to_owned(),
         folder: FolderCarry::Absent,
         moved: Vec::new(),
         clashes: Vec::new(),
         entry: EntryCarry::Absent,
     };
     if from != to && from.is_dir() {
-        if fs::symlink_metadata(&to).is_err() {
-            fs::rename(&from, &to).map_err(io(format!(
+        if fs::symlink_metadata(to).is_err() {
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent).map_err(io(format!("creating {}", parent.display())))?;
+            }
+            fs::rename(from, to).map_err(io(format!(
                 "renaming {} to {}",
                 from.display(),
                 to.display()
             )))?;
             report.folder = FolderCarry::Renamed;
         } else {
-            merge_into(&from, &to, Path::new(""), &mut report)?;
+            merge_into(from, to, Path::new(""), &mut report)?;
             report.folder = FolderCarry::Merged;
         }
     }
-    report.entry = copy_entry(json, old_cwd, new_cwd)?;
     Ok(report)
+}
+
+/// The `tasks/<list>` folders of a task-list rename that exist: for each Claude home in `homes`
+/// and each `(old, new)` list id, `(<home>/tasks/<old>, <home>/tasks/<new>)` when the old folder
+/// is there. Reads only.
+pub fn task_list_folders(homes: &[PathBuf], lists: &[(String, String)]) -> Vec<(PathBuf, PathBuf)> {
+    let mut out = Vec::new();
+    for home in homes {
+        let tasks = home.join("tasks");
+        for (old, new) in lists {
+            let from = tasks.join(old);
+            if from.is_dir() {
+                out.push((from, tasks.join(new)));
+            }
+        }
+    }
+    out
 }
 
 /// Moves every entry of `from/rel` into `to/rel`: an entry the target lacks is renamed over as a
