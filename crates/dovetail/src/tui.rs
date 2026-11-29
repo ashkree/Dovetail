@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use dovetail_core::app::upgrade;
+use dovetail_core::code::fingerprint;
 use dovetail_core::engine::{self, CoreOptions, UpgradeOptions};
 use dovetail_core::sessions::drivers::Drivers;
 use dovetail_core::settings::config::Config;
@@ -53,6 +54,10 @@ pub fn run_real(project: Option<&str>) -> Result<()> {
             projects::locate(&registry, &cwd)?
         }
     };
+    // Re-read each repo's fingerprint (ADR 0033) here, with git, before the core's loop exists.
+    if let projects::Resolution::Registered(project) = &resolution {
+        fingerprint::refresh(&registry, project);
+    }
     drop(registry);
     let program = config
         .claude

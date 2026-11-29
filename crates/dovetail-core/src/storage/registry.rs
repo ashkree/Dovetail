@@ -7,6 +7,7 @@ use dovetail_api::tracking::project::RepoId;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::DbError;
+use crate::code::fingerprint::Fingerprint;
 use crate::projects::{Project, Repo};
 
 /// The model list saved for `driver`.
@@ -36,7 +37,7 @@ pub(crate) fn save_driver_models(
 }
 
 const COLUMNS: &str = "id, name, account, working_dir, last_opened_ms";
-const REPO_COLUMNS: &str = "id, name, path, git_common_dir";
+const REPO_COLUMNS: &str = "id, name, path, git_common_dir, root_commits, remotes";
 
 /// Tangents' display name.
 pub(crate) const TANGENTS_NAME: &str = "Tangents";
@@ -58,6 +59,7 @@ fn row_to_repo(row: &Row<'_>) -> rusqlite::Result<Repo> {
         name: row.get(1)?,
         path: PathBuf::from(row.get::<_, String>(2)?),
         git_common_dir: PathBuf::from(row.get::<_, String>(3)?),
+        fingerprint: Fingerprint::from_columns(row.get(4)?, row.get(5)?),
     })
 }
 
@@ -197,6 +199,9 @@ pub struct NewRepo {
     pub path: PathBuf,
     /// The repo's git common dir.
     pub git_common_dir: PathBuf,
+    /// Read by the caller (it runs git; the DB thread does not). `None` is filled in by the
+    /// next project open.
+    pub fingerprint: Option<Fingerprint>,
 }
 
 /// Adds `repo` to project `id` inside `conn`'s open transaction. Refused when another project
@@ -224,18 +229,55 @@ fn insert_repo(conn: &Connection, id: &str, repo: &NewRepo, now_ms: i64) -> Resu
             repo.path.display()
         )));
     }
+    let print = repo.fingerprint.as_ref();
     conn.execute(
-        "INSERT INTO repos (project_id, name, path, git_common_dir, added_ms) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO repos (project_id, name, path, git_common_dir, added_ms, root_commits, remotes) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             id,
             repo.name,
             repo.path.to_string_lossy(),
             repo.git_common_dir.to_string_lossy(),
-            now_ms
+            now_ms,
+            print.map(Fingerprint::roots_column),
+            print.map(Fingerprint::remotes_column),
         ],
     )?;
     Ok(())
+}
+
+/// Saves the fingerprint of `repo`.
+pub(super) fn set_repo_fingerprint(
+    conn: &Connection,
+    repo: RepoId,
+    print: &Fingerprint,
+) -> Result<(), DbError> {
+    conn.execute(
+        "UPDATE repos SET root_commits = ?2, remotes = ?3 WHERE id = ?1",
+        params![repo.0, print.roots_column(), print.remotes_column()],
+    )?;
+    Ok(())
+}
+
+/// Every repo that has a fingerprint, with its project's id, in registry order.
+pub(super) fn repos_with_fingerprints(conn: &Connection) -> Result<Vec<(String, Repo)>, DbError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT project_id, {REPO_COLUMNS} FROM repos \
+         WHERE root_commits IS NOT NULL OR remotes IS NOT NULL ORDER BY id"
+    ))?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            Repo {
+                id: RepoId(r.get(1)?),
+                name: r.get(2)?,
+                path: PathBuf::from(r.get::<_, String>(3)?),
+                git_common_dir: PathBuf::from(r.get::<_, String>(4)?),
+                fingerprint: Fingerprint::from_columns(r.get(5)?, r.get(6)?),
+            },
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Registers a folder as a project (`:project add`, `project_add`) with either one git repo

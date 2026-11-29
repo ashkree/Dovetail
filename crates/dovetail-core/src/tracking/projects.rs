@@ -12,6 +12,7 @@
 //! These functions block on the DB thread or run `git`, so call them before the tokio runtime
 //! starts or from a blocking task, never from async code directly.
 
+use crate::code::fingerprint::{Fingerprint, fingerprint};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -34,6 +35,8 @@ pub struct Repo {
     pub path: PathBuf,
     /// The repo's git common dir, which identifies it; empty for a [`Repo::folder`].
     pub git_common_dir: PathBuf,
+    /// Root commits and remotes (ADR 0033); `None` until first captured.
+    pub fingerprint: Option<Fingerprint>,
 }
 
 impl Repo {
@@ -46,6 +49,7 @@ impl Repo {
             name,
             path,
             git_common_dir: PathBuf::new(),
+            fingerprint: None,
         }
     }
 
@@ -99,6 +103,7 @@ impl Project {
                 name: slug(&id),
                 path,
                 git_common_dir,
+                fingerprint: None,
             }],
             id,
             name: name.into(),
@@ -213,6 +218,7 @@ impl Candidate {
             name: self.slug(),
             path: self.repo_path.clone(),
             git_common_dir: git_common_dir.clone(),
+            fingerprint: fingerprint(&self.repo_path).ok(),
         })
     }
 }
@@ -510,6 +516,7 @@ pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError>
     };
     Ok(NewRepo {
         name,
+        fingerprint: fingerprint(&identity.repo_path).ok(),
         path: identity.repo_path,
         git_common_dir: identity.git_common_dir,
     })

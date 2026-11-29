@@ -46,7 +46,7 @@ use rusqlite::Connection;
 use tokio::sync::oneshot;
 
 use crate::paths::Paths;
-use crate::projects::Project;
+use crate::projects::{Project, Repo};
 
 /// One migration: its path under `storage/migrations/` (`<db>/NNNN_slug.sql`) and its SQL. The
 /// path is kept so `migrations_are_contiguous_and_listed_in_order` can check each list against its
@@ -71,6 +71,7 @@ const REGISTRY_MIGRATIONS: &[Migration] = &[
     migration!("registry", "0004_repos.sql"),
     migration!("registry", "0005_driver_models.sql"),
     migration!("registry", "0006_working_dir.sql"),
+    migration!("registry", "0007_repo_fingerprint.sql"),
 ];
 /// Migrations of a project's `state.db`, in order.
 pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
@@ -298,6 +299,21 @@ impl Db {
     /// repo of the same name.
     pub fn add_repo(&self, id: String, repo: NewRepo) -> Pending<Project> {
         self.run(move |c, now| registry::add_repo(&mut c.registry, &id, &repo, now))
+    }
+
+    /// Saves a repo's fingerprint (ADR 0033).
+    pub fn set_repo_fingerprint(
+        &self,
+        repo: dovetail_api::tracking::project::RepoId,
+        fingerprint: crate::code::fingerprint::Fingerprint,
+    ) -> Pending<()> {
+        self.run(move |c, _| registry::set_repo_fingerprint(&c.registry, repo, &fingerprint))
+    }
+
+    /// Every repo with a fingerprint, as (project id, repo): what project move detection
+    /// compares a folder against.
+    pub fn repos_with_fingerprints(&self) -> Pending<Vec<(String, Repo)>> {
+        self.run(|c, _| registry::repos_with_fingerprints(&c.registry))
     }
 
     /// Removes a repo from project `id`.
@@ -1754,6 +1770,7 @@ mod tests {
                     name: "notes".into(),
                     path: "/y/notes".into(),
                     git_common_dir: "/y/notes/.git".into(),
+                    fingerprint: None,
                 }),
             )
             .wait()
@@ -1833,6 +1850,7 @@ mod tests {
                     name: "dt".into(),
                     path: "/elsewhere".into(),
                     git_common_dir: "/src/dovetail/.git".into(),
+                    fingerprint: None,
                 },
             )
             .wait();
@@ -1851,6 +1869,53 @@ mod tests {
         // Opening again changes nothing.
         let db = Db::open(&paths, None).unwrap();
         assert_eq!(db.list_projects().wait().unwrap().len(), 3);
+    }
+
+    /// ADR 0033: migration 0007 from a v6 registry keeps repos and leaves their fingerprints
+    /// unset; a fingerprint saved afterwards is read back and listed.
+    #[test]
+    fn v6_registry_migrates_to_repo_fingerprints() {
+        use crate::code::fingerprint::Fingerprint;
+        use dovetail_api::tracking::project::RepoId;
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let path = paths.registry_db();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut old = Connection::open(&path).unwrap();
+        let before = REGISTRY_MIGRATIONS
+            .iter()
+            .position(|m| m.0.ends_with("0007_repo_fingerprint.sql"))
+            .expect("the fingerprint migration");
+        migrate(&mut old, &path, &REGISTRY_MIGRATIONS[..before]).unwrap();
+        old.execute_batch(
+            "INSERT INTO projects (id, name, last_opened_ms) VALUES ('shop', 'Shop', 20);
+             INSERT INTO repos (id, project_id, name, path, git_common_dir, added_ms) VALUES
+               (42, 'shop', 'api', '/code/api', '/code/api/.git', 20);",
+        )
+        .unwrap();
+        drop(old);
+
+        let db = Db::open(&paths, None).unwrap();
+        let shop = db.get_project("shop".into()).wait().unwrap().unwrap();
+        assert_eq!(shop.repos[0].id, RepoId(42));
+        assert_eq!(shop.repos[0].fingerprint, None);
+        assert!(db.repos_with_fingerprints().wait().unwrap().is_empty());
+
+        let print = Fingerprint {
+            root_commits: vec!["abc".into(), "def".into()],
+            remotes: vec!["github.com/a/b".into()],
+        };
+        db.set_repo_fingerprint(RepoId(42), print.clone())
+            .wait()
+            .unwrap();
+        let shop = db.get_project("shop".into()).wait().unwrap().unwrap();
+        assert_eq!(shop.repos[0].fingerprint, Some(print.clone()));
+        let all = db.repos_with_fingerprints().wait().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].0, "shop");
+        assert_eq!(all[0].1.path, Path::new("/code/api"));
+        assert_eq!(all[0].1.fingerprint, Some(print));
     }
 
     /// ADR 0031: migration 0006 from a v5 registry DB preserves `repos.id` on git repos and
@@ -1910,6 +1975,7 @@ mod tests {
             name: "shop-api".into(),
             path: "/code/shop-api".into(),
             git_common_dir: "/code/shop-api/.git".into(),
+            fingerprint: None,
         };
         let shop = db
             .create_project(
@@ -1926,6 +1992,7 @@ mod tests {
             name: "shop-web".into(),
             path: "/code/shop-web".into(),
             git_common_dir: "/code/shop-web/.git".into(),
+            fingerprint: None,
         };
         let shop = db.add_repo("shop".into(), web.clone()).wait().unwrap();
         assert_eq!(shop.repos.len(), 2);
@@ -1933,6 +2000,7 @@ mod tests {
         let clash = NewRepo {
             path: "/code/other".into(),
             git_common_dir: "/code/other/.git".into(),
+            fingerprint: None,
             ..web
         };
         assert!(db.add_repo("shop".into(), clash).wait().is_err());

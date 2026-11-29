@@ -102,6 +102,7 @@ impl ProjectState {
                     name: candidate.slug(),
                     path: candidate.repo_path.clone(),
                     git_common_dir: git_common_dir.clone(),
+                    fingerprint: None,
                 },
                 // Transitional, as a registered folder project's (`Project::folder_repo`).
                 None => Repo::folder(candidate.slug(), candidate.repo_path.clone()),
