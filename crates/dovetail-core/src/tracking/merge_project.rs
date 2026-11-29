@@ -14,26 +14,27 @@
 //! complete ([`ProjectOpError::AfterCommit`] says what is left). Worktrees of the from project's
 //! agents are never removed: they are listed with how to remove them.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::app::upgrade::answering_sockets;
 use crate::paths::Paths;
 use crate::projects::{self, Project, ProjectError};
 use crate::research::{RebuildError, Rebuilt, rebuild_files, root_of};
 use crate::session::carry::{self, CarryError, CarryReport};
 use crate::storage::{
-    AgentFolder, Db, DbError, MergeError, MergeOptions, MergeReport, Scratch, merge_state,
-    repo_clash,
+    Db, DbError, MergeError, MergeOptions, MergeReport, Scratch, merge_state, repo_clash,
+};
+
+use super::project_ops::{
+    OpenElsewhere, clash_note, claude_homes, ensure_state, note, refuse_open, task_pairs,
 };
 
 /// Why a merge or an id rename refused or failed.
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectOpError {
     /// An app is open on the project.
-    #[error("close Dovetail first: it is open on project {0}")]
-    Open(String),
+    #[error(transparent)]
+    Open(#[from] OpenElsewhere),
     /// A project cannot be merged into itself.
     #[error("project {0} cannot be merged into itself")]
     SameProject(String),
@@ -88,7 +89,8 @@ pub enum ProjectOpError {
         /// The step that failed.
         step: &'static str,
         /// Why.
-        cause: String,
+        #[source]
+        cause: Box<AfterCommitCause>,
         /// The steps still to do, one per line.
         left: String,
     },
@@ -104,6 +106,22 @@ pub enum ProjectOpError {
     /// Reading the merged project's research root failed.
     #[error(transparent)]
     Research(#[from] RebuildError),
+    /// Moving the data folder failed, and renaming the registry back failed too.
+    #[error(
+        "{}: {source}; renaming the registry back failed too ({undo}): the project is registered \
+         as {new} with its folder still at the old path",
+        .path.display()
+    )]
+    NotRenamedBack {
+        /// The data folder.
+        path: PathBuf,
+        /// Why it did not move.
+        source: std::io::Error,
+        /// Why the registry was not renamed back.
+        undo: Box<DbError>,
+        /// The id the registry has now.
+        new: String,
+    },
     /// A file or folder could not be read or moved.
     #[error("{}: {source}", .path.display())]
     Io {
@@ -114,33 +132,45 @@ pub enum ProjectOpError {
     },
 }
 
-/// Refuses when an app answers on one of `projects`' sockets (`answering_sockets`, as
-/// `upgrade` checks).
-pub(crate) fn refuse_open(paths: &Paths, projects: &[&str]) -> Result<(), ProjectOpError> {
-    let open = answering_sockets(&paths.runtime);
-    match projects.iter().find(|id| open.contains(&paths.socket(id))) {
-        Some(id) => Err(ProjectOpError::Open((*id).to_owned())),
-        None => Ok(()),
-    }
+/// Why a step after the committed state merge failed ([`ProjectOpError::AfterCommit`]).
+#[derive(Debug, thiserror::Error)]
+pub enum AfterCommitCause {
+    /// Renaming a task-list folder failed.
+    #[error(transparent)]
+    Carry(#[from] CarryError),
+    /// The registry failed.
+    #[error(transparent)]
+    Db(#[from] DbError),
 }
 
-/// Creates project `id`'s empty `state.db` when it has none (a project never opened).
-pub(crate) fn ensure_state(paths: &Paths, id: &str) -> Result<(), DbError> {
-    if !paths.state_db(id).is_file() {
-        drop(Db::open(paths, Some(id))?);
-    }
-    Ok(())
+/// The steps of a merge after the state merge (step 1), in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    TaskLists = 2,
+    Research = 3,
+    Registry = 4,
+    Deletes = 5,
 }
 
-/// The Claude homes `agents` ran under (their own, or the default one for a row without one),
-/// each once.
-pub(crate) fn claude_homes(agents: &[AgentFolder]) -> Vec<PathBuf> {
-    let default = crate::profile::default_dir();
-    let homes: BTreeSet<PathBuf> = agents
-        .iter()
-        .map(|a| a.claude_home.clone().unwrap_or_else(|| default.clone()))
-        .collect();
-    homes.into_iter().collect()
+/// The from project's files a merge deletes last: its recipe, data folder and setup state.
+fn from_files(paths: &Paths, from: &str) -> [PathBuf; 3] {
+    [
+        paths.recipe(from),
+        paths.project_dir(from),
+        paths.setup_root(from),
+    ]
+}
+
+/// Refuses while project `id` has worktrees under its data folder, which the merge deletes.
+fn refuse_legacy_worktrees(paths: &Paths, id: &str) -> Result<(), ProjectOpError> {
+    let legacy = legacy_worktrees(paths, id)?;
+    if legacy.is_empty() {
+        return Ok(());
+    }
+    Err(ProjectOpError::LegacyWorktrees {
+        project: id.to_owned(),
+        paths: legacy,
+    })
 }
 
 /// A worktree of the from project's agents still on disk; the merge leaves it.
@@ -204,13 +234,7 @@ pub fn plan_merge(
     if !drop_repos && let Some(clash) = repo_clash(&from_p, &into_p) {
         return Err(ProjectOpError::RepoClash(clash));
     }
-    let legacy = legacy_worktrees(paths, from)?;
-    if !legacy.is_empty() {
-        return Err(ProjectOpError::LegacyWorktrees {
-            project: from.to_owned(),
-            paths: legacy,
-        });
-    }
+    refuse_legacy_worktrees(paths, from)?;
     ensure_state(sp, into)?;
     let into_agents = Db::open(sp, Some(into))?.agent_folders().wait()?;
     let prefix = format!("{from}.");
@@ -249,14 +273,10 @@ pub fn plan_merge(
         })
         .collect();
     let research_root = root_of(paths, &into_p).map_err(RebuildError::from)?;
-    let deletes = [
-        paths.recipe(from),
-        paths.project_dir(from),
-        paths.setup_root(from),
-    ]
-    .into_iter()
-    .filter(|p| fs::symlink_metadata(p).is_ok())
-    .collect();
+    let deletes = from_files(paths, from)
+        .into_iter()
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+        .collect();
     Ok(MergePlan {
         from: from_p,
         into: into_p,
@@ -287,7 +307,14 @@ fn legacy_worktrees(paths: &Paths, id: &str) -> Result<Vec<PathBuf>, ProjectOpEr
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(source) => return Err(ProjectOpError::Io { path: dir, source }),
     };
-    let mut out: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    let mut out = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| ProjectOpError::Io {
+            path: dir.clone(),
+            source,
+        })?;
+        out.push(entry.path());
+    }
     out.sort();
     Ok(out)
 }
@@ -308,12 +335,7 @@ pub fn report_lines(report: &MergeReport) -> Vec<String> {
     }
     if !report.tasks.is_empty() {
         lines.push("  task numbers (old text keeps the old ones):".into());
-        let pairs: Vec<String> = report
-            .tasks
-            .iter()
-            .map(|(old, new)| format!("#{} -> #{}", old.0, new.0))
-            .collect();
-        for chunk in pairs.chunks(8) {
+        for chunk in task_pairs(&report.tasks).chunks(8) {
             lines.push(format!("    {}", chunk.join(", ")));
         }
     }
@@ -351,7 +373,16 @@ impl MergePlan {
 
     /// The steps after the state merge, numbered from 2.
     fn after_state_merge(&self) -> Vec<String> {
+        self.steps()
+            .into_iter()
+            .flat_map(|(_, lines)| lines)
+            .collect()
+    }
+
+    /// The steps after the state merge, each with its lines.
+    fn steps(&self) -> Vec<(Step, Vec<String>)> {
         let (from, into) = (&self.from.id, &self.into.id);
+        let mut steps = Vec::new();
         let mut lines = Vec::new();
         if self.list_folders.is_empty() {
             lines.push("2. Claude Code task-list folders: none to rename".into());
@@ -361,11 +392,13 @@ impl MergePlan {
                 lines.push(format!("  {} -> {}", old.display(), new.display()));
             }
         }
+        steps.push((Step::TaskLists, std::mem::take(&mut lines)));
         lines.push(format!(
             "3. post an Activity note in {into} with the task-number changes; write missing \
              research files into {}",
             self.research_root.display()
         ));
+        steps.push((Step::Research, std::mem::take(&mut lines)));
         lines.push("4. registry, in one transaction:".to_owned());
         for repo in &self.from.repos {
             lines.push(if self.drop_repos {
@@ -383,6 +416,7 @@ impl MergePlan {
             });
         }
         lines.push(format!("  delete project {from}"));
+        steps.push((Step::Registry, std::mem::take(&mut lines)));
         lines.push(format!("5. delete {from}'s files:"));
         for path in &self.deletes {
             lines.push(format!("  delete {}", path.display()));
@@ -396,14 +430,17 @@ impl MergePlan {
                 wt.path.display()
             ));
         }
-        lines
+        steps.push((Step::Deletes, lines));
+        steps
     }
 
-    /// The steps after `done` (a step number), for [`ProjectOpError::AfterCommit`].
-    fn left_after(&self, done: char) -> String {
-        self.after_state_merge()
+    /// The steps after `done` (`None`: only the state merge), for
+    /// [`ProjectOpError::AfterCommit`].
+    fn left_after(&self, done: Option<Step>) -> String {
+        self.steps()
             .into_iter()
-            .skip_while(|l| !l.starts_with(|c: char| c.is_ascii_digit() && c > done))
+            .filter(|(step, _)| Some(*step) > done)
+            .flat_map(|(_, lines)| lines)
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -466,6 +503,8 @@ impl MergeDone {
 pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, ProjectOpError> {
     let (from, into) = (plan.from.id.as_str(), plan.into.id.as_str());
     refuse_open(paths, &[from, into])?;
+    // Checked again: the data folder deleted last must hold no worktree.
+    refuse_legacy_worktrees(paths, from)?;
     ensure_state(paths, into)?;
     let report = if paths.state_db(from).is_file() {
         merge_state(
@@ -476,11 +515,13 @@ pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, Project
     } else {
         MergeReport::default()
     };
-    let after = |step: &'static str, done: char, cause: String| ProjectOpError::AfterCommit {
-        from: from.to_owned(),
-        step,
-        cause,
-        left: plan.left_after(done),
+    let after = |step: &'static str, done: Option<Step>, cause: AfterCommitCause| {
+        ProjectOpError::AfterCommit {
+            from: from.to_owned(),
+            step,
+            cause: Box::new(cause),
+            left: plan.left_after(done),
+        }
     };
     let mut problems = Vec::new();
 
@@ -488,7 +529,7 @@ pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, Project
     let mut carried = Vec::new();
     for (old, new) in &plan.list_folders {
         let report = carry::carry_folder(old, new)
-            .map_err(|e: CarryError| after("renaming the task-list folders", '1', e.to_string()))?;
+            .map_err(|e| after("renaming the task-list folders", None, e.into()))?;
         if !report.clashes.is_empty() {
             problems.push(clash_note(&report));
         }
@@ -500,7 +541,7 @@ pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, Project
     let mut research = None;
     match Db::open(paths, Some(into)) {
         Ok(db) => {
-            if let Err(e) = crate::relocate::note(&db, merge_note(plan, &report)) {
+            if let Err(e) = note(&db, merge_note(plan, &report)) {
                 problems.push(format!("the merge's Activity note was not posted: {e}"));
             }
             match rebuild_files(&db, paths, &plan.into) {
@@ -523,18 +564,15 @@ pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, Project
         )),
     }
 
-    let registry = Db::open(paths, None).map_err(|e| after("the registry", '3', e.to_string()))?;
+    let registry_failed = |e: DbError| after("the registry", Some(Step::Research), e.into());
+    let registry = Db::open(paths, None).map_err(registry_failed)?;
     let project = registry
         .finish_merge(from.to_owned(), into.to_owned(), plan.drop_repos)
         .wait()
-        .map_err(|e| after("the registry", '3', e.to_string()))?;
+        .map_err(registry_failed)?;
     drop(registry);
 
-    for path in [
-        paths.recipe(from),
-        paths.project_dir(from),
-        paths.setup_root(from),
-    ] {
+    for path in from_files(paths, from) {
         if let Err(e) = remove(&path) {
             problems.push(format!(
                 "{} was not deleted ({e}); delete it by hand",
@@ -558,14 +596,9 @@ fn merge_note(plan: &MergePlan, report: &MergeReport) -> String {
         plan.from.id, plan.from.name
     );
     if !report.tasks.is_empty() {
-        let pairs: Vec<String> = report
-            .tasks
-            .iter()
-            .map(|(old, new)| format!("#{} -> #{}", old.0, new.0))
-            .collect();
         text.push_str(&format!(
             "; its tasks were renumbered (old text keeps the old numbers): {}",
-            pairs.join(", ")
+            task_pairs(&report.tasks).join(", ")
         ));
     }
     text
@@ -579,19 +612,4 @@ fn remove(path: &Path) -> std::io::Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
-}
-
-/// The files a carry left in place because the new folder had files of the same name.
-pub(crate) fn clash_note(report: &CarryReport) -> String {
-    format!(
-        "kept in {} (a file of the same name is in {}): {}",
-        report.from.display(),
-        report.to.display(),
-        report
-            .clashes
-            .iter()
-            .map(|c| c.display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
 }

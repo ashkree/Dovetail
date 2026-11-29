@@ -559,8 +559,11 @@ impl App {
                 };
                 let moved = match &event {
                     Event::Project(ProjectEvent::Moved {
-                        summary, old_link, ..
-                    }) => Some((summary.clone(), old_link.clone())),
+                        summary,
+                        old_link,
+                        to,
+                        ..
+                    }) => Some((summary.clone(), old_link.clone(), to.clone())),
                     _ => None,
                 };
                 let looks_moved = match &event {
@@ -616,8 +619,8 @@ impl App {
                         if let Some((project, name, repo, old_path, path)) = looks_moved {
                             self.offer_adopt_moved(project, &name, repo, old_path, path);
                         }
-                        if let Some((summary, old_link)) = moved {
-                            self.repo_moved(summary, old_link);
+                        if let Some((summary, old_link, to)) = moved {
+                            self.repo_moved(summary, old_link, to);
                         }
                     }
                     ApplyResult::Gap { expected, got } => {

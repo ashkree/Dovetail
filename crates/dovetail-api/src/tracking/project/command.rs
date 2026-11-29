@@ -110,11 +110,13 @@ pub enum ProjectCommand {
         to: PathBuf,
     },
     /// Remove the symlink left at a moved repo's old path ([`super::ProjectEvent::Moved`]'s
-    /// `old_link`). Refused unless `path` is a symlink that resolves to a registered repo; a real
-    /// folder is never touched.
+    /// `old_link`). Refused unless `path` is a symlink that resolves to `to`, the moved repo's
+    /// new path (the event's `to`); a real folder, or a link to anything else, is never touched.
     RemoveOldLink {
         /// The symlink.
         path: PathBuf,
+        /// The moved repo's new path.
+        to: PathBuf,
     },
     /// Register a repo as a project.
     Register {

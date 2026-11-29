@@ -735,8 +735,8 @@ pub(super) fn forget_todo_list(conn: &mut Connection, list: &str) -> Result<(), 
 pub struct AgentFolder {
     /// The agent's id.
     pub id: String,
-    /// Its kind as stored (`coordinator`, `slice`, `subagent`, …).
-    pub kind: String,
+    /// Its kind.
+    pub kind: AgentKind,
     /// The CLI it ran on.
     pub driver: dovetail_api::model::DriverKind,
     /// Its worktree, if it had one.
@@ -772,7 +772,7 @@ pub(super) fn agent_folders(conn: &mut Connection) -> Result<Vec<AgentFolder>, D
             .ok_or_else(|| DbError::Corrupt(format!("driver {driver:?}")))?;
         out.push(AgentFolder {
             id,
-            kind,
+            kind: kind_from_text(&kind)?,
             driver,
             worktree: worktree.map(PathBuf::from),
             claude_home: home.map(PathBuf::from),

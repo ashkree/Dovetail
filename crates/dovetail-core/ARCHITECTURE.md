@@ -28,7 +28,8 @@ src/
                   and MCP bridge calls, plus thin role/suite-checked tool dispatch (tools.rs)
 
   # Domains (mirroring dovetail-api + settings/)
-  tracking/       projects, multi-repo registration, moving a repo (relocate.rs), home dir,
+  tracking/       projects, multi-repo registration, moving a repo (relocate.rs) and the other
+                  project ops sharing project_ops.rs, home dir,
                   tasks, decisions, efforts, task read formatting, and tracking SQL (db/efforts.rs, db/tasks.rs)
   agents/         slices, tangents, side chats, journal (handoff/fresh/driver-switch),
                   native to-do lists, attachments, @-completion, slice reports,

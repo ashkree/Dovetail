@@ -190,6 +190,15 @@ fn accepting_re_points_the_registry_and_opens_the_project() {
             .iter()
             .any(|e| matches!(e, Event::Project(ProjectEvent::Opening { id }) if id.0 == "shop"))
     });
+    // The move's one Activity note is the project's own (below): the folder's core posts none.
+    assert!(
+        !h.events.iter().any(|e| matches!(
+            e,
+            Event::Activity(dovetail_api::feed::ActivityEvent::Added(item))
+                if item.text.starts_with("moved shop from")
+        )),
+        "the unregistered core posted the move's note too"
+    );
     let core = h.core.take().unwrap();
     assert_eq!(core.switch_requested().as_deref(), Some("shop"));
     assert!(core.wait(Duration::from_secs(10)));
@@ -233,7 +242,7 @@ fn accepting_is_refused_while_another_dovetail_has_the_project_open() {
     }));
     h.wait_until("the refusal", |h| !h.failures.is_empty());
     assert!(
-        h.failures[0].contains("close Dovetail in shop first"),
+        h.failures[0].contains("close Dovetail first: it is open on project shop"),
         "{:?}",
         h.failures
     );

@@ -17,13 +17,16 @@ use dovetail_api::agents::agent::{AgentId, AgentKind};
 use dovetail_api::model::DriverKind;
 
 use crate::code::fingerprint::{self, Fingerprint, FingerprintError};
-use crate::code::worktree;
+use crate::code::worktree::{self, WorktreeError};
 use crate::paths::Paths;
 use crate::project_admin::expand_home;
 use crate::projects::{self, Project, ProjectError, Repo};
 use crate::recipe;
 use crate::session::carry::{self, rebase};
 use crate::storage::{AgentRow, Db, DbError, NewRepo};
+
+use super::project_ops::{OpenElsewhere, clash_note, note, refuse_open};
+use super::registration::ProjectState;
 
 /// Why a repo cannot be moved, or a link removed.
 #[derive(Debug, thiserror::Error)]
@@ -113,17 +116,30 @@ pub enum RelocateError {
     #[error("a turn is running ({0}): wait for it or interrupt it, then move again")]
     Busy(String),
     /// Another Dovetail has the project open.
-    #[error("close Dovetail in {0} first: it holds the sessions the move would change")]
-    OpenElsewhere(String),
+    #[error(transparent)]
+    OpenElsewhere(#[from] OpenElsewhere),
     /// Only the open project is moved from the app.
     #[error(
         "{0} is not the open project: move it from its own Dovetail, or close that and run \
          `dovetail project move {0} <path>`"
     )]
     NotOpen(String),
-    /// `RemoveOldLink` on something that is not a symlink to a registered repo.
-    #[error("{} is not a symlink to a registered repo: left as it is", .0.display())]
-    NotALink(PathBuf),
+    /// `RemoveOldLink` on something that is not a symlink to the moved repo's new path.
+    #[error("{} is not a symlink to {}: left as it is", .link.display(), .to.display())]
+    NotALink {
+        /// The path given.
+        link: PathBuf,
+        /// The moved repo's new path.
+        to: PathBuf,
+    },
+    /// Listing the repo's worktrees failed.
+    #[error("{}: {source}", .path.display())]
+    Worktrees {
+        /// The repo.
+        path: PathBuf,
+        /// The cause.
+        source: WorktreeError,
+    },
     /// Reading the new path's fingerprint failed.
     #[error(transparent)]
     Fingerprint(#[from] FingerprintError),
@@ -413,11 +429,15 @@ pub fn plan_move(
     if let Some((_, new)) = &working_dir {
         after.working_dir = Some(new.clone());
     }
+    let (before_state, after_state) = (
+        ProjectState::Registered(project.clone()),
+        ProjectState::Registered(after),
+    );
     let agents = agents
         .iter()
         .filter_map(|row| {
-            let before = session_folder(row, project, paths)?;
-            let now = session_folder(row, &after, paths)?;
+            let before = session_folder(row, agents, &before_state, paths)?;
+            let now = session_folder(row, agents, &after_state, paths)?;
             let now = rebase(&now, &from, &to).unwrap_or(now);
             (before != now && rebase(&before, &from, &to).is_some()).then(|| AgentMove {
                 agent: row.agent.id.clone(),
@@ -514,15 +534,16 @@ pub fn find_moved(projects: &[Project], to: &Path, print: &Fingerprint) -> Vec<M
 }
 
 /// Moves `project`'s repo `repo` to `to` for a project nobody has open (the app is on `to`, an
-/// unregistered folder: [`dovetail_api::project::ProjectCommand::AdoptMoved`]). Opens the
-/// project's own database, plans and applies the move, and records the Activity note there.
-/// The caller has checked that no other Dovetail has the project open.
+/// unregistered folder: [`dovetail_api::project::ProjectCommand::AdoptMoved`]). Refused while
+/// another Dovetail has the project open. Opens the project's own database, plans and applies
+/// the move, and records the Activity note there: the move's one note.
 pub fn adopt_moved(
     paths: &Paths,
     project: &str,
     repo: &str,
     to: &Path,
 ) -> Result<MoveReport, RelocateError> {
+    refuse_open(paths, &[project])?;
     let db = Db::open(paths, Some(project))?;
     let found = db
         .get_project(project.to_owned())
@@ -535,26 +556,9 @@ pub fn adopt_moved(
     Ok(report)
 }
 
-/// Posts the move's Activity note in the project's history.
+/// Posts the move's Activity note in the project's history, from outside the core.
 pub fn record(db: &Db, report: &MoveReport) -> Result<(), RelocateError> {
     Ok(note(db, report.summary())?)
-}
-
-/// Posts `text` as a Lifecycle Activity note in the project `db` has open, from outside the core
-/// (the CLI, before the app starts): a move, a merge, an id rename. Blocking.
-pub fn note(db: &Db, text: String) -> Result<(), DbError> {
-    let id = db.max_ids().wait()?.activity + 1;
-    let at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
-    db.add_activity(dovetail_api::activity::ActivityItem {
-        id,
-        at_ms,
-        agent: None,
-        kind: dovetail_api::activity::ActivityKind::Lifecycle,
-        text,
-    })
-    .wait()
 }
 
 /// What the stored path holds now; [`RelocateError::NotMoved`] when it is still the repo.
@@ -609,18 +613,20 @@ fn worktrees_after(
     from: &Path,
     to: &Path,
 ) -> Result<(Vec<PathBuf>, Vec<PathBuf>), RelocateError> {
-    let mut all: Vec<PathBuf> = worktree::listed_worktrees(to)
-        .map_err(|e| RelocateError::Io {
+    let mut all: Vec<PathBuf> =
+        worktree::listed_worktrees(to).map_err(|source| RelocateError::Worktrees {
             path: to.to_owned(),
-            source: std::io::Error::other(e.to_string()),
-        })?
-        .into_iter()
-        .collect();
+            source,
+        })?;
+    let state = ProjectState::Registered(project.clone());
     for row in agents {
         let Some(wt) = &row.agent.worktree else {
             continue;
         };
-        if repo_of(row, agents, project).is_some_and(|r| r.id == repo.id) {
+        if state
+            .repo_of(row, |id| find_row(agents, id))
+            .is_some_and(|r| r.id == repo.id)
+        {
             all.push(wt.path.clone());
         }
     }
@@ -640,37 +646,28 @@ fn worktrees_after(
     Ok((found, missing))
 }
 
-/// The repo a slice or subagent row works in (`Core::repo_of` for rows read from disk).
-fn repo_of<'a>(row: &AgentRow, agents: &[AgentRow], project: &'a Project) -> Option<&'a Repo> {
-    match (row.agent.kind, &row.agent.parent) {
-        (AgentKind::Subagent { .. }, Some(parent)) if *parent != row.agent.id => agents
-            .iter()
-            .find(|r| r.agent.id == *parent)
-            .and_then(|p| repo_of(p, agents, project)),
-        (AgentKind::Slice, _) => match row.repo {
-            Some(id) => project.repo(id),
-            None => project.first_repo(),
-        },
-        _ => project.first_repo(),
-    }
+fn find_row<'a>(agents: &'a [AgentRow], id: &AgentId) -> Option<&'a AgentRow> {
+    agents.iter().find(|r| r.agent.id == *id)
 }
 
-/// Where a row's own session runs (`Core::session_cwd` for rows read from disk); `None` for a
-/// subagent (it runs in its parent's session) and a tangent (Tangents' folder never moves).
-fn session_folder(row: &AgentRow, project: &Project, paths: &Paths) -> Option<PathBuf> {
-    match (row.agent.kind, &row.agent.worktree) {
-        (AgentKind::Subagent { .. } | AgentKind::Tangent, _) => None,
-        (AgentKind::Slice, Some(w)) => Some(w.path.clone()),
-        (AgentKind::Slice, None) => Some(
-            match row.repo {
-                Some(id) => project.repo(id).cloned(),
-                None => project.first_repo().cloned(),
-            }
-            .or_else(|| project.folder_repo())
-            .map_or_else(|| project.home(paths), |r| r.path),
-        ),
-        _ => Some(project.home(paths)),
+/// Where a row's own session runs ([`ProjectState::session_cwd`], as the core has it); `None`
+/// for a subagent (it runs in its parent's session) and a tangent (Tangents' folder never
+/// moves).
+fn session_folder(
+    row: &AgentRow,
+    agents: &[AgentRow],
+    project: &ProjectState,
+    paths: &Paths,
+) -> Option<PathBuf> {
+    if matches!(
+        row.agent.kind,
+        AgentKind::Subagent { .. } | AgentKind::Tangent
+    ) {
+        return None;
     }
+    Some(project.session_cwd(paths, &row.agent, || {
+        project.repo_of(row, |id| find_row(agents, id))
+    }))
 }
 
 /// The recorded symlinks of `worktrees` that point under `from`.
@@ -770,16 +767,9 @@ pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport,
                 Ok(report) => {
                     if !report.clashes.is_empty() {
                         problems.push(format!(
-                            "{}'s Claude Code files kept in {} (the new folder has files of the \
-                             same name): {}",
+                            "{}'s Claude Code files {}",
                             agent.name,
-                            report.from.display(),
-                            report
-                                .clashes
-                                .iter()
-                                .map(|c| c.display().to_string())
-                                .collect::<Vec<_>>()
-                                .join(", ")
+                            clash_note(&report)
                         ));
                     }
                     agent.transcript = agent
@@ -817,21 +807,18 @@ pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport,
     })
 }
 
-/// Removes the symlink a move left at `path`, only when it resolves to a registered repo's
-/// path. A real folder, or a link to anything else, is never touched.
-pub fn remove_old_link(db: &Db, path: &Path) -> Result<(), RelocateError> {
+/// Removes the symlink a move left at `path`, only when it resolves to `to`, the moved repo's
+/// new path. A real folder, or a link to anything else (another registered repo included), is
+/// never touched.
+pub fn remove_old_link(path: &Path, to: &Path) -> Result<(), RelocateError> {
     let is_link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
     let target = path.canonicalize().ok();
-    let registered = match &target {
-        Some(target) if is_link => db.list_projects().wait()?.iter().any(|p| {
-            p.repos
-                .iter()
-                .any(|r| r.path.canonicalize().is_ok_and(|c| c == *target))
-        }),
-        _ => false,
-    };
-    if !registered {
-        return Err(RelocateError::NotALink(path.to_owned()));
+    let to_moved = is_link && target.is_some() && target == to.canonicalize().ok();
+    if !to_moved {
+        return Err(RelocateError::NotALink {
+            link: path.to_owned(),
+            to: to.to_owned(),
+        });
     }
     fs::remove_file(path).map_err(|source| RelocateError::Io {
         path: path.to_owned(),
@@ -918,6 +905,35 @@ mod tests {
             find_moved(&projects, &tmp.path().join("new"), &print("r1")).len(),
             2
         );
+    }
+
+    /// Only a symlink to the moved repo's new path is removed: a link to another (registered)
+    /// repo, or a real folder, is refused and left.
+    #[test]
+    fn only_a_link_to_the_moved_repo_is_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let moved = tmp.path().join("moved");
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(&moved).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let to_other = tmp.path().join("old");
+        std::os::unix::fs::symlink(&other, &to_other).unwrap();
+        assert!(matches!(
+            remove_old_link(&to_other, &moved),
+            Err(RelocateError::NotALink { .. })
+        ));
+        assert!(std::fs::symlink_metadata(&to_other).is_ok());
+        assert!(matches!(
+            remove_old_link(&other, &other),
+            Err(RelocateError::NotALink { .. })
+        ));
+        assert!(other.is_dir());
+
+        let to_moved = tmp.path().join("old2");
+        std::os::unix::fs::symlink(&moved, &to_moved).unwrap();
+        remove_old_link(&to_moved, &moved).unwrap();
+        assert!(std::fs::symlink_metadata(&to_moved).is_err());
+        assert!(moved.is_dir());
     }
 
     #[test]

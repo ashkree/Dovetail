@@ -285,15 +285,35 @@ pub fn rename_repo_tables(text: &str, old: &str, new: &str) -> Option<(String, V
 
 /// Recipe text with every path value that starts with `old` (the whole path, or `old` followed by
 /// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `[env]` and the
-/// `[repos.*]` tables are read; every other byte, comments included, stays as it was. Returns the
-/// new text and the keys changed (`research_dir`, `env.KEY`, `repos.web.env.KEY`), or `None` when
-/// nothing named `old`.
+/// `[repos.*]` tables are read; every other byte, comments included, stays as it was. A value
+/// written with `~` is compared with `~` expanded to `$HOME`, and keeps the `~` form when `new` is
+/// under `$HOME`. Returns the new text and the keys changed (`research_dir`, `env.KEY`,
+/// `repos.web.env.KEY`), or `None` when nothing named `old`.
 pub fn rewrite_paths(text: &str, old: &Path, new: &Path) -> Option<(String, Vec<String>)> {
+    let home = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned());
+    rewrite_paths_with_home(text, old, new, home.as_deref())
+}
+
+/// [`rewrite_paths`] with `home` for `~` (`None`: a `~` value is left as it is).
+fn rewrite_paths_with_home(
+    text: &str,
+    old: &Path,
+    new: &Path,
+    home: Option<&str>,
+) -> Option<(String, Vec<String>)> {
     let (old, new) = (old.to_string_lossy(), new.to_string_lossy());
     let old = old.trim_end_matches('/');
     if old.is_empty() {
         return None;
     }
+    let home = home
+        .map(|h| h.trim_end_matches('/'))
+        .filter(|h| !h.is_empty());
+    let paths = PathRewrite {
+        old,
+        new: &new,
+        home,
+    };
     let mut out = String::with_capacity(text.len());
     let mut keys = Vec::new();
     let mut table = String::new();
@@ -329,7 +349,7 @@ pub fn rewrite_paths(text: &str, old: &Path, new: &Path) -> Option<(String, Vec<
             || table == "env"
             || table == "repos"
             || table.starts_with("repos.");
-        let (value, depth, changed) = rewrite_strings(&line[value_at..], old, &new);
+        let (value, depth, changed) = rewrite_strings(&line[value_at..], &paths);
         let depth = depth + open.as_ref().map_or(0, |(_, d)| *d);
         open = (depth > 0).then(|| (key.clone(), depth));
         if wanted && changed {
@@ -350,9 +370,45 @@ pub fn rewrite_paths(text: &str, old: &Path, new: &Path) -> Option<(String, Vec<
     (!keys.is_empty()).then_some((out, keys))
 }
 
-/// `value` (the rest of a line after `=`) with each string literal that starts with `old` moved
-/// to `new`; how many `[` it leaves open; whether anything changed. Stops reading at a comment.
-fn rewrite_strings(value: &str, old: &str, new: &str) -> (String, i32, bool) {
+/// The paths a [`rewrite_paths`] moves, and `$HOME` for values written with `~`.
+struct PathRewrite<'a> {
+    old: &'a str,
+    new: &'a str,
+    home: Option<&'a str>,
+}
+
+impl PathRewrite<'_> {
+    /// `content` (a string literal's body) moved from `old` to `new`, or `None` when it does not
+    /// start with `old` on a component boundary. A `~` value is compared expanded and keeps its
+    /// `~` when `new` is under `$HOME`.
+    fn rewrite(&self, content: &str) -> Option<String> {
+        let tilde = self
+            .home
+            .zip(content.strip_prefix('~'))
+            .filter(|(_, rest)| rest.is_empty() || rest.starts_with('/'));
+        let expanded = match tilde {
+            Some((home, rest)) => format!("{home}{rest}"),
+            None => content.to_owned(),
+        };
+        let tail = expanded
+            .strip_prefix(self.old)
+            .filter(|tail| tail.is_empty() || tail.starts_with('/'))?;
+        let under_home = tilde.and_then(|(home, _)| {
+            self.new
+                .strip_prefix(home)
+                .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+        });
+        Some(match under_home {
+            Some(rest) => format!("~{rest}{tail}"),
+            None => format!("{}{tail}", self.new),
+        })
+    }
+}
+
+/// `value` (the rest of a line after `=`) with each string literal that starts with `paths.old`
+/// moved to `paths.new`; how many `[` it leaves open; whether anything changed. Stops reading at
+/// a comment.
+fn rewrite_strings(value: &str, paths: &PathRewrite) -> (String, i32, bool) {
     let mut out = String::with_capacity(value.len());
     let mut depth = 0;
     let mut changed = false;
@@ -384,13 +440,12 @@ fn rewrite_strings(value: &str, old: &str, new: &str) -> (String, i32, bool) {
                 };
                 let content = &body[..end];
                 out.push(c);
-                match content.strip_prefix(old) {
-                    Some(tail) if tail.is_empty() || tail.starts_with('/') => {
-                        out.push_str(new);
-                        out.push_str(tail);
+                match paths.rewrite(content) {
+                    Some(moved) => {
+                        out.push_str(&moved);
                         changed = true;
                     }
-                    _ => out.push_str(content),
+                    None => out.push_str(content),
                 }
                 out.push(c);
                 rest = &body[end + 1..];
@@ -570,6 +625,56 @@ mod tests {
                 Path::new("/old/repo"),
                 Path::new("/n")
             ),
+            None
+        );
+    }
+
+    /// A value written with `~` is compared with `$HOME` expanded, and keeps its `~` when the new
+    /// path is under `$HOME`; it is written out in full when the new path is not.
+    #[test]
+    fn a_tilde_value_is_compared_expanded_and_keeps_its_tilde() {
+        let text = "research_dir = \"~/old/repo/docs\"\n[env]\nA = \"~/old/repository\"\n\
+                    B = \"~\"\nC = \"~other/old/repo\"\n";
+        let home = Some("/home/u");
+        let (out, keys) = rewrite_paths_with_home(
+            text,
+            Path::new("/home/u/old/repo"),
+            Path::new("/home/u/new/place"),
+            home,
+        )
+        .unwrap();
+        assert_eq!(
+            out,
+            "research_dir = \"~/new/place/docs\"\n[env]\nA = \"~/old/repository\"\n\
+             B = \"~\"\nC = \"~other/old/repo\"\n"
+        );
+        assert_eq!(keys, ["research_dir"]);
+
+        // Moved out of `$HOME`: the full path, as `~` cannot name it.
+        let (out, _) = rewrite_paths_with_home(
+            text,
+            Path::new("/home/u/old/repo"),
+            Path::new("/srv/place"),
+            home,
+        )
+        .unwrap();
+        assert!(
+            out.starts_with("research_dir = \"/srv/place/docs\"\n"),
+            "{out}"
+        );
+        // `~` alone names `$HOME`; a new path that only shares its prefix is written in full.
+        let (out, keys) = rewrite_paths_with_home(
+            "[env]\nH = \"~\"\n",
+            Path::new("/home/u"),
+            Path::new("/home/u2"),
+            home,
+        )
+        .unwrap();
+        assert_eq!(out, "[env]\nH = \"/home/u2\"\n");
+        assert_eq!(keys, ["env.H"]);
+        // Without `$HOME`, a `~` value is left as it is.
+        assert_eq!(
+            rewrite_paths_with_home(text, Path::new("/home/u/old/repo"), Path::new("/n"), None),
             None
         );
     }

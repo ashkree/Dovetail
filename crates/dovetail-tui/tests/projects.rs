@@ -436,6 +436,7 @@ fn a_moved_repo_with_a_symlink_left_asks_to_remove_it() {
         app.take_commands(),
         vec![Command::Project(ProjectCommand::RemoveOldLink {
             path: "/old/api".into(),
+            to: "/new/api".into(),
         })]
     );
 

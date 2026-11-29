@@ -2,7 +2,8 @@
 //!
 //! `dovetail project move <id> [--repo <name>] <path>` re-points a repo the user moved: the same
 //! checks and changes as `:project move` in the app (`dovetail_core::relocate`). It refuses while
-//! Dovetail is open on the project, since the app holds the sessions it would change.
+//! Dovetail is open on the project, since the app holds the sessions it would change. Its
+//! `--dry-run` plans against copies of the databases, so nothing is opened for writing.
 //!
 //! `dovetail project merge <from> <into> [--drop-repos]` folds one project into another, and
 //! `dovetail project rename-id <id> <new> [--name <name>]` changes a project's id (ADR 0033
@@ -16,12 +17,11 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
-use dovetail_core::app::upgrade::answering_sockets;
+use anyhow::{Context, Result};
 use dovetail_core::settings::paths::Paths;
-use dovetail_core::storage::Db;
+use dovetail_core::storage::{Db, Scratch};
 use dovetail_core::tracking::projects;
-use dovetail_core::{merge_project, relocate, rename_id, rename_repo, working_dir};
+use dovetail_core::{merge_project, project_ops, relocate, rename_id, rename_repo, working_dir};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -215,13 +215,18 @@ fn rename_id(paths: &Paths, args: &RenameIdArgs) -> Result<()> {
 fn move_repo(args: MoveArgs) -> Result<()> {
     let paths = Paths::from_env();
     // An app answering on the project's socket holds its sessions.
-    if answering_sockets(&paths.runtime).contains(&paths.socket(&args.id)) {
-        bail!("close Dovetail first: it is open on project {}", args.id);
-    }
-    let registry = Db::open(&paths, None).context("opening the project registry")?;
+    project_ops::refuse_open(&paths, &[&args.id])?;
+    // A dry run reads copies: opening the real databases may create or migrate them.
+    let scratch = if args.dry_run {
+        Some(Scratch::copy(&paths, &[&args.id]).context("copying the databases")?)
+    } else {
+        None
+    };
+    let db_paths = scratch.as_ref().map_or(&paths, Scratch::paths);
+    let registry = Db::open(db_paths, None).context("opening the project registry")?;
     let project = projects::find(&registry, &args.id)?;
     drop(registry);
-    let db = Db::open(&paths, Some(&project.id)).context("opening the project database")?;
+    let db = Db::open(db_paths, Some(&project.id)).context("opening the project database")?;
     let agents = db.load_agents().wait()?;
     let plan = relocate::plan_move(
         &db,
@@ -247,7 +252,7 @@ fn move_repo(args: MoveArgs) -> Result<()> {
             || (std::io::stdin().is_terminal()
                 && ask(&format!("Remove the symlink at {}? (y/n) ", link.display()))?);
         if remove {
-            relocate::remove_old_link(&db, link)?;
+            relocate::remove_old_link(link, &report.to)?;
             println!("removed the symlink at {}", link.display());
         } else {
             println!(

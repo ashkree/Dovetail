@@ -21,7 +21,7 @@ use dovetail_api::tracking::{effort::UNSORTED_EFFORT, task::TaskId};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, types::Value};
 
 use super::{DbError, STATE_MIGRATIONS, USER, now_ms, open_connection};
-use crate::sessions::task_list_safe;
+use crate::sessions::{task_list_prefix, task_list_safe};
 
 /// What the merge is told about the two projects.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1175,7 +1175,7 @@ fn task_list(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
     let Value::Text(list) = value else {
         return Ok(value.clone());
     };
-    let Some(rest) = list.strip_prefix(&format!("dovetail-{}-", ctx.from_list)) else {
+    let Some(rest) = list.strip_prefix(&task_list_prefix(&ctx.from_list)) else {
         return Ok(value.clone());
     };
     let task = rest
@@ -1183,8 +1183,12 @@ fn task_list(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
         .and_then(|n| n.parse::<i64>().ok())
         .and_then(|n| ctx.id("tasks", n));
     Ok(Value::Text(match task {
-        Some(new) => format!("dovetail-{}-task-{new}", ctx.into_list),
-        None => format!("dovetail-{}-merged-{}-{rest}", ctx.into_list, ctx.from_list),
+        Some(new) => format!("{}task-{new}", task_list_prefix(&ctx.into_list)),
+        None => format!(
+            "{}merged-{}-{rest}",
+            task_list_prefix(&ctx.into_list),
+            ctx.from_list
+        ),
     }))
 }
 

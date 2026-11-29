@@ -19,7 +19,8 @@ use crate::projects::{self, Project, ProjectError};
 use crate::recipe;
 use crate::storage::{Db, Scratch};
 
-use super::merge_project::{ProjectOpError, refuse_open};
+use super::merge_project::ProjectOpError;
+use super::project_ops::{note, refuse_open};
 
 /// Every change a repo rename makes, worked out without making any.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,15 +191,15 @@ pub fn apply_rename_repo(
     }
     if let Some(db) = &db {
         let text = format!("repo {} renamed to {}", plan.old, plan.new);
-        let note = format!(
+        let held = format!(
             "Dovetail: the repo `{}` is now named `{}`. Use the new name for `repo` when you \
              start a slice.",
             plan.old, plan.new
         );
-        if let Err(e) = db.add_note(note).wait() {
+        if let Err(e) = db.add_note(held).wait() {
             problems.push(format!("the coordinator note: {e}"));
         }
-        if let Err(e) = crate::relocate::note(db, text) {
+        if let Err(e) = note(db, text) {
             problems.push(format!("the Activity note: {e}"));
         }
     }

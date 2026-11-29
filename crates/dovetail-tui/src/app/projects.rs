@@ -190,14 +190,15 @@ impl App {
     }
 
     /// A repo was moved: say what was done, and when its old path is a symlink to the new one,
-    /// ask whether to remove it.
-    pub(super) fn repo_moved(&mut self, summary: String, old_link: Option<PathBuf>) {
+    /// ask whether to remove it (`to` is the repo's new path, which the link must resolve to).
+    pub(super) fn repo_moved(&mut self, summary: String, old_link: Option<PathBuf>, to: PathBuf) {
         self.note = Some(summary);
         if let Some(path) = old_link {
             self.confirm = Some(Confirm {
                 prompt: format!("Remove the symlink at {}?", path.display()),
                 then: Then::Commands(vec![Command::Project(ProjectCommand::RemoveOldLink {
                     path,
+                    to,
                 })]),
                 otherwise: None,
             });

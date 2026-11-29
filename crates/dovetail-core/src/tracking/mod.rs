@@ -5,6 +5,7 @@ pub(crate) mod efforts;
 pub mod home;
 pub mod merge_project;
 pub(crate) mod project_admin;
+pub mod project_ops;
 pub mod projects;
 pub(crate) mod read;
 pub(crate) mod registration;
@@ -129,7 +130,7 @@ impl Core {
             ProjectCommand::AdoptMoved { project, repo, to } => {
                 self.adopt_moved(project, repo, to).await;
             }
-            ProjectCommand::RemoveOldLink { path } => self.remove_old_link(path).await,
+            ProjectCommand::RemoveOldLink { path, to } => self.remove_old_link(path, to).await,
             ProjectCommand::SetRecipeProfile { project, profile } => {
                 self.set_recipe_profile(project, profile);
             }

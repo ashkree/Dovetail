@@ -23,10 +23,12 @@ use crate::paths::Paths;
 use crate::projects::{self, Project};
 use crate::recipe;
 use crate::session::carry::{self, CarryReport, rebase};
-use crate::sessions::task_list_safe;
+use crate::sessions::task_list_prefix;
 use crate::storage::{AgentFolder, Db, Scratch};
 
-use super::merge_project::{ProjectOpError, clash_note, claude_homes, refuse_open};
+use super::merge_project::ProjectOpError;
+use super::project_ops::{clash_note, claude_homes, note, refuse_open};
+use dovetail_api::agents::agent::AgentKind;
 use dovetail_api::agents::tangent::TANGENTS_PROJECT;
 use dovetail_api::model::DriverKind;
 
@@ -137,10 +139,7 @@ pub fn plan_rename(
     } else {
         Vec::new()
     };
-    let lists = (
-        format!("dovetail-{}-", task_list_safe(id)),
-        format!("dovetail-{}-", task_list_safe(new)),
-    );
+    let lists = (task_list_prefix(id), task_list_prefix(new));
     let list_rows = if sp.state_db(id).is_file() {
         // Counted by doing it on the copy.
         Db::open(sp, Some(id))?
@@ -208,7 +207,7 @@ fn cwd_carries(
     let canonical_old = old_dir.canonicalize().ok().filter(|c| c != old_dir);
     let mut out: Vec<CwdCarry> = Vec::new();
     for a in agents {
-        if a.driver != DriverKind::Claude || a.kind == "subagent" {
+        if a.driver != DriverKind::Claude || matches!(a.kind, AgentKind::Subagent { .. }) {
             continue;
         }
         let cwd = a.worktree.clone().unwrap_or_else(|| home_folder.clone());
@@ -382,12 +381,11 @@ pub fn apply_rename(paths: &Paths, plan: &RenamePlan) -> Result<RenameDone, Proj
                 path: old_dir,
                 source,
             },
-            Err(e) => ProjectOpError::Io {
+            Err(undo) => ProjectOpError::NotRenamedBack {
                 path: old_dir,
-                source: std::io::Error::other(format!(
-                    "{source}; renaming the registry back failed too ({e}): the project is \
-                     registered as {new} with its folder still at the old path"
-                )),
+                source,
+                undo: Box::new(undo),
+                new: new.to_owned(),
             },
         });
     }
@@ -470,7 +468,7 @@ pub fn apply_rename(paths: &Paths, plan: &RenamePlan) -> Result<RenameDone, Proj
                 "project id renamed from {id} to {new}: older paths in this history name {}",
                 old_dir.display()
             );
-            if let Err(e) = crate::relocate::note(&db, text) {
+            if let Err(e) = note(&db, text) {
                 problems.push(format!("the rename's Activity note was not posted: {e}"));
             }
         }

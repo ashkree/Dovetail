@@ -171,6 +171,7 @@ fn project_commands_and_events_roundtrip() {
         }),
         Command::Project(ProjectCommand::RemoveOldLink {
             path: "/code/shop-api".into(),
+            to: "/home/user/Work/Shop/api".into(),
         }),
         Command::Project(ProjectCommand::Register {
             path: "/home/user/src/other".into(),

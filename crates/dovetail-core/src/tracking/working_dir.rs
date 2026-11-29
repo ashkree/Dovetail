@@ -24,7 +24,8 @@ use crate::projects::{self, Project, ProjectError};
 use crate::research::{RebuildError, Rebuilt, rebuild_files, root_of};
 use crate::storage::{Db, DbError, Scratch};
 
-use super::merge_project::{ProjectOpError, ensure_state, refuse_open};
+use super::merge_project::ProjectOpError;
+use super::project_ops::{ensure_state, note, refuse_open};
 
 /// Every change setting (or clearing) a working directory makes, worked out without making any.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,12 +248,12 @@ pub fn apply_working_dir(
             Err(e) => problems.push(format!("coordinator: {e}")),
         }
     }
-    let note = format!(
+    let text = format!(
         "working directory changed to {}; files in {} were left untouched",
         new_home.display(),
         plan.home.0.display()
     );
-    if let Err(e) = crate::relocate::note(&db, note) {
+    if let Err(e) = note(&db, text) {
         problems.push(format!("the Activity note: {e}"));
     }
     Ok(WorkingDirDone {

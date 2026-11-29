@@ -42,6 +42,30 @@ pub(crate) struct PendingMove {
     pub(crate) waiting: HashSet<AgentId>,
 }
 
+/// Why a blocking task gave no value: its own error, or the task itself failed.
+#[derive(Debug, thiserror::Error)]
+enum Blocking<E: std::fmt::Display> {
+    #[error("{0}")]
+    Failed(E),
+    #[error("{what} did not run: {join}")]
+    NotRun {
+        what: &'static str,
+        join: tokio::task::JoinError,
+    },
+}
+
+/// A blocking task's value, or why there is none (`what` names the task).
+fn blocking<T, E: std::fmt::Display>(
+    joined: Result<Result<T, E>, tokio::task::JoinError>,
+    what: &'static str,
+) -> Result<T, Blocking<E>> {
+    match joined {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(e)) => Err(Blocking::Failed(e)),
+        Err(join) => Err(Blocking::NotRun { what, join }),
+    }
+}
+
 /// The warning shown until the folder is a project.
 pub(crate) use dovetail_api::activity::status::UNREGISTERED_WARNING;
 
@@ -156,6 +180,48 @@ impl ProjectState {
             ProjectState::Unregistered { .. } => None,
         }
     }
+
+    /// The repo agent `row` works in (ADR 0021): a slice's stored repo, or the first when it has
+    /// none stored (slices from before the migration); a subagent's parent's (`find` looks rows
+    /// up by id); for any other agent, the first repo. `None` in a project with no repos, when
+    /// the repo was removed, or when a subagent's parent is not found.
+    pub(crate) fn repo_of<'a>(
+        &self,
+        row: &'a AgentRow,
+        find: impl Fn(&AgentId) -> Option<&'a AgentRow>,
+    ) -> Option<Repo> {
+        let mut row = row;
+        loop {
+            match (row.agent.kind, &row.agent.parent) {
+                (AgentKind::Subagent { .. }, Some(parent)) if *parent != row.agent.id => {
+                    row = find(parent)?;
+                }
+                (AgentKind::Slice, _) => return self.repo(row.repo),
+                _ => return self.repo(None),
+            }
+        }
+    }
+
+    /// The working directory of `agent`'s session: a slice's worktree (or, without git, the
+    /// folder of `repo`, the repo it works in: [`Self::repo_of`]), a tangent's Tangents' folder
+    /// whatever project runs it (ADR 0017), else the coordinator's folder (ADR 0021).
+    pub(crate) fn session_cwd(
+        &self,
+        paths: &Paths,
+        agent: &dovetail_api::agents::agent::Agent,
+        repo: impl FnOnce() -> Option<Repo>,
+    ) -> PathBuf {
+        match (agent.kind, &agent.worktree) {
+            (AgentKind::Slice, Some(w)) => w.path.clone(),
+            (AgentKind::Slice, None) => {
+                repo().map_or_else(|| self.coordinator_folder(paths), |r| r.path)
+            }
+            (AgentKind::Tangent, _) => {
+                paths.project_dir(dovetail_api::agents::tangent::TANGENTS_PROJECT)
+            }
+            _ => self.coordinator_folder(paths),
+        }
+    }
 }
 
 impl Core {
@@ -207,10 +273,9 @@ impl Core {
         // `start` runs git and reads files: off the loop's thread.
         let (db, paths, config) = (self.db.clone(), self.paths.clone(), self.config.clone());
         let started = tokio::task::spawn_blocking(move || op.start(&db, &paths, &config)).await;
-        let pending = match started {
-            Ok(Ok(pending)) => pending,
-            Ok(Err(e)) => return self.fail(e.to_string()),
-            Err(e) => return self.fail(format!("the project change did not run: {e}")),
+        let pending = match blocking(started, "the project change") {
+            Ok(pending) => pending,
+            Err(e) => return self.fail(e),
         };
         let project = match pending.await {
             Ok(project) => project,
@@ -336,10 +401,9 @@ impl Core {
             relocate::plan_move(&db, &paths, &open, &rows, repo.as_deref(), &to, force)
         })
         .await;
-        let plan = match planned {
-            Ok(Ok(plan)) => plan,
-            Ok(Err(e)) => return self.fail(e.to_string()),
-            Err(e) => return self.fail(format!("the move did not run: {e}")),
+        let plan = match blocking(planned, "the move") {
+            Ok(plan) => plan,
+            Err(e) => return self.fail(e),
         };
         let busy = self.busy_for_move(&plan);
         if !busy.is_empty() {
@@ -414,10 +478,9 @@ impl Core {
             let plan = plan.clone();
             tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan)).await
         };
-        let mut report = match applied {
-            Ok(Ok(report)) => report,
-            Ok(Err(e)) => return self.fail(e.to_string()),
-            Err(e) => return self.fail(format!("the move did not run: {e}")),
+        let mut report = match blocking(applied, "the move") {
+            Ok(report) => report,
+            Err(e) => return self.fail(e),
         };
         report.problems.extend(skipped);
         self.tracking.project = ProjectState::Registered(report.project.clone());
@@ -493,44 +556,36 @@ impl Core {
     /// Accepting [`ProjectEvent::LooksMoved`] (ADR 0033 point 2): re-points `repo` of the
     /// registered project `project`, which this app does not have open, to `to`, the folder
     /// this app is on, then opens the project the way the switcher does. Refused when another
-    /// Dovetail has the project open.
+    /// Dovetail has the project open. The move's Activity note goes into the project's own
+    /// history ([`relocate::adopt_moved`]), not this folder's.
     pub(crate) async fn adopt_moved(&mut self, project: ProjectId, repo: String, to: PathBuf) {
         if self.tracking.project.registered().is_some() {
             return self.fail("this folder is a project already: use :project move");
-        }
-        let socket = self.paths.socket(&project.0);
-        if crate::app::upgrade::answering_sockets(&self.paths.runtime).contains(&socket) {
-            return self.fail(relocate::RelocateError::OpenElsewhere(project.0).to_string());
         }
         let paths = self.paths.clone();
         let id = project.0.clone();
         let moved =
             tokio::task::spawn_blocking(move || relocate::adopt_moved(&paths, &id, &repo, &to))
                 .await;
-        match moved {
-            Ok(Ok(report)) => {
-                self.activity(ActivityKind::Lifecycle, None, report.summary());
-                self.open_other_project(project).await;
-            }
-            Ok(Err(e)) => self.fail(e.to_string()),
-            Err(e) => self.fail(format!("the move did not run: {e}")),
+        match blocking(moved, "the move") {
+            Ok(_) => self.open_other_project(project).await,
+            Err(e) => self.fail(e),
         }
     }
 
-    /// Removes the symlink a move left at a repo's old path, after checking it is one.
-    pub(crate) async fn remove_old_link(&mut self, path: PathBuf) {
-        let db = self.db.clone();
+    /// Removes the symlink a move left at a repo's old path, after checking it is one to `to`,
+    /// the repo's new path.
+    pub(crate) async fn remove_old_link(&mut self, path: PathBuf, to: PathBuf) {
         let link = path.clone();
         let removed =
-            tokio::task::spawn_blocking(move || relocate::remove_old_link(&db, &link)).await;
-        match removed {
-            Ok(Ok(())) => self.activity(
+            tokio::task::spawn_blocking(move || relocate::remove_old_link(&link, &to)).await;
+        match blocking(removed, "the symlink removal") {
+            Ok(()) => self.activity(
                 ActivityKind::Lifecycle,
                 None,
                 format!("removed the symlink at {}", path.display()),
             ),
-            Ok(Err(e)) => self.fail(e.to_string()),
-            Err(e) => self.fail(format!("the symlink was not removed: {e}")),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -694,7 +749,7 @@ impl Core {
             }
             Err(e) => tracing::warn!("project socket: {e}"),
         }
-        let old_lists = format!("dovetail-{}-", self.tracking.project.key());
+        let old_lists = crate::sessions::task_list_prefix(self.tracking.project.key());
         crate::worktree::adopt_setup_state(&self.paths, self.tracking.project.key(), &project.id);
         self.tracking.project = ProjectState::Registered(project.clone());
         let starter = self.write_starter_recipe(&project);
@@ -705,7 +760,7 @@ impl Core {
         self.profile_error_notice();
         // An agent that never ran takes the project id in its to-do list id. One that has run
         // keeps the id its process uses (its lists live there), across every later resume.
-        let new_lists = format!("dovetail-{}-", project.id);
+        let new_lists = crate::sessions::task_list_prefix(&project.id);
         let ids: Vec<AgentId> = self
             .agents
             .rows

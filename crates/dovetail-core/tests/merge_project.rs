@@ -15,6 +15,7 @@ use dovetail_api::task::TaskId;
 use dovetail_core::db::Db;
 use dovetail_core::merge_project::{self, ProjectOpError};
 use dovetail_core::paths::Paths;
+use dovetail_core::project_ops::OpenElsewhere;
 use dovetail_core::rename_id;
 use dovetail_core::session::launch::claude_project_folder;
 use rusqlite::Connection;
@@ -481,7 +482,7 @@ fn merge_and_rename_refuse_what_they_cannot_do() {
     let _listener = std::os::unix::net::UnixListener::bind(p.socket("alpha")).unwrap();
     assert!(matches!(
         merge_project::plan_merge(p, "alpha", "beta", true).unwrap_err(),
-        ProjectOpError::Open(id) if id == "alpha"
+        ProjectOpError::Open(OpenElsewhere(id)) if id == "alpha"
     ));
     assert!(matches!(
         err(rename_id::plan_rename(p, "alpha", "gamma", None)),

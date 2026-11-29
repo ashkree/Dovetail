@@ -300,8 +300,47 @@ fn a_symlink_at_the_old_path_is_offered_and_removed_but_never_a_folder() {
             matches!(e, Event::Project(ProjectEvent::Moved { old_link: Some(l), .. }) if *l == repo)
         })
     });
+    // A symlink to another registered repo is not the move's: refused, left in place.
+    let other = dir.path().canonicalize().unwrap().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&other)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let registry = dovetail_core::db::Db::open(&paths, None).expect("registry");
+    registry
+        .create_project(
+            "q".into(),
+            "other".into(),
+            None,
+            None,
+            Some(dovetail_core::projects::repo_at(&other, None).expect("repo")),
+        )
+        .wait()
+        .expect("project q");
+    drop(registry);
+    let to_other = dir.path().join("to-other");
+    std::os::unix::fs::symlink(&other, &to_other).unwrap();
+    h.send(Command::Project(ProjectCommand::RemoveOldLink {
+        path: to_other.clone(),
+        to: new.clone(),
+    }));
+    h.wait_until("the refusal", |h| !h.failures.is_empty());
+    assert!(
+        h.failures[0].contains("is not a symlink to"),
+        "{:?}",
+        h.failures
+    );
+    assert!(std::fs::symlink_metadata(&to_other).is_ok());
+    h.failures.clear();
+
     h.send(Command::Project(ProjectCommand::RemoveOldLink {
         path: repo.clone(),
+        to: new.clone(),
     }));
     let deadline = Instant::now() + Duration::from_secs(5);
     while std::fs::symlink_metadata(&repo).is_ok() {
@@ -314,6 +353,7 @@ fn a_symlink_at_the_old_path_is_offered_and_removed_but_never_a_folder() {
     std::fs::create_dir_all(&folder).unwrap();
     h.send(Command::Project(ProjectCommand::RemoveOldLink {
         path: folder.clone(),
+        to: new.clone(),
     }));
     h.wait_until("the refusal", |h| !h.failures.is_empty());
     assert!(h.failures[0].contains("not a symlink"), "{:?}", h.failures);

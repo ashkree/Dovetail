@@ -124,11 +124,11 @@ impl Core {
     /// `dovetail-<project>-coordinator`, `dovetail-<project>-task-<id>` (A12), or
     /// `dovetail-<project>-slice-<name>` for a slice without a task.
     pub(crate) fn task_list_id(&self, task: Option<TaskId>, name: &str) -> String {
-        let key = self.tracking.project.key();
+        let prefix = task_list_prefix(self.tracking.project.key());
         let id = match task {
-            Some(t) => format!("dovetail-{key}-task-{}", t.0),
-            None if name == COORDINATOR => format!("dovetail-{key}-coordinator"),
-            None => format!("dovetail-{key}-slice-{name}"),
+            Some(t) => format!("{prefix}task-{}", t.0),
+            None if name == COORDINATOR => format!("{prefix}coordinator"),
+            None => format!("{prefix}slice-{name}"),
         };
         task_list_safe(&id)
     }
@@ -1572,6 +1572,11 @@ fn tool_arg(input: &serde_json::Value) -> String {
         .and_then(|s| s.lines().find(|l| !l.trim().is_empty()))
         .map(|s| s.trim().chars().take(200).collect())
         .unwrap_or_default()
+}
+
+/// The start every task-list id of project `id` shares: `dovetail-<id>-`.
+pub(crate) fn task_list_prefix(id: &str) -> String {
+    format!("dovetail-{}-", task_list_safe(id))
 }
 
 /// `text` as a task-list id may hold it (`CLAUDE_CODE_TASK_LIST_ID` names a folder): ASCII

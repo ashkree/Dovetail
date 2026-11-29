@@ -597,3 +597,67 @@ fn the_ssgit_sequence_folds_landing_page_into_its_company_folder() {
         assert!(w.claude.join("tasks").join(list).is_dir(), "{list}");
     }
 }
+
+/// `project move --dry-run` plans against copies of the databases (as merge and rename do): a
+/// project whose `state.db` is missing, or there but not yet migrated (empty), is left byte for
+/// byte as it was; neither is created nor migrated.
+#[test]
+fn a_move_dry_run_creates_and_migrates_nothing() {
+    for state in [None, Some(Vec::<u8>::new())] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().canonicalize().unwrap();
+        let home = root.join("home");
+        let paths = Paths {
+            data: root.join("dovetail/data"),
+            config: root.join("dovetail/config"),
+            state: root.join("dovetail/state"),
+            runtime: root.join("dovetail/run"),
+        };
+        fs::create_dir_all(root.join("tmp")).unwrap();
+        let old = home.join("old");
+        fs::create_dir_all(&old).unwrap();
+        git(&old, &["init", "-q", "-b", "main"]);
+        write(&old.join("README.md"), "repo\n");
+        git(&old, &["add", "."]);
+        git(&old, &["commit", "-q", "-m", "init"]);
+        let registry = Db::open(&paths, None).expect("registry");
+        registry
+            .create_project(
+                "p".into(),
+                "p".into(),
+                None,
+                None,
+                Some(projects::repo_at(&old, None).expect("repo")),
+            )
+            .wait()
+            .expect("project p");
+        drop(registry);
+        if let Some(bytes) = &state {
+            fs::create_dir_all(paths.state_db("p").parent().unwrap()).unwrap();
+            fs::write(paths.state_db("p"), bytes).unwrap();
+        }
+        let new = home.join("new");
+        fs::rename(&old, &new).unwrap();
+        let w = World {
+            _dir: dir,
+            root,
+            claude: home.join(".claude"),
+            home,
+            paths,
+            outer: new.clone(),
+            inner: new,
+            link: old,
+        };
+        let before = snapshot(&w);
+        let planned = dovetail(&w, &["project", "move", "p", "~/new", "--dry-run"]);
+        assert!(
+            planned.contains("dry run: nothing was changed"),
+            "{planned}"
+        );
+        assert!(
+            snapshot(&w) == before,
+            "the dry run changed files (state.db {state:?})"
+        );
+        assert_eq!(w.paths.state_db("p").exists(), state.is_some());
+    }
+}
