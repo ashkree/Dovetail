@@ -34,8 +34,8 @@ src/
                   and agy model catalog
   activity/       inbox permissions/questions, activity feed, peer messages,
                   status-bar warnings, totals, and driver usage reports
-  visual/         maps (draw/load), canvases (blocks/cards/links), slice previews,
-                  declared design variants, and visual SQL (db/canvas.rs, db/design.rs, db/maps.rs)
+  visual/         canvases (blocks/cards/links), slice previews, declared design variants,
+                  and visual SQL (db/canvas.rs, db/design.rs)
   research/       research projects/tasks, findings, sources, rounds, ask/browse,
                   file exports, markdown doc images, research tools, and research SQL (db.rs)
   code/           git worktree lifecycle (create/inspect/remove) and worktree info polling

@@ -13,9 +13,9 @@ mod visual;
 use std::collections::BTreeMap;
 
 use common::{
-    Case, activity_item, agent_message, canvas_card, decision, id, inbox_items, map_summary,
-    research_summary, result_name, rich_effort, rich_entry, rich_task, roundtrip, subagent,
-    tangent_summary, task as build_task, todo, totals, warning, worktree_infos,
+    Case, activity_item, agent_message, canvas_card, decision, id, inbox_items, research_summary,
+    result_name, rich_effort, rich_entry, rich_task, roundtrip, subagent, tangent_summary,
+    task as build_task, todo, totals, warning, worktree_infos,
 };
 use dovetail_api::agent::{AgentId, SlashCommand};
 use dovetail_api::canvas::{Block, BlockId, Card, CardId, CardKind, CardLink, Layout};
@@ -164,7 +164,6 @@ fn hello_and_a_full_snapshot_roundtrip() {
         }),
         journal: Some(JournalState { closing: false }),
         upgrade_building: true,
-        maps: vec![map_summary()],
         research: vec![research_summary()],
         tangents: vec![tangent_summary()],
         models: vec![

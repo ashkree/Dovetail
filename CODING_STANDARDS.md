@@ -42,7 +42,7 @@ The project is maintained for the long term, so code is judged on how easy it is
 
 When tests are due is in `AGENTS.md` ("Which skill when"). What they cover:
 
-- Unit tests: mode state machine, keymap resolution (`gg`, `dd`, `]]`, `<leader>ss`, timeouts, ambiguity), reducer, quick-capture parser, `maps_draw` validation, task-list JSON parsing (including mid-write parse errors).
+- Unit tests: mode state machine, keymap resolution (`gg`, `dd`, `]]`, `<leader>ss`, timeouts, ambiguity), reducer, quick-capture parser, task-list JSON parsing (including mid-write parse errors).
 - Snapshot tests: ratatui `TestBackend` + `insta`, from deterministic mock data (seeded, time-free).
 - Driver/core tests: replay recorded NDJSON fixtures from `tests/fixtures/` through the fake driver (subagent routing, double `result`, concurrent permission requests).
 - Storage tests: temp-dir databases, migrations up from empty.

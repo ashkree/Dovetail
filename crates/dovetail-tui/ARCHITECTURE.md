@@ -13,7 +13,7 @@ src/
                     wrapped_lines and line_plain_text
   theme.rs          colour palette, semantic styles and transparent/solid background toggle
   app/              plain-state application controller (no terminal or threads)
-    mod.rs            App, Pending (in-flight handshakes), event/key/mouse dispatch, settle()
+    mod.rs            App, Pending (in-flight handshakes), event/key dispatch, settle()
     draw.rs           frame layout, screens bar, status bar, prompt row, overlay dispatch
     focus.rs          active agent/task resolution, command dispatch, permission mode, take-over
     overlay.rs        Overlay enum, chat-mark restore, picker/menu/capture/confirm handling
@@ -26,7 +26,7 @@ src/
     mod.rs            re-exports Action, Mode and keymap table items
     table.rs          Key, KeyError, KeymapError, Scope, Binding, Keymap, Resolver
     action.rs         one Action enum for every keybinding and : command, with groups/descriptions
-    mode.rs           Mode (Normal, Insert, Command, Map)
+    mode.rs           Mode (Normal, Insert, Command)
     command.rs        : command table, parse(), and typed argument parsers (RoundArg, etc.)
     help.rs           which-key popup and :keys picker items/previews
   input/            text editing and chat bar
@@ -59,7 +59,6 @@ src/
     chat/             conversation, side_panel, feed (ActivityBuffer, MessagesBuffer)
     inbox/            list (InboxBuffer), inbox_detail
     reading/          library, reader, ask, tangents
-    maps/             map_shelf, map_outline, map_canvas
   render/           pure line/span builders (no terminal I/O)
     mod.rs            submodules
     markdown.rs       pulldown-cmark to styled ratatui Lines
@@ -69,21 +68,20 @@ src/
     transcript.rs     conversation entry rendering, folding and line cache
     working.rs        working-line and busy-command spinner spans
     wrap.rs           styled-span word wrapping
-  canvas/           kitty graphics protocol support (graceful fallback elsewhere/tmux)
-    mod.rs            MapPainter trait, Picture, Placed, PxRect, PaintJob, Painted
+  canvas/           kitty graphics protocol support for reading-mode figures (graceful fallback elsewhere/tmux)
+    mod.rs            re-exports detect, kitty, view
     detect.rs         terminal/cell-pixel capability probing
-    kitty.rs          chunked base64 (t=d / t=f) kitty graphics commands and Screen diffing
-    ring.rs           RGBA selection ring generator for map nodes
-    view.rs           pan/zoom/fit viewport math
+    kitty.rs          chunked base64 (t=d / t=f) kitty graphics commands and Screen figure diffing
+    view.rs           CellPx terminal cell pixel dimensions
 ```
 
 # Data flow
 
 ```text
-  terminal keys / mouse / resize / signals
+  terminal keys / resize / signals
         │
         ▼
-  event_loop::run ──► App (on_key / on_mouse / on_signal / on_tick)
+  event_loop::run ──► App (on_key / on_signal / on_tick)
         ▲                  │
         │                  ├──► Keymap / Resolver ──► Action ──► Buffers::get_mut(kind)
         │                  │                                         │
@@ -98,7 +96,7 @@ src/
 
 - [`App`] is pure state with no terminal or background threads, so integration tests drive it directly with `KeyEvent`s and `ServerMsg`s and assert on rendered buffers and queued `Command`s.
 - [`event_loop::run`] only redraws when `App` marks itself dirty, and schedules wakes only for active timers (key sequence timeout, which-key delay, Ctrl-C exit window, spinner frames, usage reset boundaries).
-- `App::settle()` maintains invariants after every state change (exiting focus mode when focus moves to a side region, exiting MAP mode if the map closes, keeping `ConversationBuffer` on a live agent, and clearing `FinishedTurn` inbox items when a conversation is focused). `App::draw()` only renders.
+- `App::settle()` maintains invariants after every state change (exiting focus mode when focus moves to a side region, keeping `ConversationBuffer` on a live agent, and clearing `FinishedTurn` inbox items when a conversation is focused). `App::draw()` only renders.
 
 # Keymap and actions
 
@@ -117,4 +115,4 @@ All modal overlays share `overlay::centered_rect` for positioning. `App` records
 
 # Rendering and kitty graphics
 
-`render/` turns markdown, transcripts, citations and working indicators into `ratatui::text::Line`s without touching the terminal. `canvas/` handles optional kitty graphics for structure/swimlane maps and reading-mode figures: `canvas/kitty.rs` encodes payloads with the workspace `base64` crate (and `OsStrExt::as_bytes()` for `t=f` file paths), chunks them at 4096 bytes with `q=2`, and diffs against the last drawn `Screen` so unchanged images are never resent. On terminals without kitty graphics (or under tmux), maps fall back to the text outline and figures are omitted.
+`render/` turns markdown, transcripts, citations and working indicators into `ratatui::text::Line`s without touching the terminal. `canvas/` handles optional kitty graphics for reading-mode figures: `canvas/kitty.rs` encodes payloads with the workspace `base64` crate (and `OsStrExt::as_bytes()` for `t=f` file paths), chunks them at 4096 bytes with `q=2`, and diffs against the last drawn `Screen` so unchanged images are never resent. On terminals without kitty graphics (or under tmux), figures fall back to text.

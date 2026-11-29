@@ -187,7 +187,6 @@ Question tree                  Options compare                 Free board
 - Research output arrives as cards in an **incoming** strip. The agent adds and links cards but never moves the user's.
 - Each card has a button that inserts its identifier into the chat and attaches its content. Any chat reply can become a card.
 - Long reports keep a reading view. Findings are cards only.
-- A structured map (Decision 23, `maps_draw`) can sit on a canvas as a card. The canvas model and the map model stay separate.
 
 ## 7. Reader page
 

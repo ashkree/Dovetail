@@ -25,7 +25,7 @@ mod reading;
 mod search;
 mod tangents;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use dovetail_api::{
     ApplyResult, Command, Event, PROTOCOL_VERSION, ServerMsg, Snapshot,
     activity::inbox::{InboxCommand, InboxKind, PermissionAnswer},
@@ -42,14 +42,11 @@ use dovetail_api::{
     tracking::decision::DecisionCommand,
     tracking::project::{ProjectCommand, ProjectEvent},
     tracking::task::{TaskChange, TaskCommand, TaskEvent},
-    visual::map::MapCommand,
 };
 use jiff::tz::TimeZone;
 
-use crate::buffers::{Buffers, Effect, InputTarget, MapMouse, MapReaction, ViewCx};
-use crate::canvas::kitty::Scene;
+use crate::buffers::{Buffers, Effect, InputTarget, ViewCx};
 use crate::canvas::view::CellPx;
-use crate::canvas::{PaintJob, Painted};
 use crate::chrome::activity::{self, Activity};
 use crate::input::slash;
 use crate::input::{InputOutcome, TextInput};
@@ -462,20 +459,6 @@ impl App {
                 if failure.is_some() {
                     self.pending.new_project = None;
                 }
-                match self.buffers.map_outline.on_event(&event) {
-                    Some(MapReaction::Show) => {
-                        self.regions.show(RegionId::Main, BufferKind::MapOutline);
-                        self.regions.set_focus(RegionId::Main);
-                        self.note = None;
-                        // Opening a map from the shelf or picker goes straight to MAP mode
-                        // (decision 23f), unless the user is typing something meanwhile.
-                        if self.mode == Mode::Normal && self.overlay.is_none() {
-                            self.enter_map_mode();
-                        }
-                    }
-                    Some(MapReaction::Request(command)) => self.outbox.push(command),
-                    None => {}
-                }
                 if self.buffers.task_detail.on_event(&event) {
                     self.regions.show(RegionId::Main, BufferKind::TaskDetail);
                     self.regions.set_focus(RegionId::Main);
@@ -641,16 +624,6 @@ impl App {
         if self.focus_mode && self.regions.focus().is_side() {
             self.toggle_focus_mode();
         }
-        // MAP mode is about the map in the main region; without one it ends.
-        if self.mode == Mode::Map
-            && (self.regions.buffer(RegionId::Main) != BufferKind::MapOutline
-                || self.buffers.map_outline.map().is_none())
-        {
-            self.mode = Mode::Normal;
-        }
-        self.buffers
-            .map_outline
-            .set_map_mode(self.mode == Mode::Map);
         let shown_exists = self
             .buffers
             .conversation
@@ -759,7 +732,7 @@ impl App {
             return;
         }
         match self.mode {
-            Mode::Normal | Mode::Map => self.normal_key(event, mono_ms),
+            Mode::Normal => self.normal_key(event, mono_ms),
             Mode::Insert | Mode::Command => self.input_key(event),
         }
         self.settle();
@@ -768,11 +741,11 @@ impl App {
     /// Handles pasted or dropped text (a bracketed paste). In an open chat bar it goes to the core,
     /// which attaches it when it is a path to an image and hands back the text otherwise
     /// ([`AppCommand::PasteText`]). Into any other input it is typed as keys, one line. In Normal
-    /// and MAP mode it is ignored, as the keys it would have been are not commands.
+    /// mode it is ignored, as the keys it would have been are not commands.
     pub fn on_paste(&mut self, text: &str, mono_ms: u64) {
         if self.confirm.is_some()
             || matches!(self.overlay, Some(Overlay::Confirm(_)))
-            || matches!(self.mode, Mode::Normal | Mode::Map) && self.overlay.is_none()
+            || self.mode == Mode::Normal && self.overlay.is_none()
         {
             return;
         }
@@ -795,7 +768,7 @@ impl App {
         }
     }
 
-    /// Normal and MAP mode keys go through the keymap; MAP mode has its own rows.
+    /// Normal mode keys go through the keymap.
     fn normal_key(&mut self, event: KeyEvent, mono_ms: u64) {
         let scopes = self.scopes();
         let resolved = self.resolver.feed(
@@ -810,119 +783,18 @@ impl App {
         }
     }
 
-    // --- the map canvas ---
+    // --- kitty graphics (reading-mode figures) ---
 
-    /// Kitty graphics on, with the terminal's cell size in pixels, or off (`None`): the map is
-    /// then shown as its outline alone.
+    /// Kitty graphics on, with the terminal's cell size in pixels, or off (`None`): reading-mode
+    /// figures are then shown as text.
     pub fn set_graphics(&mut self, cell: Option<CellPx>) {
-        self.buffers.map_outline.set_graphics(cell);
         self.buffers.reader.set_graphics(cell);
         self.dirty = true;
     }
 
-    /// The node selected in the open map.
-    pub fn selected_map_node(&self) -> Option<&dovetail_api::visual::map::NodeId> {
-        self.buffers.map_outline.selected_node()
-    }
-
-    /// Whether the map view uses kitty graphics.
+    /// Whether kitty graphics are enabled for reading-mode figures.
     pub fn graphics_on(&self) -> bool {
-        self.buffers.map_outline.canvas().active()
-    }
-
-    /// Whether the terminal should report the mouse: in MAP mode only (decision 23f), and never
-    /// while the terminal is lent out.
-    pub fn wants_mouse(&self) -> bool {
-        self.mode == Mode::Map && !self.pending.terminal_away
-    }
-
-    /// A mouse event. Only MAP mode uses the mouse, and only on the map.
-    pub fn on_mouse(&mut self, event: MouseEvent) {
-        if self.mode != Mode::Map || self.overlay.is_some() || self.confirm.is_some() {
-            return;
-        }
-        let kind = match event.kind {
-            MouseEventKind::Down(MouseButton::Left) => MapMouse::Press,
-            MouseEventKind::Drag(MouseButton::Left) => MapMouse::Drag,
-            MouseEventKind::Up(MouseButton::Left) => MapMouse::Release,
-            MouseEventKind::ScrollUp => MapMouse::ScrollUp,
-            MouseEventKind::ScrollDown => MapMouse::ScrollDown,
-            _ => return,
-        };
-        if self
-            .buffers
-            .map_outline
-            .on_mouse(kind, event.column, event.row)
-        {
-            self.note = None;
-            self.dirty = true;
-        }
-    }
-
-    /// A map painting for the event loop's painter thread.
-    pub fn take_paint_job(&mut self) -> Option<PaintJob> {
-        self.buffers.map_outline.take_paint_job()
-    }
-
-    /// A painting came back from the painter thread.
-    pub fn on_painted(&mut self, painted: Painted) {
-        if self.buffers.map_outline.on_painted(painted) {
-            self.dirty = true;
-        }
-    }
-
-    /// What kitty should show after the frame just drawn: the map picture and the selection
-    /// ring when the main region shows the map and nothing floats over it.
-    pub fn graphics_scene(&self) -> Option<Scene> {
-        if self.pending.terminal_away
-            || self.overlay.is_some()
-            || self.regions.buffer(RegionId::Main) != BufferKind::MapOutline
-        {
-            return None;
-        }
-        let ring = match self.theme.map_ring {
-            ratatui::style::Color::Rgb(r, g, b) => [r, g, b],
-            _ => [0xff, 0xd8, 0x4a],
-        };
-        self.buffers.map_outline.scene(ring)
-    }
-
-    /// MAP mode on the map in the main region.
-    fn enter_map_mode(&mut self) {
-        if self.regions.buffer(RegionId::Main) != BufferKind::MapOutline
-            || self.buffers.map_outline.map().is_none()
-        {
-            self.note = Some("open a map first: ␣M shows the shelf".into());
-            return;
-        }
-        self.resolver.reset();
-        self.regions.set_focus(RegionId::Main);
-        self.mode = Mode::Map;
-    }
-
-    /// `u` in MAP mode: after a yes, the coordinator is asked to redraw the open map (23h).
-    fn ask_redraw_map(&mut self) {
-        let (Some(map), Some(coordinator)) =
-            (self.buffers.map_outline.map().cloned(), self.coordinator())
-        else {
-            self.note = Some("no coordinator to ask".into());
-            return;
-        };
-        let text = format!(
-            "Please redraw the map \"{}\" (id `{}`) from the current code: call maps_draw with \
-             the same id, so it is updated in place.",
-            map.content.title, map.id.0
-        );
-        self.confirm = Some(Confirm {
-            prompt: format!("Ask the coordinator to redraw \"{}\"?", map.content.title),
-            then: Then::Commands(vec![Command::Conversation(ConversationCommand::Prompt {
-                agent: coordinator,
-                text,
-                attachments: Vec::new(),
-                effort: None,
-            })]),
-            otherwise: None,
-        });
+        self.buffers.reader.graphics_on()
     }
 
     fn input_key(&mut self, event: KeyEvent) {
@@ -1266,10 +1138,6 @@ impl App {
             Action::ShowActivity => self.toggle_main(BufferKind::Activity),
             Action::ShowMessages => self.toggle_main(BufferKind::Messages),
             Action::ShowBoard => self.toggle_main(BufferKind::Board),
-            Action::ShowMaps => self.toggle_main(BufferKind::MapShelf),
-            Action::MapMode => self.enter_map_mode(),
-            Action::LeaveMapMode => self.mode = Mode::Normal,
-            Action::MapRedraw => self.ask_redraw_map(),
             // A research project has no repo, so no worktree view: one line says why.
             Action::ShowWorktrees if self.in_research_project() => {
                 self.note = Some("a research project has no repo, so no worktrees".into());
@@ -1298,9 +1166,6 @@ impl App {
                 // A task opened from the board goes back to the board.
                 let back = if main == BufferKind::TaskDetail && self.detail_from_board {
                     BufferKind::Board
-                } else if main == BufferKind::MapOutline {
-                    // A map opened from the shelf goes back to the shelf.
-                    BufferKind::MapShelf
                 } else {
                     BufferKind::Conversation
                 };
@@ -1381,12 +1246,6 @@ impl App {
                 self.open_task(id, from_board);
             }
             Effect::OpenInboxItem(id) => self.open_inbox_item(id),
-            Effect::OpenMap(id) => {
-                self.buffers.map_outline.await_map(id.clone());
-                self.outbox
-                    .push(Command::Map(MapCommand::Load { id, version: None }));
-                self.note = Some("loading map…".into());
-            }
             Effect::OpenResearch { task, what, title } => {
                 self.buffers
                     .task_detail
@@ -1463,8 +1322,6 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::ShowMessages
             | Action::ShowBoard
             | Action::ShowWorktrees
-            | Action::ShowMaps
-            | Action::MapMode
             | Action::ToggleSidePanel
             | Action::NewSideChat
             | Action::NewTangent

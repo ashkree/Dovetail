@@ -11,7 +11,7 @@ Code is grouped by **domain**, then by **feature**. A domain is only a folder: i
 | `tracking/` | `project`, `effort`, `task`, `decision` | What the user is doing and why |
 | `agents/` | `agent`, `conversation`, `model`, `mcp`, `tangent`, `journal` | The Claude sessions: their chats, models, MCP servers, side questions and coordinator handoffs |
 | `activity/` | `inbox`, `feed`, `status` | What needs the user and what happened; `status` also holds the usage limits |
-| `visual/` | `canvas`, `map`, `design` | Things drawn: canvases, maps, design variants |
+| `visual/` | `canvas`, `design` | Things drawn: canvases and design variants |
 | `research/` | `research`, `library` | Research runs and the library they fill |
 | `code/` | `worktree` | The code the agents work on |
 | `app/` | (one feature) | The app itself: resync, quit, open a URL, command failures; also the terminal hand-over, the clipboard and `:upgrade` |

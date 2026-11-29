@@ -9,7 +9,6 @@ expression: "popup_text(&CONVERSATION, \"<leader>\")"
 [Views] m    message timeline
 [Views] b    task board
 [Views] g    worktrees
-[Views] M    maps
 [Views] R    list tasks that have research
 [Views] ?    show or hide the side chats
 [Views] r    reading mode: library, reader and Ask
@@ -18,4 +17,3 @@ expression: "popup_text(&CONVERSATION, \"<leader>\")"
 [Agents] s…   +agents
 [Tasks] t    capture a task
 [Projects] p…   +projects
-[Maps] v    MAP mode: the map full screen

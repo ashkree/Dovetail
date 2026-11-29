@@ -173,6 +173,23 @@ fn raw_card(r: &Row<'_>) -> rusqlite::Result<RawCard> {
 /// A card from its row, with its title read from the target.
 fn make_card(conn: &Connection, raw: RawCard) -> Result<Card, DbError> {
     let (id, effort, block, kind, x, y, ref_kind, ref_id, text, added_by, created_ms, seen) = raw;
+    if kind == "map" || ref_kind.as_deref() == Some("map") {
+        return Ok(Card {
+            id: CardId(id),
+            effort: EffortId(effort),
+            block: block.map(BlockId),
+            kind: CardKind::Idea,
+            x,
+            y,
+            reference: None,
+            title: MISSING_TITLE.to_owned(),
+            text: String::new(),
+            missing: true,
+            added_by,
+            created_ms,
+            seen,
+        });
+    }
     let reference = match (ref_kind, ref_id) {
         (Some(kind), Some(id)) => Some(CardRef {
             kind: from_text("card reference kind", &kind)?,
@@ -211,16 +228,11 @@ fn ref_title(conn: &Connection, r: &CardRef) -> Result<Option<String>, DbError> 
         RefKind::Finding => "SELECT label FROM findings WHERE id = ?1",
         RefKind::Source => "SELECT locator FROM sources WHERE id = ?1",
         RefKind::Decision => "SELECT text FROM decisions WHERE id = ?1",
-        RefKind::Map => "SELECT title FROM maps WHERE id = ?1",
         RefKind::Task => "SELECT title FROM tasks WHERE id = ?1",
     };
-    let found: Option<String> = if r.kind == RefKind::Map {
-        conn.query_row(sql, [&r.id], |row| row.get(0)).optional()?
-    } else {
-        match r.id.parse::<i64>() {
-            Ok(n) => conn.query_row(sql, [n], |row| row.get(0)).optional()?,
-            Err(_) => None,
-        }
+    let found: Option<String> = match r.id.parse::<i64>() {
+        Ok(n) => conn.query_row(sql, [n], |row| row.get(0)).optional()?,
+        Err(_) => None,
     };
     Ok(found.map(|t| card_title(&t)))
 }
@@ -840,6 +852,9 @@ fn add_finding_card(
 /// reads as such.
 fn card_body(conn: &Connection, id: CardId) -> Result<String, DbError> {
     let card = load_card(conn, id)?;
+    if card.missing && card.reference.is_none() {
+        return Ok("*The map this card pointed at is missing.*".to_owned());
+    }
     let Some(r) = &card.reference else {
         return Ok(card.text);
     };
@@ -862,14 +877,6 @@ fn card_body(conn: &Connection, id: CardId) -> Result<String, DbError> {
              FROM decisions WHERE id = ?1",
             &r.id,
         )?,
-        RefKind::Map => conn
-            .query_row(
-                "SELECT title || ' (' || type || ', version ' || current_version || ')' \
-                 FROM maps WHERE id = ?1",
-                [&r.id],
-                |row| row.get(0),
-            )
-            .optional()?,
         RefKind::Task => one(
             conn,
             "SELECT title || char(10) || char(10) || notes FROM tasks WHERE id = ?1",
@@ -1104,11 +1111,6 @@ mod tests {
             .wait()
             .unwrap_err();
         assert!(err.to_string().contains("there is no finding 5"), "{err}");
-        let err = db
-            .add_card(reference(RefKind::Map, "nope"), None, "a".into())
-            .wait()
-            .unwrap_err();
-        assert!(err.to_string().contains("no map nope"), "{err}");
         let mut wrong = reference(RefKind::Task, "1");
         wrong.kind = CardKind::Finding;
         assert!(db.add_card(wrong, None, "a".into()).wait().is_err());
@@ -1145,5 +1147,53 @@ mod tests {
             .wait()
             .unwrap_err();
         assert!(err.to_string().contains("no task"), "{err}");
+    }
+
+    #[test]
+    fn legacy_map_tables_and_map_cards_open_as_missing_and_can_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let db = Db::open(&paths, Some("p")).unwrap();
+        db.run(|c, _| {
+            c.state()?.execute_batch(
+                "INSERT INTO maps (id, task_id, title, type, current_version, drawn_by, created_ms, updated_ms) \
+                   VALUES ('checkout', NULL, 'Checkout', 'structure', 1, 'coordinator', 10, 10); \
+                 INSERT INTO map_versions (map_id, version, model, drawn_by, created_ms) \
+                   VALUES ('checkout', 1, '{}', 'coordinator', 10); \
+                 INSERT INTO cards (effort_id, block_id, kind, x, y, ref_kind, ref_id, text, added_by, created_ms, seen) \
+                   VALUES (1, NULL, 'map', 0, 0, 'map', 'checkout', '', 'coordinator', 20, 1);",
+            )?;
+            Ok(())
+        })
+        .wait()
+        .unwrap();
+        drop(db);
+
+        let reopened = Db::open(&paths, Some("p")).unwrap();
+        let state = reopened.load_canvas_state().wait().unwrap();
+        assert_eq!(state.cards.len(), 1);
+        let card = &state.cards[0];
+        assert!(card.missing);
+        assert_eq!(card.title, MISSING_TITLE);
+        assert_eq!(card.kind, CardKind::Idea);
+        assert!(card.reference.is_none());
+        assert_eq!(
+            reopened.load_card_body(card.id).wait().unwrap(),
+            "*The map this card pointed at is missing.*"
+        );
+        reopened.delete_card(card.id, false).wait().unwrap();
+        assert!(
+            reopened
+                .load_canvas_state()
+                .wait()
+                .unwrap()
+                .cards
+                .is_empty()
+        );
     }
 }

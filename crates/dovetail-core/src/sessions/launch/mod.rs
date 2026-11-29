@@ -314,11 +314,9 @@ mod tests {
             &[
                 "coordination_report",
                 "coordination_claim_criterion",
-                "maps_draw",
                 "design_declare_variants",
             ],
             &core_old,
-            &["draw_map"],
             &messaging,
         ]
         .concat();
@@ -340,7 +338,6 @@ mod tests {
                 "research_get",
                 "coordination_report",
                 "coordination_claim_criterion",
-                "maps_draw",
                 "canvas_add_block",
                 "canvas_add_card",
                 "canvas_link_cards",
@@ -356,7 +353,6 @@ mod tests {
                 "start_slice",
                 "archive_slice",
                 "add_project",
-                "draw_map",
             ],
             &messaging,
         ]

@@ -217,7 +217,7 @@ pub fn render_which_key(
 
 /// Whether choosing `action` in `:keys` runs it from here: it has a `:` command, which works
 /// anywhere, or a Normal-mode binding in the focused buffer's scope or the global one. Actions
-/// that only mean something inside another view, in MAP mode or in a text input do not.
+/// that only mean something inside another view or in a text input do not.
 pub fn runnable(map: &Keymap, scopes: &[Scope], action: Action) -> bool {
     if matches!(action, Action::Ignore | Action::QuitOnRepeat) {
         return false;
@@ -246,13 +246,12 @@ fn commands_of(action: Action) -> impl Iterator<Item = &'static str> {
         .map(|&(name, _)| name)
 }
 
-/// Where else the action has keys: `Board: H`, `MAP: h`.
+/// Where else the action has keys: `Board: H`, `typing: <C-v>`.
 fn keys_elsewhere(map: &Keymap, scopes: &[Scope], action: Action) -> Vec<String> {
     map.bindings_of(action)
         .into_iter()
         .filter(|(mode, scope, _)| !(*mode == Mode::Normal && scopes.contains(scope)))
         .map(|(mode, scope, keys)| match (mode, scope) {
-            (Mode::Map, _) => format!("MAP: {keys}"),
             (Mode::Insert, _) => format!("typing: {keys}"),
             (_, Scope::Buffer(kind)) => format!("{kind:?}: {keys}"),
             (_, Scope::Confirm) => format!("Confirm: {keys}"),

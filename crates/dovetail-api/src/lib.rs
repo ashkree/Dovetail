@@ -20,7 +20,7 @@ pub use agents::{agent, conversation, journal, mcp, model, tangent};
 pub use code::worktree;
 pub use research::library;
 pub use tracking::{decision, effort, project, task};
-pub use visual::{canvas, design, map};
+pub use visual::{canvas, design};
 
 pub use apply::{ApplyResult, apply};
 pub use snapshot::Snapshot;

@@ -244,20 +244,6 @@ fn tool_defs() -> Vec<ToolDef> {
             },
         },
         ToolDef {
-            name: "maps_draw",
-            description: "Draw a map the user can explore in Dovetail, to explain structure, \
-                flow or architecture instead of drawing ASCII diagrams. A `structure` map shows \
-                what exists and how it connects: nodes of nine kinds with plain-English \
-                descriptions, groups to drill into, labelled connections, and guided flows. A \
-                `swimlane` map shows what happens in order: one lane per participant and one \
-                flow whose steps name their lane; a lane can link a node of a structure map. \
-                Send the whole map each time. Every problem comes back at once as a list to \
-                fix. On success it returns `{\"id\", \"version\"}`: call again with that `id` \
-                to redraw the map as a new version; a new subject is a new map. Maps are kept \
-                per project and linked to your task.",
-            schema: dovetail_maps::input_schema,
-        },
-        ToolDef {
             name: "canvas_add_block",
             description: "Add a block to an effort's canvas, to lay out what you found in a \
                 shape that shows the gaps. `question_tree`: a root question with sub-questions \
@@ -282,17 +268,17 @@ fn tool_defs() -> Vec<ToolDef> {
                 question it answers; an options compare: the option it is evidence for). \
                 Without `block` it goes to the incoming strip and the user places it. You \
                 cannot move or delete a card. An `idea` or `question` carries its own `text`. \
-                A `finding`, `source`, `decision`, `map` or `task` card points at something \
+                A `finding`, `source`, `decision` or `task` card points at something \
                 that already exists: give its id as `reference` (a finding's or source's \
-                number, a decision's number, a map's id, a task's number); the card shows its \
+                number, a decision's number, a task's number); the card shows its \
                 title and nothing is copied. Fails for a reference that does not exist. \
                 `effort` defaults to the block's effort, else the one the user last tagged. \
                 Returns the card's id, for `under` and `canvas_link_cards`.",
             schema: || {
                 json!({"type": "object", "properties": {
-                    "kind": {"type": "string", "enum": ["idea", "question", "finding", "source", "decision", "map", "task"], "description": "What the card is."},
+                    "kind": {"type": "string", "enum": ["idea", "question", "finding", "source", "decision", "task"], "description": "What the card is."},
                     "text": {"type": "string", "description": "The words of an idea or question card; leave out for the other kinds."},
-                    "reference": {"type": "string", "description": "The id of the finding, source, decision, map or task the card points at; leave out for an idea or question."},
+                    "reference": {"type": "string", "description": "The id of the finding, source, decision or task the card points at; leave out for an idea or question."},
                     "block": {"type": "integer", "description": "The block to put it in (from `canvas_add_block`); leave out for the incoming strip."},
                     "under": {"type": "integer", "description": "A card in that block to put it under and link it from."},
                     "effort": {"type": "integer", "description": "The effort's id; defaults to the block's, else the one the user last tagged."}
@@ -466,14 +452,17 @@ mod tests {
             ]
         );
         let slice = names(Role::Slice.default_suites());
-        assert!(slice.contains(&"maps_draw".to_owned()) && slice.contains(&"draw_map".to_owned()));
+        assert!(
+            slice.contains(&"core_log_decision".to_owned())
+                && slice.contains(&"design_declare_variants".to_owned())
+        );
         assert!(
             !slice
                 .iter()
                 .any(|n| n.contains("slice") || n.starts_with("tasks_"))
         );
         let coordinator = names(Role::Coordinator.default_suites());
-        assert_eq!(coordinator.len(), TOOLS.len() + 12, "{coordinator:?}");
+        assert_eq!(coordinator.len(), TOOLS.len() + 11, "{coordinator:?}");
         let alias = tools_list(&[Suite::Project])
             .into_iter()
             .find(|t| t["name"] == "start_slice")

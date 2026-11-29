@@ -42,11 +42,6 @@ pub struct Theme {
     pub mode_insert: Color,
     /// Status-bar mode badge in Command mode.
     pub mode_command: Color,
-    /// Status-bar mode badge in MAP mode.
-    pub mode_map: Color,
-    /// The ring around the selected node on the map canvas: the yellow of the Mermaid
-    /// `<kind>Sel` classes, so both renderers' selections look alike.
-    pub map_ring: Color,
     /// Citation markers (`[3]`, `[F3]`, `[S2]`) in research text.
     pub cite: Color,
     /// Image attachment chips (`[image 1 · 412 KB]`), foreground only.
@@ -90,9 +85,6 @@ impl Theme {
             mode_normal: Color::Rgb(0xf9, 0xe2, 0xaf),
             mode_insert: Color::Rgb(0xa6, 0xe3, 0xa1),
             mode_command: Color::Rgb(0xf5, 0xc2, 0xe7),
-            // Teal.
-            mode_map: Color::Rgb(0x94, 0xe2, 0xd5),
-            map_ring: Color::Rgb(0xff, 0xd8, 0x4a),
             // Peach.
             cite: Color::Rgb(0xfa, 0xb3, 0x87),
             chip: Color::Rgb(0xa6, 0xad, 0xc8),
@@ -137,8 +129,6 @@ impl Theme {
             mode_normal: Color::Rgb(0xe0, 0xb8, 0x78),
             mode_insert: Color::Rgb(0x7f, 0xdc, 0xb8),
             mode_command: Color::Rgb(0xb9, 0xa4, 0xe8),
-            mode_map: Color::Rgb(0x7f, 0xd6, 0xc0),
-            map_ring: Color::Rgb(0xff, 0xd8, 0x4a),
             cite: Color::Rgb(0xe4, 0x9c, 0xc4),
             chip: Color::Rgb(0x9f, 0xb8, 0xe0),
             speaker_you: Color::Rgb(0xb9, 0xa4, 0xe8),
@@ -172,9 +162,6 @@ impl Theme {
             mode_normal: Color::Rgb(0xc7, 0x9d, 0x5a),
             mode_insert: Color::Rgb(0x6e, 0xc9, 0x76),
             mode_command: Color::Rgb(0xb3, 0x99, 0xd0),
-            // Under `ink` text like the others, well above 7:1.
-            mode_map: Color::Rgb(0x69, 0xb2, 0xa4),
-            map_ring: Color::Rgb(0xff, 0xd8, 0x4a),
             cite: Color::Rgb(0xd9, 0x8c, 0xb3),
             chip: Color::Rgb(0x88, 0xab, 0xca),
             speaker_you: Color::Rgb(0x5e, 0x9e, 0xde),
@@ -327,7 +314,7 @@ mod tests {
         }
         assert!(contrast(t.dim, glass) >= 5.0);
         let ink = [0x13, 0x14, 0x1a];
-        for c in [t.mode_normal, t.mode_insert, t.mode_command, t.mode_map] {
+        for c in [t.mode_normal, t.mode_insert, t.mode_command] {
             assert!(contrast(c, ink) >= 7.0, "{c:?}");
         }
     }

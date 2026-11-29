@@ -43,7 +43,7 @@ use crate::theme::Theme;
 const BACK_LIMIT: usize = 50;
 /// Tallest an image is drawn, in rows.
 const MAX_FIGURE_ROWS: usize = 40;
-/// kitty image ids of the reading column's figures start here (the map uses 7301 and 7302).
+/// kitty image ids of the reading column's figures start here.
 pub const FIGURE_ID_BASE: u32 = 7_400;
 
 /// Something the reading column shows.
@@ -181,6 +181,11 @@ impl ReaderBuffer {
             self.graphics = cell;
             self.stale = true;
         }
+    }
+
+    /// Whether kitty graphics are enabled for reading-mode figures.
+    pub fn graphics_on(&self) -> bool {
+        self.graphics.is_some()
     }
 
     /// Notes that `target` was asked of the core; its answer opens it.

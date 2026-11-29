@@ -55,7 +55,6 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("messages", Action::ShowMessages),
     ("board", Action::ShowBoard),
     ("worktrees", Action::ShowWorktrees),
-    ("maps", Action::ShowMaps),
     ("switch", Action::PickAgent),
     ("skills", Action::PickCommand),
     ("commands", Action::PickCommand),

@@ -21,7 +21,7 @@ It opens the terminal UI on `dovetail-core` (default) or `dovetail-mock`, hosts 
 
 - **`dovetail-core` + `dovetail-driver`**: `tui::run_real` registers `ClaudeDriver` (and `AgyDriver` when installed) into `Drivers`, spawns the core via `dovetail_core::engine::spawn`, and hands the resulting `CoreLink` to `dovetail-tui`.
 - **`dovetail-mock`**: `tui::run_mock` and `main::dump` instantiate `MockCore` behind the same `CoreLink` / `ServerMsg` wire types.
-- **`dovetail-tui` + `dovetail-maps`**: `paint.rs` implements `dovetail_tui::canvas::MapPainter` on top of `dovetail_maps::MapRenderer` so `dovetail-tui` stays free of `merman` and `resvg`.
+- **`dovetail-tui`**: `tui::run_real` and `tui::run_mock` drive the terminal UI over `CoreLink`.
 - **`dovetail-tools` + `dovetail-api`**: `mcp/` validates tool calls locally against `dovetail-tools` schemas and forwards `SocketRequest`s over the unix socket; `add`, `hook`, `login`, and `upgrade` share paths, config, storage, and socket helpers from `dovetail-core`.
 
 # Logging and panics
@@ -34,7 +34,6 @@ While the TUI owns the terminal, nothing may write to stdout or stderr. `logging
 src/
   main.rs       CLI definition (`clap`), early `dovetail mcp` dispatch, `--dump` runner
   tui.rs        wires `dovetail-core` / `dovetail-mock`, drivers, and `dovetail-tui`; handles project switch and staged upgrade exec on exit
-  paint.rs      `MapPainter` adapter over `dovetail_maps::MapRenderer`
   logging.rs    daily file logger (`dovetail.log`) and panic hook under `Paths::state`
   mcp/
     mod.rs      synchronous stdio JSON-RPC 2.0 loop, socket client, per-call worker threads

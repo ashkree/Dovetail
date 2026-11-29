@@ -1,14 +1,13 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 148
 expression: filtered
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading                                            │
+│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ┌ Keys ────────────────────────────────────────────┐┌ Keys ────────────────────────────────────────────────────────┐ │
-│ │› worktrees                                  6/145││ worktrees                                                    │ │
+│ │› worktrees                                  6/121││ worktrees                                                    │ │
 │ │                                                  ││ Views                                                        │ │
 │ │▌▸ worktrees                         ␣g :worktrees││                                                              │ │
 │ │ · back to the conversation            Activity: ⎋││ here                                                         │ │

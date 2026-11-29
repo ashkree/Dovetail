@@ -227,7 +227,6 @@ impl Core {
                     CardKind::Finding => RefKind::Finding,
                     CardKind::Source => RefKind::Source,
                     CardKind::Decision => RefKind::Decision,
-                    CardKind::Map => RefKind::Map,
                     _ => RefKind::Task,
                 };
                 Some(CardRef { kind, id })

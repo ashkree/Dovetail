@@ -43,7 +43,7 @@ fn tab_row(width: u16, setup: impl FnOnce(&mut App)) -> String {
         .to_string()
 }
 
-const FULL: &str = " ␣c session · ␣b board · ␣g worktrees · ␣M maps · ␣R research · ␣r reading";
+const FULL: &str = " ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading";
 
 #[test]
 fn tab_row_at_120_columns() {
@@ -57,7 +57,7 @@ fn tab_row_at_80_columns_still_fits_whole() {
 
 #[test]
 fn tab_row_below_80_columns_shows_keys_only_and_never_overflows() {
-    assert_eq!(tab_row(60, |_| {}), " ␣c ␣b ␣g ␣M ␣R ␣r");
+    assert_eq!(tab_row(60, |_| {}), " ␣c ␣b ␣g ␣R ␣r");
     let narrow = tab_row(10, |_| {});
     assert!(narrow.chars().count() <= 10, "{narrow:?}");
 }
@@ -65,7 +65,7 @@ fn tab_row_below_80_columns_shows_keys_only_and_never_overflows() {
 #[test]
 fn the_tab_keys_come_from_the_keymap() {
     let keys: Vec<_> = TABS.iter().map(|t| key_label(t.action).unwrap()).collect();
-    assert_eq!(keys, ["␣c", "␣b", "␣g", "␣M", "␣R", "␣r"]);
+    assert_eq!(keys, ["␣c", "␣b", "␣g", "␣R", "␣r"]);
 }
 
 /// The label of the tab drawn bold and underlined, per view.
@@ -110,11 +110,6 @@ fn the_active_tab_follows_the_view_at_80_and_120() {
             "{width}"
         );
         assert_eq!(
-            active_tab(width, |a| leader(a, "M")),
-            ["␣M maps"],
-            "{width}"
-        );
-        assert_eq!(
             active_tab(width, |a| leader(a, "R")),
             ["␣R research"],
             "{width}"
@@ -136,8 +131,6 @@ fn leader_r_capital_opens_the_research_list() {
 
 #[test]
 fn the_tab_row_is_hidden_in_focus_mode() {
-    // MAP mode hides it the same way (`layout(.., with_tabs = false)`, tested in region.rs);
-    // entering MAP mode needs a drawn map, which map_canvas.rs covers.
     let focused = tab_row(120, |a| leader(a, "z"));
     assert!(!focused.contains("session"), "{focused:?}");
 }

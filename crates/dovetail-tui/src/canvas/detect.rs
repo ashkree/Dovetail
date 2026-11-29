@@ -5,7 +5,7 @@
 //! `DOVETAIL_GRAPHICS=kitty` or `=none` overrides the guess. Otherwise kitty itself and the
 //! terminals known to speak its graphics protocol (WezTerm, Ghostty) say yes, and tmux or
 //! screen say no, because they do not pass the images through. The terminal must also report
-//! its size in pixels, or the canvas cannot place anything; see [`super::view::CellPx`].
+//! its size in pixels, or the UI cannot place figures; see [`super::view::CellPx`].
 
 /// The override variable.
 pub const OVERRIDE: &str = "DOVETAIL_GRAPHICS";
