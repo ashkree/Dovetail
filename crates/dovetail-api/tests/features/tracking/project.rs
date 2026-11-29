@@ -44,6 +44,14 @@ fn passthrough_events() -> Vec<Event> {
             path: "/home/user/.config/dovetail/projects/other.toml".into(),
             profiles: vec!["work".into()],
         }),
+        Event::Project(ProjectEvent::Moved {
+            project: ProjectId("shop".into()),
+            repo: "shop-api".into(),
+            from: "/code/shop-api".into(),
+            to: "/home/user/Work/Shop/api".into(),
+            summary: "moved shop-api from /code/shop-api to /home/user/Work/Shop/api".into(),
+            old_link: Some("/code/shop-api".into()),
+        }),
     ]
 }
 
@@ -142,6 +150,15 @@ fn project_commands_and_events_roundtrip() {
         Command::Project(ProjectCommand::RemoveRepo {
             project: ProjectId("shop".into()),
             repo: RepoId(2),
+        }),
+        Command::Project(ProjectCommand::MoveRepo {
+            project: ProjectId("shop".into()),
+            repo: Some("shop-api".into()),
+            to: "~/Work/Shop/api".into(),
+            force: false,
+        }),
+        Command::Project(ProjectCommand::RemoveOldLink {
+            path: "/code/shop-api".into(),
         }),
         Command::Project(ProjectCommand::Register {
             path: "/home/user/src/other".into(),

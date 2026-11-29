@@ -1,0 +1,751 @@
+//! Moving a registered repo (ADR 0033 point 1): the user moved the folder; Dovetail re-points it.
+//!
+//! [`plan_move`] checks that the new path is the same repo and that the old one no longer holds
+//! it, and lists every change; it changes nothing, so `--dry-run` prints it. [`apply_move`] then
+//! updates the registry, repairs the worktrees, re-points recorded worktree symlinks, rewrites
+//! recipe paths and carries per-folder agent state. History is never rewritten: one Activity note
+//! records the move ([`MoveReport::summary`]).
+//!
+//! Both block (git, files, the DB thread): call them before the tokio runtime starts or from a
+//! blocking task. Whether a turn is running is the caller's to check: the core knows its live
+//! sessions, the CLI refuses while the project is open at all.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use dovetail_api::agents::agent::{AgentId, AgentKind};
+use dovetail_api::model::DriverKind;
+
+use crate::code::fingerprint::{self, Fingerprint, FingerprintError};
+use crate::code::worktree;
+use crate::paths::Paths;
+use crate::project_admin::expand_home;
+use crate::projects::{self, Project, ProjectError, Repo};
+use crate::recipe;
+use crate::session::carry::{self, rebase};
+use crate::storage::{AgentRow, Db, DbError, NewRepo};
+
+/// Why a repo cannot be moved, or a link removed.
+#[derive(Debug, thiserror::Error)]
+pub enum RelocateError {
+    /// The project has no repo to move.
+    #[error("project {0} has no repos to move")]
+    NoRepos(String),
+    /// The project has several repos and none was named.
+    #[error("project {project} has several repos ({names}): name the one to move")]
+    WhichRepo {
+        /// The project.
+        project: String,
+        /// Its repos' names.
+        names: String,
+    },
+    /// No repo of that name.
+    #[error("project {project} has no repo named {name}")]
+    NoSuchRepo {
+        /// The project.
+        project: String,
+        /// The name given.
+        name: String,
+    },
+    /// The new path does not exist or cannot be read.
+    #[error("{}: {source}", .path.display())]
+    Io {
+        /// The path.
+        path: PathBuf,
+        /// The cause.
+        source: std::io::Error,
+    },
+    /// The new path is not the top of a git repo.
+    #[error("{} is not the top folder of a git repo{}", .path.display(), match .root {
+        Some(root) => format!(" (its repo starts at {})", root.display()),
+        None => String::new(),
+    })]
+    NotARepoRoot {
+        /// The path given.
+        path: PathBuf,
+        /// The repo it is inside, if any.
+        root: Option<PathBuf>,
+    },
+    /// Another repo is registered with the new path's git dir.
+    #[error("{} is already repo {repo} of project {project}", .path.display())]
+    Owned {
+        /// The path given.
+        path: PathBuf,
+        /// The project that has it.
+        project: String,
+        /// Its repo name there.
+        repo: String,
+    },
+    /// The old path still holds the repo.
+    #[error(
+        "{repo} is still at {}: it hasn't moved. Move the folder first; Dovetail never moves it",
+        .old.display()
+    )]
+    NotMoved {
+        /// The repo.
+        repo: String,
+        /// Its stored path.
+        old: PathBuf,
+    },
+    /// The new path is a different repo.
+    #[error(
+        "{} is not repo {repo}: they share no root commit and no remote",
+        .path.display()
+    )]
+    NotTheSameRepo {
+        /// The path given.
+        path: PathBuf,
+        /// The repo.
+        repo: String,
+    },
+    /// Nothing to compare: the stored repo had no commits and no remote.
+    #[error(
+        "repo {repo} has no commits or remote to compare with, so Dovetail cannot tell it is the \
+         same repo: run `dovetail project move {project} --repo {repo} <path> --force` if it is"
+    )]
+    NothingToCompare {
+        /// The project.
+        project: String,
+        /// The repo.
+        repo: String,
+    },
+    /// A turn is running in sessions the move would change.
+    #[error("a turn is running ({0}): wait for it or interrupt it, then move again")]
+    Busy(String),
+    /// Only the open project is moved from the app.
+    #[error(
+        "{0} is not the open project: move it from its own Dovetail, or close that and run \
+         `dovetail project move {0} <path>`"
+    )]
+    NotOpen(String),
+    /// `RemoveOldLink` on something that is not a symlink to a registered repo.
+    #[error("{} is not a symlink to a registered repo: left as it is", .0.display())]
+    NotALink(PathBuf),
+    /// Reading the new path's fingerprint failed.
+    #[error(transparent)]
+    Fingerprint(#[from] FingerprintError),
+    /// Finding the repo failed.
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    /// The registry or the project's database failed.
+    #[error(transparent)]
+    Db(#[from] DbError),
+}
+
+/// What is at the repo's old path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OldPath {
+    /// Nothing: the normal case.
+    Gone,
+    /// A symlink to the new path, offered for removal afterwards.
+    LinkToNew,
+    /// Something else: a folder without the repo, or another repo.
+    Stale,
+}
+
+/// A recorded worktree symlink whose target is under the old path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relink {
+    /// The symlink, in its worktree.
+    pub link: PathBuf,
+    /// Where it points now.
+    pub from: PathBuf,
+    /// Where it will point.
+    pub to: PathBuf,
+}
+
+/// An agent whose working folder is the repo or inside it, so it changes with the move.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentMove {
+    /// The agent.
+    pub agent: AgentId,
+    /// Its name, for messages.
+    pub name: String,
+    /// Its Claude home, for a Claude session that has run; `None`: nothing to carry (agy
+    /// resumes by conversation id, a session that never ran has no state).
+    pub claude_home: Option<PathBuf>,
+    /// Its recorded transcript.
+    pub transcript: Option<PathBuf>,
+    /// Its folder before.
+    pub from: PathBuf,
+    /// Its folder after.
+    pub to: PathBuf,
+}
+
+/// Every change a move makes, worked out without making any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovePlan {
+    /// The project id.
+    pub project: String,
+    /// The repo as stored.
+    pub repo: Repo,
+    /// Its stored path.
+    pub from: PathBuf,
+    /// Its new path, canonical.
+    pub to: PathBuf,
+    /// The new path's git common dir.
+    pub git_common_dir: PathBuf,
+    /// The new path's fingerprint.
+    pub fingerprint: Fingerprint,
+    /// Worktrees to repair, at their paths after the move.
+    pub worktrees: Vec<PathBuf>,
+    /// Worktrees recorded but not on disk: left alone, listed.
+    pub missing: Vec<PathBuf>,
+    /// Recorded symlinks to re-point.
+    pub links: Vec<Relink>,
+    /// The recipe file and the keys whose paths change.
+    pub recipe: Option<(PathBuf, Vec<String>)>,
+    /// Agents whose folder changes.
+    pub agents: Vec<AgentMove>,
+    /// The working directory, when it is the repo or inside it: before and after.
+    pub working_dir: Option<(PathBuf, PathBuf)>,
+    /// What is at the old path.
+    pub old_path: OldPath,
+}
+
+impl MovePlan {
+    /// One line per change, for `--dry-run`.
+    pub fn describe(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "repo {} of project {}: {} -> {}",
+            self.repo.name,
+            self.project,
+            self.from.display(),
+            self.to.display()
+        )];
+        if let Some((from, to)) = &self.working_dir {
+            lines.push(format!(
+                "working directory: {} -> {}",
+                from.display(),
+                to.display()
+            ));
+        }
+        for wt in &self.worktrees {
+            lines.push(format!("repair worktree {}", wt.display()));
+        }
+        for wt in &self.missing {
+            lines.push(format!("worktree {} is missing: left alone", wt.display()));
+        }
+        for link in &self.links {
+            lines.push(format!(
+                "re-point {} -> {}",
+                link.link.display(),
+                link.to.display()
+            ));
+        }
+        if let Some((path, keys)) = &self.recipe {
+            lines.push(format!("rewrite {} in {}", keys.join(", "), path.display()));
+        }
+        for agent in &self.agents {
+            lines.push(format!(
+                "{} now works in {}{}",
+                agent.name,
+                agent.to.display(),
+                if agent.claude_home.is_some() {
+                    " (its Claude Code state comes along)"
+                } else {
+                    ""
+                }
+            ));
+        }
+        if self.old_path == OldPath::LinkToNew {
+            lines.push(format!(
+                "{} is a symlink to the new place: offered for removal",
+                self.from.display()
+            ));
+        }
+        lines
+    }
+}
+
+/// What a move did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveReport {
+    /// The project as it is now.
+    pub project: Project,
+    /// The repo's name.
+    pub repo: String,
+    /// Its old path.
+    pub from: PathBuf,
+    /// Its new path.
+    pub to: PathBuf,
+    /// Worktrees repaired.
+    pub repaired: usize,
+    /// Symlinks re-pointed.
+    pub relinked: usize,
+    /// Recipe keys rewritten.
+    pub recipe_keys: Vec<String>,
+    /// Agents whose folder changed, with their transcripts where they are now.
+    pub agents: Vec<AgentMove>,
+    /// The working directory's change, if it moved too.
+    pub working_dir: Option<(PathBuf, PathBuf)>,
+    /// Steps that failed after the registry was updated; each can be redone by hand.
+    pub problems: Vec<String>,
+    /// The old path, when it is a symlink to the new one.
+    pub old_link: Option<PathBuf>,
+}
+
+impl MoveReport {
+    /// The Activity note: "moved <repo> from <old> to <new>", then what was done.
+    pub fn summary(&self) -> String {
+        let mut done = Vec::new();
+        if self.repaired > 0 {
+            done.push(count(
+                self.repaired,
+                "worktree repaired",
+                "worktrees repaired",
+            ));
+        }
+        if self.relinked > 0 {
+            done.push(count(self.relinked, "link re-pointed", "links re-pointed"));
+        }
+        if !self.recipe_keys.is_empty() {
+            done.push(format!("recipe {} rewritten", self.recipe_keys.join(", ")));
+        }
+        if let Some((_, to)) = &self.working_dir {
+            done.push(format!("working directory now {}", to.display()));
+        }
+        let mut text = format!(
+            "moved {} from {} to {}",
+            self.repo,
+            self.from.display(),
+            self.to.display()
+        );
+        if !done.is_empty() {
+            text.push_str(&format!(" ({})", done.join(", ")));
+        }
+        if !self.problems.is_empty() {
+            text.push_str(&format!("; not done: {}", self.problems.join("; ")));
+        }
+        text
+    }
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Works out moving `project`'s repo `repo` (by name; `None` when it has one) to `to`, checking
+/// that it is the same repo and that it has moved. `agents` are the project's agents (open
+/// ones): the core's rows, or the CLI's read from `state.db`. `force` moves a repo with nothing
+/// to compare all the same. Changes nothing.
+pub fn plan_move(
+    db: &Db,
+    paths: &Paths,
+    project: &Project,
+    agents: &[AgentRow],
+    repo: Option<&str>,
+    to: &Path,
+    force: bool,
+) -> Result<MovePlan, RelocateError> {
+    let stored = pick_repo(project, repo)?.clone();
+    let typed = expand_home(to);
+    let to = typed.canonicalize().map_err(|source| RelocateError::Io {
+        path: typed.clone(),
+        source,
+    })?;
+    let root = projects::git_toplevel(&to);
+    if root.as_deref() != Some(to.as_path()) {
+        return Err(RelocateError::NotARepoRoot { path: to, root });
+    }
+    let identity = projects::identify(&to)?;
+    for owner in db.list_projects().wait()? {
+        if let Some(other) = owner
+            .repos
+            .iter()
+            .find(|r| r.git_common_dir == identity.git_common_dir && r.id != stored.id)
+        {
+            return Err(RelocateError::Owned {
+                path: to,
+                project: owner.id.clone(),
+                repo: other.name.clone(),
+            });
+        }
+    }
+    let print = fingerprint::fingerprint(&to)?;
+    let comparable = stored
+        .fingerprint
+        .as_ref()
+        .filter(|f| !f.root_commits.is_empty() || !f.remotes.is_empty());
+    match comparable {
+        Some(old) if !old.matches(&print) => {
+            return Err(RelocateError::NotTheSameRepo {
+                path: to,
+                repo: stored.name,
+            });
+        }
+        Some(_) => {}
+        None if force => {}
+        None => {
+            return Err(RelocateError::NothingToCompare {
+                project: project.id.clone(),
+                repo: stored.name,
+            });
+        }
+    }
+    let from = stored.path.clone();
+    let old_path = old_path_state(&stored, &to, &print)?;
+
+    let (worktrees, missing) = worktrees_after(project, &stored, agents, &from, &to)?;
+    let links = links_to_repoint(paths, &project.id, &worktrees, &from, &to);
+    let recipe_file = paths.recipe(&project.id);
+    let recipe = match fs::read_to_string(&recipe_file) {
+        Ok(text) => recipe::rewrite_paths(&text, &from, &to).map(|(_, keys)| (recipe_file, keys)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(source) => {
+            return Err(RelocateError::Io {
+                path: recipe_file,
+                source,
+            });
+        }
+    };
+    let working_dir = project
+        .working_dir
+        .as_ref()
+        .and_then(|wd| rebase(wd, &from, &to).map(|new| (wd.clone(), new)));
+    let mut after = project.clone();
+    if let Some(r) = after.repos.iter_mut().find(|r| r.id == stored.id) {
+        r.path = to.clone();
+    }
+    if let Some((_, new)) = &working_dir {
+        after.working_dir = Some(new.clone());
+    }
+    let agents = agents
+        .iter()
+        .filter_map(|row| {
+            let before = session_folder(row, project, paths)?;
+            let now = session_folder(row, &after, paths)?;
+            let now = rebase(&now, &from, &to).unwrap_or(now);
+            (before != now && rebase(&before, &from, &to).is_some()).then(|| AgentMove {
+                agent: row.agent.id.clone(),
+                name: row.agent.name.clone(),
+                claude_home: (row.agent.driver == DriverKind::Claude
+                    && row.transcript_path.is_some())
+                .then(|| {
+                    row.claude_home
+                        .clone()
+                        .unwrap_or_else(crate::profile::default_dir)
+                }),
+                transcript: row.transcript_path.clone(),
+                from: before,
+                to: now,
+            })
+        })
+        .collect();
+    Ok(MovePlan {
+        project: project.id.clone(),
+        repo: stored,
+        from,
+        to,
+        git_common_dir: identity.git_common_dir,
+        fingerprint: print,
+        worktrees,
+        missing,
+        links,
+        recipe,
+        agents,
+        working_dir,
+        old_path,
+    })
+}
+
+fn pick_repo<'a>(project: &'a Project, name: Option<&str>) -> Result<&'a Repo, RelocateError> {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => project
+            .repo_named(name)
+            .ok_or_else(|| RelocateError::NoSuchRepo {
+                project: project.id.clone(),
+                name: name.to_owned(),
+            }),
+        None => match project.repos.as_slice() {
+            [] => Err(RelocateError::NoRepos(project.id.clone())),
+            [only] => Ok(only),
+            many => Err(RelocateError::WhichRepo {
+                project: project.id.clone(),
+                names: many
+                    .iter()
+                    .map(|r| r.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            }),
+        },
+    }
+}
+
+/// What the stored path holds now; [`RelocateError::NotMoved`] when it is still the repo.
+fn old_path_state(stored: &Repo, to: &Path, print: &Fingerprint) -> Result<OldPath, RelocateError> {
+    let old = &stored.path;
+    let meta = match fs::symlink_metadata(old) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(OldPath::Gone),
+        Err(source) => {
+            return Err(RelocateError::Io {
+                path: old.clone(),
+                source,
+            });
+        }
+    };
+    let resolved = old.canonicalize().ok();
+    if meta.file_type().is_symlink() && resolved.as_deref() == Some(to) {
+        return Ok(OldPath::LinkToNew);
+    }
+    let not_moved = || RelocateError::NotMoved {
+        repo: stored.name.clone(),
+        old: old.clone(),
+    };
+    let Some(resolved) = resolved else {
+        // A dangling symlink holds nothing.
+        return Ok(OldPath::Stale);
+    };
+    if resolved == to {
+        return Err(not_moved());
+    }
+    if projects::git_toplevel(&resolved).as_deref() == Some(resolved.as_path()) {
+        let same_dir = projects::identify(&resolved)
+            .is_ok_and(|id| id.git_common_dir == stored.git_common_dir);
+        let same_repo = fingerprint::fingerprint(&resolved).is_ok_and(|f| f.matches(print));
+        if same_dir || same_repo {
+            return Err(not_moved());
+        }
+    }
+    Ok(OldPath::Stale)
+}
+
+/// The repo's worktrees at their paths after the move (git's list and the agents' records),
+/// without the main checkout; then the ones not on disk.
+fn worktrees_after(
+    project: &Project,
+    repo: &Repo,
+    agents: &[AgentRow],
+    from: &Path,
+    to: &Path,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), RelocateError> {
+    let mut all: Vec<PathBuf> = worktree::listed_worktrees(to)
+        .map_err(|e| RelocateError::Io {
+            path: to.to_owned(),
+            source: std::io::Error::other(e.to_string()),
+        })?
+        .into_iter()
+        .collect();
+    for row in agents {
+        let Some(wt) = &row.agent.worktree else {
+            continue;
+        };
+        if repo_of(row, agents, project).is_some_and(|r| r.id == repo.id) {
+            all.push(wt.path.clone());
+        }
+    }
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for path in all {
+        let path = rebase(&path, from, to).unwrap_or(path);
+        if path == to || found.contains(&path) || missing.contains(&path) {
+            continue;
+        }
+        if path.exists() {
+            found.push(path);
+        } else {
+            missing.push(path);
+        }
+    }
+    Ok((found, missing))
+}
+
+/// The repo a slice or subagent row works in (`Core::repo_of` for rows read from disk).
+fn repo_of<'a>(row: &AgentRow, agents: &[AgentRow], project: &'a Project) -> Option<&'a Repo> {
+    match (row.agent.kind, &row.agent.parent) {
+        (AgentKind::Subagent { .. }, Some(parent)) if *parent != row.agent.id => agents
+            .iter()
+            .find(|r| r.agent.id == *parent)
+            .and_then(|p| repo_of(p, agents, project)),
+        (AgentKind::Slice, _) => match row.repo {
+            Some(id) => project.repo(id),
+            None => project.first_repo(),
+        },
+        _ => project.first_repo(),
+    }
+}
+
+/// Where a row's own session runs (`Core::session_cwd` for rows read from disk); `None` for a
+/// subagent (it runs in its parent's session) and a tangent (Tangents' folder never moves).
+fn session_folder(row: &AgentRow, project: &Project, paths: &Paths) -> Option<PathBuf> {
+    match (row.agent.kind, &row.agent.worktree) {
+        (AgentKind::Subagent { .. } | AgentKind::Tangent, _) => None,
+        (AgentKind::Slice, Some(w)) => Some(w.path.clone()),
+        (AgentKind::Slice, None) => Some(
+            match row.repo {
+                Some(id) => project.repo(id).cloned(),
+                None => project.first_repo().cloned(),
+            }
+            .or_else(|| project.folder_repo())
+            .map_or_else(|| project.home(paths), |r| r.path),
+        ),
+        _ => Some(project.home(paths)),
+    }
+}
+
+/// The recorded symlinks of `worktrees` that point under `from`.
+fn links_to_repoint(
+    paths: &Paths,
+    project: &str,
+    worktrees: &[PathBuf],
+    from: &Path,
+    to: &Path,
+) -> Vec<Relink> {
+    let mut out = Vec::new();
+    for wt in worktrees {
+        let Some(name) = wt.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        for rel in worktree::our_links(paths, project, name) {
+            let link = wt.join(&rel);
+            let Ok(target) = fs::read_link(&link) else {
+                continue;
+            };
+            if let Some(new) = rebase(&target, from, to) {
+                out.push(Relink {
+                    link,
+                    from: target,
+                    to: new,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Carries out `plan`. The registry is updated first; when that fails nothing has changed.
+/// Every later step that fails is listed in [`MoveReport::problems`] and the rest go on: each
+/// can be redone (`git worktree repair` is safe to re-run). `db` has the project's `state.db`
+/// open. Worktrees in `<repo>/.worktrees/` came along with the folder; legacy ones under the
+/// data folder stay put; one repair from the new main checkout fixes both. The Activity note is the caller's to post ([`MoveReport::summary`]).
+pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport, RelocateError> {
+    let project = db
+        .move_repo(
+            plan.project.clone(),
+            plan.repo.id,
+            NewRepo {
+                name: plan.repo.name.clone(),
+                path: plan.to.clone(),
+                git_common_dir: plan.git_common_dir.clone(),
+                fingerprint: Some(plan.fingerprint.clone()),
+            },
+            plan.working_dir.as_ref().map(|(_, new)| new.clone()),
+        )
+        .wait()?;
+    let mut problems = Vec::new();
+
+    let repaired = match worktree::repair(&plan.to, &plan.worktrees) {
+        Ok(()) => plan.worktrees.len(),
+        Err(e) => {
+            problems.push(format!(
+                "repairing the worktrees ({e}): run `git worktree repair` in {}",
+                plan.to.display()
+            ));
+            0
+        }
+    };
+
+    let mut relinked = 0;
+    for wt in &plan.worktrees {
+        let Some(name) = wt.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        match worktree::repoint_links(paths, &plan.project, name, wt, &plan.from, &plan.to) {
+            Ok(n) => relinked += n,
+            Err(e) => problems.push(format!("re-pointing the symlinks in {}: {e}", wt.display())),
+        }
+    }
+
+    // Read again rather than trust the plan's copy: the user may have saved it since.
+    let mut recipe_keys = Vec::new();
+    if let Some((file, _)) = &plan.recipe {
+        let rewritten =
+            fs::read_to_string(file).map(|text| recipe::rewrite_paths(&text, &plan.from, &plan.to));
+        match rewritten {
+            Ok(Some((text, keys))) => match fs::write(file, text) {
+                Ok(()) => recipe_keys = keys,
+                Err(e) => problems.push(format!("writing {}: {e}", file.display())),
+            },
+            Ok(None) => {}
+            Err(e) => problems.push(format!("reading {}: {e}", file.display())),
+        }
+    }
+
+    let mut agents = Vec::new();
+    let mut carried = Vec::new();
+    for agent in &plan.agents {
+        let mut agent = agent.clone();
+        if let Some(home) = &agent.claude_home {
+            match carry::carry_claude_state(home, &agent.from, &agent.to) {
+                Ok(report) => {
+                    if !report.clashes.is_empty() {
+                        problems.push(format!(
+                            "{}'s Claude Code files kept in {} (the new folder has files of the \
+                             same name): {}",
+                            agent.name,
+                            report.from.display(),
+                            report
+                                .clashes
+                                .iter()
+                                .map(|c| c.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    agent.transcript = agent
+                        .transcript
+                        .as_deref()
+                        .map(|t| report.carried(t).unwrap_or_else(|| t.to_owned()));
+                    carried.push(report);
+                }
+                Err(e) => {
+                    problems.push(format!("carrying {}'s Claude Code state: {e}", agent.name))
+                }
+            }
+        }
+        agents.push(agent);
+    }
+    if let Err(e) = db
+        .rewrite_agent_paths(plan.from.clone(), plan.to.clone(), carried)
+        .wait()
+    {
+        problems.push(format!("updating the agents' paths: {e}"));
+    }
+
+    Ok(MoveReport {
+        project,
+        repo: plan.repo.name.clone(),
+        from: plan.from.clone(),
+        to: plan.to.clone(),
+        repaired,
+        relinked,
+        recipe_keys,
+        agents,
+        working_dir: plan.working_dir.clone(),
+        problems,
+        old_link: (plan.old_path == OldPath::LinkToNew).then(|| plan.from.clone()),
+    })
+}
+
+/// Removes the symlink a move left at `path`, only when it resolves to a registered repo's
+/// path. A real folder, or a link to anything else, is never touched.
+pub fn remove_old_link(db: &Db, path: &Path) -> Result<(), RelocateError> {
+    let is_link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    let target = path.canonicalize().ok();
+    let registered = match &target {
+        Some(target) if is_link => db.list_projects().wait()?.iter().any(|p| {
+            p.repos
+                .iter()
+                .any(|r| r.path.canonicalize().is_ok_and(|c| c == *target))
+        }),
+        _ => false,
+    };
+    if !registered {
+        return Err(RelocateError::NotALink(path.to_owned()));
+    }
+    fs::remove_file(path).map_err(|source| RelocateError::Io {
+        path: path.to_owned(),
+        source,
+    })
+}

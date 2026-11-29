@@ -359,3 +359,97 @@ fn app_project_id(app: &dovetail_tui::App) -> ProjectId {
         .id
         .clone()
 }
+
+/// ADR 0033: `:project move [<repo>] <path>` sends the move; the first word is the repo only
+/// when the project has one of that name.
+#[test]
+fn project_move_sends_the_repo_and_path() {
+    let mut snap = with_projects(false);
+    let open = snap.project.as_ref().expect("open").id.clone();
+    if let Some(p) = snap.project.as_mut() {
+        p.repos = ["api", "web"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| dovetail_api::tracking::project::RepoSummary {
+                id: dovetail_api::tracking::project::RepoId(i as i64 + 1),
+                name: (*name).into(),
+                path: format!("/src/{name}").into(),
+            })
+            .collect();
+    }
+    let mut app = app_with(snap);
+    type_keys(&mut app, ":project move web ~/Work/new web");
+    app.on_key(enter(), 500);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::MoveRepo {
+            project: open.clone(),
+            repo: Some("web".into()),
+            to: "~/Work/new web".into(),
+            force: false,
+        })]
+    );
+    type_keys(&mut app, ":project move ~/Work/api");
+    app.on_key(enter(), 600);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::MoveRepo {
+            project: open,
+            repo: None,
+            to: "~/Work/api".into(),
+            force: false,
+        })]
+    );
+    type_keys(&mut app, ":project move");
+    app.on_key(enter(), 700);
+    assert!(app.take_commands().is_empty());
+    assert!(
+        app.note()
+            .is_some_and(|n| n.contains("usage: :project move"))
+    );
+}
+
+fn moved(old_link: Option<&str>) -> ServerMsg {
+    ServerMsg::Event {
+        seq: 1,
+        event: Event::Project(ProjectEvent::Moved {
+            project: ProjectId("business".into()),
+            repo: "api".into(),
+            from: "/old/api".into(),
+            to: "/new/api".into(),
+            summary: "moved api from /old/api to /new/api (2 worktrees repaired)".into(),
+            old_link: old_link.map(Into::into),
+        }),
+    }
+}
+
+/// A move whose old path is a symlink to the new one asks before removing it; `y` sends
+/// `RemoveOldLink`, any other answer leaves it.
+#[test]
+fn a_moved_repo_with_a_symlink_left_asks_to_remove_it() {
+    let mut app = app_with(with_projects(false));
+    app.on_server(moved(Some("/old/api")));
+    let shown = screen(&mut app);
+    assert!(shown.contains("Remove the symlink at /old/api?"), "{shown}");
+    app.on_key(key('y'), 90);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::RemoveOldLink {
+            path: "/old/api".into(),
+        })]
+    );
+
+    let mut app = app_with(with_projects(false));
+    app.on_server(moved(Some("/old/api")));
+    app.on_key(key('n'), 90);
+    assert!(app.take_commands().is_empty());
+
+    // No symlink: only the note.
+    let mut app = app_with(with_projects(false));
+    app.on_server(moved(None));
+    assert!(
+        app.note()
+            .is_some_and(|n| n.contains("2 worktrees repaired"))
+    );
+    assert!(!screen(&mut app).contains("Remove the symlink"));
+}

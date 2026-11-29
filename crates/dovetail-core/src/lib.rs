@@ -31,6 +31,7 @@ pub use settings::{config, paths, recipe};
 pub use storage as db;
 pub(crate) use tracking::project_admin;
 pub use tracking::projects;
+pub use tracking::relocate;
 pub(crate) use visual::preview;
 
 pub use engine::{COORDINATOR, CoreError, CoreHandle, CoreOptions, UpgradeOptions, spawn};

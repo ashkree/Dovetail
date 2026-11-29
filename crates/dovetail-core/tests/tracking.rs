@@ -1339,17 +1339,6 @@ fn repo_with_task_slices(names: &[&str], shared: bool) -> (TempDir, PathBuf, Pat
     (dir, repo, paths)
 }
 
-/// A git repo with one commit at `<dir>/<name>`, by its canonical path.
-fn committed_repo(dir: &Path, name: &str) -> PathBuf {
-    let repo = dir.join(name);
-    std::fs::create_dir_all(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    std::fs::write(repo.join("README"), name).unwrap();
-    git(&repo, &["add", "."]);
-    git(&repo, &["commit", "-qm", "init"]);
-    repo.canonicalize().unwrap()
-}
-
 /// Project `p`, registered in the registry with a repo for each of `names`, and the paths
 /// under `dir` it lives in. The next harness opens it.
 fn registered_project(dir: &Path, names: &[&str]) -> (Paths, Vec<PathBuf>) {

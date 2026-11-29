@@ -6,15 +6,16 @@ use std::sync::Arc;
 
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::agents::agent::{AgentId, AgentKind};
-use dovetail_api::tracking::project::{ProjectEvent, ProjectSummary, RepoId};
+use dovetail_api::tracking::project::{ProjectEvent, ProjectId, ProjectSummary, RepoId};
 
 use crate::engine::{Core, CoreHandler, serve};
 use crate::paths::Paths;
 use crate::project_admin::{self, ProjectOp};
 use crate::projects::{Candidate, Project, ProjectError, Repo};
 use crate::recipe;
+use crate::relocate;
 use crate::socket::{self, SocketHandler};
-use crate::storage::DbError;
+use crate::storage::{AgentRow, DbError};
 
 /// Registering the open folder as a project (ADR 0005).
 #[derive(Debug, thiserror::Error)]
@@ -285,6 +286,146 @@ impl Core {
                 self.activity(ActivityKind::Lifecycle, None, line.clone());
             }
             self.reattach_coordinator(text);
+        }
+    }
+
+    /// `:project move` (ADR 0033 point 1): re-points a repo of the open project that the user
+    /// moved. Refused while the coordinator or an agent the move touches has a turn running.
+    /// Afterwards the coordinator restarts resumed (new `--add-dir`, maybe a new folder), and
+    /// agents whose folder changed are stopped: they resume there when next opened or messaged.
+    pub(crate) async fn move_repo(
+        &mut self,
+        project: ProjectId,
+        repo: Option<String>,
+        to: PathBuf,
+        force: bool,
+    ) {
+        let Some(open) = self
+            .tracking
+            .project
+            .registered()
+            .filter(|p| p.id == project.0)
+            .cloned()
+        else {
+            return self.fail(relocate::RelocateError::NotOpen(project.0).to_string());
+        };
+        let rows: Vec<AgentRow> = self.agents.rows.values().cloned().collect();
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let planned = tokio::task::spawn_blocking(move || {
+            relocate::plan_move(&db, &paths, &open, &rows, repo.as_deref(), &to, force)
+        })
+        .await;
+        let plan = match planned {
+            Ok(Ok(plan)) => plan,
+            Ok(Err(e)) => return self.fail(e.to_string()),
+            Err(e) => return self.fail(format!("the move did not run: {e}")),
+        };
+        let busy = self.busy_for_move(&plan);
+        if !busy.is_empty() {
+            return self.fail(relocate::RelocateError::Busy(busy.join(", ")).to_string());
+        }
+        let coordinator = AgentId(crate::engine::COORDINATOR.into());
+        // Their folders change under them: stop them now; they resume in the new place.
+        for moved in plan.agents.iter().filter(|a| a.agent != coordinator) {
+            if let Some(live) = self.sessions.live.get_mut(&moved.agent) {
+                live.stopping = true;
+                live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
+            }
+        }
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let applied = {
+            let plan = plan.clone();
+            tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan)).await
+        };
+        let report = match applied {
+            Ok(Ok(report)) => report,
+            Ok(Err(e)) => return self.fail(e.to_string()),
+            Err(e) => return self.fail(format!("the move did not run: {e}")),
+        };
+        self.tracking.project = ProjectState::Registered(report.project.clone());
+        let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
+        for id in ids {
+            let transcript = report
+                .agents
+                .iter()
+                .find(|a| a.agent == id)
+                .map(|a| a.transcript.clone());
+            self.update_agent(&id, |row| {
+                if let Some(w) = &mut row.agent.worktree
+                    && let Some(new) =
+                        crate::session::carry::rebase(&w.path, &report.from, &report.to)
+                {
+                    w.path = new;
+                }
+                if let Some(transcript) = transcript {
+                    row.transcript_path = transcript;
+                }
+            });
+        }
+        let summary = report.summary();
+        self.activity(ActivityKind::Lifecycle, None, summary.clone());
+        let project_summary = self.project_summary(&report.project).await;
+        self.emit(dovetail_api::Event::Project(ProjectEvent::Upserted(
+            project_summary,
+        )));
+        self.emit(dovetail_api::Event::Project(ProjectEvent::Moved {
+            project: ProjectId(report.project.id.clone()),
+            repo: report.repo.clone(),
+            from: report.from.clone(),
+            to: report.to.clone(),
+            summary,
+            old_link: report.old_link.clone(),
+        }));
+        if report.working_dir.is_some() {
+            self.rebuild_research_files().await;
+        }
+        self.reattach_coordinator(format!(
+            "Dovetail: repo `{}` moved from {} to {}; use the new path from now on. Old paths in \
+             the history were left as they were.",
+            report.repo,
+            report.from.display(),
+            report.to.display()
+        ));
+    }
+
+    /// The live sessions a move must wait for, by name: the coordinator, the repo's slices and
+    /// their subagents, and any agent whose folder changes, while a turn runs.
+    fn busy_for_move(&self, plan: &relocate::MovePlan) -> Vec<String> {
+        self.agents
+            .rows
+            .values()
+            .filter(|r| {
+                r.agent.kind == AgentKind::Coordinator
+                    || plan.agents.iter().any(|a| a.agent == r.agent.id)
+                    || (matches!(r.agent.kind, AgentKind::Slice | AgentKind::Subagent { .. })
+                        && self
+                            .repo_of(&r.agent.id)
+                            .is_some_and(|x| x.id == plan.repo.id))
+            })
+            .filter(|r| {
+                self.sessions
+                    .live
+                    .get(&r.agent.id)
+                    .is_some_and(|live| live.turn.busy())
+            })
+            .map(|r| r.agent.name.clone())
+            .collect()
+    }
+
+    /// Removes the symlink a move left at a repo's old path, after checking it is one.
+    pub(crate) async fn remove_old_link(&mut self, path: PathBuf) {
+        let db = self.db.clone();
+        let link = path.clone();
+        let removed =
+            tokio::task::spawn_blocking(move || relocate::remove_old_link(&db, &link)).await;
+        match removed {
+            Ok(Ok(())) => self.activity(
+                ActivityKind::Lifecycle,
+                None,
+                format!("removed the symlink at {}", path.display()),
+            ),
+            Ok(Err(e)) => self.fail(e.to_string()),
+            Err(e) => self.fail(format!("the symlink was not removed: {e}")),
         }
     }
 

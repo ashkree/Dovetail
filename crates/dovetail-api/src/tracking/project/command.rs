@@ -79,6 +79,30 @@ pub enum ProjectCommand {
         /// The repo.
         repo: RepoId,
     },
+    /// Re-point a repo whose folder the user moved (ADR 0033 point 1). The core checks that `to`
+    /// is the same repo and that its old path no longer holds it, refuses while the coordinator
+    /// or one of the repo's agents has a turn running, then updates the registry, repairs the
+    /// worktrees and rewrites recipe paths. Dovetail never moves the folder itself. Answered with
+    /// [`super::ProjectEvent::Upserted`] and [`super::ProjectEvent::Moved`].
+    MoveRepo {
+        /// The project.
+        project: ProjectId,
+        /// The repo's name; `None` when the project has one repo.
+        #[serde(default)]
+        repo: Option<String>,
+        /// Where the repo is now, as typed (`~` is expanded).
+        to: PathBuf,
+        /// Move a repo with nothing to compare (no commits, no remote) all the same.
+        #[serde(default)]
+        force: bool,
+    },
+    /// Remove the symlink left at a moved repo's old path ([`super::ProjectEvent::Moved`]'s
+    /// `old_link`). Refused unless `path` is a symlink that resolves to a registered repo; a real
+    /// folder is never touched.
+    RemoveOldLink {
+        /// The symlink.
+        path: PathBuf,
+    },
     /// Register a repo as a project.
     Register {
         /// Path inside the repo.

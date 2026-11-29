@@ -327,6 +327,20 @@ impl Db {
         self.run(move |c, _| registry::remove_repo(&c.registry, &id, repo))
     }
 
+    /// Re-points a moved repo of project `id` (ADR 0033), and its working directory with it when
+    /// `working_dir` is given. `to.name` is ignored: the repo keeps its name.
+    pub fn move_repo(
+        &self,
+        id: String,
+        repo: dovetail_api::tracking::project::RepoId,
+        to: NewRepo,
+        working_dir: Option<PathBuf>,
+    ) -> Pending<Project> {
+        self.run(move |c, _| {
+            registry::move_repo(&mut c.registry, &id, repo, &to, working_dir.as_deref())
+        })
+    }
+
     /// Renames project `id`.
     pub fn rename_project(&self, id: String, name: String) -> Pending<Project> {
         self.run(move |c, _| registry::rename(&c.registry, &id, &name))

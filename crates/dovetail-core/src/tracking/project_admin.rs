@@ -220,7 +220,7 @@ fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
 }
 
 /// `~/x` as the user typed it into a form: the home folder joined with `x`.
-fn expand_home(path: &Path) -> PathBuf {
+pub(crate) fn expand_home(path: &Path) -> PathBuf {
     match (path.strip_prefix("~"), std::env::var_os("HOME")) {
         (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => path.to_owned(),

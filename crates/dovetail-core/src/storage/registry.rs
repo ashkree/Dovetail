@@ -412,6 +412,61 @@ pub(super) fn remove_repo(conn: &Connection, id: &str, repo: RepoId) -> Result<P
     require(conn, id)
 }
 
+/// Re-points repo `repo` of project `id` to where it was moved (ADR 0033): its path, git common
+/// dir and fingerprint, and the project's working directory when `working_dir` is given, in one
+/// transaction. Refused when another repo has the new common dir, or another project the
+/// working directory.
+pub(super) fn move_repo(
+    conn: &mut Connection,
+    id: &str,
+    repo: RepoId,
+    to: &NewRepo,
+    working_dir: Option<&Path>,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let owner: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT project_id, id FROM repos WHERE git_common_dir = ?1",
+            [to.git_common_dir.to_string_lossy()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((project, other)) = owner
+        && other != repo.0
+    {
+        return Err(DbError::Refused(format!(
+            "{} is already a repo of project {project}",
+            to.path.display()
+        )));
+    }
+    let print = to.fingerprint.as_ref();
+    let changed = tx.execute(
+        "UPDATE repos SET path = ?3, git_common_dir = ?4, \
+         root_commits = COALESCE(?5, root_commits), remotes = COALESCE(?6, remotes) \
+         WHERE id = ?1 AND project_id = ?2",
+        params![
+            repo.0,
+            id,
+            to.path.to_string_lossy(),
+            to.git_common_dir.to_string_lossy(),
+            print.map(Fingerprint::roots_column),
+            print.map(Fingerprint::remotes_column),
+        ],
+    )?;
+    if changed == 0 {
+        return Err(DbError::NotFound(format!(
+            "project {id} has no repo {}",
+            repo.0
+        )));
+    }
+    if let Some(dir) = working_dir {
+        set_working_dir(&tx, id, Some(dir))?;
+    }
+    let project = require(&tx, id)?;
+    tx.commit()?;
+    Ok(project)
+}
+
 /// Renames project `id`; its id stays.
 pub(super) fn rename(conn: &Connection, id: &str, name: &str) -> Result<Project, DbError> {
     conn.execute(

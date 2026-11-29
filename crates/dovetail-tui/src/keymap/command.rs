@@ -26,8 +26,8 @@ pub enum CommandError {
 }
 
 /// Every `:` command name and the action it runs. `:keys` reads it to show the commands of an
-/// action; [`parse`] reads it to resolve a name. `project add`, `project new` and `project dir`
-/// are two words but one command each.
+/// action; [`parse`] reads it to resolve a name. `project add`, `project new`, `project dir` and
+/// `project move` are two words but one command each.
 pub const COMMANDS: &[(&str, Action)] = &[
     ("q", Action::Quit),
     ("quit", Action::Quit),
@@ -73,6 +73,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("project add", Action::RegisterProject),
     ("project new", Action::NewProject),
     ("project dir", Action::SetWorkingDir),
+    ("project move", Action::MoveRepo),
     ("register", Action::RegisterProject),
     #[cfg(debug_assertions)]
     ("panic", Action::DebugPanic),
@@ -84,10 +85,14 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
     let (name, arg) = line
         .split_once(char::is_whitespace)
         .map_or((line, ""), |(n, a)| (n, a.trim()));
-    // `:project new <name> --research` and `:project dir <path>`: the subcommand is part of the
-    // command's name.
+    // `:project new <name> --research`, `:project dir <path>` and `:project move [<repo>] <path>`:
+    // the subcommand is part of the command's name.
     if name == "project" {
-        for (sub, action) in [("new", Action::NewProject), ("dir", Action::SetWorkingDir)] {
+        for (sub, action) in [
+            ("new", Action::NewProject),
+            ("dir", Action::SetWorkingDir),
+            ("move", Action::MoveRepo),
+        ] {
             if let Some(rest) = arg.strip_prefix(sub)
                 && (rest.is_empty() || rest.starts_with(char::is_whitespace))
             {
@@ -217,6 +222,38 @@ pub fn parse_project_dir(arg: &str) -> ProjectDir<'_> {
     }
 }
 
+/// What `:project move [<repo>] <path>` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectMove<'a> {
+    /// The repo, when the first word is one of `repos`.
+    pub repo: Option<&'a str>,
+    /// Where the repo is now, as typed.
+    pub path: &'a str,
+}
+
+/// Parses the argument of `:project move`. The first word is the repo only when it is one of
+/// `repos` (the open project's repo names) and a path follows, so a path with spaces still
+/// works. `None` when no path is given.
+pub fn parse_project_move<'a>(arg: &'a str, repos: &[&str]) -> Option<ProjectMove<'a>> {
+    let arg = arg.trim();
+    if arg.is_empty() {
+        return None;
+    }
+    if let Some((first, rest)) = arg.split_once(char::is_whitespace)
+        && repos.contains(&first)
+        && !rest.trim().is_empty()
+    {
+        return Some(ProjectMove {
+            repo: Some(first),
+            path: rest.trim(),
+        });
+    }
+    Some(ProjectMove {
+        repo: None,
+        path: arg,
+    })
+}
+
 /// Parses `:project new <name> --research`; returns `Some(name)` when `--research` and a
 /// non-empty name are present.
 pub fn parse_new_research_project(arg: &str) -> Option<String> {
@@ -313,6 +350,42 @@ mod tests {
         assert_eq!(bare.action, Action::SetWorkingDir);
         assert_eq!(parse_project_dir(&bare.arg), ProjectDir::Show);
         assert_eq!(parse_project_dir(" --clear "), ProjectDir::Clear);
+    }
+
+    #[test]
+    fn project_move_takes_an_optional_repo_then_the_path() {
+        let parsed = parse("project move web ~/Work/new web").unwrap();
+        assert_eq!(parsed.action, Action::MoveRepo);
+        assert_eq!(
+            parse_project_move(&parsed.arg, &["api", "web"]),
+            Some(ProjectMove {
+                repo: Some("web"),
+                path: "~/Work/new web"
+            })
+        );
+        // A first word that is no repo is part of the path.
+        assert_eq!(
+            parse_project_move("~/My repo", &["api"]),
+            Some(ProjectMove {
+                repo: None,
+                path: "~/My repo"
+            })
+        );
+        // A repo name alone is a path.
+        assert_eq!(
+            parse_project_move("api", &["api"]),
+            Some(ProjectMove {
+                repo: None,
+                path: "api"
+            })
+        );
+        assert_eq!(parse_project_move("  ", &["api"]), None);
+        let bare = parse("project move").unwrap();
+        assert_eq!((bare.action, bare.arg.as_str()), (Action::MoveRepo, ""));
+        assert_eq!(
+            parse("project mover").map(|p| p.action),
+            Ok(Action::SwitchProject)
+        );
     }
 
     #[test]

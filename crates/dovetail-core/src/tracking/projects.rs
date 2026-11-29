@@ -413,7 +413,7 @@ pub fn ensure_git_exclude(dir: &Path, entry: &str) -> Result<(), ProjectError> {
     Ok(())
 }
 
-fn git_toplevel(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn git_toplevel(dir: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
         .args(["rev-parse", "--path-format=absolute", "--show-toplevel"])
         .current_dir(dir)

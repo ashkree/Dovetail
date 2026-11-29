@@ -57,6 +57,10 @@ Everything Dovetail does is ordinary git and ordinary Claude Code, so if Dovetai
 - Moving old worktrees: with Dovetail closed, `dovetail worktrees migrate --dry-run` prints every step, then `dovetail worktrees migrate [--project <id>]... [--skip <id>]...` does them: `git worktree move` into `<repo>/.worktrees/`, `git worktree repair`, the stored paths, and Claude's per-folder state (transcripts, trust). Uncommitted work moves with the worktree; a locked worktree is skipped with a note.
 - Still broken after a restart? Install the last good commit with `scripts/install.sh`.
 
+## Moving a repo
+
+Move the folder yourself, then tell Dovetail where it went (ADR 0033): `:project move [<repo>] <path>` in the app, or with Dovetail closed `dovetail project move <id> [--repo <name>] <path>`. `--dry-run` prints every change and stops. Dovetail checks it is the same repo (a shared root commit or remote; an empty repo with no remote needs `--force`) and that the old path no longer holds it, then updates the registry, runs `git worktree repair` for every worktree (those in `<repo>/.worktrees/` came along; older ones under the data folder stay where they are), re-points recorded worktree symlinks, rewrites recipe values that name the old path (comments kept), and carries Claude Code's per-folder state for sessions whose folder changed. The project id and its history stay as they are; one Activity note records the move. A symlink left at the old path is offered for removal (`--remove-link` removes it without asking); a real folder there is never touched.
+
 ## Claude profiles
 
 A profile is a Claude Code account, kept in its own config folder (ADR 0009). Each project picks one, and every session of the project runs under it. A project without one uses your default `~/.claude`, as before.

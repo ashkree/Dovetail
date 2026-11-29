@@ -7,6 +7,7 @@ pub(crate) mod project_admin;
 pub mod projects;
 pub(crate) mod read;
 pub(crate) mod registration;
+pub mod relocate;
 
 pub use registration::RegisterError;
 
@@ -97,6 +98,13 @@ impl Core {
                     Err(message) => self.fail(message),
                 }
             }
+            ProjectCommand::MoveRepo {
+                project,
+                repo,
+                to,
+                force,
+            } => self.move_repo(project, repo, to, force).await,
+            ProjectCommand::RemoveOldLink { path } => self.remove_old_link(path).await,
             ProjectCommand::SetRecipeProfile { project, profile } => {
                 self.set_recipe_profile(project, profile);
             }

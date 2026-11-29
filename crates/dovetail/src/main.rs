@@ -5,6 +5,7 @@ mod hook;
 mod logging;
 mod login;
 mod mcp;
+mod project;
 mod tui;
 mod upgrade;
 mod worktrees;
@@ -61,6 +62,8 @@ enum Command {
     Upgrade(upgrade::Args),
     /// Move slice worktrees into each repo's `.worktrees/` (one-off).
     Worktrees(worktrees::Args),
+    /// Change a registered project (move a repo).
+    Project(project::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
     Hook(hook::Args),
@@ -109,6 +112,7 @@ fn main() -> Result<()> {
             Command::Login(args) => login::run(args),
             Command::Upgrade(args) => upgrade::run(args),
             Command::Worktrees(args) => worktrees::run(args),
+            Command::Project(args) => project::run(args),
             Command::Hook(args) => hook::run(args),
         };
     }
@@ -256,5 +260,38 @@ mod tests {
 
         assert!(parse(&["hook"]).is_err());
         assert!(parse(&["hook", "other"]).is_err());
+
+        let cli = parse(&["project", "move", "shop", "~/new/api"]).unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Move(args),
+        })) = cli.command
+        else {
+            panic!("not a move");
+        };
+        assert_eq!(args.id, "shop");
+        assert_eq!(args.path, std::path::PathBuf::from("~/new/api"));
+        assert!(args.repo.is_none() && !args.dry_run && !args.force && !args.remove_link);
+        let cli = parse(&[
+            "project",
+            "move",
+            "shop",
+            "--repo",
+            "web",
+            "/x",
+            "--dry-run",
+            "--force",
+            "--remove-link",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Move(args),
+        })) = cli.command
+        else {
+            panic!("not a move");
+        };
+        assert_eq!(args.repo.as_deref(), Some("web"));
+        assert!(args.dry_run && args.force && args.remove_link);
+        assert!(parse(&["project", "move", "shop"]).is_err());
+        assert!(parse(&["project"]).is_err());
     }
 }

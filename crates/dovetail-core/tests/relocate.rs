@@ -1,0 +1,520 @@
+//! Moving a registered repo (ADR 0033 point 1): the user moves the folder, Dovetail re-points
+//! the repo, repairs its worktrees and keeps the project and its history.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use common::*;
+use dovetail_api::{
+    Command, Event,
+    agent::{AgentCommand, AgentKind},
+    project::{ProjectCommand, ProjectEvent, ProjectId},
+};
+use dovetail_core::paths::Paths;
+use dovetail_core::relocate::{self, OldPath, RelocateError};
+use dovetail_core::session::launch::claude_project_folder;
+use dovetail_driver::ReplayOptions;
+
+/// Registers project `p` (account `mine`, so sessions use a temp Claude home) with `repo`, and
+/// optionally a working directory, for the next harness.
+fn register(paths: &Paths, repo: &Path, working_dir: Option<PathBuf>) {
+    let db = dovetail_core::db::Db::open(paths, None).expect("registry");
+    let mut project = db
+        .create_project(
+            "p".into(),
+            "shop".into(),
+            Some("mine".into()),
+            None,
+            Some(dovetail_core::projects::repo_at(repo, None).expect("repo")),
+        )
+        .wait()
+        .expect("project");
+    if let Some(wd) = working_dir {
+        project = db
+            .set_working_dir("p".into(), Some(wd))
+            .wait()
+            .expect("working dir");
+    }
+    drop(db);
+    PROJECT.with(|p| *p.borrow_mut() = Some(project));
+}
+
+fn moved_to(h: &dovetail_api::Snapshot, to: &Path) -> bool {
+    h.project
+        .as_ref()
+        .is_some_and(|p| p.repos.first().is_some_and(|r| r.path == to))
+}
+
+fn move_command(to: &Path) -> Command {
+    Command::Project(ProjectCommand::MoveRepo {
+        project: ProjectId("p".into()),
+        repo: None,
+        to: to.to_owned(),
+        force: false,
+    })
+}
+
+/// Row counts of every table in the project's `state.db`.
+fn table_counts(paths: &Paths) -> Vec<(String, i64)> {
+    let conn = rusqlite::Connection::open(paths.state_db("p")).expect("state.db");
+    let names: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    names
+        .into_iter()
+        .filter(|n| !n.starts_with("sqlite_") && !n.contains("fts"))
+        .map(|n| {
+            let count = conn
+                .query_row(&format!("SELECT COUNT(*) FROM \"{n}\""), [], |r| r.get(0))
+                .unwrap();
+            (n, count)
+        })
+        .collect()
+}
+
+fn git_status_ok(dir: &Path) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["status", "--short"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn wait_specs_while(h: &mut Harness, n: usize) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.fake.started_specs().len() < n {
+        assert!(Instant::now() < deadline, "session {n} never started");
+        h.drain(Duration::from_millis(20));
+    }
+}
+
+/// The main case: idle slices in a legacy worktree (data folder) and in `.worktrees/`, a
+/// recorded symlink, a recipe path, and a coordinator with the repo attached.
+#[test]
+fn moving_a_repo_with_idle_slices_keeps_the_project_and_repairs_everything() {
+    let (dir, repo, paths) = repo_with_slices(&["a"]);
+    let repo = repo.canonicalize().unwrap();
+    let home = dir.path().join("profiles/mine");
+    // A slice in `.worktrees/` that has run: its Claude Code folder must follow it.
+    let wt_c = repo.join(".worktrees/c");
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "dovetail/c",
+            wt_c.to_str().unwrap(),
+        ],
+    );
+    let transcript = claude_project_folder(&home, &wt_c).join("slice-c-session.jsonl");
+    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    std::fs::write(&transcript, "{}\n").unwrap();
+    seed(
+        &paths,
+        session_row(
+            "slice-c",
+            AgentKind::Slice,
+            Some(wt_c.clone()),
+            &home,
+            transcript,
+            None,
+        ),
+    );
+    // A recorded symlink into the main checkout, in both worktrees.
+    std::fs::write(repo.join(".env"), "X=1").unwrap();
+    let wt_a = paths.worktrees("p").join("a");
+    for (name, wt) in [("a", &wt_a), ("c", &wt_c)] {
+        std::os::unix::fs::symlink(repo.join(".env"), wt.join(".env")).unwrap();
+        let state = paths.setup_state("p", name);
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("links"), ".env\n").unwrap();
+    }
+    write_recipe(
+        &paths,
+        &format!(
+            "# keep me\n[env]\nDATA = \"{}/data\" # mine\nOTHER = \"/elsewhere\"\n",
+            repo.display()
+        ),
+    );
+    register(&paths, &repo, None);
+
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_with(
+        fake.clone(),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    prompt(&h, "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| finished_turns(s) > 0);
+    assert_eq!(fake.started_specs()[0].add_dirs, vec![repo.clone()]);
+    let before = table_counts(&paths);
+
+    let new = dir.path().canonicalize().unwrap().join("moved/shop");
+    std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+    std::fs::rename(&repo, &new).unwrap();
+    h.send(move_command(&new));
+    h.wait_for("the repo at its new path", |s| moved_to(s, &new));
+    let note = format!("moved repo from {} to {}", repo.display(), new.display());
+    h.wait_for("the activity note", |s| {
+        s.activity.iter().any(|a| a.text.starts_with(&note))
+    });
+
+    // The project and its history stay; only the move's note was added (and the coordinator's
+    // note waiting for its next start).
+    assert_eq!(h.snap.project.as_ref().map(|p| p.id.0.as_str()), Some("p"));
+    let after = table_counts(&paths);
+    for ((name, was), (_, now)) in before.iter().zip(&after) {
+        if name == "activity" {
+            assert!(now > was, "no activity note");
+        } else if name != "coordinator_notes" {
+            assert_eq!(was, now, "{name} changed");
+        }
+    }
+    // Both kinds of worktree work again, and their links point at the new checkout.
+    let new_c = new.join(".worktrees/c");
+    assert!(git_status_ok(&wt_a), "legacy worktree");
+    assert!(git_status_ok(&new_c), ".worktrees/ worktree");
+    assert_eq!(
+        std::fs::read_link(wt_a.join(".env")).unwrap(),
+        new.join(".env")
+    );
+    assert_eq!(
+        std::fs::read_link(new_c.join(".env")).unwrap(),
+        new.join(".env")
+    );
+    // The recipe names the new path; comments and other values stay.
+    let recipe = read(&paths.recipe("p"));
+    assert_eq!(
+        recipe,
+        format!(
+            "# keep me\n[env]\nDATA = \"{}/data\" # mine\nOTHER = \"/elsewhere\"\n",
+            new.display()
+        )
+    );
+    // The `.worktrees/` slice's worktree and Claude Code state followed it.
+    let c = h
+        .snap
+        .agents
+        .iter()
+        .find(|a| a.id.0 == "slice-c")
+        .expect("slice c");
+    assert_eq!(
+        c.worktree.as_ref().map(|w| w.path.clone()),
+        Some(new_c.clone())
+    );
+    assert!(
+        claude_project_folder(&home, &new_c)
+            .join("slice-c-session.jsonl")
+            .exists()
+    );
+
+    // The coordinator resumes with the new `--add-dir`.
+    prompt(&h, "again");
+    wait_specs_while(&mut h, 2);
+    let again = fake.started_specs()[1].clone();
+    assert!(again.resume, "the coordinator resumes");
+    assert_eq!(again.add_dirs, vec![new.clone()]);
+    wait_sent_containing(&fake, "moved from");
+
+    // A new slice starts in the new checkout.
+    h.send(Command::Agent(AgentCommand::NewSlice {
+        task: None,
+        name: "ui".into(),
+        brief: "go".into(),
+        repo: None,
+    }));
+    wait_specs_while(&mut h, 3);
+    assert_eq!(fake.started_specs()[2].cwd, new);
+    h.quit();
+}
+
+/// ADR 0033: a turn running in the coordinator stops the move, which names it.
+#[test]
+fn a_move_is_refused_while_a_turn_runs_naming_the_agents() {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    register(&paths, &repo, None);
+    let fake = fixture("plain_turn").with_options(ReplayOptions {
+        pause_before: vec![4],
+        ..ReplayOptions::default()
+    });
+    let mut h = Harness::start_with(
+        fake.clone(),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    prompt(&h, "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| {
+        s.conversations.values().any(|t| {
+            t.entries
+                .iter()
+                .any(|e| e.kind == dovetail_api::conversation::EntryKind::Assistant)
+        })
+    });
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    h.send(move_command(&new));
+    h.wait_until("the refusal", |h| !h.failures.is_empty());
+    assert!(
+        h.failures[0].contains("a turn is running (coordinator)"),
+        "{:?}",
+        h.failures
+    );
+    assert!(moved_to(&h.snap, &repo) || !moved_to(&h.snap, &new));
+    fake.resume();
+    h.quit();
+}
+
+/// The symlink left at the old path is offered for removal and removed on request; a real
+/// folder is never removed.
+#[test]
+fn a_symlink_at_the_old_path_is_offered_and_removed_but_never_a_folder() {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    register(&paths, &repo, None);
+    let mut h = Harness::start_with(
+        fixture("plain_turn"),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    std::os::unix::fs::symlink(&new, &repo).unwrap();
+    h.send(move_command(&new));
+    h.wait_until("the moved event", |h| {
+        h.events.iter().any(|e| {
+            matches!(e, Event::Project(ProjectEvent::Moved { old_link: Some(l), .. }) if *l == repo)
+        })
+    });
+    h.send(Command::Project(ProjectCommand::RemoveOldLink {
+        path: repo.clone(),
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::fs::symlink_metadata(&repo).is_ok() {
+        assert!(Instant::now() < deadline, "the symlink is still there");
+        h.drain(Duration::from_millis(20));
+    }
+    assert!(new.join(".git").exists());
+
+    let folder = dir.path().join("real");
+    std::fs::create_dir_all(&folder).unwrap();
+    h.send(Command::Project(ProjectCommand::RemoveOldLink {
+        path: folder.clone(),
+    }));
+    h.wait_until("the refusal", |h| !h.failures.is_empty());
+    assert!(h.failures[0].contains("not a symlink"), "{:?}", h.failures);
+    assert!(folder.is_dir());
+    h.quit();
+}
+
+/// A working directory inside the repo moves with it: the coordinator's Claude Code folder is
+/// carried and it resumes in the new place rather than starting fresh.
+#[test]
+fn a_working_dir_inside_the_repo_follows_it_and_the_coordinator_resumes() {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    let notes = repo.join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    register(&paths, &repo, Some(notes.clone()));
+    let home = dir.path().join("profiles/mine");
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_with(
+        fake.clone(),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    prompt(&h, "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| finished_turns(s) > 0);
+    assert_eq!(fake.started_specs()[0].cwd, notes);
+    // What Claude Code would have filed for the session.
+    let folder = claude_project_folder(&home, &notes);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("memory.md"), "kept").unwrap();
+
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    h.send(move_command(&new));
+    let new_notes = new.join("notes");
+    h.wait_for("the new working directory", |s| {
+        s.project
+            .as_ref()
+            .is_some_and(|p| p.working_dir.as_ref() == Some(&new_notes))
+    });
+    assert_eq!(
+        read(&claude_project_folder(&home, &new_notes).join("memory.md")),
+        "kept"
+    );
+    prompt(&h, "again");
+    wait_specs_while(&mut h, 2);
+    let again = fake.started_specs()[1].clone();
+    assert_eq!(again.cwd, new_notes);
+    assert!(again.resume, "resumed, not fresh");
+    h.quit();
+}
+
+// --- the checks, on `plan_move` directly ---
+
+struct Scratch {
+    dir: tempfile::TempDir,
+    paths: Paths,
+    repo: PathBuf,
+}
+
+/// Project `p` with one committed repo, registered (fingerprint captured).
+fn scratch() -> Scratch {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = committed_repo(dir.path(), "repo");
+    let paths = test_paths(dir.path());
+    register(&paths, &repo, None);
+    Scratch { dir, paths, repo }
+}
+
+fn plan(s: &Scratch, to: &Path, force: bool) -> Result<relocate::MovePlan, RelocateError> {
+    let db = dovetail_core::db::Db::open(&s.paths, Some("p")).expect("db");
+    let project = dovetail_core::projects::find(&db, "p").expect("project");
+    relocate::plan_move(&db, &s.paths, &project, &[], None, to, force)
+}
+
+fn clone_of(repo: &Path, to: &Path) {
+    let ok = std::process::Command::new("git")
+        .args(["clone", "-q"])
+        .arg(repo)
+        .arg(to)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git clone");
+}
+
+#[test]
+fn a_repo_still_at_its_old_path_has_not_moved() {
+    let s = scratch();
+    let copy = s.dir.path().canonicalize().unwrap().join("copy");
+    clone_of(&s.repo, &copy);
+    let err = plan(&s, &copy, false).unwrap_err();
+    assert!(matches!(err, RelocateError::NotMoved { .. }), "{err}");
+    assert!(err.to_string().contains("hasn't moved"));
+    // The same folder typed again is no move either.
+    assert!(matches!(
+        plan(&s, &s.repo, false),
+        Err(RelocateError::NotMoved { .. })
+    ));
+}
+
+#[test]
+fn the_new_path_must_be_the_same_repo_at_its_root() {
+    let s = scratch();
+    let new = s.dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&s.repo, &new).unwrap();
+    std::fs::create_dir_all(new.join("src")).unwrap();
+    assert!(matches!(
+        plan(&s, &new.join("src"), false),
+        Err(RelocateError::NotARepoRoot { root: Some(r), .. }) if r == new
+    ));
+    let other = committed_repo(s.dir.path(), "other");
+    assert!(matches!(
+        plan(&s, &other, false),
+        Err(RelocateError::NotTheSameRepo { .. })
+    ));
+    let ok = plan(&s, &new, false).expect("a real move");
+    assert_eq!(ok.to, new);
+    assert_eq!(ok.old_path, OldPath::Gone);
+}
+
+#[test]
+fn a_repo_another_project_has_is_refused() {
+    let s = scratch();
+    let theirs = s.dir.path().canonicalize().unwrap().join("theirs");
+    clone_of(&s.repo, &theirs);
+    let db = dovetail_core::db::Db::open(&s.paths, None).expect("registry");
+    db.create_project(
+        "q".into(),
+        "other".into(),
+        None,
+        None,
+        Some(dovetail_core::projects::repo_at(&theirs, None).unwrap()),
+    )
+    .wait()
+    .unwrap();
+    drop(db);
+    std::fs::remove_dir_all(&s.repo).unwrap();
+    let err = plan(&s, &theirs, false).unwrap_err();
+    assert!(
+        matches!(&err, RelocateError::Owned { project, .. } if project == "q"),
+        "{err}"
+    );
+}
+
+#[test]
+fn an_empty_repo_moves_only_with_force() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let repo = dir.path().join("empty");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    let repo = repo.canonicalize().unwrap();
+    let paths = test_paths(dir.path());
+    register(&paths, &repo, None);
+    let s = Scratch { dir, paths, repo };
+    let new = s.dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&s.repo, &new).unwrap();
+    let err = plan(&s, &new, false).unwrap_err();
+    assert!(
+        matches!(err, RelocateError::NothingToCompare { .. }),
+        "{err}"
+    );
+    assert!(err.to_string().contains("--force"));
+    assert!(plan(&s, &new, true).is_ok());
+}
+
+/// The CLI path: plan and apply without an app, then the dry-run description.
+#[test]
+fn apply_move_updates_the_registry_and_rewrites_the_recipe() {
+    let s = scratch();
+    std::fs::create_dir_all(s.paths.recipe("p").parent().unwrap()).unwrap();
+    std::fs::write(
+        s.paths.recipe("p"),
+        format!("research_dir = \"{}/docs\" # here\n", s.repo.display()),
+    )
+    .unwrap();
+    let new = s.dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&s.repo, &new).unwrap();
+    let planned = plan(&s, &new, false).unwrap();
+    assert!(
+        planned
+            .describe()
+            .iter()
+            .any(|l| l.starts_with("rewrite research_dir")),
+        "{:?}",
+        planned.describe()
+    );
+    let db = dovetail_core::db::Db::open(&s.paths, Some("p")).expect("db");
+    let report = relocate::apply_move(&db, &s.paths, &planned).unwrap();
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!(report.project.repos[0].path, new);
+    assert_eq!(report.project.repos[0].git_common_dir, new.join(".git"));
+    assert_eq!(
+        read(&s.paths.recipe("p")),
+        format!("research_dir = \"{}/docs\" # here\n", new.display())
+    );
+    assert!(
+        report.summary().starts_with("moved repo from "),
+        "{}",
+        report.summary()
+    );
+}

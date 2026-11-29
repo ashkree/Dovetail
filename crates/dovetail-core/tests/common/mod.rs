@@ -908,6 +908,17 @@ pub fn repo_with_slices(names: &[&str]) -> (TempDir, PathBuf, Paths) {
     (dir, repo, paths)
 }
 
+/// A git repo with one commit at `<dir>/<name>`, by its canonical path.
+pub fn committed_repo(dir: &Path, name: &str) -> PathBuf {
+    let repo = dir.join(name);
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("README"), name).unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "init"]);
+    repo.canonicalize().unwrap()
+}
+
 pub fn archive_slice(name: &str) -> Tool {
     Tool::Project(ProjectTool::ArchiveSlice(ArchiveSlice {
         name: name.into(),
