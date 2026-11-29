@@ -173,7 +173,7 @@ impl Core {
     pub(crate) async fn reconcile(&mut self, restored: Restored) {
         let coordinator_id = AgentId(COORDINATOR.into());
         // Read before anything below adds to its conversation.
-        let last_used = self.coordinator_last_used();
+        let last_used = self.coordinator_last_used_date();
         if restored
             .cut_off
             .iter()
@@ -297,8 +297,7 @@ impl Core {
         for id in &ids {
             self.refresh_status(id);
         }
-        // The coordinator comes back at once; its turn is not continued (no input is sent). On
-        // the first open of a new day it starts fresh instead, from the journal (ADR 0012).
+        // The coordinator comes back at once; its turn is not continued (no input is sent).
         let coordinator = AgentId(COORDINATOR.into());
         let has_run = self
             .agents
@@ -318,7 +317,7 @@ impl Core {
                 || self.sessions.claude.is_ok())
             && !self.locked(&coordinator)
         {
-            self.start_coordinator(last_used).await;
+            self.start_coordinator().await;
         }
     }
 

@@ -33,7 +33,6 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("quit", Action::Quit),
     ("q!", Action::ForceQuit),
     ("quit!", Action::ForceQuit),
-    ("eod", Action::EndOfDay),
     ("handoff", Action::Handoff),
     ("fresh", Action::FreshSession),
     ("upgrade", Action::Upgrade),
@@ -218,7 +217,7 @@ mod tests {
         assert_eq!(parse("q").map(|p| p.action), Ok(Action::Quit));
         assert_eq!(parse(" quit ").map(|p| p.action), Ok(Action::Quit));
         assert_eq!(parse("q!").map(|p| p.action), Ok(Action::ForceQuit));
-        assert_eq!(parse("eod").map(|p| p.action), Ok(Action::EndOfDay));
+        assert!(parse("eod").is_err());
         assert_eq!(parse("handoff").map(|p| p.action), Ok(Action::Handoff));
         assert_eq!(parse("fresh").map(|p| p.action), Ok(Action::FreshSession));
     }

@@ -539,35 +539,6 @@ fn refreshing_worktrees_fills_one_entry_per_slice_worktree() {
 }
 
 #[test]
-fn eod_closes_the_day_with_the_mock_clocks_date() {
-    let mut core = MockCore::new(config(1));
-    core.handle(Command::Journal(JournalCommand::EndOfDay));
-    assert_eq!(
-        core.state().journal,
-        Some(JournalState {
-            latest: None,
-            closing: true,
-            fresh: false,
-        })
-    );
-    // Until the journal is written: 2026-11-01, as the virtual clock reads.
-    for _ in 0..200 {
-        if core.state().journal.as_ref().is_some_and(|j| !j.closing) {
-            break;
-        }
-        core.next_message().expect("the mock runs until quit");
-    }
-    assert_eq!(
-        core.state().journal,
-        Some(JournalState {
-            latest: Some("2026-11-01".into()),
-            closing: false,
-            fresh: false,
-        })
-    );
-}
-
-#[test]
 fn fresh_simulates_a_handoff_and_a_new_coordinator() {
     let mut core = MockCore::new(config(1));
     let coordinator = AgentId("coordinator".into());
@@ -588,6 +559,7 @@ fn fresh_simulates_a_handoff_and_a_new_coordinator() {
     }
     let inbox_before = core.state().inbox.len();
     core.handle(Command::Journal(JournalCommand::Handoff));
+    assert_eq!(core.state().journal, Some(JournalState { closing: true }));
     let started = |core: &MockCore| {
         core.state().conversations[&coordinator]
             .entries
@@ -601,14 +573,7 @@ fn fresh_simulates_a_handoff_and_a_new_coordinator() {
         core.next_message().expect("the mock runs until quit");
     }
     assert!(started(&core), "the fresh start happened");
-    assert_eq!(
-        core.state().journal,
-        Some(JournalState {
-            latest: Some("2026-11-01".into()),
-            closing: false,
-            fresh: false,
-        })
-    );
+    assert_eq!(core.state().journal, Some(JournalState { closing: false }));
     // No go-back item: the old transcript just stays on disk (task #38).
     assert_eq!(core.state().inbox.len(), inbox_before);
 }

@@ -71,7 +71,7 @@ impl Core {
             return;
         }
         if self.agents.closing.is_some() {
-            self.fail("already closing the day: waiting for the coordinator's handoff");
+            self.fail("already waiting for the coordinator's handoff");
             return;
         }
         if self.agents.pending_fresh.is_some() {
@@ -135,7 +135,7 @@ impl Core {
 
         let time = jiff::Zoned::now().strftime("%H:%M").to_string();
         if handoff {
-            self.ask_for_handoff(Some(time), Some(target));
+            self.ask_for_handoff(time, Some(target));
         } else {
             let date = today();
             self.activity(

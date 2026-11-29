@@ -1,5 +1,5 @@
-//! Integration tests for the `agents` domain: slices, side chats, journal, native to-do lists,
-//! attachments, models, and MCP menus.
+//! Integration tests for the `agents` domain: slices, side chats, coordinator handoffs, native
+//! to-do lists, attachments, models, and MCP menus.
 
 mod common;
 
@@ -512,81 +512,15 @@ fn archiving_a_task_deletes_its_todo_list() {
 }
 
 #[test]
-fn eod_asks_the_coordinator_and_writes_its_reply_and_the_facts() {
-    let lines = [
-        r#"{"type":"system","subtype":"init","session_id":"s","cwd":"/tmp","permissionMode":"auto"}"#,
-        r#"{"type":"user","message":{"role":"user","content":"first"},"parent_tool_use_id":null,"isReplay":true}"#,
-        r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"one"}]},"parent_tool_use_id":null}"#,
-        r#"{"type":"result","subtype":"success","is_error":false,"result":"one","total_cost_usd":0.01}"#,
-        r#"{"type":"system","subtype":"init","session_id":"s","cwd":"/tmp","permissionMode":"auto"}"#,
-        r#"{"type":"user","message":{"role":"user","content":"eod"},"parent_tool_use_id":null,"isReplay":true}"#,
-        r#"{"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"Open: PR 20 waits on review."}]},"parent_tool_use_id":null}"#,
-        r#"{"type":"result","subtype":"success","is_error":false,"result":"Open: PR 20 waits on review.","total_cost_usd":0.02}"#,
-    ];
-    let fake = FakeDriver::from_ndjson(&lines.join("\n"))
-        .expect("fixture")
-        .with_options(ReplayOptions {
-            pause_before: vec![4],
-            ..ReplayOptions::default()
-        });
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    assert_eq!(journal(&h.snap).latest, None);
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "ship the journal".into(),
-        p_level: None,
-        bucket: Some(Bucket::Now),
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: Vec::new(),
-        effort: Default::default(),
-        criterion: None,
-    })));
-    prompt(&h, "first");
-    h.wait_for("the first reply", |s| finished_turns(s) == 1);
-
-    h.send(Command::Journal(JournalCommand::EndOfDay));
-    h.wait_for("the handoff request", |s| {
-        journal(s).closing
-            && s.conversations[&AgentId(COORDINATOR.into())]
-                .entries
-                .iter()
-                .any(|e| e.kind == EntryKind::Notice && e.text.contains("closing the day"))
-    });
-    fake.resume();
-    let today = local_date(0);
-    h.wait_for("the journal", |s| {
-        let j = journal(s);
-        !j.closing && j.latest.as_deref() == Some(today.as_str())
-    });
-    let path = h
-        .paths
-        .data
-        .join("projects/p/journal")
-        .join(format!("{today}.md"));
-    let text = std::fs::read_to_string(&path).expect("the journal file");
-    assert!(text.starts_with(&format!("# {today}\n")), "{text}");
-    assert!(
-        text.contains("## Handoff\n\nOpen: PR 20 waits on review.\n"),
-        "{text}"
-    );
-    assert!(text.contains("## Facts"), "{text}");
-    assert!(text.contains("**Now**\n\n- #1 ship the journal"), "{text}");
-    h.quit();
-}
-
-#[test]
-fn fresh_appends_the_handoff_and_seeds_a_new_coordinator_with_no_item() {
+fn fresh_writes_handoff_and_seeds_a_new_coordinator_with_no_item() {
     let fake = fresh_fixture(4);
     let mut h = Harness::start(fake.clone(), true, Config::default());
-    // A journal file for today already exists: `:fresh` adds to it.
-    let dir = h.paths.data.join("projects/p/journal");
-    std::fs::create_dir_all(&dir).expect("journal dir");
-    let today = local_date(0);
-    let path = dir.join(format!("{today}.md"));
-    std::fs::write(&path, "Hand-written notes\n").expect("a day's file");
+    // Any previous ephemeral handoff is overwritten cleanly.
+    let path = h.paths.handoff("p");
+    std::fs::create_dir_all(path.parent().unwrap()).expect("project dir");
+    std::fs::write(&path, "Previous handoff\n").expect("old handoff");
     h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "ship the journal".into(),
+        title: "ship the handoff".into(),
         p_level: None,
         bucket: Some(Bucket::Now),
         notes: String::new(),
@@ -604,14 +538,21 @@ fn fresh_appends_the_handoff_and_seeds_a_new_coordinator_with_no_item() {
     h.wait_for("the handoff request", |s| journal(s).closing);
     fake.resume();
     wait_started(&fake, 2);
-    h.wait_for("the journal block", |s| !journal(s).closing);
+    h.wait_for("the handoff finished", |s| !journal(s).closing);
 
-    // The day's file was added to, not replaced.
-    let text = std::fs::read_to_string(&path).expect("the journal file");
-    assert!(text.starts_with("Hand-written notes\n\n---\n\n"), "{text}");
-    assert!(text.contains("## Handoff (fresh start "), "{text}");
-    assert!(text.contains("Open: PR 20 waits on review."), "{text}");
-    assert!(text.contains("**Now**\n\n- #1 ship the journal"), "{text}");
+    // Ephemeral handoff.md was written internally and replaced the old one; no journal/ dir.
+    let text = std::fs::read_to_string(&path).expect("handoff.md");
+    assert!(!text.contains("Previous handoff"), "{text}");
+    assert!(
+        text.contains("## Handoff\n\nOpen: PR 20 waits on review."),
+        "{text}"
+    );
+    assert!(text.contains("## Facts"), "{text}");
+    assert!(text.contains("**Now**\n\n- #1 ship the handoff"), "{text}");
+    assert!(
+        !h.paths.data.join("projects/p/journal").exists(),
+        "no dated journal directory is created"
+    );
 
     // A new session (not `--resume`), seeded with the handoff and the open tasks.
     let specs = fake.started_specs();
@@ -629,7 +570,8 @@ fn fresh_appends_the_handoff_and_seeds_a_new_coordinator_with_no_item() {
         .expect("the seed prompt");
     assert!(seed.contains("Open: PR 20 waits on review."), "{seed}");
     assert!(seed.contains("# Open tasks"), "{seed}");
-    assert!(seed.contains("#1 ship the journal"), "{seed}");
+    assert!(seed.contains("#1 ship the handoff"), "{seed}");
+    assert!(!seed.contains("journal/"), "{seed}");
     assert!(no_permission_item(&h.snap));
     h.quit();
 }
@@ -668,12 +610,10 @@ fn fresh_session_starts_a_new_coordinator_with_no_seed_and_no_item() {
         "nothing was sent to the new session"
     );
     assert!(!journal(&h.snap).closing);
-    let file = h
-        .paths
-        .data
-        .join("projects/p/journal")
-        .join(format!("{}.md", local_date(0)));
-    assert!(!file.exists(), "nothing is written to the journal");
+    assert!(
+        !h.paths.handoff("p").exists(),
+        "nothing is written to handoff.md"
+    );
     assert!(no_permission_item(&h.snap));
     h.quit();
 }
@@ -701,104 +641,8 @@ fn fresh_is_refused_while_a_turn_runs() {
     );
     assert!(!journal(&h.snap).closing);
     assert_eq!(fake.started_specs().len(), 1);
-    let file = h
-        .paths
-        .data
-        .join("projects/p/journal")
-        .join(format!("{}.md", local_date(0)));
-    assert!(!file.exists());
+    assert!(!h.paths.handoff("p").exists());
     fake.resume();
-    h.quit();
-}
-
-#[test]
-fn eod_with_a_coordinator_that_never_ran_writes_the_facts_alone() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    h.send(Command::Journal(JournalCommand::EndOfDay));
-    let today = local_date(0);
-    h.wait_for("the journal", |s| {
-        journal(s).latest.as_deref() == Some(today.as_str())
-    });
-    let path = h
-        .paths
-        .data
-        .join("projects/p/journal")
-        .join(format!("{today}.md"));
-    let text = std::fs::read_to_string(&path).expect("the journal file");
-    assert!(
-        text.contains("_No handoff from the coordinator: the coordinator has not run yet._"),
-        "{text}"
-    );
-    assert!(h.fake.started_specs().is_empty(), "no session was started");
-    h.quit();
-}
-
-#[test]
-fn an_unregistered_folder_has_no_journal() {
-    let mut h = Harness::start(fixture("plain_turn"), false, Config::default());
-    assert_eq!(h.snap.journal, None);
-    h.send(Command::Journal(JournalCommand::EndOfDay));
-    h.drain(Duration::from_millis(200));
-    assert_eq!(h.snap.journal, None);
-    h.quit();
-}
-
-#[test]
-fn the_first_open_of_a_new_day_starts_a_fresh_coordinator_with_no_item() {
-    let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    prompt(&h, "hello");
-    h.wait_for("the reply", |s| finished_turns(s) == 1);
-    let old = fake.started_specs()[0].session_id.clone();
-    let paths = h.paths.clone();
-    let _state = h.quit();
-
-    // Yesterday: the conversation happened then, and the coordinator wrote its handoff by hand.
-    let db = rusqlite::Connection::open(paths.state_db("p")).expect("state db");
-    db.execute(
-        "UPDATE conversation_entries SET at_ms = at_ms - 86400000 * 2",
-        [],
-    )
-    .expect("backdate");
-    drop(db);
-    let dir = paths.data.join("projects/p/journal");
-    std::fs::create_dir_all(&dir).expect("journal dir");
-    let yesterday = local_date(1);
-    std::fs::write(
-        dir.join(format!("{yesterday}.md")),
-        "# Handoff\n\nFirst thing: merge PR 20.\n",
-    )
-    .expect("handoff");
-
-    let fake = fixture("plain_turn");
-    let h = Harness::start_on(fake.clone(), paths.clone());
-    wait_started(&fake, 1);
-    let specs = fake.started_specs();
-    assert_eq!(specs.len(), 1);
-    assert!(!specs[0].resume, "a new session, not --resume");
-    assert_ne!(specs[0].session_id, old);
-    let seed = fake
-        .sent()
-        .into_iter()
-        .find_map(|s| match s {
-            Sent::User(text) => Some(text),
-            _ => None,
-        })
-        .expect("the seed prompt");
-    assert!(seed.contains("First thing: merge PR 20."), "{seed}");
-    assert!(seed.contains("# Open tasks"), "{seed}");
-
-    assert!(no_permission_item(&h.snap));
-    h.quit();
-
-    // The day is not new any more: the next open resumes as before, with no item.
-    let fake = fixture("plain_turn");
-    let mut h = Harness::start_on(fake.clone(), paths);
-    h.drain(Duration::from_millis(300));
-    assert!(no_permission_item(&h.snap));
-    let specs = fake.started_specs();
-    assert_eq!(specs.len(), 1);
-    assert!(specs[0].resume);
     h.quit();
 }
 
@@ -878,7 +722,7 @@ fn legacy_go_back_items_in_an_old_state_db_expire_quietly() {
 }
 
 #[test]
-fn a_day_that_was_never_closed_keeps_its_coordinator_and_says_so() {
+fn reopening_coordinator_from_an_earlier_day_resumes_without_rotation_or_eod_error() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start(fake.clone(), true, Config::default());
     prompt(&h, "hello");
@@ -887,7 +731,7 @@ fn a_day_that_was_never_closed_keeps_its_coordinator_and_says_so() {
     let paths = h.paths.clone();
     let _state = h.quit();
 
-    // The coordinator was used two days ago and never closed; the newest journal is older.
+    // Coordinator was used two days ago, and a legacy journal file sits on disk.
     let db = rusqlite::Connection::open(paths.state_db("p")).expect("state db");
     db.execute(
         "UPDATE conversation_entries SET at_ms = at_ms - 86400000 * 2",
@@ -897,35 +741,24 @@ fn a_day_that_was_never_closed_keeps_its_coordinator_and_says_so() {
     drop(db);
     let dir = paths.data.join("projects/p/journal");
     std::fs::create_dir_all(&dir).expect("journal dir");
-    let file = dir.join(format!("{}.md", local_date(4)));
-    std::fs::write(&file, "# Handoff\n\nThe day before.\n").expect("old handoff");
-    std::fs::File::options()
-        .write(true)
-        .open(&file)
-        .and_then(|f| {
-            f.set_modified(std::time::SystemTime::now() - Duration::from_secs(4 * 86_400))
-        })
-        .expect("backdate the file");
-    let used_on = jiff::Zoned::now()
-        .checked_sub(jiff::Span::new().days(2))
-        .expect("date")
-        .strftime("%A")
-        .to_string();
+    std::fs::write(dir.join("2026-11-01.md"), "# Handoff\n\nLegacy.\n").expect("legacy journal");
 
     let fake = fixture("plain_turn");
     let mut h = Harness::start_on(fake.clone(), paths);
-    let unclosed = format!("{used_on} wasn't closed; kept that coordinator. `:eod` to close it.");
-    h.wait_for("the unclosed-day item", |s| {
-        s.inbox
-            .iter()
-            .any(|i| matches!(&i.kind, InboxKind::Error { text } if *text == unclosed))
-    });
-    // The same session resumes, with no fresh seed and no item.
     wait_started(&fake, 1);
+    h.drain(Duration::from_millis(200));
     let specs = fake.started_specs();
     assert_eq!(specs.len(), 1);
     assert!(specs[0].resume);
     assert_eq!(specs[0].session_id, old);
+    assert!(
+        !h.snap.inbox.iter().any(|i| matches!(
+            &i.kind,
+            InboxKind::Error { text } if text.contains("wasn't closed") || text.contains(":eod")
+        )),
+        "{:?}",
+        h.snap.inbox
+    );
     assert!(no_permission_item(&h.snap));
     h.quit();
 }

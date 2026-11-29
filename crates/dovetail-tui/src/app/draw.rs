@@ -226,7 +226,7 @@ impl App {
                 theme.body(),
             ),
         ];
-        // A long command (:eod, :fresh, :upgrade) shows its spinner next to the mode badge,
+        // A long command (:handoff, :upgrade) shows its spinner next to the mode badge,
         // where the bar clips last.
         if let Some((busy, ran)) = self.activity.busy(self.now_ms) {
             let mut spans = vec![Span::raw("  ")];
