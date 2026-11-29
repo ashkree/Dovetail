@@ -10,12 +10,16 @@ A keyboard-first app for running many Claude Code agents across a project's line
 The first screen, listing every project; entering one opens its workspace.
 _Avoid_: dashboard, launcher, project switcher
 
-**Project** (changed in v2):
-A named workspace holding any number of repos, including none, and one account. It is not tied to a folder and is never found from the current folder.
+**Project** (changed in v2, ADR 0031):
+A named workspace holding one optional working directory, any number of exclusive git repos (including none), and one account.
 _Avoid_: workspace (for the thing itself), repo, folder
 
-**Repo** (v2):
-A git repository attached to a project.
+**Working directory** (v2, ADR 0031):
+A project's optional local folder on disk where its coordinator runs and human-readable outputs (`.dovetail/`) live; when unset, Dovetail uses its internal folder for the project.
+_Avoid_: project folder, repo root, home dir
+
+**Repo** (v2, ADR 0031):
+A git repository attached exclusively to one project.
 _Avoid_: project, checkout, codebase
 
 **Account** (v2, was Profile):
@@ -44,8 +48,8 @@ _Avoid_: active effort, open effort
 
 ### Agents
 
-**Coordinator** (changed in v2):
-The one session per project the user works with directly, running in the project's state folder with every repo attached, and never stopped. In v1 it ran in the repo's main checkout.
+**Coordinator** (changed in v2, ADR 0031):
+The one session per project the user works with directly, running in the project's working directory (or Dovetail's internal folder when unset) with every repo attached, and never stopped.
 _Avoid_: lead, main agent, orchestrator
 
 **Project chat** (v2):
@@ -134,13 +138,13 @@ _Avoid_: task, task update
 How important a task is, from P0 to P3.
 _Avoid_: priority, severity
 
-**Journal**:
-The project's end-of-day record, one markdown file per closed day: the coordinator's handoff and Dovetail's facts (ADR 0012).
+**Journal** (retired, ADR 0032):
+v1's daily end-of-day markdown record (ADR 0012); retired in favour of internal ephemeral handoffs and per-effort "where was I" cards.
 _Avoid_: log, diary, daily notes
 
-**Handoff** (changed in v2):
-What a fresh coordinator starts from. In v2 it is every effort's "where was I" card; in v1 the outgoing coordinator wrote open threads, what it was about to do, decisions in flight and what matters first.
-_Avoid_: summary, briefing
+**Handoff** (changed in v2, ADR 0032):
+Ephemeral context passed to a fresh coordinator on context fill, manual `:handoff` or driver switch — internal to Dovetail, and transitioning to every effort's "where was I" card.
+_Avoid_: summary, briefing, journal
 
 ### Conversation
 
@@ -246,43 +250,17 @@ _Avoid_: board (the v1 kanban view), whiteboard, map
 A framed region on a canvas with a layout (question tree, options compare, free area) and a title. Agents and the user add blocks; Dovetail places them in empty space (ADR 0027).
 _Avoid_: framework (the old name of a layout), frame, group
 
-**Card** (v2):
-One item on a canvas, in a block, of a fixed kind: finding, source, idea, decision, question or map. Agents add and link cards; Dovetail places them and nothing already placed moves.
-_Avoid_: node (a map's item), note, sticky
+**Card** (v2, ADR 0032):
+One item on a canvas, in a block, of a fixed kind: finding, source, idea, decision or question. Agents add and link cards; Dovetail places them and nothing already placed moves.
+_Avoid_: node, note, sticky
 
 **Incoming strip** (v2):
 The edge of a canvas where cards an agent put in no block wait until the user places them.
 _Avoid_: inbox (the attention list), queue
 
-### Maps
+### Maps (dropped, ADR 0032)
 
-**Map shelf**:
-The folding list of a project's maps at the bottom of the task tree.
-_Avoid_: maps section, maps panel
-
-**Structure map**:
-A map of what exists and how it connects: nodes nested in groups, joined by labelled connections.
-_Avoid_: architecture diagram, flowchart
-
-**Swimlane map**:
-A map of what happens in order: one guided flow drawn as steps across horizontal lanes, time running left to right.
-_Avoid_: flow map, sequence diagram
-
-**Guided flow**:
-A named, ordered walk through a map's nodes with a note per step, moved through one step at a time.
-_Avoid_: tour, walkthrough, path
-
-**Lane**:
-One participant's horizontal band on a swimlane map, optionally linked to that participant's node on a structure map.
-_Avoid_: swimlane (the whole map), row, track
-
-**Map node kind**:
-One of the nine fixed kinds a map node can be (Part, File, Endpoint, Data, External, Actor, Outcome, Logic, Concept); it sets the node's shape and colour.
-_Avoid_: node type, category
-
-**Map version**:
-One drawing of a map. A map keeps its id and type; each `maps_draw` call with that id stores a new version, and earlier versions are kept.
-_Avoid_: revision, snapshot (the core's snapshot is something else)
+Built-in visual maps (`dovetail-maps`, `maps_draw`, map shelf, structure and swimlane maps) are dropped in favour of external diagramming tools such as Excalidraw MCP.
 
 ### Build
 
