@@ -161,13 +161,19 @@ fn run(
                     (Some(why), _) => Event::App(AppEvent::CommandFailed {
                         message: why.clone(),
                     }),
-                    (None, Ok(Some(_))) => {
-                        seq += 1;
-                        let _ = out.send(ServerMsg::Event {
-                            seq,
-                            event: Event::Project(ProjectEvent::Opening { id: id.clone() }),
-                        });
-                        return Some(id.0);
+                    (None, Ok(Some(project))) => {
+                        if let Err(e) = crate::projects::check_working_dir(&project) {
+                            Event::App(AppEvent::CommandFailed {
+                                message: e.to_string(),
+                            })
+                        } else {
+                            seq += 1;
+                            let _ = out.send(ServerMsg::Event {
+                                seq,
+                                event: Event::Project(ProjectEvent::Opening { id: id.clone() }),
+                            });
+                            return Some(id.0);
+                        }
                     }
                     (None, Ok(None)) => Event::App(AppEvent::CommandFailed {
                         message: format!("there is no project {}", id.0),
@@ -332,6 +338,7 @@ mod tests {
             .send(Command::Project(ProjectCommand::Create {
                 name: "Shop front".into(),
                 account: None,
+                working_dir: None,
                 repo: Some(api.join(".")),
             }))
             .unwrap();
@@ -430,6 +437,7 @@ mod tests {
             .send(Command::Project(ProjectCommand::Create {
                 name: "Market notes".into(),
                 account: None,
+                working_dir: None,
                 repo: None,
             }))
             .unwrap();
@@ -443,19 +451,71 @@ mod tests {
             .send(Command::Project(ProjectCommand::Create {
                 name: "  ".into(),
                 account: None,
+                working_dir: None,
                 repo: None,
             }))
             .unwrap();
         assert!(failed(&link).contains("needs a name"));
 
-        // A fresh snapshot lists both, with counts.
+        // SetWorkingDir auto-creates a new folder, enforces uniqueness, and can clear.
+        let custom = dir.path().join("custom-work");
+        link.commands
+            .send(Command::Project(ProjectCommand::SetWorkingDir {
+                id: shop.id.clone(),
+                path: Some(custom.clone()),
+            }))
+            .unwrap();
+        let updated = upserted(&link);
+        let custom_canon = custom.canonicalize().unwrap();
+        assert_eq!(updated.working_dir.as_deref(), Some(custom_canon.as_path()));
+        assert!(custom_canon.is_dir());
+
+        link.commands
+            .send(Command::Project(ProjectCommand::SetWorkingDir {
+                id: notes.id.clone(),
+                path: Some(custom_canon.clone()),
+            }))
+            .unwrap();
+        assert!(failed(&link).contains("already the working directory"));
+
+        link.commands
+            .send(Command::Project(ProjectCommand::SetWorkingDir {
+                id: shop.id.clone(),
+                path: None,
+            }))
+            .unwrap();
+        assert_eq!(upserted(&link).working_dir, None);
+
+        // Create with a working_dir, then delete it on disk -> Open refuses without recreating it.
+        let missing = dir.path().join("will-vanish");
+        link.commands
+            .send(Command::Project(ProjectCommand::Create {
+                name: "Studio".into(),
+                account: None,
+                working_dir: Some(missing.clone()),
+                repo: None,
+            }))
+            .unwrap();
+        let studio = upserted(&link);
+        let missing_canon = missing.canonicalize().unwrap();
+        assert_eq!(studio.working_dir.as_deref(), Some(missing_canon.as_path()));
+        std::fs::remove_dir(&missing_canon).unwrap();
+        link.commands
+            .send(Command::Project(ProjectCommand::Open {
+                id: studio.id.clone(),
+            }))
+            .unwrap();
+        assert!(failed(&link).contains("does not exist"));
+        assert!(!missing_canon.exists());
+
+        // A fresh snapshot lists all three, with counts.
         link.commands
             .send(Command::App(AppCommand::Resync))
             .unwrap();
         let ServerMsg::Snapshot(snapshot) = next(&link) else {
             panic!("a snapshot");
         };
-        assert_eq!(snapshot.projects.len(), 2);
+        assert_eq!(snapshot.projects.len(), 3);
         drop(link);
         assert_eq!(home.wait(), None);
     }

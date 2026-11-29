@@ -31,30 +31,43 @@ pub enum ResearchDirError {
     /// The recipe could not be read.
     #[error("{0}")]
     Recipe(#[from] crate::recipe::RecipeError),
-    /// `research_dir` would leave the repo (`..`) or is empty.
-    #[error("research_dir {0:?} in the recipe must be a folder inside the repo, or absolute")]
+    /// `research_dir` would leave the repo/working directory (`..`), is empty, or is relative
+    /// with neither a repo nor a working directory.
+    #[error(
+        "research_dir {0:?} in the recipe must be a folder inside the repo or working directory, or absolute"
+    )]
     Invalid(PathBuf),
 }
 
-/// The research root of a project: the recipe's `research_dir` (relative to the repo root, or
-/// absolute), else `<data>/projects/<id>/research`.
+/// The research root of a project (ADR 0015, ADR 0031):
+/// 1. Explicit `recipe.research_dir`: absolute, or relative to `working_dir` when one is set,
+///    else to the first repo;
+/// 2. `<working_dir>/.dovetail/research` when `working_dir` is set;
+/// 3. `<data>/projects/<id>/research` otherwise.
 pub(crate) fn root(
     data: &Path,
     project: &str,
-    repo: &Path,
+    repo: Option<&Path>,
+    working_dir: Option<&Path>,
     research_dir: Option<&Path>,
 ) -> Result<PathBuf, ResearchDirError> {
-    let Some(dir) = research_dir else {
-        return Ok(data.join("projects").join(project).join("research"));
-    };
-    if dir.is_absolute() {
-        return Ok(dir.to_owned());
+    if let Some(dir) = research_dir {
+        if dir.is_absolute() {
+            return Ok(dir.to_owned());
+        }
+        let inside = dir.components().all(|c| matches!(c, Component::Normal(_)));
+        if !inside || dir.as_os_str().is_empty() {
+            return Err(ResearchDirError::Invalid(dir.to_owned()));
+        }
+        let Some(base) = working_dir.or(repo) else {
+            return Err(ResearchDirError::Invalid(dir.to_owned()));
+        };
+        return Ok(base.join(dir));
     }
-    let inside = dir.components().all(|c| matches!(c, Component::Normal(_)));
-    if !inside || dir.as_os_str().is_empty() {
-        return Err(ResearchDirError::Invalid(dir.to_owned()));
+    if let Some(wd) = working_dir {
+        return Ok(wd.join(".dovetail").join("research"));
     }
-    Ok(repo.join(dir))
+    Ok(data.join("projects").join(project).join("research"))
 }
 
 /// The folder of `task` under `root`: an existing `<id>-…` folder (the title may have changed
@@ -315,24 +328,70 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_root_is_the_data_folder_unless_the_recipe_opts_in() {
+    fn the_root_is_the_data_folder_unless_working_dir_or_recipe_opts_in() {
         let data = Path::new("/d");
         let repo = Path::new("/r");
+        let wd = Path::new("/w");
+        // Default: data dir when neither working_dir nor recipe research_dir is set.
         assert_eq!(
-            root(data, "p", repo, None).unwrap(),
+            root(data, "p", Some(repo), None, None).unwrap(),
             Path::new("/d/projects/p/research")
         );
+        // Custom working_dir without recipe research_dir: <working_dir>/.dovetail/research.
         assert_eq!(
-            root(data, "p", repo, Some(Path::new("docs/research"))).unwrap(),
-            Path::new("/r/docs/research")
+            root(data, "p", Some(repo), Some(wd), None).unwrap(),
+            Path::new("/w/.dovetail/research")
         );
         assert_eq!(
-            root(data, "p", repo, Some(Path::new("/elsewhere"))).unwrap(),
+            root(data, "p", None, Some(wd), None).unwrap(),
+            Path::new("/w/.dovetail/research")
+        );
+        // Explicit recipe research_dir overrides <working_dir>/.dovetail/research, relative to
+        // the working_dir when one is set...
+        assert_eq!(
+            root(
+                data,
+                "p",
+                Some(repo),
+                Some(wd),
+                Some(Path::new("docs/research"))
+            )
+            .unwrap(),
+            Path::new("/w/docs/research")
+        );
+        // ...and to the first repo only without one.
+        assert_eq!(
+            root(
+                data,
+                "p",
+                Some(repo),
+                None,
+                Some(Path::new("docs/research"))
+            )
+            .unwrap(),
+            Path::new("/r/docs/research")
+        );
+        // With 0 repos and a working_dir, relative recipe research_dir resolves against working_dir.
+        assert_eq!(
+            root(data, "p", None, Some(wd), Some(Path::new("notes/research"))).unwrap(),
+            Path::new("/w/notes/research")
+        );
+        // With 0 repos and no working_dir, relative recipe research_dir is invalid.
+        assert!(root(data, "p", None, None, Some(Path::new("notes/research"))).is_err());
+        assert_eq!(
+            root(
+                data,
+                "p",
+                Some(repo),
+                Some(wd),
+                Some(Path::new("/elsewhere"))
+            )
+            .unwrap(),
             Path::new("/elsewhere")
         );
         for bad in ["../out", "docs/../../x", ""] {
             assert!(
-                root(data, "p", repo, Some(Path::new(bad))).is_err(),
+                root(data, "p", Some(repo), Some(wd), Some(Path::new(bad))).is_err(),
                 "{bad}"
             );
         }

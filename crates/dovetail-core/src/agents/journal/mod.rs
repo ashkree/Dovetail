@@ -275,12 +275,16 @@ enum Fresh {
     Handoff { date: Date, time: String },
     /// `:fresh` or `SwitchDriver { handoff: false }` at `time` (HH:MM): no handoff, no seed.
     Clean { date: Date, time: String },
+    /// Working directory changed (ADR 0031): fresh session in `new_dir`.
+    WorkingDir { date: Date, new_dir: PathBuf },
 }
 
 impl Fresh {
     fn date(&self) -> Date {
         match self {
-            Fresh::Handoff { date, .. } | Fresh::Clean { date, .. } => *date,
+            Fresh::Handoff { date, .. }
+            | Fresh::Clean { date, .. }
+            | Fresh::WorkingDir { date, .. } => *date,
         }
     }
 }
@@ -304,6 +308,10 @@ fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
         Fresh::Clean { time, .. } => {
             format!("Fresh coordinator at {time}: a new session with no handoff. {kept}")
         }
+        Fresh::WorkingDir { new_dir, .. } => format!(
+            "Working directory changed to {}: a fresh coordinator session started. {kept}",
+            new_dir.display()
+        ),
     }
 }
 
@@ -631,6 +639,76 @@ impl Core {
         }
     }
 
+    /// The project's working directory changed (ADR 0031 §5): restarts the coordinator in
+    /// `new_dir` (at once when idle, after its turn when busy, or held for its next start when
+    /// offline) as a fresh session seeded with the latest handoff and open tasks.
+    pub(crate) async fn restart_for_working_dir(&mut self, old_dir: &Path, new_dir: &Path) {
+        let id = AgentId(COORDINATOR.into());
+        let Some(row) = self.agents.rows.get(&id).cloned() else {
+            return;
+        };
+        let has_run = row.transcript_path.is_some();
+        let is_live = self.sessions.live.contains_key(&id);
+        if !has_run && !is_live {
+            return;
+        }
+        let today = today();
+        let latest_handoff = self.latest_handoff();
+        let tasks = self.db.load_tasks().await.unwrap_or_default();
+        let transcript_note = row
+            .transcript_path
+            .as_ref()
+            .map(|p| format!(" The previous session's transcript is at {}.", p.display()))
+            .unwrap_or_default();
+        let handoff_block = match &latest_handoff {
+            Some(text) => format!("# Handoff\n\n{text}"),
+            None => "No previous handoff.".to_owned(),
+        };
+        let seed = format!(
+            "This is a fresh coordinator session for {today} in `{}`. The project's working \
+             directory changed from `{}` (files there were left untouched).{transcript_note}\n\n\
+             {handoff_block}\n\n# Open tasks\n\n{}\n\n\
+             Read this, check anything you need to, then tell the user in a few lines what you \
+             would pick up first. Start no work until they answer.",
+            new_dir.display(),
+            old_dir.display(),
+            open_tasks(&tasks)
+        );
+        let kind = Fresh::WorkingDir {
+            date: today,
+            new_dir: new_dir.to_path_buf(),
+        };
+        if let Some(live) = self.sessions.live.get_mut(&id) {
+            // A fresh start already waiting starts in the new folder anyway: keep its seed.
+            if self.agents.pending_fresh.is_some() {
+                return;
+            }
+            self.agents.pending_fresh = Some(PendingFresh {
+                kind,
+                seed: Some(seed),
+                switch: None,
+            });
+            if !live.turn.busy() && self.quitting.is_none() {
+                live.stopping = true;
+                live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
+            }
+        } else {
+            self.update_agent(&id, |row| {
+                row.session_id = Some(uuid::Uuid::new_v4().to_string());
+                row.transcript_path = None;
+            });
+            self.notice(&id, fresh_notice(&kind, row.transcript_path.as_deref()));
+            self.hold_for_coordinator(seed);
+        }
+    }
+
+    /// The saved handoff, if there is one: the seed of a fresh coordinator.
+    fn latest_handoff(&self) -> Option<String> {
+        let text = std::fs::read_to_string(self.handoff_path()?).ok()?;
+        let body = handoff(&text).to_owned();
+        (!body.is_empty()).then_some(body)
+    }
+
     /// The local date of the coordinator's newest conversation entry, read before anything is
     /// added to its conversation (used by [`Core::morning_tangents`]).
     pub(crate) fn coordinator_last_used_date(&self) -> Option<Date> {
@@ -680,11 +758,7 @@ impl Core {
             .iter()
             .map(|r| format!("`{}` ({})", r.name, r.path.display()))
             .collect();
-        let latest_handoff = self.handoff_path().and_then(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
-            let body = handoff(&text).to_owned();
-            (!body.is_empty()).then_some(body)
-        });
+        let latest_handoff = self.latest_handoff();
         let handoff_block = match &latest_handoff {
             Some(text) => format!("# Handoff\n\n{text}"),
             None => "No previous handoff.".to_owned(),

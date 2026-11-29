@@ -27,6 +27,7 @@ fn project(id: &str, repos: &[&str]) -> ProjectSummary {
             })
             .collect(),
         account: None,
+        working_dir: None,
         last_opened_ms: Some(1),
         counts: ProjectCounts::default(),
     }
@@ -57,6 +58,7 @@ pub fn cases() -> Vec<Case> {
     };
     let mut two = project("shop", &["shop-api", "shop-web"]);
     two.account = Some("work".into());
+    two.working_dir = Some("/home/user/Work/Shop".into());
     two.counts = ProjectCounts {
         efforts: 3,
         running: 1,
@@ -113,6 +115,7 @@ fn project_commands_and_events_roundtrip() {
         Command::Project(ProjectCommand::Create {
             name: "Shop".into(),
             account: Some("work".into()),
+            working_dir: Some("/home/user/Work/Shop".into()),
             repo: Some("/code/shop".into()),
         }),
         Command::Project(ProjectCommand::Rename {
@@ -122,6 +125,14 @@ fn project_commands_and_events_roundtrip() {
         Command::Project(ProjectCommand::SetAccount {
             id: ProjectId("shop".into()),
             account: None,
+        }),
+        Command::Project(ProjectCommand::SetWorkingDir {
+            id: ProjectId("shop".into()),
+            path: Some("/home/user/Work/Shop".into()),
+        }),
+        Command::Project(ProjectCommand::SetWorkingDir {
+            id: ProjectId("shop".into()),
+            path: None,
         }),
         Command::Project(ProjectCommand::AddRepo {
             project: ProjectId("shop".into()),

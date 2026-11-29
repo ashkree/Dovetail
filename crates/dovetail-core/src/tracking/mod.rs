@@ -69,6 +69,7 @@ impl Core {
             project @ (ProjectCommand::Create { .. }
             | ProjectCommand::Rename { .. }
             | ProjectCommand::SetAccount { .. }
+            | ProjectCommand::SetWorkingDir { .. }
             | ProjectCommand::AddRepo { .. }
             | ProjectCommand::RemoveRepo { .. }) => {
                 if let Some(op) = project_admin::ProjectOp::parse(Command::Project(project)) {
@@ -298,7 +299,9 @@ impl Core {
                      conversation are now kept.{recipe}",
                     project
                         .first_repo()
-                        .map_or_else(String::new, |r| r.path.display().to_string()),
+                        .map(|r| r.path.as_path())
+                        .or(project.working_dir.as_deref())
+                        .map_or_else(String::new, |p| p.display().to_string()),
                     project.id
                 );
                 self.add_entry(agent, EntryKind::Notice, text.clone());

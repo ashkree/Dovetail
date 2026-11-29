@@ -641,6 +641,7 @@ impl Core {
         let (db, t, r) = self.tangent_for_move(tangent, false).await?;
         let (project, target, here) = self.project_db(id).await?;
         let root = crate::research::root_of(&self.paths, &project)?;
+        crate::research::ensure_exclude_for_root(&project, &root);
         let new = NewTask {
             title: t.title.clone(),
             p_level: None,

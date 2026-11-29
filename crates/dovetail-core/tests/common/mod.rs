@@ -166,7 +166,12 @@ impl Harness {
         let repo = dir.path().join("work");
         std::fs::create_dir_all(&repo).expect("work dir");
         let resolution = if registered {
-            Resolution::Registered(Project::with_repo("p", "work", repo.clone(), None))
+            Resolution::Registered(Project::with_repo(
+                "p",
+                "work",
+                repo.clone(),
+                repo.join(".git"),
+            ))
         } else {
             Resolution::Candidate(Candidate {
                 name: "work".into(),
@@ -544,6 +549,7 @@ impl Harness {
                 dir.path().to_path_buf()
             }
         });
+        let git_common_dir = git_common_dir.unwrap_or_else(|| repo.join(".git"));
         let project = PROJECT
             .with(|p| p.borrow_mut().take())
             .unwrap_or_else(|| Project::with_repo("p", "work", repo.clone(), git_common_dir));

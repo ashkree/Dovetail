@@ -17,12 +17,13 @@ use crate::projects::{self, Project, ProjectError};
 use crate::recipe;
 use crate::storage::{Db, Pending};
 
-/// One of the five project commands, parsed out of a [`Command`].
+/// One of the project commands, parsed out of a [`Command`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ProjectOp {
     Create {
         name: String,
         account: Option<String>,
+        working_dir: Option<PathBuf>,
         repo: Option<PathBuf>,
     },
     Rename {
@@ -32,6 +33,10 @@ pub(crate) enum ProjectOp {
     SetAccount {
         id: ProjectId,
         account: Option<String>,
+    },
+    SetWorkingDir {
+        id: ProjectId,
+        path: Option<PathBuf>,
     },
     AddRepo {
         id: ProjectId,
@@ -45,13 +50,14 @@ pub(crate) enum ProjectOp {
 }
 
 impl ProjectOp {
-    /// Whether `command` is one of the five project commands.
+    /// Whether `command` is one of the registry project commands.
     pub(crate) fn matches(command: &Command) -> bool {
         matches!(
             command,
             Command::Project(ProjectCommand::Create { .. })
                 | Command::Project(ProjectCommand::Rename { .. })
                 | Command::Project(ProjectCommand::SetAccount { .. })
+                | Command::Project(ProjectCommand::SetWorkingDir { .. })
                 | Command::Project(ProjectCommand::AddRepo { .. })
                 | Command::Project(ProjectCommand::RemoveRepo { .. })
         )
@@ -63,15 +69,20 @@ impl ProjectOp {
             Command::Project(ProjectCommand::Create {
                 name,
                 account,
+                working_dir,
                 repo,
             }) => ProjectOp::Create {
                 name,
                 account,
+                working_dir,
                 repo,
             },
             Command::Project(ProjectCommand::Rename { id, name }) => ProjectOp::Rename { id, name },
             Command::Project(ProjectCommand::SetAccount { id, account }) => {
                 ProjectOp::SetAccount { id, account }
+            }
+            Command::Project(ProjectCommand::SetWorkingDir { id, path }) => {
+                ProjectOp::SetWorkingDir { id, path }
             }
             Command::Project(ProjectCommand::AddRepo {
                 project,
@@ -95,14 +106,16 @@ impl ProjectOp {
             ProjectOp::Create { .. } => None,
             ProjectOp::Rename { id, .. }
             | ProjectOp::SetAccount { id, .. }
+            | ProjectOp::SetWorkingDir { id, .. }
             | ProjectOp::AddRepo { id, .. }
             | ProjectOp::RemoveRepo { id, .. } => Some(id),
         }
     }
 
-    /// Checks the input and starts the registry request. Blocks: it runs `git` for a repo path
-    /// and reads the project's `state.db` for slices in a repo to remove, so the core calls it
-    /// on a blocking thread. `config` lists the accounts there are.
+    /// Checks the input and starts the registry request. Blocks: it runs `git` for a repo path,
+    /// creates/canonicalizes `working_dir`, and reads the project's `state.db` for slices in a
+    /// repo to remove, so the core calls it on a blocking thread. `config` lists the accounts
+    /// there are.
     pub(crate) fn start(
         self,
         db: &Db,
@@ -124,6 +137,7 @@ impl ProjectOp {
             ProjectOp::Create {
                 name,
                 account: wanted,
+                working_dir,
                 repo,
             } => {
                 let name = name.trim().to_owned();
@@ -131,11 +145,12 @@ impl ProjectOp {
                     return Err(ProjectError::EmptyName);
                 }
                 let account = account(wanted)?;
+                let working_dir = working_dir.map(|p| prepare_working_dir(&p)).transpose()?;
                 let repo = repo
                     .filter(|p| !p.as_os_str().is_empty())
                     .map(|p| projects::repo_at(&expand_home(&p), None))
                     .transpose()?;
-                db.create_project(projects::slug(&name), name, account, repo)
+                db.create_project(projects::slug(&name), name, account, working_dir, repo)
             }
             ProjectOp::Rename { id, name } => {
                 let name = name.trim().to_owned();
@@ -148,6 +163,10 @@ impl ProjectOp {
                 id,
                 account: wanted,
             } => db.set_project_account(id.0, account(wanted)?),
+            ProjectOp::SetWorkingDir { id, path } => {
+                let path = path.map(|p| prepare_working_dir(&p)).transpose()?;
+                db.set_working_dir(id.0, path)
+            }
             ProjectOp::AddRepo { id, path, name } => {
                 let repo = projects::repo_at(&expand_home(&path), name.as_deref())?;
                 db.add_repo(id.0, repo)
@@ -170,6 +189,34 @@ impl ProjectOp {
             }
         })
     }
+}
+
+/// Validates, expands `~`, creates if missing, canonicalizes, and runs `ensure_git_exclude` on a
+/// custom `working_dir` (ADR 0031).
+fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
+    let trimmed = path.to_str().map(|s| Path::new(s.trim())).unwrap_or(path);
+    if trimmed.as_os_str().is_empty() {
+        return Err(ProjectError::EmptyWorkingDir);
+    }
+    let expanded = expand_home(trimmed);
+    if !expanded.exists() {
+        std::fs::create_dir_all(&expanded).map_err(|source| ProjectError::Folder {
+            path: expanded.clone(),
+            source,
+        })?;
+    }
+    let canonical = expanded.canonicalize().map_err(|source| ProjectError::Io {
+        path: expanded,
+        source,
+    })?;
+    if !canonical.is_dir() {
+        return Err(ProjectError::Io {
+            path: canonical,
+            source: std::io::Error::new(std::io::ErrorKind::NotADirectory, "not a directory"),
+        });
+    }
+    projects::ensure_git_exclude(&canonical)?;
+    Ok(canonical)
 }
 
 /// `~/x` as the user typed it into a form: the home folder joined with `x`.

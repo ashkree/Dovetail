@@ -52,7 +52,7 @@ use dovetail_api::{
     library::{LibraryCommand, LibraryEvent},
     mcp::{McpCommand, McpEvent},
     model::ModelCommand,
-    project::ProjectCommand,
+    project::{ProjectCommand, ProjectEvent},
     research::{ResearchCommand, ResearchEvent},
     status::{StatusCommand, StatusEvent},
     tangent::{TangentCommand, TangentEvent},
@@ -707,6 +707,9 @@ impl MockCore {
             Command::Project(ProjectCommand::NewResearch { name }) => {
                 self.new_research_project(name)
             }
+            Command::Project(ProjectCommand::SetWorkingDir { id, path }) => {
+                self.set_working_dir(id, path)
+            }
             Command::Project(ProjectCommand::Open { .. }) => {
                 self.fail("the mock does not switch projects; the real app restarts on it".into())
             }
@@ -950,6 +953,45 @@ impl MockCore {
         });
         self.ready
             .push_back(ServerMsg::Snapshot(self.state.trimmed()));
+    }
+
+    fn set_working_dir(&mut self, id: ProjectId, path: Option<std::path::PathBuf>) {
+        let Some(mut summary) = self.state.projects.iter().find(|p| p.id == id).cloned() else {
+            return self.fail(format!("there is no project {}", id.0));
+        };
+        let normalized = match path {
+            Some(p) => {
+                if p.as_os_str().is_empty() || p.to_str().is_some_and(|s| s.trim().is_empty()) {
+                    return self.fail("working directory path cannot be empty".into());
+                }
+                if let Some(owner) = self.state.projects.iter().find(|other| {
+                    other.id != id && other.working_dir.as_deref() == Some(p.as_path())
+                }) {
+                    return self.fail(format!(
+                        "{} is already the working directory of project {}",
+                        p.display(),
+                        owner.id.0
+                    ));
+                }
+                Some(p)
+            }
+            None => None,
+        };
+        summary.working_dir = normalized.clone();
+        if summary.repos.is_empty() {
+            summary.repo_path = normalized
+                .clone()
+                .unwrap_or_else(|| world::research_project_dir(&summary.id.0));
+        }
+        let is_open = self.state.project.as_ref().is_some_and(|p| p.id == id);
+        self.emit(Event::Project(ProjectEvent::Upserted(summary)));
+        if is_open {
+            let text = match &normalized {
+                Some(dir) => format!("working directory set to {}", dir.display()),
+                None => "working directory cleared to internal home/".into(),
+            };
+            self.activity(None, ActivityKind::Lifecycle, text);
+        }
     }
 
     fn tangent(&self, id: TaskId) -> Option<TangentSummary> {

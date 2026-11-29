@@ -11,6 +11,7 @@ use dovetail_api::{
     decision::{DecisionAuthor, DecisionCommand, NewDecision},
     inbox::{InboxCommand, InboxEvent, InboxKind, PermissionAnswer},
     journal::{JournalCommand, JournalState},
+    project::{ProjectCommand, ProjectEvent, ProjectId},
     research::{ResearchCommand, ResearchEvent},
     snapshot::CONVERSATION_TAIL,
     status::StatusEvent,
@@ -595,4 +596,86 @@ fn fresh_session_raises_no_item_without_a_handoff() {
     core.handle(Command::Journal(JournalCommand::FreshSession));
     assert_eq!(core.state().inbox.len(), inbox_before);
     assert!(core.state().journal.as_ref().is_none_or(|j| !j.closing));
+}
+
+#[test]
+fn set_working_dir_updates_open_project_enforces_uniqueness_and_clears() {
+    let mut core = MockCore::new(config(1));
+    let open_id = core.state().project.as_ref().unwrap().id.clone();
+    let other_id = core
+        .state()
+        .projects
+        .iter()
+        .find(|p| p.id != open_id)
+        .unwrap()
+        .id
+        .clone();
+
+    // Set working_dir on the open project.
+    core.handle(Command::Project(ProjectCommand::SetWorkingDir {
+        id: open_id.clone(),
+        path: Some("/tmp/custom-work".into()),
+    }));
+    assert!(matches!(
+        core.pop(),
+        ServerMsg::Event {
+            event: Event::Project(ProjectEvent::Upserted(ref p)),
+            ..
+        } if p.id == open_id && p.working_dir.as_deref() == Some(std::path::Path::new("/tmp/custom-work"))
+    ));
+    assert_eq!(
+        core.state()
+            .project
+            .as_ref()
+            .and_then(|p| p.working_dir.as_deref()),
+        Some(std::path::Path::new("/tmp/custom-work"))
+    );
+
+    // Duplicate working_dir on another project is refused.
+    core.handle(Command::Project(ProjectCommand::SetWorkingDir {
+        id: other_id.clone(),
+        path: Some("/tmp/custom-work".into()),
+    }));
+    assert!(next_failure(&mut core).contains(&open_id.0));
+
+    // Empty working_dir is refused.
+    core.handle(Command::Project(ProjectCommand::SetWorkingDir {
+        id: open_id.clone(),
+        path: Some("   ".into()),
+    }));
+    next_failure(&mut core);
+
+    // Unknown project is refused.
+    core.handle(Command::Project(ProjectCommand::SetWorkingDir {
+        id: ProjectId("does-not-exist".into()),
+        path: Some("/tmp/other".into()),
+    }));
+    next_failure(&mut core);
+
+    // Clear resets working_dir to None.
+    core.handle(Command::Project(ProjectCommand::SetWorkingDir {
+        id: open_id.clone(),
+        path: None,
+    }));
+    assert_eq!(
+        core.state()
+            .project
+            .as_ref()
+            .and_then(|p| p.working_dir.as_deref()),
+        None
+    );
+}
+
+/// The next refusal, past the events the open project's change also posts (its Activity line).
+fn next_failure(core: &mut MockCore) -> String {
+    for _ in 0..10 {
+        if let ServerMsg::Event {
+            event: Event::App(AppEvent::CommandFailed { message }),
+            ..
+        } = core.pop()
+        {
+            return message;
+        }
+    }
+    panic!("no CommandFailed");
 }

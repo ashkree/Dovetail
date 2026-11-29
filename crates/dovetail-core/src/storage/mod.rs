@@ -70,6 +70,7 @@ const REGISTRY_MIGRATIONS: &[Migration] = &[
     migration!("registry", "0003_project_kind.sql"),
     migration!("registry", "0004_repos.sql"),
     migration!("registry", "0005_driver_models.sql"),
+    migration!("registry", "0006_working_dir.sql"),
 ];
 /// Migrations of a project's `state.db`, in order.
 pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
@@ -249,18 +250,35 @@ impl Db {
         self.run(move |c, now| registry::save_driver_models(&c.registry, driver, &models, now))
     }
 
-    /// Registers a folder as a project with one repo, or returns the project that has it
-    /// already. The id is `slug`, numbered (`slug-2`, ...) when taken.
-    pub fn register_project(&self, slug: String, name: String, repo: NewRepo) -> Pending<Project> {
-        self.run(move |c, now| registry::register(&mut c.registry, &slug, &name, &repo, now))
+    /// Registers a folder as a project with one repo or a custom working directory, or returns the
+    /// project that has it already. The id is `slug`, numbered (`slug-2`, ...) when taken.
+    pub fn register_project(
+        &self,
+        slug: String,
+        name: String,
+        working_dir: Option<PathBuf>,
+        repo: Option<NewRepo>,
+    ) -> Pending<Project> {
+        self.run(move |c, now| {
+            registry::register(
+                &mut c.registry,
+                &slug,
+                &name,
+                working_dir.as_deref(),
+                repo.as_ref(),
+                now,
+            )
+        })
     }
 
-    /// Creates a project (ADR 0021) with an optional account and first repo.
+    /// Creates a project (ADR 0021, ADR 0031) with an optional account, working directory, and
+    /// first repo.
     pub fn create_project(
         &self,
         slug: String,
         name: String,
         account: Option<String>,
+        working_dir: Option<PathBuf>,
         repo: Option<NewRepo>,
     ) -> Pending<Project> {
         self.run(move |c, now| {
@@ -269,6 +287,7 @@ impl Db {
                 &slug,
                 &name,
                 account.as_deref(),
+                working_dir.as_deref(),
                 repo.as_ref(),
                 now,
             )
@@ -341,18 +360,14 @@ impl Db {
         self.run(move |c, _| registry::find(&c.registry, &git_common_dir))
     }
 
-    /// The project without git registered for this folder, if any.
-    pub fn find_folder(&self, path: PathBuf) -> Pending<Option<Project>> {
-        self.run(move |c, _| registry::find_folder(&c.registry, &path))
+    /// The project with this working directory, if registered.
+    pub fn find_by_working_dir(&self, path: PathBuf) -> Pending<Option<Project>> {
+        self.run(move |c, _| registry::find_by_working_dir(&c.registry, &path))
     }
 
-    /// Records the git common dir of a folder repo that has become a git repo.
-    pub fn set_git_dir(
-        &self,
-        repo: dovetail_api::tracking::project::RepoId,
-        git_common_dir: PathBuf,
-    ) -> Pending<Project> {
-        self.run(move |c, _| registry::set_git_dir(&c.registry, repo, &git_common_dir))
+    /// Sets or clears project `id`'s working directory.
+    pub fn set_working_dir(&self, id: String, path: Option<PathBuf>) -> Pending<Project> {
+        self.run(move |c, _| registry::set_working_dir(&c.registry, &id, path.as_deref()))
     }
 
     /// Marks a project as opened now.
@@ -1174,9 +1189,10 @@ mod tests {
             )
             .unwrap()
         };
-        // Migration 0004 (ADR 0021): the kind is gone, the account and the repos table are in.
+        // Migration 0004 (ADR 0021) + 0006 (ADR 0031): working_dir on projects, git_common_dir on repos.
         assert_eq!(column("projects", "kind"), 0);
         assert_eq!(column("projects", "account"), 1);
+        assert_eq!(column("projects", "working_dir"), 1);
         assert_eq!(column("repos", "git_common_dir"), 1);
     }
 
@@ -1704,16 +1720,28 @@ mod tests {
     }
 
     #[test]
-    fn registry_migrates_to_optional_git_dirs() {
+    fn registry_registers_non_git_folders_with_working_dir_and_git_repos_without() {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths(dir.path());
         let db = Db::open(&paths, None).unwrap();
         let folder = db
-            .register_project("notes".into(), "notes".into(), folder_repo("/x/notes"))
+            .register_project(
+                "notes".into(),
+                "notes".into(),
+                Some(PathBuf::from("/x/notes")),
+                None,
+            )
             .wait()
             .unwrap();
+        assert_eq!(folder.working_dir.as_deref(), Some(Path::new("/x/notes")));
+        assert!(folder.repos.is_empty());
         let again = db
-            .register_project("notes".into(), "notes".into(), folder_repo("/x/notes"))
+            .register_project(
+                "notes".into(),
+                "notes".into(),
+                Some(PathBuf::from("/x/notes")),
+                None,
+            )
             .wait()
             .unwrap();
         assert_eq!(folder, again);
@@ -1721,27 +1749,23 @@ mod tests {
             .register_project(
                 "notes".into(),
                 "notes".into(),
-                NewRepo {
+                None,
+                Some(NewRepo {
                     name: "notes".into(),
                     path: "/y/notes".into(),
-                    git_common_dir: Some("/y/notes/.git".into()),
-                },
+                    git_common_dir: "/y/notes/.git".into(),
+                }),
             )
             .wait()
             .unwrap();
         assert_eq!(repo.id, "notes-2");
+        assert_eq!(repo.working_dir, None);
+        assert_eq!(repo.repos.len(), 1);
     }
 
-    fn folder_repo(path: &str) -> NewRepo {
-        NewRepo {
-            name: "notes".into(),
-            path: path.into(),
-            git_common_dir: None,
-        }
-    }
-
-    /// ADR 0021: registry migration 0004 from version 3. Every project is kept; a code project
-    /// and a folder project each get one repo named after the project, a research project none.
+    /// ADR 0021 + ADR 0031: registry migration from version 3 through 0006. A code project keeps
+    /// its git repo, a legacy non-git folder project migrates into `projects.working_dir` with no
+    /// repos, and a research project has neither.
     #[test]
     fn an_existing_registry_migrates_to_repos() {
         use dovetail_api::tracking::project::{ProjectKind, RepoId};
@@ -1778,22 +1802,28 @@ mod tests {
             ("Dovetail", None)
         );
         assert_eq!(dovetail.last_opened_ms, Some(5));
+        assert_eq!(dovetail.working_dir, None);
         assert_eq!(dovetail.repos.len(), 1);
         assert_eq!(dovetail.repos[0].name, "dovetail");
         assert_eq!(dovetail.repos[0].path, Path::new("/src/dovetail"));
         assert_eq!(
-            dovetail.repos[0].git_common_dir.as_deref(),
-            Some(Path::new("/src/dovetail/.git"))
+            dovetail.repos[0].git_common_dir,
+            Path::new("/src/dovetail/.git")
         );
         assert_eq!(dovetail.kind(), ProjectKind::Code);
-        assert_eq!(listed[1].repos[0].git_common_dir, None);
-        assert_eq!(listed[1].kind(), ProjectKind::Code);
+        // Legacy non-git folder project migrated into working_dir with 0 repos.
+        assert!(listed[1].repos.is_empty());
+        assert_eq!(
+            listed[1].working_dir.as_deref(),
+            Some(Path::new("/x/notes"))
+        );
         assert!(listed[2].repos.is_empty());
+        assert_eq!(listed[2].working_dir, None);
         assert_eq!(listed[2].kind(), ProjectKind::Research);
-        // Lookups go through repos.
+        // Lookups go through repos and working_dir.
         let found = db.find_project("/src/dovetail/.git".into()).wait().unwrap();
         assert_eq!(found.map(|p| p.id), Some("dovetail".into()));
-        let found = db.find_folder("/x/notes".into()).wait().unwrap();
+        let found = db.find_by_working_dir("/x/notes".into()).wait().unwrap();
         assert_eq!(found.map(|p| p.id), Some("notes".into()));
         // A git dir stays unique across projects.
         let again = db
@@ -1802,7 +1832,7 @@ mod tests {
                 NewRepo {
                     name: "dt".into(),
                     path: "/elsewhere".into(),
-                    git_common_dir: Some("/src/dovetail/.git".into()),
+                    git_common_dir: "/src/dovetail/.git".into(),
                 },
             )
             .wait();
@@ -1823,8 +1853,54 @@ mod tests {
         assert_eq!(db.list_projects().wait().unwrap().len(), 3);
     }
 
+    /// ADR 0031: migration 0006 from a v5 registry DB preserves `repos.id` on git repos and
+    /// moves `git_common_dir IS NULL` rows into `projects.working_dir`.
+    #[test]
+    fn v5_registry_migrates_to_working_dir_preserving_repo_ids() {
+        use dovetail_api::tracking::project::RepoId;
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let path = paths.registry_db();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut old = Connection::open(&path).unwrap();
+        old.pragma_update(None, "foreign_keys", true).unwrap();
+        let before = REGISTRY_MIGRATIONS
+            .iter()
+            .position(|m| m.0.ends_with("0006_working_dir.sql"))
+            .expect("the working_dir migration");
+        migrate(&mut old, &path, &REGISTRY_MIGRATIONS[..before]).unwrap();
+        old.execute_batch(
+            "INSERT INTO projects (id, name, account, last_opened_ms) VALUES
+               ('notes', 'Notes', NULL, 10),
+               ('shop', 'Shop', 'work', 20),
+               ('research', 'Research', NULL, 30);
+             INSERT INTO repos (id, project_id, name, path, git_common_dir, added_ms) VALUES
+               (7, 'notes', 'notes', '/x/notes', NULL, 10),
+               (42, 'shop', 'api', '/code/api', '/code/api/.git', 20);",
+        )
+        .unwrap();
+        drop(old);
+
+        let db = Db::open(&paths, None).unwrap();
+        let shop = db.get_project("shop".into()).wait().unwrap().unwrap();
+        assert_eq!(shop.working_dir, None);
+        assert_eq!(shop.repos.len(), 1);
+        assert_eq!(shop.repos[0].id, RepoId(42));
+        assert_eq!(shop.repos[0].git_common_dir, Path::new("/code/api/.git"));
+
+        let notes = db.get_project("notes".into()).wait().unwrap().unwrap();
+        assert_eq!(notes.working_dir.as_deref(), Some(Path::new("/x/notes")));
+        assert!(notes.repos.is_empty());
+
+        let research = db.get_project("research".into()).wait().unwrap().unwrap();
+        assert_eq!(research.working_dir, None);
+        assert!(research.repos.is_empty());
+    }
+
     /// ADR 0021: projects are created with an account and repos, renamed, and given another
-    /// account; a research project's name is unique among projects with no repos.
+    /// account; a research project's name is unique among projects with no repos and no custom
+    /// working_dir.
     #[test]
     fn projects_are_created_renamed_and_given_accounts() {
         let dir = tempfile::tempdir().unwrap();
@@ -1833,24 +1909,30 @@ mod tests {
         let api = NewRepo {
             name: "shop-api".into(),
             path: "/code/shop-api".into(),
-            git_common_dir: Some("/code/shop-api/.git".into()),
+            git_common_dir: "/code/shop-api/.git".into(),
         };
         let shop = db
-            .create_project("shop".into(), "Shop".into(), Some("work".into()), Some(api))
+            .create_project(
+                "shop".into(),
+                "Shop".into(),
+                Some("work".into()),
+                None,
+                Some(api),
+            )
             .wait()
             .unwrap();
         assert_eq!(shop.account.as_deref(), Some("work"));
         let web = NewRepo {
             name: "shop-web".into(),
             path: "/code/shop-web".into(),
-            git_common_dir: Some("/code/shop-web/.git".into()),
+            git_common_dir: "/code/shop-web/.git".into(),
         };
         let shop = db.add_repo("shop".into(), web.clone()).wait().unwrap();
         assert_eq!(shop.repos.len(), 2);
         // The same name twice in one project is refused.
         let clash = NewRepo {
             path: "/code/other".into(),
-            git_common_dir: Some("/code/other/.git".into()),
+            git_common_dir: "/code/other/.git".into(),
             ..web
         };
         assert!(db.add_repo("shop".into(), clash).wait().is_err());
@@ -1865,7 +1947,7 @@ mod tests {
         let cleared = db.set_project_account("shop".into(), None).wait().unwrap();
         assert_eq!(cleared.account, None);
         let again = db
-            .create_project("shop".into(), "Shop".into(), None, None)
+            .create_project("shop".into(), "Shop".into(), None, None, None)
             .wait()
             .unwrap();
         assert_eq!(again.id, "shop-2");
@@ -1875,6 +1957,59 @@ mod tests {
                 .wait()
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn set_working_dir_enforces_uniqueness_and_can_clear() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let db = Db::open(&paths, None).unwrap();
+        db.create_project("a".into(), "Alpha".into(), None, None, None)
+            .wait()
+            .unwrap();
+        db.create_project("b".into(), "Beta".into(), None, None, None)
+            .wait()
+            .unwrap();
+
+        let a = db
+            .set_working_dir("a".into(), Some("/work/alpha".into()))
+            .wait()
+            .unwrap();
+        assert_eq!(a.working_dir.as_deref(), Some(Path::new("/work/alpha")));
+
+        // Idempotent update on the same project succeeds.
+        let a2 = db
+            .set_working_dir("a".into(), Some("/work/alpha".into()))
+            .wait()
+            .unwrap();
+        assert_eq!(a2.working_dir.as_deref(), Some(Path::new("/work/alpha")));
+
+        // Taking the same directory for another project is refused with owner id.
+        let err = db
+            .set_working_dir("b".into(), Some("/work/alpha".into()))
+            .wait()
+            .unwrap_err();
+        assert!(
+            matches!(err, DbError::Refused(ref m) if m.contains("project a")),
+            "{err:?}"
+        );
+
+        // Clearing releases the path for another project.
+        let cleared = db.set_working_dir("a".into(), None).wait().unwrap();
+        assert_eq!(cleared.working_dir, None);
+        let b = db
+            .set_working_dir("b".into(), Some("/work/alpha".into()))
+            .wait()
+            .unwrap();
+        assert_eq!(b.working_dir.as_deref(), Some(Path::new("/work/alpha")));
+
+        // A custom working_dir project with 0 repos does not block register_research of the same name.
+        assert!(
+            db.register_research("beta".into(), "Beta".into())
+                .wait()
+                .unwrap()
+                .is_some()
         );
     }
 }

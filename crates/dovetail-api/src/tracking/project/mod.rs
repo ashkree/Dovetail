@@ -42,6 +42,10 @@ pub struct ProjectSummary {
     /// for the recipe's `profile`, else the default Claude home (ADR 0009).
     #[serde(default)]
     pub account: Option<String>,
+    /// Custom local working directory where the coordinator runs and `.dovetail/` lives;
+    /// `None` uses Dovetail's internal `home/` folder (ADR 0031).
+    #[serde(default)]
+    pub working_dir: Option<PathBuf>,
     /// When it was last opened, in Unix milliseconds.
     #[serde(default)]
     pub last_opened_ms: Option<i64>,

@@ -35,7 +35,7 @@ pub(crate) fn save_driver_models(
     Ok(())
 }
 
-const COLUMNS: &str = "id, name, account, last_opened_ms";
+const COLUMNS: &str = "id, name, account, working_dir, last_opened_ms";
 const REPO_COLUMNS: &str = "id, name, path, git_common_dir";
 
 /// Tangents' display name.
@@ -46,8 +46,9 @@ fn row_to_project(row: &Row<'_>) -> rusqlite::Result<Project> {
         id: row.get(0)?,
         name: row.get(1)?,
         account: row.get(2)?,
+        working_dir: row.get::<_, Option<String>>(3)?.map(PathBuf::from),
         repos: Vec::new(),
-        last_opened_ms: row.get(3)?,
+        last_opened_ms: row.get(4)?,
     })
 }
 
@@ -56,7 +57,7 @@ fn row_to_repo(row: &Row<'_>) -> rusqlite::Result<Repo> {
         id: RepoId(row.get(0)?),
         name: row.get(1)?,
         path: PathBuf::from(row.get::<_, String>(2)?),
-        git_common_dir: row.get::<_, Option<String>>(3)?.map(PathBuf::from),
+        git_common_dir: PathBuf::from(row.get::<_, String>(3)?),
     })
 }
 
@@ -95,13 +96,22 @@ pub(super) fn find(conn: &Connection, git_common_dir: &Path) -> Result<Option<Pr
     )
 }
 
-/// The project with a repo at `path` that has no git (a folder project, ADR 0005).
-pub(super) fn find_folder(conn: &Connection, path: &Path) -> Result<Option<Project>, DbError> {
-    by_repo(
-        conn,
-        "git_common_dir IS NULL AND path = ?1",
-        &path.to_string_lossy(),
-    )
+/// The project whose `working_dir` is `path`.
+pub(super) fn find_by_working_dir(
+    conn: &Connection,
+    path: &Path,
+) -> Result<Option<Project>, DbError> {
+    let id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM projects WHERE working_dir = ?1",
+            [path.to_string_lossy().as_ref()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => get(conn, &id),
+        None => Ok(None),
+    }
 }
 
 /// The project with this id.
@@ -153,11 +163,27 @@ fn insert_project(
     id: &str,
     name: &str,
     account: Option<&str>,
+    working_dir: Option<&Path>,
     now_ms: i64,
 ) -> Result<(), DbError> {
+    if let Some(dir) = working_dir
+        && let Some(owner) = find_by_working_dir(conn, dir)?
+    {
+        return Err(DbError::Refused(format!(
+            "{} is already the working directory of project {}",
+            dir.display(),
+            owner.id
+        )));
+    }
     conn.execute(
-        &format!("INSERT INTO projects ({COLUMNS}) VALUES (?1, ?2, ?3, ?4)"),
-        params![id, name, account, now_ms],
+        &format!("INSERT INTO projects ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5)"),
+        params![
+            id,
+            name,
+            account,
+            working_dir.map(|d| d.to_string_lossy().into_owned()),
+            now_ms
+        ],
     )?;
     Ok(())
 }
@@ -167,20 +193,16 @@ fn insert_project(
 pub struct NewRepo {
     /// Lower kebab case, unique in the project.
     pub name: String,
-    /// The main checkout, or a folder without git.
+    /// The main checkout.
     pub path: PathBuf,
-    /// The repo's git common dir; `None` for a folder without git.
-    pub git_common_dir: Option<PathBuf>,
+    /// The repo's git common dir.
+    pub git_common_dir: PathBuf,
 }
 
 /// Adds `repo` to project `id` inside `conn`'s open transaction. Refused when another project
 /// (or this one) has the same repo, or this project a repo of the same name or path.
 fn insert_repo(conn: &Connection, id: &str, repo: &NewRepo, now_ms: i64) -> Result<(), DbError> {
-    let existing = match &repo.git_common_dir {
-        Some(dir) => find(conn, dir)?,
-        None => find_folder(conn, &repo.path)?,
-    };
-    if let Some(owner) = existing {
+    if let Some(owner) = find(conn, &repo.git_common_dir)? {
         return Err(DbError::Refused(format!(
             "{} is already a repo of project {}",
             repo.path.display(),
@@ -209,52 +231,36 @@ fn insert_repo(conn: &Connection, id: &str, repo: &NewRepo, now_ms: i64) -> Resu
             id,
             repo.name,
             repo.path.to_string_lossy(),
-            repo.git_common_dir
-                .as_ref()
-                .map(|d| d.to_string_lossy().into_owned()),
+            repo.git_common_dir.to_string_lossy(),
             now_ms
         ],
     )?;
     Ok(())
 }
 
-/// Registers a folder as a project with one repo (`:project add`, `project_add`), or returns the
-/// project that already has it.
+/// Registers a folder as a project (`:project add`, `project_add`) with either one git repo
+/// or a non-git `working_dir`, or returns the project that already owns it.
 pub(super) fn register(
     conn: &mut Connection,
     slug: &str,
     name: &str,
-    repo: &NewRepo,
+    working_dir: Option<&Path>,
+    repo: Option<&NewRepo>,
     now_ms: i64,
 ) -> Result<Project, DbError> {
     let tx = conn.transaction()?;
-    let existing = match &repo.git_common_dir {
-        Some(dir) => find(&tx, dir)?,
-        None => find_folder(&tx, &repo.path)?,
+    let existing = match repo {
+        Some(repo) => find(&tx, &repo.git_common_dir)?,
+        None => match working_dir {
+            Some(dir) => find_by_working_dir(&tx, dir)?,
+            None => None,
+        },
     };
     if let Some(existing) = existing {
         return Ok(existing);
     }
     let id = free_id(&tx, slug)?;
-    insert_project(&tx, &id, name, None, now_ms)?;
-    insert_repo(&tx, &id, repo, now_ms)?;
-    let project = require(&tx, &id)?;
-    tx.commit()?;
-    Ok(project)
-}
-
-/// Creates a project from Home (ADR 0021): a name, an account, and maybe a first repo.
-pub(super) fn create(
-    conn: &mut Connection,
-    slug: &str,
-    name: &str,
-    account: Option<&str>,
-    repo: Option<&NewRepo>,
-    now_ms: i64,
-) -> Result<Project, DbError> {
-    let tx = conn.transaction()?;
-    let id = free_id(&tx, slug)?;
-    insert_project(&tx, &id, name, account, now_ms)?;
+    insert_project(&tx, &id, name, None, working_dir, now_ms)?;
     if let Some(repo) = repo {
         insert_repo(&tx, &id, repo, now_ms)?;
     }
@@ -263,8 +269,30 @@ pub(super) fn create(
     Ok(project)
 }
 
-/// Registers a research project: no repos. `None` when a project with no repos of this name
-/// exists already.
+/// Creates a project from Home (ADR 0021, ADR 0031): a name, an account, an optional working
+/// directory, and maybe a first repo.
+pub(super) fn create(
+    conn: &mut Connection,
+    slug: &str,
+    name: &str,
+    account: Option<&str>,
+    working_dir: Option<&Path>,
+    repo: Option<&NewRepo>,
+    now_ms: i64,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let id = free_id(&tx, slug)?;
+    insert_project(&tx, &id, name, account, working_dir, now_ms)?;
+    if let Some(repo) = repo {
+        insert_repo(&tx, &id, repo, now_ms)?;
+    }
+    let project = require(&tx, &id)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+/// Registers a research project: no repos and no custom `working_dir`. `None` when a research-only
+/// project of this name exists already.
 pub(super) fn register_research(
     conn: &mut Connection,
     slug: &str,
@@ -275,6 +303,7 @@ pub(super) fn register_research(
     let taken = tx
         .query_row(
             "SELECT 1 FROM projects p WHERE p.name = ?1 \
+             AND p.working_dir IS NULL \
              AND NOT EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id)",
             [name],
             |_| Ok(()),
@@ -285,7 +314,7 @@ pub(super) fn register_research(
         return Ok(None);
     }
     let id = free_id(&tx, slug)?;
-    insert_project(&tx, &id, name, None, now_ms)?;
+    insert_project(&tx, &id, name, None, None, now_ms)?;
     let project = require(&tx, &id)?;
     tx.commit()?;
     Ok(Some(project))
@@ -297,7 +326,7 @@ pub(super) fn register_research(
 pub(super) fn ensure_tangents(conn: &mut Connection, now_ms: i64) -> Result<Project, DbError> {
     let tx = conn.transaction()?;
     if get(&tx, TANGENTS_PROJECT)?.is_none() {
-        insert_project(&tx, TANGENTS_PROJECT, TANGENTS_NAME, None, now_ms)?;
+        insert_project(&tx, TANGENTS_PROJECT, TANGENTS_NAME, None, None, now_ms)?;
     }
     let project = require(&tx, TANGENTS_PROJECT)?;
     tx.commit()?;
@@ -363,22 +392,28 @@ pub(super) fn set_account(
     require(conn, id)
 }
 
-/// Records that a repo without git (a folder project's) is now a git repo.
-pub(super) fn set_git_dir(
+/// Sets or clears project `id`'s local working directory, enforcing uniqueness across projects.
+pub(super) fn set_working_dir(
     conn: &Connection,
-    repo: RepoId,
-    git_common_dir: &Path,
+    id: &str,
+    path: Option<&Path>,
 ) -> Result<Project, DbError> {
+    require(conn, id)?;
+    if let Some(dir) = path
+        && let Some(owner) = find_by_working_dir(conn, dir)?
+        && owner.id != id
+    {
+        return Err(DbError::Refused(format!(
+            "{} is already the working directory of project {}",
+            dir.display(),
+            owner.id
+        )));
+    }
     conn.execute(
-        "UPDATE repos SET git_common_dir = ?2 WHERE id = ?1",
-        params![repo.0, git_common_dir.to_string_lossy()],
+        "UPDATE projects SET working_dir = ?2 WHERE id = ?1",
+        params![id, path.map(|d| d.to_string_lossy().into_owned())],
     )?;
-    let id: String = conn.query_row(
-        "SELECT project_id FROM repos WHERE id = ?1",
-        [repo.0],
-        |r| r.get(0),
-    )?;
-    require(conn, &id)
+    require(conn, id)
 }
 
 pub(super) fn touch(conn: &Connection, id: &str, now_ms: i64) -> Result<(), DbError> {

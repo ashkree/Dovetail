@@ -22,20 +22,38 @@ use dovetail_api::tracking::project::{
 use crate::paths::Paths;
 use crate::storage::{Db, DbError, NewRepo};
 
-/// One repo of a project (ADR 0021).
+/// One repo of a project (ADR 0021): a git repository (ADR 0031), or for now a
+/// [`Repo::folder`] stand-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Repo {
     /// Registry id: what a slice stores.
     pub id: RepoId,
     /// Lower kebab case, unique in its project.
     pub name: String,
-    /// The main checkout, or a folder without git (an old folder project, ADR 0005).
+    /// The main checkout.
     pub path: PathBuf,
-    /// The repo's git common dir, which identifies it; `None` for a folder without git.
-    pub git_common_dir: Option<PathBuf>,
+    /// The repo's git common dir, which identifies it; empty for a [`Repo::folder`].
+    pub git_common_dir: PathBuf,
 }
 
 impl Repo {
+    /// Transitional (ADR 0031): a folder without git standing in for a repo, id 0 and never
+    /// stored; slices in it run in the folder itself, without a worktree. See
+    /// [`Project::folder_repo`].
+    pub(crate) fn folder(name: String, path: PathBuf) -> Repo {
+        Repo {
+            id: RepoId(0),
+            name,
+            path,
+            git_common_dir: PathBuf::new(),
+        }
+    }
+
+    /// Whether this is a [`Repo::folder`] stand-in, which has no git dir.
+    pub fn is_folder(&self) -> bool {
+        self.git_common_dir.as_os_str().is_empty()
+    }
+
     /// The repo as the UI sees it.
     pub fn summary(&self) -> RepoSummary {
         RepoSummary {
@@ -56,20 +74,23 @@ pub struct Project {
     /// The Claude profile its sessions run under; `None`: the recipe's `profile`, else the
     /// default Claude home.
     pub account: Option<String>,
-    /// Its repos, in the order they were added. None: a research-only project.
+    /// Optional custom local working directory (ADR 0031); `None` uses internal `home/`.
+    pub working_dir: Option<PathBuf>,
+    /// Its repos, in the order they were added. Empty: no git repos (research-only or standalone
+    /// working directory).
     pub repos: Vec<Repo>,
     /// When it was last opened, in Unix milliseconds.
     pub last_opened_ms: Option<i64>,
 }
 
 impl Project {
-    /// A project with one repo (id 1), as `:project add` registers a folder; for callers that
-    /// build one without the registry, such as tests.
+    /// A project with one repo (id 1), as `:project add` registers a git folder; for callers
+    /// that build one without the registry, such as tests.
     pub fn with_repo(
         id: impl Into<String>,
         name: impl Into<String>,
         path: PathBuf,
-        git_common_dir: Option<PathBuf>,
+        git_common_dir: PathBuf,
     ) -> Project {
         let id = id.into();
         Project {
@@ -82,13 +103,27 @@ impl Project {
             id,
             name: name.into(),
             account: None,
+            working_dir: None,
             last_opened_ms: None,
         }
     }
 
-    /// A research-only project: no repos, so no worktrees, no slices, no git (ADR 0021 point 2).
+    /// A research-only project: no repos and no working directory, so no worktrees, no slices,
+    /// no git (ADR 0021 point 2, ADR 0031).
     pub fn is_research(&self) -> bool {
-        self.repos.is_empty()
+        self.repos.is_empty() && self.working_dir.is_none()
+    }
+
+    /// Transitional (ADR 0031, decided 2026-11-29): a project with a working directory and no
+    /// repos, such as an old folder project without git (ADR 0005), keeps worktree-less slices
+    /// that run in that folder. This is its stand-in repo (id 0, never stored). Goes once such
+    /// projects move to repos with worktrees.
+    pub fn folder_repo(&self) -> Option<Repo> {
+        let dir = self
+            .working_dir
+            .as_ref()
+            .filter(|_| self.repos.is_empty())?;
+        Some(Repo::folder(slug(&self.id), dir.clone()))
     }
 
     /// The kind the frozen TUI shows, computed from the repos.
@@ -116,9 +151,12 @@ impl Project {
         self.repos.iter().find(|r| r.name == name)
     }
 
-    /// The coordinator's working folder (ADR 0021 point 3).
+    /// The coordinator's working folder (ADR 0021 point 3, ADR 0031): custom `working_dir` when
+    /// set, else Dovetail's internal `home/`.
     pub fn home(&self, paths: &Paths) -> PathBuf {
-        paths.project_home(&self.id)
+        self.working_dir
+            .clone()
+            .unwrap_or_else(|| paths.project_home(&self.id))
     }
 
     /// The project as the UI sees it, with zero counts ([`Db::project_counts`] fills them).
@@ -128,10 +166,13 @@ impl Project {
             name: self.name.clone(),
             repo_path: self
                 .first_repo()
-                .map_or_else(|| paths.project_dir(&self.id), |r| r.path.clone()),
+                .map(|r| r.path.clone())
+                .or_else(|| self.working_dir.clone())
+                .unwrap_or_else(|| paths.project_dir(&self.id)),
             kind: self.kind(),
             repos: self.repos.iter().map(Repo::summary).collect(),
             account: self.account.clone(),
+            working_dir: self.working_dir.clone(),
             last_opened_ms: self.last_opened_ms,
             counts: Default::default(),
         }
@@ -166,13 +207,13 @@ impl Candidate {
         }
     }
 
-    /// The one repo it would be registered with, named like the project.
-    pub fn new_repo(&self) -> NewRepo {
-        NewRepo {
+    /// The one repo it would be registered with, named like the project, if it is inside git.
+    pub fn new_repo(&self) -> Option<NewRepo> {
+        self.git_common_dir.as_ref().map(|git_common_dir| NewRepo {
             name: self.slug(),
             path: self.repo_path.clone(),
-            git_common_dir: self.git_common_dir.clone(),
-        }
+            git_common_dir: git_common_dir.clone(),
+        })
     }
 }
 
@@ -237,6 +278,15 @@ pub enum ProjectError {
     /// A repo name has nothing left once made kebab case.
     #[error("`{0}` is not a usable repo name: use letters, digits and dashes")]
     BadRepoName(String),
+    /// A configured `working_dir` does not exist on disk (ADR 0031).
+    #[error(
+        "project working directory {} does not exist; recreate it or clear it",
+        .0.display()
+    )]
+    MissingWorkingDir(PathBuf),
+    /// An empty working directory path was given.
+    #[error("working directory path cannot be empty")]
+    EmptyWorkingDir,
     /// The registry failed.
     #[error(transparent)]
     Db(#[from] DbError),
@@ -294,10 +344,73 @@ pub fn identify(dir: &Path) -> Result<Identity, ProjectError> {
     })
 }
 
-/// Whether `dir` is inside a git repo now. A folder project that gains a repo later gets
-/// worktrees for its new slices (ADR 0005).
+/// Refuses a project whose custom working directory has gone from disk (ADR 0031 §5): it is
+/// never silently recreated empty; the user recreates or clears it.
+pub fn check_working_dir(project: &Project) -> Result<(), ProjectError> {
+    match &project.working_dir {
+        Some(wd) if !wd.is_dir() => Err(ProjectError::MissingWorkingDir(wd.clone())),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `dir` is inside a git repo now.
 pub fn has_git(dir: &Path) -> bool {
     identify(dir).is_ok()
+}
+
+/// If `dir` is inside a git repository, ensures `.dovetail/` is listed in `<git_common_dir>/info/exclude`
+/// idempotently without modifying `.gitignore` or any tracked file (ADR 0031).
+pub fn ensure_git_exclude(dir: &Path) -> Result<(), ProjectError> {
+    let identity = match identify(dir) {
+        Ok(id) => id,
+        Err(ProjectError::NotARepo(_)) => return Ok(()),
+        Err(other) => return Err(other),
+    };
+    let info_dir = identity.git_common_dir.join("info");
+    let exclude = info_dir.join("exclude");
+    let existing = match std::fs::read_to_string(&exclude) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(ProjectError::Io {
+                path: exclude,
+                source,
+            });
+        }
+    };
+    if existing
+        .lines()
+        .any(|line| matches!(line.trim(), ".dovetail/" | ".dovetail"))
+    {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&info_dir).map_err(|source| ProjectError::Folder {
+        path: info_dir,
+        source,
+    })?;
+    let mut updated = existing;
+    if !updated.is_empty() && !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    updated.push_str(".dovetail/\n");
+    std::fs::write(&exclude, updated).map_err(|source| ProjectError::Io {
+        path: exclude,
+        source,
+    })?;
+    Ok(())
+}
+
+fn git_toplevel(dir: &Path) -> Option<PathBuf> {
+    let output = Command::new("git")
+        .args(["rev-parse", "--path-format=absolute", "--show-toplevel"])
+        .current_dir(dir)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    Some(root.canonicalize().unwrap_or(root))
 }
 
 fn folder_name(path: &Path) -> String {
@@ -305,69 +418,80 @@ fn folder_name(path: &Path) -> String {
         .map_or_else(|| "project".into(), |n| n.to_string_lossy().into_owned())
 }
 
-/// Finds the project `dir` belongs to, registering nothing (ADR 0005), through the `repos`
-/// table (ADR 0021 point 7). A registered project is marked as opened now.
+/// Finds the project `dir` belongs to, registering nothing (ADR 0005), checking both `repos`
+/// (ADR 0021 point 7) and `projects.working_dir` (ADR 0031). When paths nest, the most-specific
+/// path (deepest component count) wins, breaking ties to the git repo match. A registered project
+/// is marked as opened now.
 pub fn locate(db: &Db, dir: &Path) -> Result<Resolution, ProjectError> {
     let dir = dir.canonicalize().map_err(|source| ProjectError::Io {
         path: dir.to_owned(),
         source,
     })?;
-    let found = match identify(&dir) {
-        Ok(identity) => match db.find_project(identity.git_common_dir.clone()).wait()? {
-            Some(project) => Some(project),
-            // A folder project that has since become a repo keeps its id.
-            None => match db.find_folder(identity.repo_path.clone()).wait()? {
-                Some(project) => {
-                    let repo = project
-                        .repos
-                        .iter()
-                        .find(|r| r.path == identity.repo_path)
-                        .map(|r| r.id);
-                    match repo {
-                        Some(repo) => Some(
-                            db.set_git_dir(repo, identity.git_common_dir.clone())
-                                .wait()?,
-                        ),
-                        None => Some(project),
-                    }
-                }
-                None => {
-                    return Ok(Resolution::Candidate(Candidate {
-                        name: folder_name(&identity.repo_path),
-                        repo_path: identity.repo_path,
-                        git_common_dir: Some(identity.git_common_dir),
-                    }));
-                }
-            },
-        },
-        // A research project has no folder of the user's, so a directory never belongs to one.
-        Err(ProjectError::NotARepo(_)) => db
-            .list_projects()
-            .wait()?
-            .into_iter()
-            .filter_map(|p| {
-                let depth = p
-                    .repos
-                    .iter()
-                    .filter(|r| r.git_common_dir.is_none() && dir.starts_with(&r.path))
-                    .map(|r| r.path.components().count())
-                    .max()?;
-                Some((depth, p))
-            })
-            .max_by_key(|(depth, _)| *depth)
-            .map(|(_, p)| p),
+    let identity = match identify(&dir) {
+        Ok(id) => Some(id),
+        Err(ProjectError::NotARepo(_)) => None,
         Err(other) => return Err(other),
     };
+    let git_match = if let Some(ref id) = identity {
+        match db.find_project(id.git_common_dir.clone()).wait()? {
+            Some(project) => {
+                let repo_canon = project
+                    .repos
+                    .iter()
+                    .find(|r| r.git_common_dir == id.git_common_dir)
+                    .map_or_else(
+                        || id.repo_path.clone(),
+                        |r| r.path.canonicalize().unwrap_or_else(|_| r.path.clone()),
+                    );
+                let root = if dir.starts_with(&repo_canon) {
+                    repo_canon
+                } else {
+                    git_toplevel(&dir).unwrap_or(repo_canon)
+                };
+                Some((root.components().count(), project))
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let wd_match = db
+        .list_projects()
+        .wait()?
+        .into_iter()
+        .filter_map(|p| {
+            let wd = p.working_dir.as_ref()?;
+            let wd_canon = wd.canonicalize().unwrap_or_else(|_| wd.clone());
+            dir.starts_with(&wd_canon)
+                .then(|| (wd_canon.components().count(), p))
+        })
+        .max_by_key(|(depth, _)| *depth);
+
+    let found = match (git_match, wd_match) {
+        (Some((gd, gp)), Some((wd, wp))) => Some(if wd > gd { wp } else { gp }),
+        (Some((_, gp)), None) => Some(gp),
+        (None, Some((_, wp))) => Some(wp),
+        (None, None) => None,
+    };
+
     match found {
         Some(project) => {
+            check_working_dir(&project)?;
             db.touch_project(project.id.clone()).wait()?;
             Ok(Resolution::Registered(project))
         }
-        None => Ok(Resolution::Candidate(Candidate {
-            name: folder_name(&dir),
-            repo_path: dir,
-            git_common_dir: None,
-        })),
+        None => match identity {
+            Some(id) => Ok(Resolution::Candidate(Candidate {
+                name: folder_name(&id.repo_path),
+                repo_path: id.repo_path,
+                git_common_dir: Some(id.git_common_dir),
+            })),
+            None => Ok(Resolution::Candidate(Candidate {
+                name: folder_name(&dir),
+                repo_path: dir,
+                git_common_dir: None,
+            })),
+        },
     }
 }
 
@@ -387,7 +511,7 @@ pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError>
     Ok(NewRepo {
         name,
         path: identity.repo_path,
-        git_common_dir: Some(identity.git_common_dir),
+        git_common_dir: identity.git_common_dir,
     })
 }
 
@@ -401,13 +525,22 @@ pub fn require(db: &Db, dir: &Path) -> Result<Project, ProjectError> {
 
 /// Registers a candidate, or returns the project already registered for its repo or folder.
 pub fn register(db: &Db, candidate: &Candidate) -> Result<Project, ProjectError> {
-    Ok(db
+    let working_dir = candidate
+        .git_common_dir
+        .is_none()
+        .then(|| candidate.repo_path.clone());
+    let project = db
         .register_project(
             candidate.slug(),
             candidate.name.clone(),
+            working_dir,
             candidate.new_repo(),
         )
-        .wait()?)
+        .wait()?;
+    if let Some(wd) = &project.working_dir {
+        ensure_git_exclude(wd)?;
+    }
+    Ok(project)
 }
 
 /// The registered project `id`, marked as opened now (`dovetail --project <id>`, and the
@@ -417,6 +550,7 @@ pub fn open(db: &Db, id: &str) -> Result<Project, ProjectError> {
         .get_project(id.to_owned())
         .wait()?
         .ok_or_else(|| ProjectError::UnknownId(id.to_owned()))?;
+    check_working_dir(&project)?;
     db.touch_project(project.id.clone()).wait()?;
     Ok(project)
 }
@@ -486,6 +620,163 @@ mod tests {
         assert!(matches!(
             repo_at(&dir.path().join("data"), None),
             Err(ProjectError::NotARepo(_)) | Err(ProjectError::Io { .. })
+        ));
+    }
+
+    #[test]
+    fn ensure_git_exclude_is_idempotent_handles_worktrees_and_ignores_gitignore() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Non-git folder is a no-op.
+        let plain = dir.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        ensure_git_exclude(&plain).unwrap();
+        assert!(!plain.join(".git").exists());
+
+        // Git repo with a commit (required for worktree).
+        let repo = git_repo(&dir.path().join("repo"));
+        let gitignore = repo.join(".gitignore");
+        std::fs::write(&gitignore, "target/\n").unwrap();
+        for args in [
+            vec!["config", "user.email", "test@example.com"],
+            vec!["config", "user.name", "Test"],
+            vec!["add", "."],
+            vec!["commit", "-qm", "init"],
+        ] {
+            let ok = Command::new("git")
+                .args(&args)
+                .current_dir(&repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        }
+
+        // Remove `info/` to confirm ensure_git_exclude creates it when missing.
+        let info_dir = repo.join(".git/info");
+        if info_dir.exists() {
+            std::fs::remove_dir_all(&info_dir).unwrap();
+        }
+        ensure_git_exclude(&repo).unwrap();
+        let exclude = info_dir.join("exclude");
+        let first = std::fs::read_to_string(&exclude).unwrap();
+        assert_eq!(first, ".dovetail/\n");
+        assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "target/\n");
+
+        // Idempotent on repeat call.
+        ensure_git_exclude(&repo).unwrap();
+        assert_eq!(std::fs::read_to_string(&exclude).unwrap(), first);
+
+        // Worktree writes to shared git_common_dir/info/exclude when cleared.
+        let wt = dir.path().join("wt");
+        let ok = Command::new("git")
+            .args(["worktree", "add", "-q", "-b", "branch-1"])
+            .arg(&wt)
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git worktree add");
+        std::fs::write(&exclude, "# existing\n").unwrap();
+        ensure_git_exclude(&wt).unwrap();
+        let after_wt = std::fs::read_to_string(&exclude).unwrap();
+        assert_eq!(after_wt, "# existing\n.dovetail/\n");
+        assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "target/\n");
+    }
+
+    #[test]
+    fn locate_matches_working_dir_nesting_symlinks_and_missing_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let db = Db::open(&paths, None).unwrap();
+
+        let parent = dir.path().join("Work/SSGIT");
+        let notes = parent.join("notes");
+        let nested_unregistered_git = git_repo(&parent.join("scratch-git"));
+        let nested_registered_git = git_repo(&parent.join("apps/landing"));
+        std::fs::create_dir_all(&notes).unwrap();
+        let parent_canon = parent.canonicalize().unwrap();
+
+        let ssgit = db
+            .create_project(
+                "ssgit".into(),
+                "SSGIT".into(),
+                None,
+                Some(parent_canon.clone()),
+                None,
+            )
+            .wait()
+            .unwrap();
+        let landing = db
+            .create_project(
+                "landing".into(),
+                "Landing".into(),
+                None,
+                None,
+                Some(repo_at(&nested_registered_git, None).unwrap()),
+            )
+            .wait()
+            .unwrap();
+
+        // Exact working_dir and subfolder match `ssgit`.
+        assert!(matches!(
+            locate(&db, &parent_canon).unwrap(),
+            Resolution::Registered(p) if p.id == ssgit.id
+        ));
+        assert!(matches!(
+            locate(&db, &notes).unwrap(),
+            Resolution::Registered(p) if p.id == ssgit.id
+        ));
+        // Unregistered git repo inside `working_dir` resolves to `ssgit`, NOT Candidate.
+        assert!(matches!(
+            locate(&db, &nested_unregistered_git).unwrap(),
+            Resolution::Registered(p) if p.id == ssgit.id
+        ));
+        // Nested registered git repo of another project wins by specificity.
+        assert!(matches!(
+            locate(&db, &nested_registered_git.join("src")).unwrap(),
+            Resolution::Registered(p) if p.id == landing.id
+        ));
+
+        // Symlinked path inside `working_dir` canonicalizes and matches `ssgit`.
+        let link = dir.path().join("ssgit-link");
+        std::os::unix::fs::symlink(&parent_canon, &link).unwrap();
+        assert!(matches!(
+            locate(&db, &link).unwrap(),
+            Resolution::Registered(p) if p.id == ssgit.id
+        ));
+
+        // Setup 3: working_dir == repo root on `landing` still opens `landing`.
+        let landing = db
+            .set_working_dir(landing.id, Some(nested_registered_git.clone()))
+            .wait()
+            .unwrap();
+        assert!(matches!(
+            locate(&db, &nested_registered_git).unwrap(),
+            Resolution::Registered(p) if p.id == landing.id
+        ));
+
+        // Missing working_dir fails on both `open` and `locate` (when reached via repo).
+        let gone = dir.path().join("gone-work");
+        std::fs::create_dir_all(&gone).unwrap();
+        let gone_canon = gone.canonicalize().unwrap();
+        db.set_working_dir(landing.id.clone(), Some(gone_canon.clone()))
+            .wait()
+            .unwrap();
+        std::fs::remove_dir(&gone_canon).unwrap();
+
+        assert!(matches!(
+            open(&db, &landing.id),
+            Err(ProjectError::MissingWorkingDir(p)) if p == gone_canon
+        ));
+        assert!(matches!(
+            locate(&db, &nested_registered_git),
+            Err(ProjectError::MissingWorkingDir(p)) if p == gone_canon
         ));
     }
 }

@@ -336,9 +336,9 @@ impl Core {
         } else {
             Vec::new()
         };
-        // A session in the coordinator's folder sees every repo (ADR 0021 point 3).
+        // A session in the coordinator's folder sees every repo not equal to or inside it (ADR 0031).
         let add_dirs = if cwd == self.tracking.project.coordinator_folder(&self.paths) {
-            self.tracking.project.attached()
+            self.tracking.project.attached(&self.paths)
         } else {
             Vec::new()
         };
@@ -502,11 +502,19 @@ impl Core {
             .get(driver)
             .cloned()
             .ok_or(SessionError::NoDriver(driver))?;
-        // The coordinator's own folder exists before its first start (ADR 0021 point 3).
-        if cwd == self.tracking.project.coordinator_folder(&self.paths)
-            && let Err(e) = std::fs::create_dir_all(&cwd)
-        {
-            tracing::warn!("creating {}: {e}", cwd.display());
+        // The coordinator's own internal folder exists before its first start (ADR 0021 point 3).
+        // A custom working_dir (ADR 0031 §5) must already exist and is never silently recreated.
+        let custom = self
+            .tracking
+            .project
+            .registered()
+            .filter(|p| p.working_dir.is_some());
+        if cwd == self.tracking.project.coordinator_folder(&self.paths) {
+            if let Some(project) = custom {
+                crate::projects::check_working_dir(project)?;
+            } else if let Err(e) = std::fs::create_dir_all(&cwd) {
+                tracing::warn!("creating {}: {e}", cwd.display());
+            }
         }
         let (row, session_id, resume) = self.resume_plan(driver, id, &cwd)?;
         let spec = self.session_spec(id, cwd, worktree, session_id, resume)?;

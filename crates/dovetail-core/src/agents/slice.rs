@@ -296,7 +296,9 @@ impl Core {
         let repo_path = repo.path.clone();
         let name = request.name.trim().to_owned();
         let id = slice_id(&name);
-        let git = projects::has_git(&repo_path);
+        // Transitional (ADR 0031): a folder stand-in runs in the folder, never in a worktree of
+        // a repo it may happen to sit inside.
+        let git = !repo.is_folder() && projects::has_git(&repo_path);
         let task = match request.task {
             Some(t) => self.task(t).await,
             None => None,

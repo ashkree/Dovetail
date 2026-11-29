@@ -142,7 +142,10 @@ impl Core {
         }
     }
 
-    /// The project's research root, from its recipe.
+    /// The project's research root, from its recipe and `working_dir`. Read-only: the exclude
+    /// for `<working_dir>/.dovetail/` is ensured when the folder is set and at each
+    /// [`Core::rebuild_research_files`] (startup and a folder change), not on every write, which
+    /// would run `git` each time.
     pub(crate) fn research_root(&self) -> Result<PathBuf, ResearchDirError> {
         let project = self
             .tracking
@@ -150,6 +153,16 @@ impl Core {
             .registered()
             .ok_or(ResearchDirError::NotRegistered)?;
         root_of(&self.paths, project)
+    }
+
+    /// Ensures `.dovetail/` is listed in `.git/info/exclude` when research files go into
+    /// `<working_dir>/.dovetail/` (ADR 0031).
+    fn ensure_research_git_exclude(&self) {
+        if let Some(project) = self.tracking.project.registered()
+            && let Ok(root) = self.research_root()
+        {
+            ensure_exclude_for_root(project, &root);
+        }
     }
 
     /// The research folder of `task` (absolute), given its title.
@@ -472,6 +485,7 @@ impl Core {
         let Ok(root) = self.research_root() else {
             return;
         };
+        self.ensure_research_git_exclude();
         if let Ok(unfiled) = self.db.all_unfiled().await {
             let dir = files::unfiled_dir(&root);
             for (row, sources) in unfiled {
@@ -946,23 +960,30 @@ pub(crate) fn listing(dir: &std::path::Path, r: &TaskResearch) -> ResearchListin
     }
 }
 
-/// The research root of any registered project, from its recipe: what [`Core::research_root`]
-/// is for the open one. Filing a tangent into another project writes there.
+/// The research root of any registered project, from its recipe and `working_dir`: what
+/// [`Core::research_root`] is for the open one. Read-only (`browse.rs` calls it too).
 pub(crate) fn root_of(
     paths: &crate::paths::Paths,
     project: &crate::projects::Project,
 ) -> Result<PathBuf, ResearchDirError> {
-    // A research project has no repo for a research folder to sit in: always the default.
-    let Some(repo) = project.first_repo().map(|r| r.path.as_path()) else {
-        return files::root(&paths.data, &project.id, std::path::Path::new(""), None);
-    };
     let recipe = crate::recipe::Recipe::load(&paths.recipe(&project.id))?;
     files::root(
         &paths.data,
         &project.id,
-        repo,
+        project.first_repo().map(|r| r.path.as_path()),
+        project.working_dir.as_deref(),
         recipe.research_dir.as_deref(),
     )
+}
+
+/// Ensures `.dovetail/` is in `.git/info/exclude` when `root` sits inside `<working_dir>/.dovetail`.
+pub(crate) fn ensure_exclude_for_root(project: &crate::projects::Project, root: &std::path::Path) {
+    if let Some(wd) = &project.working_dir
+        && root.starts_with(wd.join(".dovetail"))
+        && let Err(e) = crate::projects::ensure_git_exclude(wd)
+    {
+        tracing::warn!(project = %project.id, "updating .git/info/exclude: {e}");
+    }
 }
 
 /// Research content of `task` (titled `title`), whose folder is `dir` and whose rows are `r`:

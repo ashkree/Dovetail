@@ -61,4 +61,7 @@ pub enum SessionError {
     /// No driver for this session's CLI was registered.
     #[error("no session driver for {}", .0.label())]
     NoDriver(dovetail_api::agents::model::DriverKind),
+    /// The project's working directory is missing on disk (ADR 0031).
+    #[error(transparent)]
+    Project(#[from] crate::projects::ProjectError),
 }

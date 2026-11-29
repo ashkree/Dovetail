@@ -1362,7 +1362,7 @@ fn registered_project(dir: &Path, names: &[&str]) -> (Paths, Vec<PathBuf>) {
     let repos: Vec<PathBuf> = names.iter().map(|n| committed_repo(dir, n)).collect();
     let db = dovetail_core::db::Db::open(&paths, None).expect("registry");
     let mut project = db
-        .create_project("p".into(), "work".into(), None, None)
+        .create_project("p".into(), "work".into(), None, None, None)
         .wait()
         .expect("project");
     for repo in &repos {
@@ -1378,4 +1378,278 @@ fn replied(s: &Snapshot) -> bool {
     s.conversations
         .get(&AgentId(COORDINATOR.into()))
         .is_some_and(|t| t.entries.iter().any(|e| e.kind == EntryKind::Assistant))
+}
+
+// --- ADR 0031: the project's working directory ---
+
+/// Project `p` as [`registered_project`], with `working_dir` (created) as its folder.
+fn registered_project_in(dir: &Path, names: &[&str], working_dir: &Path) -> (Paths, Vec<PathBuf>) {
+    let (paths, repos) = registered_project(dir, names);
+    std::fs::create_dir_all(working_dir).unwrap();
+    let db = dovetail_core::db::Db::open(&paths, None).expect("registry");
+    let project = db
+        .set_working_dir("p".into(), Some(working_dir.canonicalize().unwrap()))
+        .wait()
+        .expect("working dir");
+    drop(db);
+    PROJECT.with(|p| *p.borrow_mut() = Some(project));
+    (paths, repos)
+}
+
+/// The coordinator's first launch, after a prompt.
+fn first_coordinator_spec(paths: Paths) -> (Harness, dovetail_driver::FakeDriver) {
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_on(fake.clone(), paths);
+    prompt(&h, "hello");
+    h.wait_for("the reply", replied);
+    (h, fake)
+}
+
+/// Setup 1: a standalone folder, the repo elsewhere: the coordinator runs in the folder and
+/// gets the repo with `--add-dir`.
+#[test]
+fn a_standalone_working_dir_runs_the_coordinator_there_with_every_repo_attached() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let wd = dir.path().join("Notes");
+    let (paths, repos) = registered_project_in(dir.path(), &["api"], &wd);
+    let (h, fake) = first_coordinator_spec(paths);
+    let spec = fake.started_specs()[0].clone();
+    assert_eq!(spec.cwd, wd.canonicalize().unwrap());
+    assert_eq!(spec.add_dirs, repos);
+    h.quit();
+}
+
+/// Setup 2: a parent folder holding one repo: only the repo outside it is attached.
+#[test]
+fn a_parent_working_dir_attaches_only_the_repos_outside_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir_all(dir.path().join("Work")).unwrap();
+    let wd = dir.path().join("Work");
+    let (paths, repos) = registered_project_in(dir.path(), &["Work/api", "web"], &wd);
+    let (h, fake) = first_coordinator_spec(paths);
+    let spec = fake.started_specs()[0].clone();
+    assert_eq!(spec.cwd, wd.canonicalize().unwrap());
+    assert_eq!(spec.add_dirs, vec![repos[1].clone()]);
+    h.quit();
+}
+
+/// Setup 3, set from the TUI: the coordinator's next start is a fresh session in the repo root
+/// with nothing attached twice, `.dovetail/` goes into `.git/info/exclude` (never
+/// `.gitignore`), and the old `home/` is left as it was.
+#[test]
+fn setting_the_repo_root_as_working_dir_restarts_the_coordinator_there() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (paths, repos) = registered_project(dir.path(), &["api"]);
+    let repo = repos[0].clone();
+    std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
+    let home = paths.project_home("p");
+    let (mut h, fake) = first_coordinator_spec(paths.clone());
+    assert_eq!(fake.started_specs()[0].cwd, home);
+    std::fs::write(home.join("mine.txt"), "keep me").unwrap();
+
+    h.send(Command::Project(ProjectCommand::SetWorkingDir {
+        id: dovetail_api::project::ProjectId("p".into()),
+        path: Some(repo.clone()),
+    }));
+    h.wait_for("the new folder", |s| {
+        s.project
+            .as_ref()
+            .is_some_and(|p| p.working_dir.as_ref() == Some(&repo))
+    });
+    // The replayed session has exited after its turn: the fresh start waits for the next one.
+    prompt(&h, "again");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fake.started_specs().len() < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the coordinator was not restarted"
+        );
+        h.drain(Duration::from_millis(20));
+    }
+    let again = fake.started_specs()[1].clone();
+    assert!(!again.resume, "a fresh session in the new folder");
+    assert_eq!(again.cwd, repo);
+    assert!(again.add_dirs.is_empty(), "{:?}", again.add_dirs);
+    wait_sent_containing(&fake, "working directory changed from");
+    h.wait_for("the activity note naming the old folder", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.contains(&home.display().to_string()) && a.text.contains("untouched"))
+    });
+    assert_eq!(
+        h.snap.project.as_ref().and_then(|p| p.working_dir.clone()),
+        Some(repo.clone())
+    );
+
+    let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert_eq!(exclude.matches(".dovetail/").count(), 1, "{exclude}");
+    assert_eq!(
+        std::fs::read_to_string(repo.join(".gitignore")).unwrap(),
+        "target/\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("mine.txt")).unwrap(),
+        "keep me"
+    );
+    h.quit();
+}
+
+/// A folder that does not exist yet is created; one another project has is refused, naming it.
+#[test]
+fn set_working_dir_creates_a_new_folder_and_refuses_another_projects() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (paths, _repos) = registered_project(dir.path(), &["api"]);
+    let taken = dir.path().join("Taken");
+    std::fs::create_dir_all(&taken).unwrap();
+    let db = dovetail_core::db::Db::open(&paths, None).expect("registry");
+    db.create_project(
+        "q".into(),
+        "other".into(),
+        None,
+        Some(taken.canonicalize().unwrap()),
+        None,
+    )
+    .wait()
+    .expect("q");
+    drop(db);
+    let mut h = Harness::start_on(fixture("plain_turn"), paths);
+    let p = dovetail_api::project::ProjectId("p".into());
+
+    h.send(Command::Project(ProjectCommand::SetWorkingDir {
+        id: p.clone(),
+        path: Some(taken.clone()),
+    }));
+    h.drain(Duration::from_millis(300));
+    assert!(
+        h.failures
+            .iter()
+            .any(|f| f.contains("already the working directory of project q")),
+        "{:?}",
+        h.failures
+    );
+
+    let fresh = dir.path().join("Brand/new");
+    h.send(Command::Project(ProjectCommand::SetWorkingDir {
+        id: p,
+        path: Some(fresh.clone()),
+    }));
+    h.wait_for("the new folder", |s| {
+        s.project
+            .as_ref()
+            .and_then(|p| p.working_dir.as_ref())
+            .is_some_and(|d| d.ends_with("Brand/new"))
+    });
+    assert!(fresh.is_dir());
+    h.quit();
+}
+
+/// ADR 0031 §5: a working directory removed outside Dovetail is never recreated empty; the
+/// coordinator does not start and the user is told.
+#[test]
+fn a_vanished_working_dir_stops_the_coordinator_from_starting() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let wd = dir.path().join("Gone");
+    let (paths, _repos) = registered_project_in(dir.path(), &["api"], &wd);
+    std::fs::remove_dir(&wd).unwrap();
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_on(fake.clone(), paths);
+    prompt(&h, "hello");
+    h.drain(Duration::from_millis(300));
+    assert!(
+        h.failures.iter().any(|f| f.contains("does not exist")),
+        "{:?}",
+        h.failures
+    );
+    assert!(fake.started_specs().is_empty());
+    assert!(!wd.exists());
+    h.quit();
+}
+
+/// ADR 0031 amendment (transitional): a working directory without git and no repos is not a
+/// research project; its slices run in the folder itself, without a worktree.
+#[test]
+fn a_non_git_working_dir_project_runs_slices_in_the_folder() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = test_paths(dir.path());
+    let wd = dir.path().join("helix");
+    std::fs::create_dir_all(&wd).unwrap();
+    let wd = wd.canonicalize().unwrap();
+    let db = dovetail_core::db::Db::open(&paths, None).expect("registry");
+    let project = db
+        .create_project("p".into(), "helix".into(), None, Some(wd.clone()), None)
+        .wait()
+        .expect("project");
+    drop(db);
+    assert!(!project.is_research());
+    PROJECT.with(|p| *p.borrow_mut() = Some(project));
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_on(fake.clone(), paths);
+    assert_eq!(
+        h.snap.project.as_ref().map(|p| p.kind),
+        Some(dovetail_api::project::ProjectKind::Code)
+    );
+    h.send(Command::Agent(AgentCommand::NewSlice {
+        task: None,
+        name: "ui".into(),
+        brief: "go".into(),
+        repo: None,
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fake.started_specs().is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the slice never started: {:?}",
+            h.failures
+        );
+        h.drain(Duration::from_millis(20));
+    }
+    let spec = fake.started_specs()[0].clone();
+    assert_eq!(spec.cwd, wd);
+    assert_eq!(spec.claude.worktree, None);
+    h.quit();
+}
+
+/// ADR 0031 §5: a working directory set while the coordinator works restarts it once its turn
+/// ends, as a fresh session in the new folder seeded with the open tasks.
+#[test]
+fn a_working_dir_set_mid_turn_restarts_the_coordinator_fresh_after_its_turn() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (paths, repos) = registered_project(dir.path(), &["api"]);
+    let fake = fixture("plain_turn").with_options(ReplayOptions {
+        pause_before: vec![4],
+        ..ReplayOptions::default()
+    });
+    let mut h = Harness::start_on(fake.clone(), paths.clone());
+    prompt(&h, "hello");
+    h.wait_for("the reply", replied);
+    let wd = dir.path().canonicalize().unwrap().join("Notes");
+    h.send(Command::Project(ProjectCommand::SetWorkingDir {
+        id: dovetail_api::project::ProjectId("p".into()),
+        path: Some(wd.clone()),
+    }));
+    h.wait_for("the new folder", |s| {
+        s.project
+            .as_ref()
+            .is_some_and(|p| p.working_dir.as_ref() == Some(&wd))
+    });
+    // Working: not stopped yet.
+    h.drain(Duration::from_millis(100));
+    assert!(!fake.sent().iter().any(|s| matches!(s, Sent::Shutdown(_))));
+
+    fake.resume();
+    wait_sent_shutdown(&fake);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fake.started_specs().len() < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the coordinator was not restarted"
+        );
+        h.drain(Duration::from_millis(20));
+    }
+    let again = fake.started_specs()[1].clone();
+    assert!(!again.resume, "a fresh session");
+    assert_eq!(again.cwd, wd);
+    assert_eq!(again.add_dirs, repos);
+    wait_sent_containing(&fake, "working directory changed from");
+    h.quit();
 }

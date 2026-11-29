@@ -40,7 +40,7 @@ fn start(fake: &FakeDriver, paths: &Paths, repo: &Path) -> Harness {
     Harness::start_project(
         fake.clone(),
         paths.clone(),
-        Project::with_repo("p", "work", repo.to_path_buf(), None),
+        Project::with_repo("p", "work", repo.to_path_buf(), repo.join(".git")),
     )
 }
 

@@ -67,27 +67,44 @@ impl ProjectState {
     }
 
     /// The folders attached to the coordinator with `--add-dir`: every repo of a registered
-    /// project, none for an unregistered folder (it runs in it).
-    pub(crate) fn attached(&self) -> Vec<PathBuf> {
+    /// project that is not equal to or inside the coordinator's folder (ADR 0031), none for an
+    /// unregistered folder (it runs in it).
+    pub(crate) fn attached(&self, paths: &Paths) -> Vec<PathBuf> {
+        let home = self.coordinator_folder(paths);
+        let home_canon = home.canonicalize().unwrap_or(home);
         self.registered()
-            .map(|p| p.repos.iter().map(|r| r.path.clone()).collect())
+            .map(|p| {
+                p.repos
+                    .iter()
+                    .filter(|r| {
+                        let repo_canon = r.path.canonicalize().unwrap_or_else(|_| r.path.clone());
+                        !repo_canon.starts_with(&home_canon)
+                    })
+                    .map(|r| r.path.clone())
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
     /// The repo `id`, or with `None` the first one. An unregistered folder is its own one repo
-    /// (id 0, never stored).
+    /// (id 0, never stored), as is a registered working directory with no repos.
     pub(crate) fn repo(&self, id: Option<RepoId>) -> Option<Repo> {
         match self {
             ProjectState::Registered(p) => match id {
                 Some(id) => p.repo(id),
                 None => p.first_repo(),
             }
-            .cloned(),
-            ProjectState::Unregistered { candidate, .. } => Some(Repo {
-                id: RepoId(0),
-                name: candidate.slug(),
-                path: candidate.repo_path.clone(),
-                git_common_dir: candidate.git_common_dir.clone(),
+            .cloned()
+            .or_else(|| p.folder_repo()),
+            ProjectState::Unregistered { candidate, .. } => Some(match &candidate.git_common_dir {
+                Some(git_common_dir) => Repo {
+                    id: RepoId(0),
+                    name: candidate.slug(),
+                    path: candidate.repo_path.clone(),
+                    git_common_dir: git_common_dir.clone(),
+                },
+                // Transitional, as a registered folder project's (`Project::folder_repo`).
+                None => Repo::folder(candidate.slug(), candidate.repo_path.clone()),
             }),
         }
     }
@@ -95,7 +112,10 @@ impl ProjectState {
     /// Every repo: a registered project's, or the unregistered folder as its one repo.
     pub(crate) fn repos(&self) -> Vec<Repo> {
         match self {
-            ProjectState::Registered(p) => p.repos.clone(),
+            ProjectState::Registered(p) => match p.folder_repo() {
+                Some(folder) => vec![folder],
+                None => p.repos.clone(),
+            },
             ProjectState::Unregistered { .. } => self.repo(None).into_iter().collect(),
         }
     }
@@ -193,13 +213,14 @@ impl Core {
             summary,
         )));
         if is_open {
-            self.open_project_changed(project);
+            self.open_project_changed(project).await;
         }
     }
 
     /// The open project changed in the registry: its account takes effect at each session's
-    /// next start, and its repos at the coordinator's (ADR 0021 point 4).
-    fn open_project_changed(&mut self, new: Project) {
+    /// next start, its repos at the coordinator's (ADR 0021 point 4), and a `working_dir` change
+    /// restarts the coordinator in the new folder and rebuilds research files (ADR 0031).
+    async fn open_project_changed(&mut self, new: Project) {
         let Some(old) = self.tracking.project.registered().cloned() else {
             return;
         };
@@ -220,6 +241,23 @@ impl Core {
                     new.account.as_deref().unwrap_or("the default account")
                 ),
             );
+        }
+        let working_dir_changed = old.working_dir != new.working_dir;
+        if working_dir_changed {
+            let old_dir = old.home(&self.paths);
+            let new_dir = new.home(&self.paths);
+            self.activity(
+                ActivityKind::Lifecycle,
+                None,
+                format!(
+                    "working directory changed to {}; files in {} were left untouched",
+                    new_dir.display(),
+                    old_dir.display()
+                ),
+            );
+            self.rebuild_research_files().await;
+            self.restart_for_working_dir(&old_dir, &new_dir).await;
+            self.send_snapshot(false).await;
         }
         let mut lines = Vec::new();
         for repo in new.repos.iter().filter(|r| old.repo(r.id).is_none()) {
@@ -269,9 +307,11 @@ impl Core {
         }
     }
 
-    /// The coordinator's turn ended: a pending reattach stops it now.
+    /// The coordinator's turn ended: a pending reattach or fresh restart stops it now.
     pub(crate) fn reattach_after_turn(&mut self) {
-        if self.tracking.reattach.is_none() || self.quitting.is_some() {
+        if (self.tracking.reattach.is_none() && self.agents.pending_fresh.is_none())
+            || self.quitting.is_some()
+        {
             return;
         }
         let id = AgentId(crate::engine::COORDINATOR.into());
@@ -334,7 +374,11 @@ impl Core {
             return self.fail(format!("{} is already open", id.0));
         }
         match self.db.get_project(id.0.clone()).await {
-            Ok(Some(_)) => {}
+            Ok(Some(project)) => {
+                if let Err(e) = crate::projects::check_working_dir(&project) {
+                    return self.fail(e.to_string());
+                }
+            }
             Ok(None) => {
                 return self.fail(crate::projects::ProjectError::UnknownId(id.0).to_string());
             }
@@ -370,14 +414,24 @@ impl Core {
             ProjectState::Registered(p) => return Ok((p.clone(), None)),
             ProjectState::Unregistered { candidate, .. } => candidate.clone(),
         };
+        let working_dir = candidate
+            .git_common_dir
+            .is_none()
+            .then(|| candidate.repo_path.clone());
         let project = self
             .db
             .register_project(
                 candidate.slug(),
                 candidate.name.clone(),
+                working_dir,
                 candidate.new_repo(),
             )
             .await?;
+        if let Some(wd) = &project.working_dir
+            && let Err(e) = crate::projects::ensure_git_exclude(wd)
+        {
+            tracing::warn!(project = %project.id, "updating .git/info/exclude: {e}");
+        }
         self.db
             .persist_state(self.paths.state_db(&project.id))
             .await?;

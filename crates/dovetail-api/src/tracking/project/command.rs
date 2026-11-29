@@ -22,14 +22,18 @@ pub enum ProjectCommand {
         /// Display name; the id is its slug.
         name: String,
     },
-    /// Create a project (ADR 0021): a name, an optional account and an optional first repo.
-    /// Answered with [`super::ProjectEvent::Upserted`]. Home and the core both take it.
+    /// Create a project (ADR 0021): a name, an optional account, an optional working directory
+    /// (ADR 0031) and an optional first repo. Answered with [`super::ProjectEvent::Upserted`].
+    /// Home and the core both take it.
     Create {
         /// Display name; the id is its slug, numbered when taken.
         name: String,
         /// A profile name from `config.toml`; `None` for the default Claude home.
         #[serde(default)]
         account: Option<String>,
+        /// Optional custom working directory (ADR 0031); `None` uses Dovetail's internal `home/`.
+        #[serde(default)]
+        working_dir: Option<PathBuf>,
         /// A folder inside a git repo, added as its first repo.
         #[serde(default)]
         repo: Option<PathBuf>,
@@ -48,6 +52,14 @@ pub enum ProjectCommand {
         id: ProjectId,
         /// A profile name from `config.toml`.
         account: Option<String>,
+    },
+    /// Set or clear a project's local working directory (ADR 0031). `None` resets to Dovetail's
+    /// internal `home/` folder.
+    SetWorkingDir {
+        /// The project.
+        id: ProjectId,
+        /// The new working directory, or `None` to clear.
+        path: Option<PathBuf>,
     },
     /// Add a repo to a project, by a path inside it. The open project's coordinator gets it at
     /// its next start, at once when it is idle.

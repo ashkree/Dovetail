@@ -127,11 +127,17 @@ fn open_project(paths: &Paths, id: &str) {
     let mut command =
         std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "dovetail".into()));
     command.args(args);
-    // A code project opens in its folder, as if `dovetail` had been run there.
+    // Open in the project's working directory (or first repo) when it exists on disk.
     let folder = Db::open(paths, None)
         .ok()
         .and_then(|db| db.get_project(id.to_owned()).wait().ok().flatten())
-        .and_then(|p| p.first_repo().map(|r| r.path.clone()));
+        .and_then(|p| {
+            p.working_dir.clone().filter(|d| d.exists()).or_else(|| {
+                p.first_repo()
+                    .map(|r| r.path.clone())
+                    .filter(|d| d.exists())
+            })
+        });
     if let Some(folder) = folder {
         command.current_dir(folder);
     }

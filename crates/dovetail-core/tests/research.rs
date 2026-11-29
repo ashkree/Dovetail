@@ -21,7 +21,7 @@ fn start(driver: &FakeDriver, paths: &Paths, repo: &Path) -> Harness {
     Harness::start_project(
         driver.clone(),
         paths.clone(),
-        Project::with_repo("p", "work", repo.to_path_buf(), None),
+        Project::with_repo("p", "work", repo.to_path_buf(), repo.join(".git")),
     )
 }
 
@@ -340,5 +340,51 @@ fn with_no_round_open_the_coordinators_subagents_are_not_filed_under_any_task() 
         dovetail_api::inbox::InboxKind::UnfiledFinding { .. }
     )));
     assert!(paths.data.join("projects/p/research/unfiled").exists());
+    app.quit();
+}
+
+/// ADR 0031 §5: a new working directory gets the research rebuilt from `state.db` under its
+/// `.dovetail/research/`; the old research folder is left where it was.
+#[test]
+fn a_new_working_dir_gets_the_research_rebuilt_and_the_old_files_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("work");
+    std::fs::create_dir_all(&repo).unwrap();
+    let paths = test_paths(dir.path());
+    // In the registry, so the working directory can be set on it.
+    let db = dovetail_core::db::Db::open(&paths, None).unwrap();
+    db.create_project(
+        "p".into(),
+        "work".into(),
+        None,
+        None,
+        Some(dovetail_core::db::NewRepo {
+            name: "work".into(),
+            path: repo.clone(),
+            git_common_dir: repo.join(".git"),
+        }),
+    )
+    .wait()
+    .unwrap();
+    drop(db);
+    let old = replay_round("research_round_foreground", &paths, &repo);
+    let before = files_under(&old);
+    assert_eq!(before.len(), 4, "{before:?}");
+
+    let mut app = start(&fixture("plain_turn"), &paths, &repo);
+    let wd = dir.path().canonicalize().unwrap().join("Notes");
+    app.send(Command::Project(
+        dovetail_api::project::ProjectCommand::SetWorkingDir {
+            id: dovetail_api::project::ProjectId("p".into()),
+            path: Some(wd.clone()),
+        },
+    ));
+    let new = wd.join(".dovetail/research/1-example-research");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while files_under(&new).len() < before.len() {
+        assert!(Instant::now() < deadline, "not rebuilt: {:?}", app.failures);
+        app.drain(Duration::from_millis(20));
+    }
+    assert_eq!(files_under(&old), before);
     app.quit();
 }
