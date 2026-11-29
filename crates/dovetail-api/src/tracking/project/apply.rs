@@ -15,6 +15,7 @@ pub(crate) fn apply(state: &mut Snapshot, event: ProjectEvent) {
         // Nothing to store: the UI acts on these as they pass through.
         ProjectEvent::Opening { .. }
         | ProjectEvent::RecipeStarted { .. }
-        | ProjectEvent::Moved { .. } => {}
+        | ProjectEvent::Moved { .. }
+        | ProjectEvent::LooksMoved { .. } => {}
     }
 }

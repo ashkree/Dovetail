@@ -63,6 +63,13 @@ thread_local! {
 }
 
 thread_local! {
+    /// Taken by the next `Harness::start` on this test's thread: what it resolves the folder to,
+    /// when a test needs something other than a registered project (ADR 0033: a moved repo).
+    pub static RESOLUTION: std::cell::RefCell<Option<Resolution>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// Taken by the next `Harness::start` on this test's thread: the project it opens, when a
     /// test registered its own (ADR 0021: several repos).
     pub static PROJECT: std::cell::RefCell<Option<Project>> = const { std::cell::RefCell::new(None) };
@@ -553,7 +560,9 @@ impl Harness {
         let project = PROJECT
             .with(|p| p.borrow_mut().take())
             .unwrap_or_else(|| Project::with_repo("p", "work", repo.clone(), git_common_dir));
-        let resolution = Resolution::Registered(project);
+        let resolution = RESOLUTION
+            .with(|r| r.borrow_mut().take())
+            .unwrap_or(Resolution::Registered(project));
         let options = CoreOptions {
             drivers,
             exe: PathBuf::from("/usr/bin/dovetail"),

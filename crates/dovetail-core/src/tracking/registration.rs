@@ -490,6 +490,33 @@ impl Core {
             .collect()
     }
 
+    /// Accepting [`ProjectEvent::LooksMoved`] (ADR 0033 point 2): re-points `repo` of the
+    /// registered project `project`, which this app does not have open, to `to`, the folder
+    /// this app is on, then opens the project the way the switcher does. Refused when another
+    /// Dovetail has the project open.
+    pub(crate) async fn adopt_moved(&mut self, project: ProjectId, repo: String, to: PathBuf) {
+        if self.tracking.project.registered().is_some() {
+            return self.fail("this folder is a project already: use :project move");
+        }
+        let socket = self.paths.socket(&project.0);
+        if crate::app::upgrade::answering_sockets(&self.paths.runtime).contains(&socket) {
+            return self.fail(relocate::RelocateError::OpenElsewhere(project.0).to_string());
+        }
+        let paths = self.paths.clone();
+        let id = project.0.clone();
+        let moved =
+            tokio::task::spawn_blocking(move || relocate::adopt_moved(&paths, &id, &repo, &to))
+                .await;
+        match moved {
+            Ok(Ok(report)) => {
+                self.activity(ActivityKind::Lifecycle, None, report.summary());
+                self.open_other_project(project).await;
+            }
+            Ok(Err(e)) => self.fail(e.to_string()),
+            Err(e) => self.fail(format!("the move did not run: {e}")),
+        }
+    }
+
     /// Removes the symlink a move left at a repo's old path, after checking it is one.
     pub(crate) async fn remove_old_link(&mut self, path: PathBuf) {
         let db = self.db.clone();

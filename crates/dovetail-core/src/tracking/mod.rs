@@ -54,6 +54,17 @@ pub(crate) struct TrackingState {
     pub(crate) moving: Option<registration::PendingMove>,
     /// Numbers repo moves, so a late timer finds no move to finish.
     pub(crate) move_token: u64,
+    /// What startup found out about the folder besides it being unregistered (ADR 0033 point 2).
+    pub(crate) detected: Option<Detected>,
+}
+
+/// A repo registered elsewhere that the unregistered folder looks like, moved.
+#[derive(Debug, Clone)]
+pub(crate) enum Detected {
+    /// One project: the UI is asked ([`ProjectEvent::LooksMoved`]).
+    Moved(ProjectEvent),
+    /// Several: a startup warning names them.
+    Ambiguous(String),
 }
 
 impl TrackingState {
@@ -66,6 +77,7 @@ impl TrackingState {
             reattach: None,
             moving: None,
             move_token: 0,
+            detected: None,
         }
     }
 }
@@ -110,6 +122,9 @@ impl Core {
                 to,
                 force,
             } => self.move_repo(project, repo, to, force).await,
+            ProjectCommand::AdoptMoved { project, repo, to } => {
+                self.adopt_moved(project, repo, to).await;
+            }
             ProjectCommand::RemoveOldLink { path } => self.remove_old_link(path).await,
             ProjectCommand::SetRecipeProfile { project, profile } => {
                 self.set_recipe_profile(project, profile);

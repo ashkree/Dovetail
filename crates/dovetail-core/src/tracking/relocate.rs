@@ -112,6 +112,9 @@ pub enum RelocateError {
     /// A turn is running in sessions the move would change.
     #[error("a turn is running ({0}): wait for it or interrupt it, then move again")]
     Busy(String),
+    /// Another Dovetail has the project open.
+    #[error("close Dovetail in {0} first: it holds the sessions the move would change")]
+    OpenElsewhere(String),
     /// Only the open project is moved from the app.
     #[error(
         "{0} is not the open project: move it from its own Dovetail, or close that and run \
@@ -472,8 +475,89 @@ fn pick_repo<'a>(project: &'a Project, name: Option<&str>) -> Result<&'a Repo, R
     }
 }
 
+/// A registered repo that the folder at a new path looks like, moved there (ADR 0033 point 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedMatch {
+    /// The project it belongs to.
+    pub project: Project,
+    /// The registered repo.
+    pub repo: Repo,
+    /// Where the registry has it.
+    pub old_path: PathBuf,
+}
+
+/// The registered repos that the repo at `to` (canonical, with fingerprint `print`) is a moved
+/// copy of: a shared root commit or remote, and a stored path that no longer holds the repo
+/// (gone, another repo, or a symlink to `to`). A clone, whose original is still in place, is
+/// never one; neither is a repo stored without a fingerprint. The same stale check as
+/// [`plan_move`]. Runs git: call it off the core loop.
+pub fn find_moved(projects: &[Project], to: &Path, print: &Fingerprint) -> Vec<MovedMatch> {
+    let mut found = Vec::new();
+    for project in projects {
+        for repo in project.repos.iter().filter(|r| !r.is_folder()) {
+            let Some(stored) = &repo.fingerprint else {
+                continue;
+            };
+            if !stored.matches(print) {
+                continue;
+            }
+            if old_path_state(repo, to, print).is_ok() {
+                found.push(MovedMatch {
+                    project: project.clone(),
+                    repo: repo.clone(),
+                    old_path: repo.path.clone(),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// Moves `project`'s repo `repo` to `to` for a project nobody has open (the app is on `to`, an
+/// unregistered folder: [`dovetail_api::project::ProjectCommand::AdoptMoved`]). Opens the
+/// project's own database, plans and applies the move, and records the Activity note there.
+/// The caller has checked that no other Dovetail has the project open.
+pub fn adopt_moved(
+    paths: &Paths,
+    project: &str,
+    repo: &str,
+    to: &Path,
+) -> Result<MoveReport, RelocateError> {
+    let db = Db::open(paths, Some(project))?;
+    let found = db
+        .get_project(project.to_owned())
+        .wait()?
+        .ok_or_else(|| ProjectError::UnknownId(project.to_owned()))?;
+    let agents = db.load_agents().wait()?;
+    let plan = plan_move(&db, paths, &found, &agents, Some(repo), to, false)?;
+    let report = apply_move(&db, paths, &plan)?;
+    record(&db, &report)?;
+    Ok(report)
+}
+
+/// Posts the move's Activity note in the project's history.
+pub fn record(db: &Db, report: &MoveReport) -> Result<(), RelocateError> {
+    let id = db.max_ids().wait()?.activity + 1;
+    let at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    db.add_activity(dovetail_api::activity::ActivityItem {
+        id,
+        at_ms,
+        agent: None,
+        kind: dovetail_api::activity::ActivityKind::Lifecycle,
+        text: report.summary(),
+    })
+    .wait()?;
+    Ok(())
+}
+
 /// What the stored path holds now; [`RelocateError::NotMoved`] when it is still the repo.
-fn old_path_state(stored: &Repo, to: &Path, print: &Fingerprint) -> Result<OldPath, RelocateError> {
+pub(crate) fn old_path_state(
+    stored: &Repo,
+    to: &Path,
+    print: &Fingerprint,
+) -> Result<OldPath, RelocateError> {
     let old = &stored.path;
     let meta = match fs::symlink_metadata(old) {
         Ok(meta) => meta,
@@ -748,4 +832,98 @@ pub fn remove_old_link(db: &Db, path: &Path) -> Result<(), RelocateError> {
         path: path.to_owned(),
         source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn print(root: &str) -> Fingerprint {
+        Fingerprint {
+            root_commits: vec![root.into()],
+            remotes: Vec::new(),
+        }
+    }
+
+    fn project(id: &str, path: &Path, fp: Option<Fingerprint>) -> Project {
+        let mut p = Project::with_repo(id, id, path.to_owned(), path.join(".git"));
+        p.repos[0].fingerprint = fp;
+        p
+    }
+
+    fn init(dir: &Path) {
+        std::fs::create_dir_all(dir).unwrap();
+        let ok = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+    }
+
+    #[test]
+    fn one_match_when_the_old_path_is_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let to = tmp.path().join("new");
+        let projects = [
+            project("a", &tmp.path().join("gone"), Some(print("r1"))),
+            project("b", &tmp.path().join("gone2"), Some(print("r2"))),
+        ];
+        let found = find_moved(&projects, &to, &print("r1"));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].project.id, "a");
+        assert_eq!(found[0].old_path, tmp.path().join("gone"));
+    }
+
+    #[test]
+    fn two_matches_are_both_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let projects = [
+            project("a", &tmp.path().join("g1"), Some(print("r1"))),
+            project("b", &tmp.path().join("g2"), Some(print("r1"))),
+        ];
+        assert_eq!(
+            find_moved(&projects, &tmp.path().join("n"), &print("r1")).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn no_fingerprint_no_match() {
+        let tmp = tempfile::tempdir().unwrap();
+        let projects = [project("a", &tmp.path().join("g"), None)];
+        assert!(find_moved(&projects, &tmp.path().join("n"), &print("r1")).is_empty());
+    }
+
+    #[test]
+    fn a_folder_without_the_repo_or_with_another_repo_is_stale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plain = tmp.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        let other = tmp.path().join("other");
+        init(&other);
+        let fp = Some(print("r1"));
+        let mut foreign = project("other", &other, fp.clone());
+        foreign.repos[0].git_common_dir = tmp.path().join("elsewhere/.git");
+        let projects = [project("plain", &plain, fp), foreign];
+        // `other` holds a different repo (not the stored git dir, no shared root); `plain`
+        // holds no repo.
+        assert_eq!(
+            find_moved(&projects, &tmp.path().join("new"), &print("r1")).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_symlink_to_the_new_path_counts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let to = tmp.path().join("new");
+        std::fs::create_dir_all(&to).unwrap();
+        let to = to.canonicalize().unwrap();
+        let old = tmp.path().join("old");
+        std::os::unix::fs::symlink(&to, &old).unwrap();
+        let projects = [project("a", &old, Some(print("r1")))];
+        assert_eq!(find_moved(&projects, &to, &print("r1")).len(), 1);
+    }
 }

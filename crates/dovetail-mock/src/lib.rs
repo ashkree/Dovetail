@@ -716,6 +716,9 @@ impl MockCore {
             Command::Project(ProjectCommand::RemoveOldLink { .. }) => {
                 self.fail("the mock touches no files".into())
             }
+            Command::Project(ProjectCommand::AdoptMoved { .. }) => {
+                self.fail("the mock does not switch projects; the real app restarts on it".into())
+            }
             Command::Project(ProjectCommand::Open { .. }) => {
                 self.fail("the mock does not switch projects; the real app restarts on it".into())
             }

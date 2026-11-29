@@ -8,9 +8,8 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use dovetail_api::activity::{ActivityItem, ActivityKind};
 use dovetail_core::app::upgrade::answering_sockets;
-use dovetail_core::relocate::{self, MoveReport};
+use dovetail_core::relocate;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
 use dovetail_core::tracking::projects;
@@ -84,7 +83,7 @@ fn move_repo(args: MoveArgs) -> Result<()> {
         return Ok(());
     }
     let report = relocate::apply_move(&db, &paths, &plan)?;
-    note(&db, &report)?;
+    relocate::record(&db, &report)?;
     println!("{}", report.summary());
     if let Some(link) = &report.old_link {
         let remove = args.remove_link
@@ -100,23 +99,6 @@ fn move_repo(args: MoveArgs) -> Result<()> {
             );
         }
     }
-    Ok(())
-}
-
-/// The move's Activity note, in the project's history.
-fn note(db: &Db, report: &MoveReport) -> Result<()> {
-    let id = db.max_ids().wait()?.activity + 1;
-    let at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
-    db.add_activity(ActivityItem {
-        id,
-        at_ms,
-        agent: None,
-        kind: ActivityKind::Lifecycle,
-        text: report.summary(),
-    })
-    .wait()?;
     Ok(())
 }
 

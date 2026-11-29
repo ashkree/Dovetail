@@ -453,3 +453,45 @@ fn a_moved_repo_with_a_symlink_left_asks_to_remove_it() {
     );
     assert!(!screen(&mut app).contains("Remove the symlink"));
 }
+
+fn looks_moved() -> ServerMsg {
+    ServerMsg::Event {
+        seq: 1,
+        event: Event::Project(ProjectEvent::LooksMoved {
+            project: ProjectId("business".into()),
+            project_name: "Business".into(),
+            repo: "api".into(),
+            old_path: "/old/api".into(),
+            path: "/new/api".into(),
+        }),
+    }
+}
+
+/// A folder that looks like a moved repo asks; `y` sends `AdoptMoved`, `n` and other keys
+/// send nothing.
+#[test]
+fn a_folder_that_looks_like_a_moved_repo_asks_before_updating_its_location() {
+    let mut app = app_with(with_projects(false));
+    app.on_server(looks_moved());
+    let shown = screen(&mut app);
+    assert!(
+        shown.contains("This looks like Business, moved from /old/api. Update its location?"),
+        "{shown}"
+    );
+    assert!(shown.contains("(y/n)"), "{shown}");
+    app.on_key(key('y'), 90);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::AdoptMoved {
+            project: ProjectId("business".into()),
+            repo: "api".into(),
+            to: "/new/api".into(),
+        })]
+    );
+
+    let mut app = app_with(with_projects(false));
+    app.on_server(looks_moved());
+    app.on_key(key('n'), 90);
+    assert!(app.take_commands().is_empty());
+    assert!(!screen(&mut app).contains("This looks like"));
+}

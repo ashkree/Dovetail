@@ -563,6 +563,22 @@ impl App {
                     }) => Some((summary.clone(), old_link.clone())),
                     _ => None,
                 };
+                let looks_moved = match &event {
+                    Event::Project(ProjectEvent::LooksMoved {
+                        project,
+                        project_name,
+                        repo,
+                        old_path,
+                        path,
+                    }) => Some((
+                        project.clone(),
+                        project_name.clone(),
+                        repo.clone(),
+                        old_path.clone(),
+                        path.clone(),
+                    )),
+                    _ => None,
+                };
                 // Every agent is idle and the user said so (ADR 0014): quit without asking, so
                 // the binary can swap the new build in and start it.
                 // Likewise when the user picked another project (B24) and said yes.
@@ -596,6 +612,9 @@ impl App {
                         }
                         if let Some((project, name, path, profiles)) = recipe {
                             self.offer_profile(project, &name, path, &profiles);
+                        }
+                        if let Some((project, name, repo, old_path, path)) = looks_moved {
+                            self.offer_adopt_moved(project, &name, repo, old_path, path);
                         }
                         if let Some((summary, old_link)) = moved {
                             self.repo_moved(summary, old_link);

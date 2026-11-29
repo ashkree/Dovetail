@@ -52,6 +52,13 @@ fn passthrough_events() -> Vec<Event> {
             summary: "moved shop-api from /code/shop-api to /home/user/Work/Shop/api".into(),
             old_link: Some("/code/shop-api".into()),
         }),
+        Event::Project(ProjectEvent::LooksMoved {
+            project: ProjectId("shop".into()),
+            project_name: "Shop".into(),
+            repo: "shop-api".into(),
+            old_path: "/code/shop-api".into(),
+            path: "/home/user/Work/Shop/api".into(),
+        }),
     ]
 }
 
@@ -156,6 +163,11 @@ fn project_commands_and_events_roundtrip() {
             repo: Some("shop-api".into()),
             to: "~/Work/Shop/api".into(),
             force: false,
+        }),
+        Command::Project(ProjectCommand::AdoptMoved {
+            project: ProjectId("shop".into()),
+            repo: "shop-api".into(),
+            to: "/home/user/Work/Shop/api".into(),
         }),
         Command::Project(ProjectCommand::RemoveOldLink {
             path: "/code/shop-api".into(),

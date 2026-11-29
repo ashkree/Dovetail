@@ -164,6 +164,31 @@ impl App {
         }));
     }
 
+    /// The folder this app opened on looks like a registered repo that was moved here (ADR 0033
+    /// point 2): asks whether to re-point it. `y` has the core do the move and open the project;
+    /// `n` leaves the folder as it is, not a project yet.
+    pub(super) fn offer_adopt_moved(
+        &mut self,
+        project: ProjectId,
+        name: &str,
+        repo: String,
+        old_path: PathBuf,
+        path: PathBuf,
+    ) {
+        self.confirm = Some(Confirm {
+            prompt: format!(
+                "This looks like {name}, moved from {}. Update its location?",
+                old_path.display()
+            ),
+            then: Then::Commands(vec![Command::Project(ProjectCommand::AdoptMoved {
+                project,
+                repo,
+                to: path,
+            })]),
+            otherwise: None,
+        });
+    }
+
     /// A repo was moved: say what was done, and when its old path is a symlink to the new one,
     /// ask whether to remove it.
     pub(super) fn repo_moved(&mut self, summary: String, old_link: Option<PathBuf>) {

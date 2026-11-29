@@ -96,6 +96,19 @@ pub enum ProjectCommand {
         #[serde(default)]
         force: bool,
     },
+    /// Accept [`super::ProjectEvent::LooksMoved`]: re-point `repo` of the registered, not open
+    /// project `project` to `to` (the folder this app is open on), as [`Self::MoveRepo`] does
+    /// for the open one, then switch into the project as [`Self::Open`] does. Valid only while
+    /// the app is on an unregistered folder. Refused while another Dovetail has the project
+    /// open. Answered with [`super::ProjectEvent::Opening`].
+    AdoptMoved {
+        /// The project.
+        project: ProjectId,
+        /// The repo's name.
+        repo: String,
+        /// Where the repo is now.
+        to: PathBuf,
+    },
     /// Remove the symlink left at a moved repo's old path ([`super::ProjectEvent::Moved`]'s
     /// `old_link`). Refused unless `path` is a symlink that resolves to a registered repo; a real
     /// folder is never touched.
