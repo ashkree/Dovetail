@@ -93,6 +93,17 @@ impl App {
         self.chat_target()
     }
 
+    /// The worktree path of the slice in focus ([`focused_agent`](Self::focused_agent): the tree
+    /// row, the open conversation or the selected inbox item); `None` for anything that is not a
+    /// slice with a worktree.
+    pub(super) fn focused_slice_worktree(&self) -> Option<std::path::PathBuf> {
+        let id = self.focused_agent()?;
+        let agent = self.snap.agents.iter().find(|a| a.id == id)?;
+        (agent.kind == AgentKind::Slice)
+            .then(|| agent.worktree.as_ref().map(|w| w.path.clone()))
+            .flatten()
+    }
+
     pub(super) fn start_chat(&mut self, agent: AgentId) {
         // In the side panel, the panel's own chat bar: the main region stays as it is.
         if self.chats_in_panel(&agent) {
@@ -141,11 +152,6 @@ impl App {
                 .current(&self.snap)
                 .and_then(|item| task_of(&item.agent)),
             BufferKind::Board => self.buffers.board.selected_task(&self.snap),
-            BufferKind::Worktrees => self
-                .buffers
-                .worktrees
-                .selected_agent(&self.snap)
-                .and_then(|id| task_of(&id)),
             BufferKind::Library => self.buffers.library.selected_task(),
             BufferKind::Reader | BufferKind::Ask => self.buffers.reader.task(),
             // Side chats have no task.

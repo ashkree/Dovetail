@@ -5,7 +5,6 @@ mod support;
 
 use std::time::Duration;
 
-use dovetail_api::{Command, code::worktree::WorktreeCommand};
 use dovetail_tui::App;
 use dovetail_tui::event_loop::next_wake;
 use dovetail_tui::keymap::help::which_key;
@@ -142,9 +141,9 @@ fn keys_opens_the_picker_and_filters_by_what_you_type() {
     run_command(&mut app, "keys");
     let all = render(&mut app, 120, 34);
     assert!(all.contains("Keys"), "{all}");
-    type_keys(&mut app, "worktrees");
+    type_keys(&mut app, "worktree");
     let filtered = render(&mut app, 120, 34);
-    assert!(filtered.contains("worktrees"), "{filtered}");
+    assert!(filtered.contains("worktree"), "{filtered}");
     insta::assert_snapshot!(filtered);
 }
 
@@ -152,14 +151,10 @@ fn keys_opens_the_picker_and_filters_by_what_you_type() {
 fn choosing_a_runnable_entry_runs_it() {
     let mut app = app_with(world());
     run_command(&mut app, "keys");
-    type_keys(&mut app, "ShowWorktrees");
+    type_keys(&mut app, "OpenSliceWorktree");
     app.on_key(enter(), 2_000);
-    assert!(
-        app.take_commands()
-            .iter()
-            .any(|c| matches!(c, Command::Worktree(WorktreeCommand::Refresh))),
-        "the worktree view opened"
-    );
+    // The coordinator is in focus, so the action runs and says there is no slice worktree.
+    assert_eq!(app.note(), Some("no slice worktree here"));
 }
 
 #[test]

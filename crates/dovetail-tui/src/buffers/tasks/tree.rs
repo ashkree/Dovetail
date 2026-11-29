@@ -142,6 +142,17 @@ impl TreeBuffer {
     }
 
     /// The selected row's key, falling back to the row nearest the old position.
+    /// The worktree of the selected row when it is a slice's.
+    fn selected_slice_worktree(&self, cx: &ViewCx) -> Option<std::path::PathBuf> {
+        let Some(RowKey::Agent(id)) = self.selected_key(cx) else {
+            return None;
+        };
+        let agent = cx.snap.agents.iter().find(|a| a.id == id)?;
+        (agent.kind == AgentKind::Slice)
+            .then(|| agent.worktree.as_ref().map(|w| w.path.clone()))
+            .flatten()
+    }
+
     fn selected_key(&self, cx: &ViewCx) -> Option<RowKey> {
         let rows = self.rows(cx);
         self.resolve(&rows).map(|i| rows[i].key.clone())
@@ -814,6 +825,10 @@ impl Buffer for TreeBuffer {
                     }
                     RowKey::Branch(_) | RowKey::Todo(..) => {}
                 }
+            }
+            // On a slice's row the same key opens its worktree in the editor.
+            Action::TaskEditTitle if self.selected_slice_worktree(cx).is_some() => {
+                effects.extend(self.selected_slice_worktree(cx).map(Effect::OpenEditor));
             }
             Action::TaskEditTitle => self.task_action(cx, effects, |t| Effect::StartInput {
                 target: InputTarget::Title(t.id),

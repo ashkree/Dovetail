@@ -164,9 +164,6 @@ pub enum Action {
     ShowMessages,
     /// Show the board in the main region (or go back if it is showing).
     ShowBoard,
-    /// Show the worktree view in the main region and refresh its data (or go back if it is
-    /// showing).
-    ShowWorktrees,
     /// Return the main region to the conversation.
     BackToConversation,
     /// Open the Activity or message item's agent.
@@ -246,15 +243,11 @@ pub enum Action {
     BoardCardDown,
     /// Open the selected card's task detail.
     BoardOpen,
-    // --- worktree view ---
-    /// Open the selected worktree's slice conversation.
-    WorktreeOpen,
-    /// Open the selected worktree in the editor, with the UI suspended.
-    WorktreeEdit,
-    /// Copy the selected worktree's path to the clipboard.
-    WorktreeCopyPath,
-    /// Remove the selected worktree by archiving its slice; asks first if work is unsaved.
-    WorktreeRemove,
+    // --- slice worktree ---
+    /// Open the focused slice's worktree in the editor, with the UI suspended.
+    OpenSliceWorktree,
+    /// Copy the focused slice's worktree path to the clipboard.
+    CopySliceWorktreePath,
     // --- inbox ---
     /// Allow a permission request once.
     InboxAllow,
@@ -414,7 +407,6 @@ registry! {
     ShowActivity: Views, "activity feed";
     ShowMessages: Views, "message timeline";
     ShowBoard: Views, "task board";
-    ShowWorktrees: Views, "worktrees";
     BackToConversation: Views, "back to the conversation";
     FeedOpen: Views, "open the item's agent";
     NewSlice: Agents, "start a slice (name, then brief)";
@@ -436,7 +428,7 @@ registry! {
     ResearchPrev: Tasks, "previous research row";
     TreeOpen: Tasks, "open the agent or task";
     TreeToggleFold: Tasks, "fold or unfold";
-    TaskEditTitle: Tasks, "edit the task's title";
+    TaskEditTitle: Tasks, "edit the task's title (on a slice: open its worktree in the editor)";
     TaskCycleStatus: Tasks, "cycle status: todo, in progress, done";
     TaskCycleBucket: Tasks, "cycle bucket";
     TaskCyclePLevel: Tasks, "cycle P-level";
@@ -450,10 +442,8 @@ registry! {
     BoardCardUp: Tasks, "board: move the card up";
     BoardCardDown: Tasks, "board: move the card down";
     BoardOpen: Tasks, "board: open the card's task";
-    WorktreeOpen: Views, "worktrees: open the slice conversation";
-    WorktreeEdit: Views, "worktrees: open in the editor";
-    WorktreeCopyPath: Views, "worktrees: copy the path";
-    WorktreeRemove: Views, "worktrees: remove (archives the slice)";
+    OpenSliceWorktree: Agents, "open the slice's worktree in the editor";
+    CopySliceWorktreePath: Agents, "copy the slice's worktree path";
     InboxAllow: Inbox, "allow once";
     InboxAllowAlways: Inbox, "allow and add the offered rule";
     InboxDeny: Inbox, "deny";

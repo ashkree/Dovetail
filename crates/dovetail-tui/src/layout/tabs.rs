@@ -50,11 +50,6 @@ pub const TABS: &[Tab] = &[
         active: |v| !v.reading && v.main == BufferKind::Board,
     },
     Tab {
-        label: "worktrees",
-        action: Action::ShowWorktrees,
-        active: |v| !v.reading && v.main == BufferKind::Worktrees,
-    },
-    Tab {
         label: "research",
         action: Action::ListResearch,
         active: |v| !v.reading && v.research_list,

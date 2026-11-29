@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/m4.rs
 expression: "render(&mut app, 100, 24)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                  │
+│ ␣c session · ␣b board · ␣R research · ␣r reading                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ messages between agents ─────────────────────────────────┐┌ inbox ───────────────────────────────┐
 │ 10:07  slice-4 → coordinator  Understood; working on th… ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │

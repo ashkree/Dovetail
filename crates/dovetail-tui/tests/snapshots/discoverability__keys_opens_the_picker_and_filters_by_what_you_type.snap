@@ -3,18 +3,18 @@ source: crates/dovetail-tui/tests/discoverability.rs
 expression: filtered
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣b board · ␣g worktrees · ␣R research · ␣r reading                                                      │
+│ ␣c session · ␣b board · ␣R research · ␣r reading                                                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ┌ Keys ────────────────────────────────────────────┐┌ Keys ────────────────────────────────────────────────────────┐ │
-│ │› worktrees                                  6/121││ worktrees                                                    │ │
-│ │                                                  ││ Views                                                        │ │
-│ │▌▸ worktrees                         ␣g :worktrees││                                                              │ │
-│ │ · back to the conversation            Activity: ⎋││ here                                                         │ │
-│ │ · worktrees: open the slice conversa Worktrees: ⏎││   ␣g                                                         │ │
-│ │ · worktrees: open in the editor      Worktrees: e││   :worktrees                                                 │ │
-│ │ · worktrees: copy the path           Worktrees: c││                                                              │ │
-│ │ · worktrees: remove (archives the sl Worktrees: X││ Enter runs it                                                │ │
+│ │› worktree                                   3/117││ open the slice's worktree in the editor                      │ │
+│ │                                                  ││ Agents                                                       │ │
+│ │▌▸ open the slice's worktree in the edit :worktree││                                                              │ │
+│ │ ▸ copy the slice's worktree path y :worktree-path││ here                                                         │ │
+│ │ ▸ edit the task's title (on a slice: open its w e││   :worktree                                                  │ │
+│ │                                                  ││                                                              │ │
+│ │                                                  ││ Enter runs it                                                │ │
+│ │                                                  ││                                                              │ │
 │ │                                                  ││                                                              │ │
 │ │                                                  ││                                                              │─┘
 │ │                                                  ││                                                              │─┐

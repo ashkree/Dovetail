@@ -29,7 +29,7 @@ Dovetail keeps the parts that work (Claude Code itself, its native cross-session
 - **Two-tier inbox.** "Needs you" holds permission requests, questions, finished turns and errors. A separate Activity feed holds pushes, CI and messages between sessions.
 - **Quiet by default.** Sessions run in Claude Code's auto mode, where a classifier approves routine actions, so few requests reach you. Any agent can be switched to a stricter mode with one key.
 - **Inline approvals.** Answer the requests that do come up from the inbox with a single key, with the request's context shown alongside.
-- **Worktree view.** Every session's worktree in one list: branch, sync, changes, PR, setup and cleanup.
+- **Slice worktrees.** Each slice has its own git worktree. On a slice in the task tree, `e` opens it in your editor, `y` copies its path and `dd` archives the slice (the core removes the worktree, asking first if work is unpushed).
 - **Quick capture.** `<leader>t` (or `dovetail add [--project <id>]` from a shell) turns one line like `fix eval key leak !p1 @now #1231` into a task. Anything without an effort lands in the Unsorted effort, which the morning review sorts.
 - **Visual maps.** Ask an agent to explain code, structure, an outcome or an architecture, and it draws a map: parts, connections and plain-English descriptions, as a structure diagram or a swimlane of a business flow, with step-by-step guided flows. Maps show as a proper diagram right in kitty, navigable by keyboard and mouse in a dedicated map mode, with an outline beside it that also serves as the fallback in terminals without image support. Each map is saved with its task.
 - **Built for reading.** Conversations render in a centred column with real spacing, markdown styling plus a color for each kind of emphasis on soft off-white text, folded tool chatter and turn-by-turn navigation. In kitty, headings are drawn larger. Tables, code and diagrams never wrap: they scroll sideways. Your terminal's own background shows by default, with solid backgrounds on content panes as a toggle. Anything a terminal draws badly opens in a reader page in your browser.
@@ -55,7 +55,7 @@ Modal, neovim-style, no mouse required (the mouse works in map mode).
 | `<leader>ss` | Telescope-style agent switcher with a live conversation preview |
 | `<leader><Tab>` | Toggle between the current agent and the previous one |
 | `<leader>s…` | Sessions: new slice, take over, interrupt, cycle permission mode |
-| `<leader>b` / `<leader>g` / `<leader>z` | Board / worktree view / focus mode |
+| `<leader>b` / `<leader>z` | Board / focus mode |
 | `<leader>t` | Quick capture a task |
 | `<leader>/` | Search everything (v1.1) |
 | `<leader>v` | Enter map mode (full-screen map, mouse on) |
@@ -97,7 +97,7 @@ Claude Code sessions ──MCP tools──► MCP bridge (dovetail mcp, one per 
 
 ## Roadmap
 
-- **v1:** task tracker with a kanban board, P-levels, Now / Next / Later buckets and quick capture; agent tree with subagent progress; to-do items from Claude's native task list; headless sessions in auto mode with a per-agent mode switch; one worktree per slice with a worktree view; fixed layout and focus mode; Telescope-style session switcher; inbox with inline approvals; take-over; project persistence; memory caps and context fill per agent; readability theme; `core_ask_user` and `core_report_status`; role prompts for coordinator and slices
+- **v1:** task tracker with a kanban board, P-levels, Now / Next / Later buckets and quick capture; agent tree with subagent progress; to-do items from Claude's native task list; headless sessions in auto mode with a per-agent mode switch; one worktree per slice with its worktree opened from the tree; fixed layout and focus mode; Telescope-style session switcher; inbox with inline approvals; take-over; project persistence; memory caps and context fill per agent; readability theme; `core_ask_user` and `core_report_status`; role prompts for coordinator and slices
 - **v1.1:** **research first** (automatic capture of every research subagent's full output and the sources it read, rounds with a `brief.md`, cited reports, ideas and decisions as inbox proposals with evidence, reading mode, tangents, and tool suites; see `docs/research.md`), then daily review cycle, fresh starts with handoffs, side-chat helper for grilling, task notes and decision log, search across everything, map comments and Mermaid import, PR ownership tools, configurable keymap and theme, Dovetail plugin with skills for procedures
 - **v2** (`docs/design-v2.md`, ADR 0030), in order: terminal readability (centred column, larger headings in kitty, wide tables and code that scroll sideways, highlighted code) and a TUI design session; then efforts in the TUI (project → efforts → tasks → agents, one project chat with effort tags, an effort screen; buckets dropped); then one local page the core serves, a reader for long reports and diagrams and then canvases; then the daemon, `dovetail serve`, for remote attach over SSH and tmux
 - **Later:** automation rules, map versions and export, window splits, Visual mode, Lua configuration, idle reaping of slice sessions, checklists for background subagents, a neovim-based editor and file tree for reviewing agent work, automatic code maps
