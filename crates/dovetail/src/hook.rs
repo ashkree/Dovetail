@@ -6,8 +6,10 @@
 //! hook JSON on stdin: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `name`
 //! (subagents: `agent-<id>`, plus `prompt_id`; `cwd` is then the parent's worktree).
 //! Only `name` and `cwd` are used. On success it prints the worktree path on stdout (one line,
-//! nothing else) and exits 0. It is idempotent: it creates the worktree on branch
-//! `dovetail/<name>` from `cwd`'s `HEAD`, symlinks the recipe's paths, runs the recipe's setup
+//! nothing else) and exits 0; Claude Code runs the session in whatever path it prints. It is
+//! idempotent: it creates the worktree at `<main checkout>/.worktrees/<name>` (ADR 0034: anchored
+//! to the main checkout of `cwd`'s repo, so a subagent's never nests in its slice's; an
+//! unmigrated one is reused where it is) on branch `dovetail/<name>` from `cwd`'s `HEAD`, symlinks the recipe's paths, runs the recipe's setup
 //! (slices only, once; interrupted or failed setup runs again) and returns. Either way it records
 //! a `worktree::HookOutcome` in the setup state directory, which the core waits for before it
 //! sends a slice its first prompt. On failure it prints a message on stderr and exits non-zero;

@@ -12,6 +12,7 @@
 //!   id Dovetail picked on each per-turn `Init`; `agy` picks its own conversation id on its single
 //!   open-time `Init`, which `on_init` stores without marking a turn running).
 
+pub mod carry;
 pub(crate) mod context;
 pub mod drivers;
 pub mod error;

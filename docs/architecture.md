@@ -28,7 +28,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **Migration** | A numbered SQL file that moves a database one version forward. Never edited after release, never run backwards. | [`storage/migrations/`](../crates/dovetail-core/src/storage/migrations/) |
 | **`registry.db`** | One small database for the whole machine: the list of projects. | `~/.local/share/dovetail/registry.db` |
 | **`state.db`** | One database per project: tasks, agents, chat, inbox, research. | `~/.local/share/dovetail/projects/<id>/state.db` |
-| **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, outside the repo. | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
+| **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
 | **Hook** | A command Claude Code runs at a set moment. Dovetail's hook creates the worktree for Claude slices (`agy` slices create theirs in the core before launch). | [`hook.rs`](../crates/dovetail/src/hook.rs) |
 | **Recipe** | A per-project TOML file: how to set up a worktree, extra environment, which Claude profile. | [`settings/recipe.rs`](../crates/dovetail-core/src/settings/recipe.rs) |
 | **Inbox** | "Needs you": permission requests, questions, finished turns, errors. | [`activity/inbox.rs`](../crates/dovetail-core/src/activity/inbox.rs) |
@@ -68,7 +68,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver |
 | [`dovetail-mock`](../crates/dovetail-mock/src/lib.rs) | A pretend core with scripted data. Hands out the same `CoreLink`, so the UI cannot tell. | api |
 | [`dovetail-tui`](../crates/dovetail-tui/src/lib.rs) | The terminal UI. Keeps its own snapshot, draws it, sends commands. Must not depend on `dovetail-tools`. | api only |
-| [`dovetail`](../crates/dovetail/src/main.rs) | The binary. With no subcommand it wires core and TUI together. Subcommands: `mcp` (bridge), `hook` (worktree), `add`, `login`, `upgrade`. | all |
+| [`dovetail`](../crates/dovetail/src/main.rs) | The binary. With no subcommand it wires core and TUI together. Subcommands: `mcp` (bridge), `hook` (worktree), `add`, `login`, `upgrade`, `worktrees migrate` (one-off, ADR 0034). | all |
 
 Three rules hold the design together:
 
@@ -164,7 +164,9 @@ Two files. All access goes through the DB thread: callers use typed methods such
  │
  └── projects/<id>/
        ├── state.db                   one per project
-       ├── worktrees/<slice>/         slice checkouts
+       ├── worktrees/<slice>/         slice checkouts from before ADR 0034, until
+       │                              `dovetail worktrees migrate` moves them to
+       │                              <repo>/.worktrees/<slice>/
        ├── handoff.md                 the latest handoff, short-lived (ADR 0032)
        └── research/                  readable copies of findings
 ```

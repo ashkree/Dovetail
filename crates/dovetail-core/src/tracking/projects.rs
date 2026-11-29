@@ -364,9 +364,15 @@ pub fn has_git(dir: &Path) -> bool {
     identify(dir).is_ok()
 }
 
-/// If `dir` is inside a git repository, ensures `.dovetail/` is listed in `<git_common_dir>/info/exclude`
-/// idempotently without modifying `.gitignore` or any tracked file (ADR 0031).
-pub fn ensure_git_exclude(dir: &Path) -> Result<(), ProjectError> {
+/// The exclude entry for a working directory's `.dovetail/` folder (ADR 0031).
+pub const DOVETAIL_EXCLUDE: &str = ".dovetail/";
+/// The exclude entry for a repo's `.worktrees/` folder (ADR 0034).
+pub const WORKTREES_EXCLUDE: &str = ".worktrees/";
+
+/// If `dir` is inside a git repository, ensures `entry` (a folder, like [`DOVETAIL_EXCLUDE`]) is
+/// listed in `<git_common_dir>/info/exclude`, idempotently and without modifying `.gitignore` or
+/// any tracked file (ADR 0031, ADR 0034). The entry with or without its trailing `/` counts.
+pub fn ensure_git_exclude(dir: &Path, entry: &str) -> Result<(), ProjectError> {
     let identity = match identify(dir) {
         Ok(id) => id,
         Err(ProjectError::NotARepo(_)) => return Ok(()),
@@ -386,7 +392,7 @@ pub fn ensure_git_exclude(dir: &Path) -> Result<(), ProjectError> {
     };
     if existing
         .lines()
-        .any(|line| matches!(line.trim(), ".dovetail/" | ".dovetail"))
+        .any(|line| line.trim() == entry || line.trim() == entry.trim_end_matches('/'))
     {
         return Ok(());
     }
@@ -398,7 +404,8 @@ pub fn ensure_git_exclude(dir: &Path) -> Result<(), ProjectError> {
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
-    updated.push_str(".dovetail/\n");
+    updated.push_str(entry);
+    updated.push('\n');
     std::fs::write(&exclude, updated).map_err(|source| ProjectError::Io {
         path: exclude,
         source,
@@ -545,7 +552,7 @@ pub fn register(db: &Db, candidate: &Candidate) -> Result<Project, ProjectError>
         )
         .wait()?;
     if let Some(wd) = &project.working_dir {
-        ensure_git_exclude(wd)?;
+        ensure_git_exclude(wd, DOVETAIL_EXCLUDE)?;
     }
     Ok(project)
 }
@@ -637,7 +644,7 @@ mod tests {
         // Non-git folder is a no-op.
         let plain = dir.path().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
-        ensure_git_exclude(&plain).unwrap();
+        ensure_git_exclude(&plain, DOVETAIL_EXCLUDE).unwrap();
         assert!(!plain.join(".git").exists());
 
         // Git repo with a commit (required for worktree).
@@ -664,14 +671,14 @@ mod tests {
         if info_dir.exists() {
             std::fs::remove_dir_all(&info_dir).unwrap();
         }
-        ensure_git_exclude(&repo).unwrap();
+        ensure_git_exclude(&repo, DOVETAIL_EXCLUDE).unwrap();
         let exclude = info_dir.join("exclude");
         let first = std::fs::read_to_string(&exclude).unwrap();
         assert_eq!(first, ".dovetail/\n");
         assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "target/\n");
 
         // Idempotent on repeat call.
-        ensure_git_exclude(&repo).unwrap();
+        ensure_git_exclude(&repo, DOVETAIL_EXCLUDE).unwrap();
         assert_eq!(std::fs::read_to_string(&exclude).unwrap(), first);
 
         // Worktree writes to shared git_common_dir/info/exclude when cleared.
@@ -685,9 +692,17 @@ mod tests {
             .success();
         assert!(ok, "git worktree add");
         std::fs::write(&exclude, "# existing\n").unwrap();
-        ensure_git_exclude(&wt).unwrap();
+        ensure_git_exclude(&wt, DOVETAIL_EXCLUDE).unwrap();
         let after_wt = std::fs::read_to_string(&exclude).unwrap();
         assert_eq!(after_wt, "# existing\n.dovetail/\n");
+
+        // Another entry goes beside it, once (ADR 0034).
+        ensure_git_exclude(&wt, WORKTREES_EXCLUDE).unwrap();
+        ensure_git_exclude(&repo, WORKTREES_EXCLUDE).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&exclude).unwrap(),
+            "# existing\n.dovetail/\n.worktrees/\n"
+        );
         assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "target/\n");
     }
 

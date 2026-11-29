@@ -1,9 +1,12 @@
 //! Slice worktrees: creation for the `WorktreeCreate` hook, recipe setup, inspection and removal.
 //!
-//! Layout: a worktree named `<name>` lives at `Paths::worktrees(project)/<name>` on branch
-//! `dovetail/<name>`. Slices are named after the slice; subagent worktrees are named
-//! `agent-<id>` (so their branch is `dovetail/agent-<id>`). Nothing is written into the user's
-//! repo except the branch and git's own worktree bookkeeping.
+//! Layout (ADR 0034): a worktree named `<name>` lives at `<main checkout>/.worktrees/<name>` on
+//! branch `dovetail/<name>`, anchored to the repo's main checkout so worktrees never nest.
+//! `.worktrees/` is listed in `<git common dir>/info/exclude`; no tracked file is touched.
+//! Slices are named after the slice; subagent worktrees are named `agent-<id>` (so their branch
+//! is `dovetail/agent-<id>`). Worktrees made before ADR 0034 sit at
+//! `Paths::worktrees(project)/<name>` ([`legacy_worktree_path`]) until `dovetail worktrees
+//! migrate` moves them; every function here works with either layout ([`locate`]).
 //!
 //! Setup state lives in the directory `Paths::setup_state(project, name)`:
 //! `state.json` ([`SetupState`]), `setup.log` (output of the setup commands) and `links`
@@ -28,6 +31,8 @@ use crate::recipe::Recipe;
 pub const BRANCH_PREFIX: &str = "dovetail/";
 /// Name prefix that marks a subagent worktree (symlinks, no setup).
 pub const SUBAGENT_PREFIX: &str = "agent-";
+/// The folder in a repo's main checkout that holds its worktrees (ADR 0034).
+pub const WORKTREES_DIR: &str = ".worktrees";
 
 /// Errors from worktree operations.
 #[derive(Debug, thiserror::Error)]
@@ -70,6 +75,9 @@ pub enum WorktreeError {
         /// What went wrong.
         message: String,
     },
+    /// `.worktrees/` could not be added to the repo's `info/exclude`.
+    #[error("hiding .worktrees/ from git: {0}")]
+    Exclude(String),
     /// A git command succeeded but printed something we could not parse.
     #[error("git {args} printed {output:?}, expected a count")]
     UnexpectedOutput {
@@ -205,9 +213,27 @@ pub fn project_of(paths: &Paths, worktree: &Path) -> Option<String> {
     (parts.next()?.as_os_str() == "worktrees").then_some(key)
 }
 
-/// Path of the worktree.
-pub fn worktree_path(paths: &Paths, project: &str, name: &str) -> PathBuf {
+/// Where a new worktree `name` of the repo whose main checkout is `main` goes (ADR 0034).
+pub fn worktree_path(main: &Path, name: &str) -> PathBuf {
+    main.join(WORKTREES_DIR).join(name)
+}
+
+/// Where worktree `name` was made before ADR 0034: under Dovetail's data folder.
+pub fn legacy_worktree_path(paths: &Paths, project: &str, name: &str) -> PathBuf {
     paths.worktrees(project).join(name)
+}
+
+/// Where worktree `name` of the repo whose main checkout is `main` is now: in `.worktrees/` when
+/// that folder exists, else in the legacy folder when a worktree is there (not migrated yet),
+/// else where a new one goes.
+pub fn locate(paths: &Paths, project: &str, name: &str, main: &Path) -> PathBuf {
+    let new = worktree_path(main, name);
+    let legacy = legacy_worktree_path(paths, project, name);
+    if !new.exists() && legacy.join(".git").exists() {
+        legacy
+    } else {
+        new
+    }
 }
 
 /// Reject names that are unsafe as a directory or branch component.
@@ -279,6 +305,97 @@ pub fn listed_worktrees(repo: &Path) -> Result<Vec<PathBuf>, WorktreeError> {
         .filter_map(|l| l.strip_prefix("worktree "))
         .map(PathBuf::from)
         .collect())
+}
+
+/// Why the worktree at `wt` is locked (`git worktree lock`), if it is: `Some("")` when locked
+/// without a reason. `main` is any checkout of its repo.
+pub fn locked_reason(main: &Path, wt: &Path) -> Result<Option<String>, WorktreeError> {
+    let out = git(main, ["worktree", "list", "--porcelain"])?;
+    let wanted = wt.canonicalize().unwrap_or_else(|_| wt.to_owned());
+    for block in out.split("\n\n") {
+        let mut lines = block.lines();
+        let Some(path) = lines.next().and_then(|l| l.strip_prefix("worktree ")) else {
+            continue;
+        };
+        let path = Path::new(path);
+        if path != wt && path.canonicalize().ok().as_deref() != Some(&wanted) {
+            continue;
+        }
+        return Ok(lines.find_map(|l| {
+            l.strip_prefix("locked")
+                .map(|reason| reason.trim_start().to_owned())
+        }));
+    }
+    Ok(None)
+}
+
+/// Moves the worktree at `from` to `to` with `git worktree move` (uncommitted changes and
+/// untracked files go with it), then `git worktree repair` so both sides' links agree. `main` is
+/// the repo's main checkout. `to`'s parent is created; `to` itself must not exist.
+pub fn move_worktree(main: &Path, from: &Path, to: &Path) -> Result<(), WorktreeError> {
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir).map_err(io(format!("creating {}", dir.display())))?;
+    }
+    git(
+        main,
+        [
+            OsStr::new("worktree"),
+            "move".as_ref(),
+            from.as_os_str(),
+            to.as_os_str(),
+        ],
+    )?;
+    git(
+        main,
+        [OsStr::new("worktree"), "repair".as_ref(), to.as_os_str()],
+    )?;
+    Ok(())
+}
+
+/// Re-points the symlinks Dovetail made in worktree `name` (now at `wt`) whose target was at or
+/// under `old`, to the same place under `new`. Links into the main checkout, the usual case,
+/// are left alone. Returns how many were changed.
+pub fn repoint_links(
+    paths: &Paths,
+    project: &str,
+    name: &str,
+    wt: &Path,
+    old: &Path,
+    new: &Path,
+) -> Result<usize, WorktreeError> {
+    let mut changed = 0;
+    for rel in our_links(paths, project, name) {
+        let link = wt.join(&rel);
+        let Ok(target) = fs::read_link(&link) else {
+            continue;
+        };
+        let Some(moved) = crate::session::carry::rebase(&target, old, new) else {
+            continue;
+        };
+        fs::remove_file(&link).map_err(io(format!("removing {}", link.display())))?;
+        std::os::unix::fs::symlink(&moved, &link)
+            .map_err(io(format!("linking {}", link.display())))?;
+        changed += 1;
+    }
+    Ok(changed)
+}
+
+/// Moves worktree `name`'s setup state from key `from` to key `to` (a worktree made before
+/// registration, under `new-<pid>`, now in `.worktrees/`). A state already under `to` stays.
+pub fn move_setup_state(
+    paths: &Paths,
+    from: &str,
+    to: &str,
+    name: &str,
+) -> Result<bool, WorktreeError> {
+    let src = paths.setup_state(from, name);
+    let dst = paths.setup_state(to, name);
+    if from == to || !src.exists() || dst.exists() {
+        return Ok(false);
+    }
+    fs::create_dir_all(paths.setup_root(to)).map_err(io("creating setup state dir"))?;
+    fs::rename(&src, &dst).map_err(io(format!("moving {}", src.display())))?;
+    Ok(true)
 }
 
 /// The main checkout of the repository that contains `dir` (which may be one of its worktrees).
@@ -393,7 +510,7 @@ pub fn create(paths: &Paths, req: &CreateRequest) -> Result<Created, WorktreeErr
     validate_name(&req.name)?;
     let kind = Kind::from_name(&req.name);
     let repo = main_checkout(&req.cwd)?;
-    let path = worktree_path(paths, &req.project, &req.name);
+    let path = locate(paths, &req.project, &req.name, &repo);
     let branch = branch_name(&req.name);
     let sp = state_paths(paths, &req.project, &req.name);
     fs::create_dir_all(&sp.dir).map_err(io(format!("creating {}", sp.dir.display())))?;
@@ -408,7 +525,11 @@ pub fn create(paths: &Paths, req: &CreateRequest) -> Result<Created, WorktreeErr
     }
 
     if !path.join(".git").exists() {
-        fs::create_dir_all(paths.worktrees(&req.project)).map_err(io("creating worktrees dir"))?;
+        crate::projects::ensure_git_exclude(&repo, crate::projects::WORKTREES_EXCLUDE)
+            .map_err(|e| WorktreeError::Exclude(e.to_string()))?;
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(io(format!("creating {}", dir.display())))?;
+        }
         git(&repo, ["worktree", "prune"])?;
         if branch_exists(&repo, &branch) {
             git(
@@ -546,6 +667,34 @@ fn run_setup(
     write_state(state_file, &state)
 }
 
+/// Moves the setup state of worktrees made before registration from the folder's key `from` to
+/// the new project id `to`. A worktree in `.worktrees/` does not name its key in its path (a
+/// legacy one did, see [`project_of`]), so its state has to follow the key. Best effort: a
+/// worktree whose setup is still running, a legacy one, or one whose name is taken under `to`,
+/// stays.
+pub fn adopt_setup_state(paths: &Paths, from: &str, to: &str) {
+    if from == to {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(paths.setup_root(from)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let sp = state_paths(paths, from, &name);
+        let running = read_state(&sp.state)
+            .is_some_and(|s| s.status == SetupStatus::Running && pid_alive(s.pid));
+        // A legacy worktree keeps reading its state under the key in its path.
+        let legacy = legacy_worktree_path(paths, from, &name).exists();
+        if running || legacy {
+            continue;
+        }
+        if let Err(e) = move_setup_state(paths, from, to, &name) {
+            tracing::warn!(worktree = %name, "moving its setup state to {to}: {e}");
+        }
+    }
+}
+
 /// Read the recorded setup state, if any.
 pub fn setup_state(paths: &Paths, project: &str, name: &str) -> Option<SetupState> {
     read_state(&state_paths(paths, project, name).state)
@@ -557,16 +706,17 @@ fn recorded_links(links_file: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// Report uncommitted changes, unpushed commits and branch existence. `repo` is any checkout of
-/// the project (normally the main one).
+/// Report uncommitted changes, unpushed commits and branch existence of worktree `name` at `wt`
+/// (its stored path, in either layout). `repo` is any checkout of the project (normally the main
+/// one).
 pub fn inspect(
     paths: &Paths,
     project: &str,
     name: &str,
+    wt: &Path,
     repo: &Path,
 ) -> Result<Inspection, WorktreeError> {
     validate_name(name)?;
-    let wt = worktree_path(paths, project, name);
     let branch = branch_name(name);
     let mut out = Inspection {
         exists: wt.join(".git").exists(),
@@ -575,7 +725,7 @@ pub fn inspect(
     };
     if out.exists {
         let ours = our_links(paths, project, name);
-        let status = git(&wt, STATUS_ARGS)?;
+        let status = git(wt, STATUS_ARGS)?;
         out.uncommitted = uncommitted_entries(&status, &ours);
     }
     if out.branch_exists {
@@ -642,21 +792,22 @@ pub(crate) fn unpushed_args(branch: &str, has_upstream: bool) -> Vec<String> {
     }
 }
 
-/// Remove a worktree: our symlinks and setup state, `git worktree remove`, then the
-/// `dovetail/*` branch. Refuses with [`WorktreeError::Unsafe`] unless the worktree is clean and
-/// pushed, or `confirmed` is true. Removing something already gone succeeds.
+/// Remove worktree `name` at `wt` (its stored path, in either layout): our symlinks and setup
+/// state, `git worktree remove`, then the `dovetail/*` branch. Refuses with
+/// [`WorktreeError::Unsafe`] unless the worktree is clean and pushed, or `confirmed` is true.
+/// Removing something already gone succeeds.
 pub fn remove(
     paths: &Paths,
     project: &str,
     name: &str,
+    wt: &Path,
     repo: &Path,
     confirmed: bool,
 ) -> Result<(), WorktreeError> {
-    let report = inspect(paths, project, name, repo)?;
+    let report = inspect(paths, project, name, wt, repo)?;
     if !confirmed && !report.is_clean() {
         return Err(WorktreeError::Unsafe(Box::new(report)));
     }
-    let wt = worktree_path(paths, project, name);
     let sp = state_paths(paths, project, name);
     for rel in recorded_links(&sp.links) {
         let p = wt.join(&rel);
@@ -673,7 +824,7 @@ pub fn remove(
         git(repo, args)?;
     } else if wt.exists() {
         // A directory that is not a worktree (failed create): ours to clean.
-        fs::remove_dir_all(&wt).map_err(io(format!("removing {}", wt.display())))?;
+        fs::remove_dir_all(wt).map_err(io(format!("removing {}", wt.display())))?;
     }
     git(repo, ["worktree", "prune"])?;
     if report.branch_exists {
@@ -725,6 +876,7 @@ fn own_commits(repo: &Path, branch: &str) -> Result<usize, WorktreeError> {
 /// Removes a finished subagent's worktree (`agent-<id>`) if it is unchanged: no uncommitted
 /// entries besides our symlinks and no commits of its own (digest §6: `WorktreeRemove` does not
 /// fire when subagents finish, so Dovetail cleans up). A changed one is left for the parent.
+/// `repo` is the main checkout; the worktree is found in either layout ([`locate`]).
 pub fn remove_if_unchanged(
     paths: &Paths,
     project: &str,
@@ -742,7 +894,8 @@ fn remove_if_unchanged_with(
     repo: &Path,
     own_commits: impl Fn(&Path, &str) -> Result<usize, WorktreeError>,
 ) -> Result<SubagentCleanup, WorktreeError> {
-    let report = inspect(paths, project, name, repo)?;
+    let wt = locate(paths, project, name, repo);
+    let report = inspect(paths, project, name, &wt, repo)?;
     if !report.exists && !report.branch_exists {
         return Ok(SubagentCleanup::Absent);
     }
@@ -759,7 +912,7 @@ fn remove_if_unchanged_with(
     }
     // Checked above; the parent's unpushed commits on the branch are not the subagent's work,
     // so `remove`'s own unpushed check would refuse wrongly.
-    remove(paths, project, name, repo, true)?;
+    remove(paths, project, name, &wt, repo, true)?;
     Ok(SubagentCleanup::Removed)
 }
 
@@ -842,7 +995,7 @@ mod tests {
         assert!(!branch_exists(&repo, "dovetail/agent-a1"));
         // The slice is untouched.
         assert!(branch_exists(&repo, "dovetail/slice"));
-        assert!(worktree_path(&paths, "p", "slice").join("b.txt").exists());
+        assert!(worktree_path(&repo, "slice").join("b.txt").exists());
     }
 
     #[test]
@@ -881,6 +1034,74 @@ mod tests {
     }
 
     #[test]
+    fn worktrees_go_in_the_main_checkouts_folder_and_it_is_excluded_once() {
+        let (_dir, paths, repo, sub) = scratch();
+        // The subagent was made from the slice's worktree, yet sits beside it, not inside it.
+        assert_eq!(sub, repo.join(".worktrees/agent-a1"));
+        assert!(repo.join(".worktrees/slice/b.txt").exists());
+        let exclude = fs::read_to_string(repo.join(".git/info/exclude")).expect("exclude");
+        assert_eq!(exclude.lines().filter(|l| *l == ".worktrees/").count(), 1);
+        // The main checkout does not see them, and no tracked file changed.
+        let status = git(&repo, STATUS_ARGS).expect("status");
+        assert!(status.is_empty(), "main checkout status: {status:?}");
+        assert_eq!(
+            fs::read_to_string(repo.join(".gitignore")).expect("ignore"),
+            ".env\n"
+        );
+        // A repeat create (the hook runs on every start) reuses the worktree.
+        let again = create(
+            &paths,
+            &CreateRequest {
+                project: "p".into(),
+                name: "slice".into(),
+                cwd: repo.clone(),
+                recipe: Recipe::default(),
+            },
+        )
+        .expect("again");
+        assert_eq!(again.path, repo.join(".worktrees/slice"));
+        let exclude = fs::read_to_string(repo.join(".git/info/exclude")).expect("exclude");
+        assert_eq!(exclude.lines().filter(|l| *l == ".worktrees/").count(), 1);
+    }
+
+    #[test]
+    fn a_worktree_made_before_adr_0034_is_found_where_it_is() {
+        let (_dir, paths, repo, _sub) = scratch();
+        let legacy = legacy_worktree_path(&paths, "p", "old");
+        fs::create_dir_all(legacy.parent().expect("parent")).expect("dir");
+        run_git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "dovetail/old",
+                legacy.to_str().expect("utf-8"),
+            ],
+        );
+        assert_eq!(locate(&paths, "p", "old", &repo), legacy);
+        let made = create(
+            &paths,
+            &CreateRequest {
+                project: "p".into(),
+                name: "old".into(),
+                cwd: repo.clone(),
+                recipe: Recipe::default(),
+            },
+        )
+        .expect("reuse");
+        assert_eq!(made.path, legacy);
+        remove(&paths, "p", "old", &legacy, &repo, false).expect("remove");
+        assert!(!legacy.exists());
+        assert!(!branch_exists(&repo, "dovetail/old"));
+        assert_eq!(
+            locate(&paths, "p", "old", &repo),
+            worktree_path(&repo, "old")
+        );
+    }
+
+    #[test]
     fn a_subagent_without_a_worktree_needs_no_cleanup() {
         let (_dir, paths, repo, _sub) = scratch();
         let found = remove_if_unchanged(&paths, "p", "agent-none", &repo).expect("cleanup");
@@ -895,7 +1116,7 @@ mod tests {
             state: PathBuf::from("/s"),
             runtime: PathBuf::from("/r"),
         };
-        let path = worktree_path(&paths, "new-42", "early");
+        let path = legacy_worktree_path(&paths, "new-42", "early");
         assert_eq!(project_of(&paths, &path).as_deref(), Some("new-42"));
         assert_eq!(project_of(&paths, Path::new("/elsewhere/early")), None);
     }

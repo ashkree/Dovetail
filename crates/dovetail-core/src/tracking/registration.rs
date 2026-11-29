@@ -429,7 +429,8 @@ impl Core {
             )
             .await?;
         if let Some(wd) = &project.working_dir
-            && let Err(e) = crate::projects::ensure_git_exclude(wd)
+            && let Err(e) =
+                crate::projects::ensure_git_exclude(wd, crate::projects::DOVETAIL_EXCLUDE)
         {
             tracing::warn!(project = %project.id, "updating .git/info/exclude: {e}");
         }
@@ -448,6 +449,7 @@ impl Core {
             Err(e) => tracing::warn!("project socket: {e}"),
         }
         let old_lists = format!("dovetail-{}-", self.tracking.project.key());
+        crate::worktree::adopt_setup_state(&self.paths, self.tracking.project.key(), &project.id);
         self.tracking.project = ProjectState::Registered(project.clone());
         let starter = self.write_starter_recipe(&project);
         // A recipe may already pick a profile; sessions that ran before keep theirs until they

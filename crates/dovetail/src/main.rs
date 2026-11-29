@@ -7,6 +7,7 @@ mod login;
 mod mcp;
 mod tui;
 mod upgrade;
+mod worktrees;
 
 use std::io::{self, BufWriter, Write};
 
@@ -58,6 +59,8 @@ enum Command {
     Login(login::Args),
     /// Build origin/main (or this checkout) and install it.
     Upgrade(upgrade::Args),
+    /// Move slice worktrees into each repo's `.worktrees/` (one-off).
+    Worktrees(worktrees::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
     Hook(hook::Args),
@@ -105,6 +108,7 @@ fn main() -> Result<()> {
             Command::Add(args) => add::run(args),
             Command::Login(args) => login::run(args),
             Command::Upgrade(args) => upgrade::run(args),
+            Command::Worktrees(args) => worktrees::run(args),
             Command::Hook(args) => hook::run(args),
         };
     }
@@ -217,6 +221,39 @@ mod tests {
                 event: hook::HookEvent::WorktreeRemove
             }))
         ));
+        let cli = parse(&[
+            "worktrees",
+            "migrate",
+            "--project",
+            "a",
+            "--project",
+            "b",
+            "--skip",
+            "helix",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Some(Command::Worktrees(worktrees::Args {
+            command: worktrees::WorktreesCommand::Migrate(m),
+        })) = cli.command
+        else {
+            panic!("not worktrees migrate");
+        };
+        assert_eq!(m.projects, ["a", "b"]);
+        assert_eq!(m.skip, ["helix"]);
+        assert!(m.dry_run);
+        let cli = parse(&["worktrees", "migrate"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Worktrees(worktrees::Args {
+                command: worktrees::WorktreesCommand::Migrate(worktrees::MigrateArgs {
+                    dry_run: false,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["worktrees"]).is_err());
+
         assert!(parse(&["hook"]).is_err());
         assert!(parse(&["hook", "other"]).is_err());
     }

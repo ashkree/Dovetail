@@ -797,6 +797,24 @@ impl Db {
         self.run(|c, _| sessions::kept_worktrees(c.state()?))
     }
 
+    /// Re-points stored agent and kept-worktree paths after `old` became `new`
+    /// ([`crate::session::carry::rewrite_agent_paths`]).
+    pub fn rewrite_agent_paths(
+        &self,
+        old: PathBuf,
+        new: PathBuf,
+        carried: Vec<crate::session::carry::CarryReport>,
+    ) -> Pending<crate::session::carry::Rewritten> {
+        self.run(move |c, _| {
+            Ok(crate::session::carry::rewrite_agent_paths(
+                c.state()?,
+                &old,
+                &new,
+                &carried,
+            )?)
+        })
+    }
+
     // --- inbox, activity, messages ---
 
     /// Records an inbox item.

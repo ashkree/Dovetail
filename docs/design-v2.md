@@ -262,7 +262,7 @@ ADR 0030 §7:
 
 - Core and UI talk only by message-passing: `Snapshot` and events out, `Command`s in, `apply()`.
 - Claude Code behind the `SessionDriver` trait; protocol JSON parsed in `dovetail-driver`; the stream rules (digest §3–§6).
-- Worktree rules: one worktree per slice, created by Dovetail's hook outside the repo, cleaned up by Dovetail.
+- Worktree rules: one worktree per slice, created by Dovetail's hook in `<repo>/.worktrees/` (ADR 0034), cleaned up by Dovetail.
 - Nothing in user repos (with ADR 0015's opt-in research folder exception). Hooks, settings, MCP config and role prompts are launch flags. Never bare mode.
 - One DB thread; `rusqlite` bundled, WAL.
 - MCP tool handlers in the core; tool suites (ADR 0016).

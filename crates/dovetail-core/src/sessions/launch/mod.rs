@@ -201,14 +201,19 @@ pub(super) fn bridge_env(paths: &Paths, launch: &Launch) -> Vec<(String, String)
 /// worktree for a slice). The home is the session's profile folder (ADR 0009), by default
 /// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
 pub fn transcript_path(home: &Path, cwd: &Path, session_id: &str) -> PathBuf {
+    claude_project_folder(home, cwd).join(format!("{session_id}.jsonl"))
+}
+
+/// The folder Claude Code files every session started in `cwd` under (transcripts, memory):
+/// `<claude home>/projects/<cwd with every character but letters and digits turned into '-'>`.
+/// The one place the encoding lives.
+pub fn claude_project_folder(home: &Path, cwd: &Path) -> PathBuf {
     let encoded: String = cwd
         .to_string_lossy()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    home.join("projects")
-        .join(encoded)
-        .join(format!("{session_id}.jsonl"))
+    home.join("projects").join(encoded)
 }
 
 /// Where agy keeps a conversation's store: `~/.gemini/antigravity-cli/conversations/<id>.db`.
