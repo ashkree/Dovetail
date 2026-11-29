@@ -1,5 +1,6 @@
-//! Projects: the project switcher (`<leader>pp`, `:project`), opening another project (B24), and
-//! `:project new <name> --research` (research-only projects, decided 2026-11-11).
+//! Projects: the project switcher (`<leader>pp`, `:project`), opening another project (B24),
+//! `:project new <name> --research` (research-only projects, decided 2026-11-11), and
+//! `:project dir` (the project's working directory, ADR 0031).
 
 use dovetail_api::{
     Command,
@@ -7,6 +8,8 @@ use dovetail_api::{
     agents::agent::AgentStatus,
     tracking::project::{ProjectCommand, ProjectId, ProjectKind},
 };
+
+use crate::keymap::command::{self, ProjectDir};
 
 use super::overlay::{Overlay, Purpose};
 use super::{App, Confirm, Then};
@@ -90,6 +93,46 @@ impl App {
         self.pending.new_project = Some(name.clone());
         self.outbox
             .push(Command::Project(ProjectCommand::NewResearch { name }));
+    }
+
+    /// `:project dir [<path> | --clear]` on the open project. The core expands `~`, creates the
+    /// folder and refuses one another project has; its refusal shows in the status line.
+    pub(super) fn project_dir(&mut self, arg: &str) {
+        let unregistered = self
+            .snap
+            .warnings
+            .iter()
+            .any(|w| w.id.0 == UNREGISTERED_WARNING);
+        let Some(project) = self.snap.project.as_ref().filter(|_| !unregistered) else {
+            self.note = Some("this folder is not a project yet: :project add keeps it".into());
+            return;
+        };
+        let id = project.id.clone();
+        let path = match command::parse_project_dir(arg) {
+            ProjectDir::Show => {
+                self.note = Some(match &project.working_dir {
+                    Some(dir) => format!("{}'s folder is {}", project.name, dir.display()),
+                    None => format!(
+                        "{} uses Dovetail's internal folder: :project dir <path> sets one",
+                        project.name
+                    ),
+                });
+                return;
+            }
+            ProjectDir::Clear => {
+                self.note = Some(format!(
+                    "{} goes back to Dovetail's internal folder",
+                    project.name
+                ));
+                None
+            }
+            ProjectDir::Set(path) => {
+                self.note = Some(format!("setting {}'s folder to {path}", project.name));
+                Some(path.into())
+            }
+        };
+        self.outbox
+            .push(Command::Project(ProjectCommand::SetWorkingDir { id, path }));
     }
 
     /// The snapshot that follows `:project new <name> --research` lists the project: asks

@@ -1195,6 +1195,7 @@ impl App {
             }
             Action::SwitchProject => self.open_project_picker(),
             Action::NewProject => self.run_with_arg(Action::NewProject, ""),
+            Action::SetWorkingDir => self.project_dir(""),
             Action::Quit => self.quit_asking(),
             Action::Handoff | Action::FreshSession => {
                 self.run_on_coordinator(None, action);

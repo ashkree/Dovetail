@@ -276,3 +276,97 @@ fn no_profiles_means_no_picker() {
     assert!(!screen(&mut app).contains("Profile for"));
     assert!(app.note().is_some_and(|n| n.contains("business.toml")));
 }
+
+/// ADR 0031: a project with its own folder and no repos (an old non-git folder project).
+fn folder(id: &str, dir: &str) -> ProjectSummary {
+    ProjectSummary {
+        working_dir: Some(dir.into()),
+        ..code(id, dir)
+    }
+}
+
+#[test]
+fn a_custom_working_dir_is_the_folder_the_switcher_shows() {
+    let mut snap = with_projects(false);
+    let mut shop = code("shop", "/src/shop-api");
+    shop.repos = vec![dovetail_api::tracking::project::RepoSummary {
+        id: dovetail_api::tracking::project::RepoId(1),
+        name: "shop-api".into(),
+        path: "/src/shop-api".into(),
+    }];
+    shop.working_dir = Some("/home/you/Work/Shop".into());
+    snap.projects.push(shop);
+    snap.projects.push(folder("helix", "/home/you/helix"));
+    let mut app = app_with(snap);
+    leader(&mut app, "pp");
+    let screen = screen(&mut app);
+    let shop = screen
+        .lines()
+        .find(|l| l.contains("shop"))
+        .expect("the shop project is listed");
+    assert!(shop.contains("/home/you/Work/Shop"), "{shop}");
+    assert!(
+        !shop.contains(dovetail_tui::overlay::switcher::RESEARCH_MARKER),
+        "{shop}"
+    );
+    // A folder without repos shows the folder and keeps the research marker.
+    let helix = screen
+        .lines()
+        .find(|l| l.contains("helix"))
+        .expect("the folder project is listed");
+    assert!(
+        helix.contains("/home/you/helix")
+            && helix.contains(dovetail_tui::overlay::switcher::RESEARCH_MARKER),
+        "{helix}"
+    );
+}
+
+#[test]
+fn project_dir_sets_clears_and_shows_the_folder() {
+    let mut app = app_with(with_projects(false));
+    let open = app_project_id(&app);
+    type_keys(&mut app, ":project dir ~/Work/Business");
+    app.on_key(enter(), 500);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::SetWorkingDir {
+            id: open.clone(),
+            path: Some("~/Work/Business".into()),
+        })]
+    );
+    type_keys(&mut app, ":project dir --clear");
+    app.on_key(enter(), 600);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::SetWorkingDir {
+            id: open,
+            path: None,
+        })]
+    );
+    // Bare: says which folder it is, and sends nothing.
+    type_keys(&mut app, ":project dir");
+    app.on_key(enter(), 700);
+    assert!(app.take_commands().is_empty());
+    let shown = screen(&mut app);
+    assert!(shown.contains("internal folder"), "{shown}");
+
+    let mut snap = with_projects(false);
+    if let Some(p) = snap.project.as_mut() {
+        p.working_dir = Some("/home/you/Work/Business".into());
+    }
+    let mut app = app_with(snap);
+    type_keys(&mut app, ":project dir");
+    app.on_key(enter(), 500);
+    assert!(app.take_commands().is_empty());
+    let shown = screen(&mut app);
+    assert!(shown.contains("/home/you/Work/Business"), "{shown}");
+}
+
+fn app_project_id(app: &dovetail_tui::App) -> ProjectId {
+    app.snapshot()
+        .project
+        .as_ref()
+        .expect("an open project")
+        .id
+        .clone()
+}

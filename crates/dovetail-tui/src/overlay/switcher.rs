@@ -529,7 +529,8 @@ pub fn projects_in_order(snap: &Snapshot) -> Vec<&ProjectSummary> {
 /// Rows for the project switcher (`<leader>pp`): every registered project, most recently opened
 /// first, as the core lists them, and Tangents last with its own marker [`TANGENT_MARKER`]. A
 /// research project is marked [`RESEARCH_MARKER`] and says `research` where a code project
-/// shows its folder; the open one says `open`.
+/// shows its folder. A custom working directory (ADR 0031) is the folder shown; one with no
+/// repos keeps the research marker (ADR 0031 amendment). The open one says `open`.
 pub fn project_items(snap: &Snapshot, theme: &Theme) -> Vec<PickerItem<SwitchKey>> {
     let open = snap.project.as_ref().map(|p| &p.id);
     projects_in_order(snap)
@@ -537,8 +538,11 @@ pub fn project_items(snap: &Snapshot, theme: &Theme) -> Vec<PickerItem<SwitchKey
         .map(|p| {
             let research = p.kind == ProjectKind::Research;
             let tangents = is_tangents(p);
+            let marked = research || (p.repos.is_empty() && p.working_dir.is_some());
             let mut detail = if tangents {
                 "built in · your tangents".to_string()
+            } else if let Some(dir) = &p.working_dir {
+                dir.display().to_string()
             } else if research {
                 "research".to_string()
             } else {
@@ -554,12 +558,12 @@ pub fn project_items(snap: &Snapshot, theme: &Theme) -> Vec<PickerItem<SwitchKey
                 detail,
                 glyph: if tangents {
                     TANGENT_MARKER
-                } else if research {
+                } else if marked {
                     RESEARCH_MARKER
                 } else {
                     "·"
                 },
-                color: if research { theme.cite } else { theme.dim },
+                color: if marked { theme.cite } else { theme.dim },
                 depth: 0,
                 section: "Projects",
             }
@@ -659,9 +663,13 @@ pub fn profile_preview(
 }
 
 fn project_preview(p: &ProjectSummary, width: usize, theme: &Theme) -> Vec<Line<'static>> {
-    let what = match p.kind {
-        ProjectKind::Code => format!("code project in {}", p.repo_path.display()),
-        ProjectKind::Research => format!(
+    let what = match (&p.working_dir, p.kind) {
+        (Some(dir), _) => format!(
+            "project in its own folder {}: the coordinator runs there",
+            dir.display()
+        ),
+        (None, ProjectKind::Code) => format!("code project in {}", p.repo_path.display()),
+        (None, ProjectKind::Research) => format!(
             "research project: no repo, no slices; its sessions run in {}",
             p.repo_path.display()
         ),

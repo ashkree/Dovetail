@@ -241,6 +241,7 @@ impl App {
             Action::StartRound => self.round(arg),
             Action::PickModel => self.open_model_selector((!arg.is_empty()).then_some(arg)),
             Action::NewProject => self.new_project(arg),
+            Action::SetWorkingDir => self.project_dir(arg),
             Action::ListResearch => match command::parse_research_kind(arg) {
                 Some(kind) => self.research_kind(kind),
                 None => self.run(Action::ListResearch),

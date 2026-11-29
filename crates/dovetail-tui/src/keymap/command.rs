@@ -26,8 +26,8 @@ pub enum CommandError {
 }
 
 /// Every `:` command name and the action it runs. `:keys` reads it to show the commands of an
-/// action; [`parse`] reads it to resolve a name. `project add` and `project new` are two words
-/// but one command each.
+/// action; [`parse`] reads it to resolve a name. `project add`, `project new` and `project dir`
+/// are two words but one command each.
 pub const COMMANDS: &[(&str, Action)] = &[
     ("q", Action::Quit),
     ("quit", Action::Quit),
@@ -71,6 +71,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("project", Action::SwitchProject),
     ("project add", Action::RegisterProject),
     ("project new", Action::NewProject),
+    ("project dir", Action::SetWorkingDir),
     ("register", Action::RegisterProject),
     #[cfg(debug_assertions)]
     ("panic", Action::DebugPanic),
@@ -82,15 +83,19 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
     let (name, arg) = line
         .split_once(char::is_whitespace)
         .map_or((line, ""), |(n, a)| (n, a.trim()));
-    // `:project new <name> --research`: the subcommand is part of the command's name.
-    if name == "project"
-        && let Some(rest) = arg.strip_prefix("new")
-        && (rest.is_empty() || rest.starts_with(char::is_whitespace))
-    {
-        return Ok(Parsed {
-            action: Action::NewProject,
-            arg: rest.trim().to_string(),
-        });
+    // `:project new <name> --research` and `:project dir <path>`: the subcommand is part of the
+    // command's name.
+    if name == "project" {
+        for (sub, action) in [("new", Action::NewProject), ("dir", Action::SetWorkingDir)] {
+            if let Some(rest) = arg.strip_prefix(sub)
+                && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+            {
+                return Ok(Parsed {
+                    action,
+                    arg: rest.trim().to_string(),
+                });
+            }
+        }
     }
     if name.is_empty() {
         return Err(CommandError::Empty);
@@ -191,6 +196,26 @@ pub fn parse_research_kind(arg: &str) -> Option<Option<ResearchKind>> {
     Some(arg.split_whitespace().nth(1).and_then(ResearchKind::parse))
 }
 
+/// What `:project dir` was asked to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectDir<'a> {
+    /// Bare `:project dir`: say what the folder is.
+    Show,
+    /// `:project dir --clear`: back to Dovetail's internal folder.
+    Clear,
+    /// `:project dir <path>`, as typed: the core expands `~` and creates the folder.
+    Set(&'a str),
+}
+
+/// Parses the argument of `:project dir`.
+pub fn parse_project_dir(arg: &str) -> ProjectDir<'_> {
+    match arg.trim() {
+        "" => ProjectDir::Show,
+        "--clear" => ProjectDir::Clear,
+        path => ProjectDir::Set(path),
+    }
+}
+
 /// Parses `:project new <name> --research`; returns `Some(name)` when `--research` and a
 /// non-empty name are present.
 pub fn parse_new_research_project(arg: &str) -> Option<String> {
@@ -263,9 +288,30 @@ mod tests {
         );
         // A project switch named like the subcommand is not one.
         assert_eq!(
+            parse("project directory").map(|p| p.action),
+            Ok(Action::SwitchProject)
+        );
+        assert_eq!(
             parse("project newsletter").map(|p| p.action),
             Ok(Action::SwitchProject)
         );
+    }
+
+    #[test]
+    fn project_dir_shows_sets_or_clears_the_folder() {
+        let set = parse("project dir ~/Work/My notes").unwrap();
+        assert_eq!(
+            (set.action, set.arg.as_str()),
+            (Action::SetWorkingDir, "~/Work/My notes")
+        );
+        assert_eq!(
+            parse_project_dir(&set.arg),
+            ProjectDir::Set("~/Work/My notes")
+        );
+        let bare = parse("project dir").unwrap();
+        assert_eq!(bare.action, Action::SetWorkingDir);
+        assert_eq!(parse_project_dir(&bare.arg), ProjectDir::Show);
+        assert_eq!(parse_project_dir(" --clear "), ProjectDir::Clear);
     }
 
     #[test]

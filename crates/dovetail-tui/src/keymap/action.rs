@@ -196,6 +196,9 @@ pub enum Action {
     RegisterProject,
     /// Create a project: `:project new <name> --research` makes a research project.
     NewProject,
+    /// The open project's working directory (ADR 0031): `:project dir <path>` sets it,
+    /// `:project dir --clear` goes back to Dovetail's internal folder, bare `:project dir` shows it.
+    SetWorkingDir,
     /// Edit the selected research file (or task notes once supported) in `$EDITOR`.
     TaskEditNotes,
     /// Relate the task to another, or remove the relation, through the picker.
@@ -424,6 +427,7 @@ registry! {
     SwitchProject: Projects, "switch project";
     RegisterProject: Projects, "register this folder as a project";
     NewProject: Projects, "create a project (--research for a research one)";
+    SetWorkingDir: Projects, "show or set the project's folder (<path>, --clear for the internal one)";
     TaskEditNotes: Tasks, "edit the task's notes in $EDITOR";
     TaskRelate: Tasks, "relate to another task";
     TaskAddDecision: Tasks, "add to the task's decision log";
