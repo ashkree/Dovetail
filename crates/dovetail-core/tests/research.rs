@@ -108,6 +108,10 @@ fn replay_round(name: &str, paths: &Paths, repo: &Path) -> PathBuf {
         finding
     };
     let text = read(&finding);
+    // Report prose comes before the sources list (ADR 0032 §5).
+    let report_at = text.find("\n## Report\n").expect("report heading");
+    let sources_at = text.find("\n## Sources\n").expect("sources heading");
+    assert!(report_at < sources_at, "{text}");
     // Sources from the tool calls, labelled and linked.
     assert!(text.contains("https://example.com (WebFetch)"), "{text}");
     assert!(text.contains("research/repo/notes.txt (Read)"), "{text}");
@@ -116,7 +120,8 @@ fn replay_round(name: &str, paths: &Paths, repo: &Path) -> PathBuf {
         "{text}"
     );
     // The report is the handback, never the boilerplate summary.
-    assert!(text.contains("Codeword: MARIGOLD-42"), "{text}");
+    let body_at = text.find("Codeword: MARIGOLD-42").expect("finding body");
+    assert!(report_at < body_at && body_at < sources_at, "{text}");
     assert!(!text.contains("delivered to you as a message"), "{text}");
     // Filed on `task_updated` from the handback call; the notification's identical text changes
     // nothing.

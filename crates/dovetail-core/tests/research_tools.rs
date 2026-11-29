@@ -248,6 +248,14 @@ fn a_round_by_tool_and_a_report_write_brief_and_report_and_every_citation_resolv
         what: format!("finding:{finding}"),
     })));
     assert!(!is_error && got.contains("MARIGOLD-42"), "{got}");
+    let report_at = got.find("\n## Report\n").expect("report heading");
+    let body_at = got.find("MARIGOLD-42").expect("finding body");
+    let sources_at = got.find("\n## Sources\n").expect("sources heading");
+    let source_at = got.find("https://example.com").expect("source entry");
+    assert!(
+        report_at < body_at && body_at < sources_at && sources_at < source_at,
+        "{got}"
+    );
     let (got, is_error) = app.call(Tool::Research(ResearchTool::Get(ResearchGet {
         task,
         what: format!("source:{}", sources[0]),

@@ -155,7 +155,7 @@ pub(crate) fn brief_md(task: TaskId, title: &str, round: &RoundRow) -> String {
     )
 }
 
-/// A finding's file: front matter, the sources it reached, then its report.
+/// A finding's file: front matter, its report, then the sources it reached.
 pub(crate) fn finding_md(finding: &FindingRow, sources: &[SourceRow]) -> String {
     // Task 0 is no task: a finding nobody has filed yet.
     let unfiled = finding.task.0 == 0;
@@ -193,12 +193,19 @@ pub(crate) fn finding_md(finding: &FindingRow, sources: &[SourceRow]) -> String 
     out.push_str(&format!("sources: [{}]\n---\n\n", ids.join(", ")));
     let title = finding.description.as_deref().unwrap_or(&finding.label);
     if unfiled {
-        out.push_str(&format!("# Unfiled — {title}\n\n## Sources\n\n"));
+        out.push_str(&format!("# Unfiled — {title}\n\n"));
     } else {
-        out.push_str(&format!("# F{} — {title}\n\n## Sources\n\n", finding.id.0));
+        out.push_str(&format!("# F{} — {title}\n\n", finding.id.0));
     }
+    out.push_str("## Report\n\n");
+    let body = finding.body.trim_end();
+    if !body.is_empty() {
+        out.push_str(body);
+        out.push_str("\n\n");
+    }
+    out.push_str("## Sources\n\n");
     if finding.sources.is_empty() {
-        out.push_str("None: the subagent fetched and read nothing.\n\n");
+        out.push_str("None: the subagent fetched and read nothing.\n");
     }
     // From the finding's folder back up to the task folder.
     let up = "../".repeat(finding.path.matches('/').count());
@@ -215,12 +222,6 @@ pub(crate) fn finding_md(finding: &FindingRow, sources: &[SourceRow]) -> String 
             s.id.0, s.locator, s.tool
         ));
     }
-    if !finding.sources.is_empty() {
-        out.push('\n');
-    }
-    out.push_str("## Report\n\n");
-    out.push_str(finding.body.trim_end());
-    out.push('\n');
     out
 }
 
@@ -354,5 +355,120 @@ mod tests {
     fn fences_outlast_the_content() {
         assert_eq!(fence("plain"), "```");
         assert_eq!(fence("a ```` b"), "`````");
+    }
+
+    fn sample_finding(task: TaskId, sources: Vec<dovetail_api::research::SourceId>) -> FindingRow {
+        use dovetail_api::agents::agent::AgentId;
+        use dovetail_api::research::FindingId;
+        FindingRow {
+            id: FindingId(1),
+            task,
+            round: Some(1),
+            n: 1,
+            agent: AgentId("sub-1".into()),
+            label: "check-pricing".into(),
+            description: Some("Check pricing".into()),
+            path: "rounds/01-2026-11-10/findings/01-check-pricing.md".into(),
+            body: "The price is $10/month.\n\n".into(),
+            body_from: "subagent_handback".into(),
+            subagent_type: Some("general-purpose".into()),
+            started_ms: Some(1_700_000_000_000),
+            created_ms: 1_700_000_005_000,
+            tokens: Some(420),
+            sources,
+        }
+    }
+
+    #[test]
+    fn filed_finding_renders_report_before_sources() {
+        use dovetail_api::research::SourceId;
+        let finding = sample_finding(TaskId(7), vec![SourceId(1), SourceId(2)]);
+        let sources = vec![
+            SourceRow {
+                id: SourceId(1),
+                kind: SourceKind::Web,
+                locator: "https://example.com".into(),
+                tool: "WebFetch".into(),
+                query: Some("Price?".into()),
+                content: "$10/month".into(),
+                cached: true,
+                is_error: false,
+                fetched_ms: 1_700_000_001_000,
+            },
+            SourceRow {
+                id: SourceId(2),
+                kind: SourceKind::File,
+                locator: "/repo/missing.txt".into(),
+                tool: "Read".into(),
+                query: None,
+                content: "ENOENT".into(),
+                cached: false,
+                is_error: true,
+                fetched_ms: 1_700_000_002_000,
+            },
+        ];
+
+        let md = finding_md(&finding, &sources);
+        assert!(md.starts_with("---\nfinding: F1\ntask: 7\n"), "{md}");
+        assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{md:?}");
+
+        let title_at = md.find("\n# F1 — Check pricing\n").expect("title");
+        let report_at = md.find("\n## Report\n").expect("report heading");
+        let body_at = md.find("The price is $10/month.").expect("body");
+        let sources_at = md.find("\n## Sources\n").expect("sources heading");
+        let s1_at = md
+            .find("- [S1] https://example.com (WebFetch) — [what the agent saw](../../../sources/1.md)")
+            .expect("source 1");
+        let s2_at = md
+            .find("- [S2] /repo/missing.txt (Read, failed)")
+            .expect("source 2");
+
+        assert!(title_at < report_at, "{md}");
+        assert!(report_at < body_at, "{md}");
+        assert!(body_at < sources_at, "{md}");
+        assert!(sources_at < s1_at, "{md}");
+        assert!(s1_at < s2_at, "{md}");
+    }
+
+    #[test]
+    fn unfiled_finding_with_no_sources_renders_report_then_empty_sources() {
+        let mut finding = sample_finding(TaskId(0), vec![]);
+        finding.round = None;
+        finding.path = "findings/01-check-pricing.md".into();
+
+        let md = finding_md(&finding, &[]);
+        assert!(
+            md.starts_with("---\nfinding: unfiled-1\ntask: none\n"),
+            "{md}"
+        );
+        assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{md:?}");
+
+        let title_at = md.find("\n# Unfiled — Check pricing\n").expect("title");
+        let report_at = md.find("\n## Report\n").expect("report heading");
+        let body_at = md.find("The price is $10/month.").expect("body");
+        let sources_at = md.find("\n## Sources\n").expect("sources heading");
+        let empty_at = md
+            .find("None: the subagent fetched and read nothing.\n")
+            .expect("empty sources notice");
+
+        assert!(title_at < report_at, "{md}");
+        assert!(report_at < body_at, "{md}");
+        assert!(body_at < sources_at, "{md}");
+        assert!(sources_at < empty_at, "{md}");
+    }
+
+    #[test]
+    fn empty_body_avoids_extra_blank_lines_and_falls_back_to_label() {
+        let mut finding = sample_finding(TaskId(3), vec![]);
+        finding.description = None;
+        finding.body = "   \n\t ".into();
+
+        let md = finding_md(&finding, &[]);
+        assert!(
+            md.contains("\n# F1 — check-pricing\n\n## Report\n\n## Sources\n\n"),
+            "{md:?}"
+        );
+        assert!(!md.contains("\n\n\n"), "{md:?}");
+        assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{md:?}");
     }
 }
