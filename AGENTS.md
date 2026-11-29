@@ -70,7 +70,7 @@ Which skill when:
 - **Page:** one small HTTP server in the core, bound to `127.0.0.1` on a free port, serving a single-page app (React + TypeScript, React Flow for canvases). Its types are not generated yet; ts-rs was shelved (task #52) and the page decides how it gets them. Keyboard-first; the mouse is never the only way.
 - **Low memory:** 16 GB target machine, most of it for Claude Code. Lean dependencies. About 100 MB RSS for the TUI with its core; the browser tab is not budgeted.
 - **Linux** primary. cgroup caps via `systemd-run --user`.
-- **Nothing in user repos.** All state under `~/.local/share/dovetail/`, config under `~/.config/dovetail/`. Hooks, settings, MCP config and role prompts are passed to Claude Code as launch flags. Never use bare mode.
+- **No tracked files in user repos.** All state under `~/.local/share/dovetail/`, config under `~/.config/dovetail/`. The only things Dovetail puts in a user's folder are `.dovetail/` in a working directory (ADR 0031) and `.worktrees/` in a repo (ADR 0034), each hidden through `.git/info/exclude`; it never edits `.gitignore` or any tracked file. Hooks, settings, MCP config and role prompts are passed to Claude Code as launch flags. Never use bare mode.
 - **Names:** the binary, the launch flags sessions use (`dovetail mcp`, `dovetail hook`) and the state and config paths are `dovetail`; `dvtl` is only a symlink.
 
 ## Architecture rules (non-negotiable)

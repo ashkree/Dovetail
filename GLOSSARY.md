@@ -16,11 +16,19 @@ _Avoid_: workspace (for the thing itself), repo, folder
 
 **Working directory** (v2, ADR 0031):
 A project's optional local folder on disk where its coordinator runs and human-readable outputs (`.dovetail/`) live; when unset, Dovetail uses its internal folder for the project.
-_Avoid_: project folder, repo root, home dir
+_Avoid_: project folder, company folder, repo root, home dir
 
 **Repo** (v2, ADR 0031):
 A git repository attached exclusively to one project.
 _Avoid_: project, checkout, codebase
+
+**Moved repo** (v2, ADR 0033):
+A registered repo found at a new path on disk, recognised by its shared history while its old path no longer holds it; Dovetail re-points it and keeps its project.
+_Avoid_: relocated project, new project, clone (a second copy, which is never a moved repo)
+
+**Merge** (v2, ADR 0033):
+Folding one project's whole history into another, which is the base and keeps its numbers; the merged-in project then no longer exists.
+_Avoid_: absorb, combine, import
 
 **Account** (v2, was Profile):
 The Claude Code account a project's sessions run under, one per project.

@@ -57,3 +57,9 @@ The coordinator (and side chats) run with `cwd = working_dir` (or internal `proj
 - **Commands & API:** `ProjectSummary` gains `working_dir: Option<PathBuf>`, `ProjectCommand::Create` accepts an optional `working_dir`, and `ProjectCommand::SetWorkingDir { id, path: Option<PathBuf> }` sets or clears it (exposed via `:` commands and Home).
 - **Research files & coordinator launch:** `research::files::root` checks `recipe.research_dir` → `<working_dir>/.dovetail/research` → `<data>/projects/<id>/research`; `ProjectState::coordinator_folder` and `attached()` use `working_dir` and deduplicate nested/equal repos.
 - **Git exclude helper:** setting a custom `working_dir` inside a git repo appends `.dovetail/` to `<git_common_dir>/info/exclude` (idempotently).
+
+## Amendment (2026-11-29, approved by the user in the grilling for ADR 0033)
+
+- **Relative `research_dir`.** A relative `research_dir` in the recipe resolves against the working directory when one is set, and against the first repo only when there is none. Research belongs to the project, not to whichever repo is listed first, so attaching a repo never moves it.
+- **Non-git working folders keep slices, for now.** A project with a working directory and no repos (a legacy non-git folder project such as helix) is not a research project: its slices run in the working directory without a worktree, as before. This is transitional. It goes once such projects attach their git repo and use `.worktrees/` (ADR 0034). A research-only project is one with no repos and no working directory.
+- **Project switcher.** A project with a working directory and no repos shows its folder path on its row and keeps the ◇ marker.
