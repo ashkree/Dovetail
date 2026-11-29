@@ -362,6 +362,7 @@ fn a_new_working_dir_gets_the_research_rebuilt_and_the_old_files_stay() {
             name: "work".into(),
             path: repo.clone(),
             git_common_dir: repo.join(".git"),
+            fingerprint: None,
         }),
     )
     .wait()
