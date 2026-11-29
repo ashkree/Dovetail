@@ -23,7 +23,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CWD = "/tmp/agy-spike/repo"
+CWD = os.environ.get("ACP_CWD", "/tmp/agy-spike/repo")
 MODEL = os.environ.get("ACP_MODEL", "gemini-3.8-flash-low")
 
 name, scenario, *extra = sys.argv[1:]
