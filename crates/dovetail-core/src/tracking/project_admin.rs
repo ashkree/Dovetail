@@ -215,7 +215,7 @@ fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
             source: std::io::Error::new(std::io::ErrorKind::NotADirectory, "not a directory"),
         });
     }
-    projects::ensure_git_exclude(&canonical)?;
+    projects::ensure_git_exclude(&canonical, projects::DOVETAIL_EXCLUDE)?;
     Ok(canonical)
 }
 

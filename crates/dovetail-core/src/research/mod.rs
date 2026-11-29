@@ -980,7 +980,7 @@ pub(crate) fn root_of(
 pub(crate) fn ensure_exclude_for_root(project: &crate::projects::Project, root: &std::path::Path) {
     if let Some(wd) = &project.working_dir
         && root.starts_with(wd.join(".dovetail"))
-        && let Err(e) = crate::projects::ensure_git_exclude(wd)
+        && let Err(e) = crate::projects::ensure_git_exclude(wd, crate::projects::DOVETAIL_EXCLUDE)
     {
         tracing::warn!(project = %project.id, "updating .git/info/exclude: {e}");
     }

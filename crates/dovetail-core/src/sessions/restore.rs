@@ -421,10 +421,25 @@ impl Core {
         }
 
         let key = self.tracking.project.key().to_owned();
-        let dir = self.paths.worktrees(&key);
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        // Where worktrees live: each repo's `.worktrees/` (ADR 0034), and the data folder for
+        // those made before it (`false`: everything there is Dovetail's).
+        let mut dirs: Vec<(std::path::PathBuf, bool)> = self
+            .tracking
+            .project
+            .repos()
+            .into_iter()
+            .filter(|r| !r.git_common_dir.as_os_str().is_empty())
+            .map(|r| (r.path.join(worktree::WORKTREES_DIR), true))
+            .collect();
+        dirs.push((self.paths.worktrees(&key), false));
+        let entries: Vec<(std::fs::DirEntry, bool)> = dirs
+            .iter()
+            .filter_map(|(dir, in_repo)| Some((std::fs::read_dir(dir).ok()?, *in_repo)))
+            .flat_map(|(entries, in_repo)| entries.flatten().map(move |e| (e, in_repo)))
+            .collect();
+        if entries.is_empty() {
             return; // no worktrees yet
-        };
+        }
         let owned: Vec<std::path::PathBuf> = self
             .agents
             .rows
@@ -440,7 +455,7 @@ impl Core {
         };
         // An orphan belongs to the repo its `.git` file points at; a plain folder to the first.
         let fallback = self.tracking.project.first_repo_path().unwrap_or_default();
-        for entry in entries.flatten() {
+        for (entry, in_repo) in entries {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             if !path.is_dir() || owned.contains(&path) || kept.contains(&path) {
@@ -453,7 +468,13 @@ impl Core {
             tokio::task::spawn_blocking(move || {
                 let repo = worktree::main_checkout(&path).unwrap_or(fallback);
                 let found = Orphan::look(name, path);
-                let result = worktree::inspect(&paths, &key, &found.name, &repo);
+                let result = worktree::inspect(&paths, &key, &found.name, &found.path, &repo);
+                // In a repo's `.worktrees/` only Dovetail's own count: a git worktree whose
+                // `dovetail/<name>` branch exists. Anything else there is the user's.
+                let ours = found.files.is_none() && matches!(&result, Ok(r) if r.branch_exists);
+                if in_repo && !ours {
+                    return;
+                }
                 let _ = inputs.send(Input::OrphanInspected { found, result });
             });
         }
@@ -541,7 +562,8 @@ impl Core {
                 (Err(_), Some(first)) if found.files.is_some() => Ok(first),
                 (Err(e), _) => Err(e),
             };
-            let result = repo.and_then(|repo| worktree::remove(&paths, &key, &name, &repo, true));
+            let result = repo
+                .and_then(|repo| worktree::remove(&paths, &key, &name, &found.path, &repo, true));
             let _ = inputs.send(Input::OrphanRemoved { name, result });
         });
     }

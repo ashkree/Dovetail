@@ -128,7 +128,9 @@ impl Paths {
         self.runtime.join(format!("{project}.sock"))
     }
 
-    /// Root for slice worktrees, outside every repo.
+    /// Where slice worktrees were made before ADR 0034, outside every repo. New ones go in
+    /// `<main checkout>/.worktrees/` (`code::worktree::worktree_path`); this folder holds only
+    /// worktrees not migrated yet (`dovetail worktrees migrate`).
     pub fn worktrees(&self, project: &str) -> PathBuf {
         self.data.join("projects").join(project).join("worktrees")
     }
@@ -144,8 +146,13 @@ impl Paths {
         self.state.join("run").join(project).join(agent)
     }
 
+    /// Setup state for every worktree of a project (or of a folder's key before registration).
+    pub fn setup_root(&self, project: &str) -> PathBuf {
+        self.state.join("setup").join(project)
+    }
+
     /// Setup state for one worktree, so a repeat hook call returns at once (B5).
     pub fn setup_state(&self, project: &str, worktree: &str) -> PathBuf {
-        self.state.join("setup").join(project).join(worktree)
+        self.setup_root(project).join(worktree)
     }
 }

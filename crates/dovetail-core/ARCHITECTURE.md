@@ -22,7 +22,8 @@ src/
                   and cross-domain summary queries; domain SQL lives in each domain
   sessions/       session process lifecycle, kept separate from agents/:
                   Drivers, Claude/agy launch, stream state, restore, native takeover,
-                  foreground wait, systemd cgroup memory caps, OOM recovery, context fill
+                  foreground wait, systemd cgroup memory caps, OOM recovery, context fill,
+                  and carrying per-folder agent state over a path change (carry.rs)
   mcp/            Unix socket server (socket.rs) for `dovetail add`, staged upgrades,
                   and MCP bridge calls, plus thin role/suite-checked tool dispatch (tools.rs)
 
@@ -38,7 +39,8 @@ src/
                   and visual SQL (db/canvas.rs, db/design.rs)
   research/       research projects/tasks, findings, sources, rounds, ask/browse,
                   file exports, markdown doc images, research tools, and research SQL (db.rs)
-  code/           git worktree lifecycle (create/inspect/remove) and worktree info polling
+  code/           git worktree lifecycle (create/inspect/remove, in `<repo>/.worktrees/`), worktree
+                  info polling, and the one-off migration from the data folder (`migrate`)
   app/            clipboard paste/copy, external editor, browser opener, and `:upgrade`
   settings/       config.toml, project recipes, Claude profiles, and XDG paths
 ```

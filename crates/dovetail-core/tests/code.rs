@@ -350,3 +350,167 @@ fn branch_exists(repo: &Path, branch: &str) -> bool {
         .expect("git")
         .success()
 }
+
+/// `dovetail worktrees migrate`'s steps (ADR 0034) on two slices made under the data folder, one
+/// with uncommitted work, and a locked one; then archiving a migrated slice.
+#[test]
+fn legacy_worktrees_migrate_into_the_repo_and_archive_cleanly_afterwards() {
+    use dovetail_core::code::migrate;
+    use dovetail_core::session::launch::claude_project_folder;
+
+    let (dir, repo, paths) = repo_with_slices(&["clean", "dirty", "locked"]);
+    let home = dir.path().join("claude-home");
+    let legacy = |name: &str| paths.worktrees("p").join(name);
+    std::fs::write(repo.join(".env"), "SECRET=1\n").unwrap();
+
+    // Agent state as a run would leave it: a Claude home with a transcript filed under the old
+    // folder, its `.claude.json` trust entry, and recorded symlinks.
+    let db = dovetail_core::db::Db::open(&paths, Some("p")).expect("db");
+    let old_folder = claude_project_folder(&home, &legacy("clean"));
+    std::fs::create_dir_all(&old_folder).unwrap();
+    std::fs::write(old_folder.join("sess-clean.jsonl"), "{}\n").unwrap();
+    std::fs::write(
+        home.join(".claude.json"),
+        format!(
+            r#"{{"projects": {{"{}": {{"hasTrustDialogAccepted": true}}}}, "userID": "u"}}"#,
+            legacy("clean").display()
+        ),
+    )
+    .unwrap();
+    for mut row in db.load_agents().wait().expect("agents") {
+        row.claude_home = Some(home.clone());
+        if row.agent.name == "clean" {
+            row.session_id = Some("sess-clean".into());
+            row.transcript_path = Some(old_folder.join("sess-clean.jsonl"));
+        }
+        db.upsert_agent(row).wait().expect("upsert");
+    }
+    let links = paths.setup_state("p", "clean").join("links");
+    std::fs::create_dir_all(links.parent().unwrap()).unwrap();
+    std::fs::write(&links, ".env\nself\n").unwrap();
+    std::os::unix::fs::symlink(repo.join(".env"), legacy("clean").join(".env")).unwrap();
+    // A link into the worktree's own old folder must follow it.
+    std::os::unix::fs::symlink(legacy("clean").join("README"), legacy("clean").join("self"))
+        .unwrap();
+    std::fs::write(legacy("dirty").join("wip.txt"), "unsaved\n").unwrap();
+    git(
+        &repo,
+        &[
+            "worktree",
+            "lock",
+            "--reason",
+            "on a usb disk",
+            legacy("locked").to_str().unwrap(),
+        ],
+    );
+
+    // The plan reads only: nothing moves until it is applied (what `--dry-run` prints).
+    let agents = db.load_agents().wait().expect("agents");
+    let plan = migrate::plan(&paths, &agents);
+    let names: Vec<&str> = plan.moves.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["clean", "dirty"]);
+    assert_eq!(plan.skipped.len(), 1);
+    assert!(
+        plan.skipped[0].reason.contains("on a usb disk"),
+        "{:?}",
+        plan.skipped
+    );
+    let clean = &plan.moves[0];
+    assert_eq!(clean.to, repo.join(".worktrees/clean"));
+    assert!(
+        clean
+            .steps("p")
+            .iter()
+            .any(|s| s.starts_with("git worktree move"))
+    );
+    assert!(legacy("clean").exists() && !repo.join(".worktrees").exists());
+    assert!(old_folder.exists());
+    assert!(
+        !std::fs::read_to_string(repo.join(".git/info/exclude"))
+            .unwrap_or_default()
+            .contains(".worktrees")
+    );
+
+    for mv in &plan.moves {
+        let done = migrate::apply(&paths, "p", &db, mv).expect("apply");
+        assert!(done.warnings.is_empty(), "{:?}", done.warnings);
+    }
+    let new = |name: &str| repo.join(".worktrees").join(name);
+    for name in ["clean", "dirty"] {
+        assert!(!legacy(name).exists(), "{name} moved");
+        git(&new(name), &["status", "--short"]);
+    }
+    assert_eq!(
+        std::fs::read_to_string(new("dirty").join("wip.txt")).unwrap(),
+        "unsaved\n"
+    );
+    assert!(legacy("locked").exists(), "a locked worktree stays");
+    let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert_eq!(exclude.matches(".worktrees/").count(), 1);
+    // Links: the one into the main checkout is untouched, the one into the old folder follows.
+    assert_eq!(
+        std::fs::read_link(new("clean").join(".env")).unwrap(),
+        repo.join(".env")
+    );
+    assert_eq!(
+        std::fs::read_link(new("clean").join("self")).unwrap(),
+        new("clean").join("README")
+    );
+    // Claude state followed; the old trust entry is kept.
+    let new_folder = claude_project_folder(&home, &new("clean"));
+    assert!(new_folder.join("sess-clean.jsonl").exists() && !old_folder.exists());
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
+    let key = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
+    assert_eq!(
+        json["projects"][key(new("clean"))]["hasTrustDialogAccepted"],
+        true
+    );
+    assert_eq!(
+        json["projects"][key(legacy("clean"))]["hasTrustDialogAccepted"],
+        true
+    );
+    assert_eq!(json["userID"], "u");
+    // Stored paths.
+    let rows = db.load_agents().wait().expect("agents");
+    let row = |name: &str| rows.iter().find(|r| r.agent.name == name).expect("row");
+    assert_eq!(
+        row("clean").agent.worktree.as_ref().unwrap().path,
+        new("clean")
+    );
+    assert_eq!(
+        row("dirty").agent.worktree.as_ref().unwrap().path,
+        new("dirty")
+    );
+    assert_eq!(
+        row("locked").agent.worktree.as_ref().unwrap().path,
+        legacy("locked")
+    );
+    assert_eq!(
+        row("clean").transcript_path.as_deref(),
+        Some(new_folder.join("sess-clean.jsonl").as_path())
+    );
+    // A second run finds nothing more to move but the locked one.
+    let again = migrate::plan(&paths, &db.load_agents().wait().expect("agents"));
+    assert!(again.moves.is_empty());
+    drop(db);
+
+    // The migrated slice archives cleanly from its new place.
+    let mut h = Harness::start_in(fixture("plain_turn"), paths.clone(), Some(repo.clone()));
+    h.wait_for("the restored slices", |s| {
+        s.agents
+            .iter()
+            .filter(|a| a.kind == AgentKind::Slice)
+            .count()
+            == 3
+    });
+    let (text, is_error) = result_text(socket_call(
+        &h.socket(),
+        tool(COORDINATOR, archive_slice("clean")),
+    ));
+    assert!(!is_error && text.starts_with(ARCHIVED), "{text}");
+    assert!(!new("clean").exists(), "worktree removed");
+    assert!(!branch_exists(&repo, "dovetail/clean"), "branch removed");
+    assert!(new("dirty").exists());
+    h.quit();
+}

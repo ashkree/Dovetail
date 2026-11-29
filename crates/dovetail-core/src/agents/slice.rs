@@ -338,7 +338,7 @@ impl Core {
         agent.status = AgentStatus::SettingUp;
         if git {
             agent.worktree = Some(WorktreeRef {
-                path: worktree::worktree_path(&self.paths, self.tracking.project.key(), &name),
+                path: worktree::locate(&self.paths, self.tracking.project.key(), &name, &repo_path),
                 branch: worktree::branch_name(&name),
             });
         }
@@ -685,10 +685,11 @@ impl Core {
             self.fail(format!("no agent {}", agent.0));
             return;
         };
-        if row.agent.worktree.is_none() {
+        // The stored path: a worktree from before ADR 0034 is removed where it is.
+        let Some(wt) = row.agent.worktree.as_ref().map(|w| w.path.clone()) else {
             self.closed(agent);
             return;
-        }
+        };
         let name = row.agent.name.clone();
         let paths = self.paths.clone();
         let key = self.worktree_key(&row.agent);
@@ -699,7 +700,7 @@ impl Core {
         let inputs = self.inputs.clone();
         let agent = agent.clone();
         tokio::task::spawn_blocking(move || {
-            let result = worktree::remove(&paths, &key, &name, &repo, confirmed);
+            let result = worktree::remove(&paths, &key, &name, &wt, &repo, confirmed);
             let _ = inputs.send(Input::WorktreeRemoved { agent, result });
         });
     }

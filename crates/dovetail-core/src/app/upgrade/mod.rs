@@ -609,12 +609,25 @@ pub fn running_blockers(
             }
         }
     }
+    found.extend(
+        answering_sockets(runtime)
+            .iter()
+            .map(|p| p.display().to_string()),
+    );
+    found.sort();
+    found
+}
+
+/// The sockets in `runtime` something answers on: an app is open there (`<project>.sock` is the
+/// app of that project). A crash can leave a stale file: only a socket something accepts on
+/// counts.
+pub fn answering_sockets(runtime: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
     if let Ok(entries) = fs::read_dir(runtime) {
         for entry in entries.flatten() {
             let path = entry.path();
-            // A crash can leave a stale file: only a socket something accepts on counts.
             if path.extension().is_some_and(|e| e == "sock") && UnixStream::connect(&path).is_ok() {
-                found.push(path.display().to_string());
+                found.push(path);
             }
         }
     }

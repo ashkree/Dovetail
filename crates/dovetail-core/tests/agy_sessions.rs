@@ -673,7 +673,7 @@ fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_def
         claude_fake.clone(),
         agy_fake.clone(),
         paths.clone(),
-        Some(repo),
+        Some(repo.clone()),
         config,
     );
     make_task(&mut h);
@@ -721,7 +721,7 @@ fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_def
             .any(|s| s.name.as_deref() == Some("p.agy-wt")),
         "agy slice must not launch on claude"
     );
-    let expected_wt = paths.worktrees("p").join("agy-wt");
+    let expected_wt = repo.join(".worktrees/agy-wt");
     assert!(expected_wt.join(".git").exists(), "worktree was created");
     assert_eq!(agy_fake.started_specs().len(), 1);
     let spec = &agy_fake.started_specs()[0];

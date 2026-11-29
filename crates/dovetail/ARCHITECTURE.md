@@ -1,6 +1,6 @@
 `dovetail`: the binary crate that wires the workspace crates into one executable.
 
-It opens the terminal UI on `dovetail-core` (default) or `dovetail-mock`, hosts the per-session stdio MCP bridge (`dovetail mcp`), answers Claude Code worktree hooks (`dovetail hook`), and exposes shell utilities (`add`, `login`, `upgrade`).
+It opens the terminal UI on `dovetail-core` (default) or `dovetail-mock`, hosts the per-session stdio MCP bridge (`dovetail mcp`), answers Claude Code worktree hooks (`dovetail hook`), and exposes shell utilities (`add`, `login`, `upgrade`, `worktrees migrate`).
 
 # Subcommands
 
@@ -13,6 +13,7 @@ It opens the terminal UI on `dovetail-core` (default) or `dovetail-mock`, hosts 
 | `dovetail hook <worktree-create\|worktree-remove>` | Claude Code worktree hooks (hidden from top-level `--help`). `worktree-create` creates or reuses the slice/subagent worktree, runs the recipe's setup, records `HookOutcome`, and prints the path; `worktree-remove` is a no-op (Dovetail removes worktrees itself). |
 | `dovetail add [--project <id>] <TEXT>...` | Quick-captures a task using `dovetail-tui`'s capture parser; sends it over the running app's socket when live, or writes directly to SQLite. |
 | `dovetail login <profile> \| --list` | Creates and signs in a Claude profile (`CLAUDE_CONFIG_DIR`), or lists configured profiles and their login state. |
+| `dovetail worktrees migrate [--project <id>]... [--skip <id>]... [--dry-run]` | One-off (ADR 0034): moves live slice worktrees from the data folder into `<repo>/.worktrees/` with `dovetail_core::code::migrate` (git move and repair, stored paths, symlinks, Claude per-folder state). Refuses while an app is open on a selected project. |
 | `dovetail upgrade [--local]` | Builds `origin/main` (or the local checkout) into the staging directory and either hands it to a running app over its socket or swaps the installed binary in place. |
 
 # Composition
@@ -42,4 +43,5 @@ src/
   add.rs        `dovetail add`: quick capture over socket or SQLite
   login.rs      `dovetail login`: Claude profile setup and listing
   upgrade.rs    `dovetail upgrade`: staged release build and binary swap
+  worktrees.rs  `dovetail worktrees migrate`: one-off move into `<repo>/.worktrees/`
 ```

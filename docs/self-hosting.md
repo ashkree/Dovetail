@@ -51,9 +51,10 @@ Hook and MCP paths always come from the running binary, so the installed app nev
 
 Everything Dovetail does is ordinary git and ordinary Claude Code, so if Dovetail itself breaks:
 
-- `claude` in the repo still works. To pick up a slice's conversation, run `claude --resume <session id>` in its worktree, under `~/.local/share/dovetail/projects/<id>/worktrees/<name>`. The ids are in the project's database: `sqlite3 ~/.local/share/dovetail/projects/<id>/state.db "select name, session_id from agents"`.
+- `claude` in the repo still works. To pick up a slice's conversation, run `claude --resume <session id>` in its worktree, `<repo>/.worktrees/<name>` (ADR 0034; `.worktrees/` is listed in the repo's `.git/info/exclude`, so `git status` does not show it). Worktrees made before that live under `~/.local/share/dovetail/projects/<id>/worktrees/<name>` until `dovetail worktrees migrate` moves them. The ids are in the project's database: `sqlite3 ~/.local/share/dovetail/projects/<id>/state.db "select name, session_id from agents"`.
 - Slice branches are plain `dovetail/<name>` branches, and their worktrees show in `git worktree list`.
-- Dovetail's own state is in `~/.local/share/dovetail/` (databases), `~/.config/dovetail/` (config, roles, recipes) and `~/.local/state/dovetail/` (logs, launch files). Nothing is written into the repo except branches.
+- Dovetail's own state is in `~/.local/share/dovetail/` (databases), `~/.config/dovetail/` (config, roles, recipes) and `~/.local/state/dovetail/` (logs, launch files, worktree setup state). In the repo it writes only branches, the untracked `.worktrees/` folder and its line in `.git/info/exclude`; no tracked file.
+- Moving old worktrees: with Dovetail closed, `dovetail worktrees migrate --dry-run` prints every step, then `dovetail worktrees migrate [--project <id>]... [--skip <id>]...` does them: `git worktree move` into `<repo>/.worktrees/`, `git worktree repair`, the stored paths, and Claude's per-folder state (transcripts, trust). Uncommitted work moves with the worktree; a locked worktree is skipped with a note.
 - Still broken after a restart? Install the last good commit with `scripts/install.sh`.
 
 ## Claude profiles

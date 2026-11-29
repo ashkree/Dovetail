@@ -1,5 +1,7 @@
-//! Code domain: git worktree lifecycle and read-only worktree status inspection.
+//! Code domain: git worktree lifecycle, read-only worktree status inspection, and the one-off
+//! worktree migration into `.worktrees/` (ADR 0034).
 
+pub mod migrate;
 pub mod worktree;
 pub(crate) mod worktree_info;
 
