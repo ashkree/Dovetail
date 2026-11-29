@@ -66,7 +66,7 @@ fn the_coordinator_runs_in_its_home_folder_with_its_role_prompt_and_resumes_afte
             .iter()
             .any(|p| p.id == ProjectId("market-sizing".into()) && p.kind == ProjectKind::Research)
     );
-    // Registered: it has a journal, so `:eod` and the morning coordinator work as anywhere.
+    // Registered: it tracks coordinator handoff state as anywhere.
     assert!(app.snap.journal.is_some());
     // No recipe is expected of a research project.
     assert!(

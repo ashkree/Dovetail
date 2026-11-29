@@ -32,7 +32,7 @@ use dovetail_api::{
     activity::status::{StatusEvent, UsageLimits},
     agents::agent::{AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, SlashCommand},
     agents::conversation::{ConversationCommand, ConversationEvent},
-    agents::journal::{JournalCommand, JournalEvent},
+    agents::journal::JournalCommand,
     agents::mcp::McpEvent,
     agents::model::DriverKind,
     app::{AppCommand, AppEvent},
@@ -85,10 +85,6 @@ enum Then {
     Action(Action),
     /// Send commands to the core.
     Commands(Vec<Command>),
-    /// Close the day ([`JournalCommand::EndOfDay`]), then quit once the journal is written.
-    CloseDayThenQuit,
-    /// Quit without closing the day, still asking first when a turn is running.
-    QuitDayOpen,
     /// Lend the terminal for a command ([`App::take_handoff`]).
     Handoff(Command),
 }
@@ -139,12 +135,6 @@ struct Pending {
     ask: Option<dovetail_api::tracking::task::TaskId>,
     /// A tangent whose latest answer opens once its listing arrives (ADR 0017).
     tangent_read: Option<dovetail_api::tracking::task::TaskId>,
-    /// Quit once the day's journal is written: set by "Close the day?" `y`, holding the
-    /// newest journal date from before, so a write that failed is told from one that worked.
-    quit_after_close: Option<Option<String>>,
-    /// A command failure seen while `quit_after_close` waits, to show if the journal is not
-    /// written.
-    close_failure: Option<String>,
 }
 
 /// The whole UI state.
@@ -567,7 +557,6 @@ impl App {
                     }
                     _ => None,
                 };
-                let journal = matches!(event, Event::Journal(JournalEvent::Changed(_)));
                 let ask = match &event {
                     Event::Agent(AgentEvent::Upserted(a)) if a.kind == AgentKind::Ask => {
                         Some(event.clone())
@@ -602,9 +591,6 @@ impl App {
                     ApplyResult::Applied => {
                         if let Some(message) = failure {
                             tracing::info!(%message, "command failed");
-                            if self.pending.quit_after_close.is_some() {
-                                self.pending.close_failure = Some(message.clone());
-                            }
                             self.note = Some(message);
                             // A failed save must not leave a later task of the same title to
                             // steal the screen.
@@ -618,9 +604,6 @@ impl App {
                         if let Some(id) = side_chat {
                             self.pending.open_side_chat = false;
                             self.open_in_panel(id);
-                        }
-                        if journal {
-                            self.on_journal();
                         }
                         if let Some(event) = ask {
                             self.reading_settle(&event);
@@ -757,8 +740,6 @@ impl App {
                 Some(Then::Action(action)) => self.run(action),
                 Some(Then::Commands(commands)) => self.outbox.extend(commands),
                 Some(Then::Handoff(command)) => self.pending.handoff = Some(command),
-                Some(Then::CloseDayThenQuit) => self.close_day(true),
-                Some(Then::QuitDayOpen) => self.quit_asking(false),
                 None => {}
             }
             self.settle();
@@ -1167,37 +1148,8 @@ impl App {
         }));
     }
 
-    /// Today's date on the UI's clock, `YYYY-MM-DD`, as journal files are named.
-    fn today(&self) -> Option<String> {
-        let now = jiff::Timestamp::from_millisecond(self.now_ms).ok()?;
-        Some(now.to_zoned(self.tz.clone()).date().to_string())
-    }
-
-    /// Whether today has no journal file yet, and none is being written (ADR 0012). A folder
-    /// with no journal (not a registered project) never counts as open.
-    fn day_open(&self) -> bool {
-        let Some(journal) = &self.snap.journal else {
-            return false;
-        };
-        match self.today() {
-            Some(today) => !journal.closing && journal.latest.as_deref() != Some(today.as_str()),
-            None => false,
-        }
-    }
-
-    /// `:q`: asks "Close the day?" first when `ask_day` and today has no journal yet; then, as
-    /// before, asks when a turn is running (plan B23).
-    fn quit_asking(&mut self, ask_day: bool) {
-        if ask_day && self.day_open() {
-            self.confirm = Some(Confirm {
-                prompt: "Close the day? y: handoff and journal, then quit · n: quit now · \
-                         Esc: later"
-                    .into(),
-                then: Then::CloseDayThenQuit,
-                otherwise: Some(Then::QuitDayOpen),
-            });
-            return;
-        }
+    /// `:q`: quits at once when idle, or asks first when a turn is running.
+    fn quit_asking(&mut self) {
         let running = self
             .snap
             .agents
@@ -1211,55 +1163,6 @@ impl App {
             });
         } else {
             self.quit = true;
-        }
-    }
-
-    /// `:eod`, or `y` on "Close the day?" (`quit`: quit once the journal is written).
-    fn close_day(&mut self, quit: bool) {
-        let Some(journal) = &self.snap.journal else {
-            self.note = Some("not a Dovetail project yet, so it has no journal".into());
-            return;
-        };
-        if journal.closing {
-            self.note = Some("already closing the day".into());
-            if quit {
-                self.pending.quit_after_close = Some(journal.latest.clone());
-            }
-            return;
-        }
-        if quit {
-            self.pending.quit_after_close = Some(journal.latest.clone());
-            self.pending.close_failure = None;
-        }
-        self.outbox.push(Command::Journal(JournalCommand::EndOfDay));
-        self.note = Some(if quit {
-            "closing the day: Dovetail quits once the coordinator's handoff is saved".into()
-        } else {
-            "closing the day: the journal is written when the coordinator's handoff arrives".into()
-        });
-    }
-
-    /// The journal changed: if a quit waits on it and the day's file is written, quit.
-    fn on_journal(&mut self) {
-        let Some(journal) = &self.snap.journal else {
-            return;
-        };
-        if journal.closing {
-            return;
-        }
-        let Some(before) = self.pending.quit_after_close.take() else {
-            return;
-        };
-        if journal.latest.is_some() && journal.latest != before {
-            self.quit = true;
-        } else {
-            // The core's reason (a failed write), when it gave one.
-            let why = self
-                .pending
-                .close_failure
-                .take()
-                .unwrap_or_else(|| "the journal was not written".into());
-            self.note = Some(format!("{why}; :q to quit anyway"));
         }
     }
 
@@ -1427,8 +1330,7 @@ impl App {
             }
             Action::SwitchProject => self.open_project_picker(),
             Action::NewProject => self.run_with_arg(Action::NewProject, ""),
-            Action::Quit => self.quit_asking(true),
-            Action::EndOfDay => self.close_day(false),
+            Action::Quit => self.quit_asking(),
             Action::Handoff | Action::FreshSession => {
                 self.run_on_coordinator(None, action);
             }

@@ -93,8 +93,8 @@ pub struct Snapshot {
     /// until that one reports.
     #[serde(default)]
     pub commands: BTreeMap<AgentId, Vec<SlashCommand>>,
-    /// The project's end-of-day journal (ADR 0012); `None` when the open folder is not a
-    /// registered project, so it has no journal.
+    /// The coordinator handoff state (ADR 0032 §4); `None` when the open folder is not a
+    /// registered project and no handoff is in flight.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journal: Option<JournalState>,
     /// `:upgrade` is building the next binary in the background (ADR 0014).

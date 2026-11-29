@@ -360,19 +360,12 @@ fn switch_driver_with_handoff_falls_back_to_facts_when_old_session_errors() {
         h.failures
     );
 
-    let today = local_date(0);
-    let journal_text = std::fs::read_to_string(
-        h.paths
-            .data
-            .join("projects/p/journal")
-            .join(format!("{today}.md")),
-    )
-    .expect("journal written");
+    let handoff_text = std::fs::read_to_string(h.paths.handoff("p")).expect("handoff.md written");
     assert!(
-        journal_text.contains("_No handoff from the coordinator: its turn ended with an error: You've hit your limit._"),
-        "{journal_text}"
+        handoff_text.contains("_No handoff from the coordinator: its turn ended with an error: You've hit your limit._"),
+        "{handoff_text}"
     );
-    assert!(journal_text.contains("## Facts"), "{journal_text}");
+    assert!(handoff_text.contains("## Facts"), "{handoff_text}");
 
     let seed = agy_fake
         .sent()
@@ -468,12 +461,10 @@ fn switch_driver_clean_start_and_refusal_for_slice() {
         "clean start sends no seed: {:?}",
         agy_fake.sent()
     );
-    let journal_file = h
-        .paths
-        .data
-        .join("projects/p/journal")
-        .join(format!("{}.md", local_date(0)));
-    assert!(!journal_file.exists(), "clean start writes no journal");
+    assert!(
+        !h.paths.handoff("p").exists(),
+        "clean start writes no handoff.md"
+    );
     h.quit();
 }
 

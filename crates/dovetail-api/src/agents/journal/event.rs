@@ -1,4 +1,4 @@
-//! The `journal` feature's events.
+//! Coordinator handoff events.
 
 use crate::journal::JournalState;
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JournalEvent {
-    /// The end-of-day journal changed: `:eod` started waiting for the handoff, or a day's file
-    /// was written (ADR 0012).
+    /// Coordinator handoff state changed: `:handoff` or a driver switch started waiting for the
+    /// outgoing coordinator's reply, or finished (ADR 0032 §4).
     Changed(JournalState),
 }

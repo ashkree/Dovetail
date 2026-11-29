@@ -83,7 +83,7 @@ pub enum Command {
     Model(ModelCommand),
     /// A command about the MCP menu.
     Mcp(McpCommand),
-    /// A command about the journal.
+    /// A command about coordinator handoffs and fresh starts.
     Journal(JournalCommand),
     /// A command about tangents.
     Tangent(TangentCommand),
@@ -150,7 +150,7 @@ pub enum Event {
     Mcp(McpEvent),
     /// An event about the app.
     App(AppEvent),
-    /// An event about the journal.
+    /// An event about coordinator handoffs.
     Journal(JournalEvent),
     /// An event about projects.
     Project(ProjectEvent),

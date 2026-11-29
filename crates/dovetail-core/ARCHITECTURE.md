@@ -29,7 +29,7 @@ src/
   # Domains (mirroring dovetail-api + settings/)
   tracking/       projects, multi-repo registration, home dir, tasks, decisions,
                   efforts, task read formatting, and tracking SQL (db/efforts.rs, db/tasks.rs)
-  agents/         slices, tangents, side chats, journal (eod/fresh/morning),
+  agents/         slices, tangents, side chats, journal (handoff/fresh/driver-switch),
                   native to-do lists, attachments, @-completion, slice reports,
                   and agy model catalog
   activity/       inbox permissions/questions, activity feed, peer messages,

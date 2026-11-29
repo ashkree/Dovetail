@@ -1,4 +1,4 @@
-//! The `journal` feature: the end-of-day journal and the coordinator's handoffs.
+//! Coordinator handoff state (`:handoff`, `:fresh`, and driver-switch handoffs; ADR 0032 §4).
 
 mod apply;
 mod command;
@@ -9,15 +9,10 @@ pub use event::JournalEvent;
 
 use serde::{Deserialize, Serialize};
 
-/// Where the project's end-of-day journal stands (ADR 0012).
+/// Where an in-flight coordinator handoff stands (ADR 0032 §4).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JournalState {
-    /// The date of the newest journal file, `YYYY-MM-DD` (local time); `None` when there is
-    /// none yet.
-    pub latest: Option<String>,
-    /// `:eod` is waiting for the coordinator's handoff before it writes the day's file.
+    /// `:handoff` (or a driver switch with handoff) is waiting for the outgoing coordinator's
+    /// handoff reply.
     pub closing: bool,
-    /// The handoff `closing` waits for is a `:fresh` start's, not `:eod`'s.
-    #[serde(default)]
-    pub fresh: bool,
 }

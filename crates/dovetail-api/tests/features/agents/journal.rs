@@ -1,4 +1,4 @@
-//! Tests for the `journal` feature.
+//! Tests for the `journal` (coordinator handoff) feature.
 
 use crate::common::{Case, roundtrip};
 use dovetail_api::journal::{JournalCommand, JournalEvent, JournalState};
@@ -10,11 +10,7 @@ pub fn cases() -> Vec<Case> {
         Snapshot::default(),
         vec![(
             1,
-            Event::Journal(JournalEvent::Changed(JournalState {
-                latest: Some("2026-11-16".into()),
-                closing: false,
-                fresh: true,
-            })),
+            Event::Journal(JournalEvent::Changed(JournalState { closing: true })),
         )],
     )]
 }
@@ -23,15 +19,10 @@ pub fn cases() -> Vec<Case> {
 fn journal_commands_and_events_roundtrip() {
     roundtrip(&ServerMsg::Event {
         seq: 0,
-        event: Event::Journal(JournalEvent::Changed(JournalState {
-            latest: None,
-            closing: true,
-            fresh: true,
-        })),
+        event: Event::Journal(JournalEvent::Changed(JournalState { closing: true })),
     });
 
     for command in [
-        Command::Journal(JournalCommand::EndOfDay),
         Command::Journal(JournalCommand::Handoff),
         Command::Journal(JournalCommand::FreshSession),
     ] {

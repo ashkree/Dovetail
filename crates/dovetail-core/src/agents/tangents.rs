@@ -816,12 +816,12 @@ impl Core {
         u32::try_from(n).unwrap_or(u32::MAX)
     }
 
-    /// The first open of a day (ADR 0012's morning path): one "N new tangents" item when
-    /// Tangents has untriaged tangents. `last_used` is when the coordinator was last used,
-    /// read before anything was added to its conversation.
-    pub(crate) async fn morning_tangents(&mut self, last_used: crate::journal::LastUse) {
+    /// The first open of a day: one "N new tangents" item when Tangents has untriaged tangents.
+    /// `last_used` is the local date of the coordinator's last conversation entry, read before
+    /// anything was added to its conversation.
+    pub(crate) async fn morning_tangents(&mut self, last_used: Option<jiff::civil::Date>) {
         let today = crate::journal::today();
-        let first_open = last_used.date.is_some_and(|d| d < today);
+        let first_open = last_used.is_some_and(|d| d < today);
         if !first_open || self.tracking.project.registered().is_none() {
             return;
         }

@@ -38,10 +38,7 @@ pub enum Action {
     /// [`crate::app::EXIT_CONFIRM_MS`] runs [`Action::Quit`] (which asks first when a turn is
     /// running). Any other key or the timeout disarms it.
     QuitOnRepeat,
-    /// Close the day (`:eod`, ADR 0012): the coordinator writes its handoff and Dovetail the
-    /// day's journal file.
-    EndOfDay,
-    /// A mid-day fresh coordinator with a handoff (`:handoff`, ADR 0012 amendment).
+    /// Fresh coordinator seeded with a handoff (`:handoff`).
     Handoff,
     /// A fresh coordinator with no handoff (`:fresh`).
     FreshSession,
@@ -355,7 +352,7 @@ pub enum Group {
     Maps,
     /// Answering the inbox.
     Inbox,
-    /// The app itself: quitting, the day, upgrades, help.
+    /// The app itself: quitting, handoffs, upgrades, help.
     App,
 }
 
@@ -414,7 +411,6 @@ registry! {
     Quit: App, "quit (asks first while a turn runs)";
     ForceQuit: App, "quit without asking";
     QuitOnRepeat: App, "quit: press twice";
-    EndOfDay: App, "close the day: handoff and journal";
     Handoff: App, "fresh coordinator seeded with a handoff";
     FreshSession: App, "fresh coordinator, no handoff";
     Upgrade: App, "build the next Dovetail (--local: this checkout)";

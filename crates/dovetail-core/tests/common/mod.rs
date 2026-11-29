@@ -668,19 +668,10 @@ pub fn session_row(
     }
 }
 
-/// The local date of `days_ago` days back, as journal files are named (ADR 0012).
-pub fn local_date(days_ago: i64) -> String {
-    let now = jiff::Zoned::now();
-    now.date()
-        .checked_sub(jiff::Span::new().days(days_ago))
-        .expect("a date")
-        .to_string()
-}
-
 pub fn journal(s: &Snapshot) -> dovetail_api::journal::JournalState {
     s.journal
         .clone()
-        .expect("a registered project has a journal")
+        .expect("a registered project has coordinator handoff state")
 }
 
 /// Two turns of the coordinator: "first", then a handoff reply. `pause_before` holds the replay

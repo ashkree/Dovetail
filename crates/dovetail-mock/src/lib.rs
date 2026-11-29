@@ -513,37 +513,6 @@ impl MockCore {
                 let id = agent_id(&name);
                 self.after(2_500, move |core| core.finish_setup(&id));
             }
-            Command::Journal(JournalCommand::EndOfDay) => {
-                if self.state.journal.as_ref().is_some_and(|j| j.closing) {
-                    return self.fail("already closing the day".into());
-                }
-                let latest = self.state.journal.as_ref().and_then(|j| j.latest.clone());
-                self.emit(Event::Journal(JournalEvent::Changed(JournalState {
-                    latest,
-                    closing: true,
-                    fresh: false,
-                })));
-                let coordinator = agent_id(COORDINATOR);
-                self.append(
-                    &coordinator,
-                    EntryKind::Notice,
-                    "Dovetail: the user is closing the day. Write your handoff.".into(),
-                );
-                self.after(1_500, move |core| {
-                    core.append(
-                        &coordinator,
-                        EntryKind::Assistant,
-                        "Handoff: the tree view is close to done; the picker waits on review."
-                            .into(),
-                    );
-                    let date = world::civil_date(core.state.now_ms);
-                    core.emit(Event::Journal(JournalEvent::Changed(JournalState {
-                        latest: Some(date),
-                        closing: false,
-                        fresh: false,
-                    })));
-                });
-            }
             Command::Journal(JournalCommand::Handoff) => {
                 let coordinator = agent_id(COORDINATOR);
                 if self
@@ -553,13 +522,10 @@ impl MockCore {
                     return self.fail("turn running; try again when it finishes".into());
                 }
                 if self.state.journal.as_ref().is_some_and(|j| j.closing) {
-                    return self.fail("already closing the day".into());
+                    return self.fail("already waiting for the coordinator's handoff".into());
                 }
-                let latest = self.state.journal.as_ref().and_then(|j| j.latest.clone());
                 self.emit(Event::Journal(JournalEvent::Changed(JournalState {
-                    latest,
                     closing: true,
-                    fresh: true,
                 })));
                 self.append(
                     &coordinator,
@@ -573,11 +539,8 @@ impl MockCore {
                         "Handoff: the tree view is close to done; the picker waits on review."
                             .into(),
                     );
-                    let date = world::civil_date(core.state.now_ms);
                     core.emit(Event::Journal(JournalEvent::Changed(JournalState {
-                        latest: Some(date.clone()),
                         closing: false,
-                        fresh: false,
                     })));
                     core.append(
                         &coordinator,

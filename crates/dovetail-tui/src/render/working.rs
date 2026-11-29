@@ -27,7 +27,7 @@ pub fn label_of(agent: &Agent, entries: &[ConversationEntry]) -> String {
     activity::label(agent.tool.as_ref(), activity::turn_seed(entries))
 }
 
-/// `⠋ Closing the day… 12s` for the status bar.
+/// `⠋ Starting fresh… 12s` for the status bar.
 pub fn busy_spans(theme: &Theme, busy: Busy, since_ms: i64, now_ms: i64) -> Vec<Span<'static>> {
     spinner_line(theme, busy.wording(), since_ms, now_ms, usize::MAX).spans
 }

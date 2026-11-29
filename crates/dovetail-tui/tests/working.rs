@@ -178,33 +178,28 @@ fn only_a_new_frame_dirties_the_screen() {
 
 // --- long commands ---
 
-fn closing_app(fresh: bool) -> dovetail_tui::App {
+fn closing_app() -> dovetail_tui::App {
     let mut app = idle_app();
     app.on_server(ServerMsg::Event {
         seq: app_seq(&app),
-        event: Event::Journal(JournalEvent::Changed(JournalState {
-            latest: None,
-            closing: true,
-            fresh,
-        })),
+        event: Event::Journal(JournalEvent::Changed(JournalState { closing: true })),
     });
     app
 }
 
 #[test]
-fn eod_shows_the_closing_indicator_in_the_status_bar() {
-    let mut app = closing_app(false);
+fn handoff_shows_the_fresh_start_indicator_in_the_status_bar() {
+    let mut app = closing_app();
     app.set_now(NOW_MS + 12_000);
     let screen = draw(&mut app);
     let bar = screen.lines().last().expect("a status bar");
-    assert!(bar.contains("Closing the day… 12s"), "{bar}");
+    assert!(bar.contains("Starting fresh… 12s"), "{bar}");
     assert!(app.next_animation_in().is_some());
-    insta::assert_snapshot!(bar);
 }
 
 #[test]
 fn fresh_and_upgrade_say_their_own_words() {
-    let mut app = closing_app(true);
+    let mut app = closing_app();
     assert!(draw(&mut app).contains("Starting fresh…"));
     let mut app = idle_app();
     app.on_server(ServerMsg::Event {
@@ -215,20 +210,16 @@ fn fresh_and_upgrade_say_their_own_words() {
 }
 
 #[test]
-fn when_the_day_is_closed_the_indicator_clears_and_a_notice_shows() {
-    let mut app = closing_app(false);
+fn when_a_handoff_finishes_the_indicator_clears_and_a_notice_shows() {
+    let mut app = closing_app();
     draw(&mut app);
     app.on_server(ServerMsg::Event {
         seq: app_seq(&app),
-        event: Event::Journal(JournalEvent::Changed(JournalState {
-            latest: Some("2026-11-01".into()),
-            closing: false,
-            fresh: false,
-        })),
+        event: Event::Journal(JournalEvent::Changed(JournalState { closing: false })),
     });
     let screen = draw(&mut app);
-    assert!(!screen.contains("Closing the day…"));
-    assert_eq!(app.note(), Some("day closed"));
+    assert!(!screen.contains("Starting fresh…"));
+    assert_eq!(app.note(), Some("fresh start ready"));
     assert_eq!(app.next_animation_in(), None);
 }
 

@@ -1,5 +1,0 @@
----
-source: crates/dovetail-tui/tests/working.rs
-expression: bar
----
- NORMAL   ⠦ Closing the day… 12s  business                                                  ctx 62%

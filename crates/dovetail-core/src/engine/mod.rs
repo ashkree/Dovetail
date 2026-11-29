@@ -338,8 +338,9 @@ pub(crate) enum Input {
         cgroup: PathBuf,
         count: u64,
     },
-    /// `:eod` has its handoff, or knows none is coming: write the day's journal file.
-    CloseDay,
+    /// `:handoff` or a driver switch has its handoff reply, or knows none is coming: write
+    /// `handoff.md` and launch the fresh coordinator.
+    HandoffReady,
     /// A slice's preview process reported (ADR 0026). `run` tells which start it belongs to.
     Preview {
         agent: AgentId,
@@ -647,7 +648,7 @@ impl Core {
                     self.emit(Event::App(AppEvent::TerminalReturned { error }));
                 }
                 Input::OomKills { cgroup, count } => self.on_oom_kills(cgroup, count),
-                Input::CloseDay => self.write_journal().await,
+                Input::HandoffReady => self.finish_handoff().await,
                 Input::Preview { agent, run, report } => self.on_preview(&agent, run, report),
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
                 Input::NativeExited { agent, end } => self.native_exited(&agent, end),

@@ -1,25 +1,18 @@
-//! The end-of-day journal and the fresh coordinator of a new day (ADR 0012, the minimal slice of
-//! decisions 17 and 22 pulled into v1).
+//! Coordinator handoffs and fresh sessions (`:handoff`, `:fresh`, and driver switches; ADR 0032 §4).
 //!
-//! - **The file.** `<data>/projects/<id>/journal/YYYY-MM-DD.md`, local date. Free-form markdown:
-//!   a file the coordinator wrote by hand counts as a handoff as it is. A block Dovetail writes
-//!   starts with [`MARKER`] and holds a "Handoff" section (the coordinator's reply) and a "Facts"
-//!   section (Dovetail's own data). Writing never replaces a file: a second `:eod` the same day
-//!   appends its block below the first.
-//! - **`:eod`.** The coordinator is asked for its handoff; when its turn ends, its reply becomes
-//!   the Handoff section. If it cannot answer, the file still gets the facts and says why.
-//! - **`:fresh`.** The manual, mid-day half of decision 22: the same handoff request, appended
-//!   as a "Handoff (fresh start HH:MM)" block, then a new coordinator session seeded as the
-//!   morning one is. The previous transcript stays on disk; no item is raised.
-//! - **A new day.** On open, when the newest journal file is from an earlier day and the
-//!   coordinator was last used before today, the coordinator gets a new session on its current
-//!   driver seeded with that file's handoff and the open tasks. Yesterday's transcript stays on
-//!   disk; no item is raised.
+//! - **Ephemeral handoff file.** `<data>/projects/<id>/handoff.md`, overwritten atomically on each
+//!   handoff (`:handoff` or `SwitchDriver { handoff: true }`), never written into `<working_dir>/.dovetail/`.
+//!   Holds a `## Handoff` section (the coordinator's reply) and a `## Facts` section (Dovetail's
+//!   open tasks, slices, and Needs you).
+//! - **`:handoff`.** Asks the coordinator for a concise handoff; when its turn ends, saves
+//!   `handoff.md` (when registered) and starts a new coordinator session seeded with the handoff
+//!   and open tasks. The previous transcript stays on disk; no item is raised.
+//! - **`:fresh`.** Starts a new coordinator session with no handoff and no seed message.
 //! - **Driver switch (`SwitchDriver`).** Moves the coordinator between drivers (`ClaudeDriver`
-//!   and `AgyDriver`) through the same `:fresh` exit-and-relaunch flow, keeping the old driver on
-//!   the row until the outgoing session exits. With `handoff: true`, if the outgoing session
-//!   cannot answer (for example, Claude Code at its usage limit), it falls back to a facts-only
-//!   seed naming the old transcript path so the new session can read it.
+//!   and `AgyDriver`) through the same exit-and-relaunch flow, keeping the old driver on the row
+//!   until the outgoing session exits. With `handoff: true`, if the outgoing session cannot answer
+//!   (for example, Claude Code at its usage limit), it falls back to a facts-only seed naming the
+//!   old transcript path so the new session can read it.
 
 use std::path::{Path, PathBuf};
 
@@ -43,11 +36,7 @@ mod switch;
 pub(crate) use switch::SwitchTarget;
 use switch::{apply_switch, fallback_seed_prompt};
 
-/// The first line of every block Dovetail writes into a journal file. A file without it was
-/// written by hand, and all of it is the handoff.
-pub(crate) const MARKER: &str = "<!-- dovetail: end of day -->";
-
-/// The heading of the coordinator's part of a block.
+/// The heading of the coordinator's part of `handoff.md`.
 const HANDOFF_HEADING: &str = "## Handoff";
 
 /// Today's date in the system's time zone.
@@ -61,111 +50,22 @@ pub(crate) fn date_of(ms: i64) -> Option<Date> {
     Some(at.to_zoned(jiff::tz::TimeZone::system()).date())
 }
 
-/// The file for `date` in the journal directory `dir`.
-pub(crate) fn file(dir: &Path, date: Date) -> PathBuf {
-    dir.join(format!("{date}.md"))
-}
-
-/// The newest dated file in `dir` (`YYYY-MM-DD.md`); other files are ignored. `None` when the
-/// directory is missing or holds none.
-pub(crate) fn latest(dir: &Path) -> Option<Date> {
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-            name.strip_suffix(".md")?.parse::<Date>().ok()
-        })
-        .max()
-}
-
-/// [`latest`] with when its file was last written. `None` when the time cannot be read, so a
-/// file whose age is unknown is not trusted to start a fresh session.
-pub(crate) fn newest(dir: &Path) -> Option<Newest> {
-    let date = latest(dir)?;
-    let written = std::fs::metadata(file(dir, date)).ok()?.modified().ok()?;
-    let written_ms = i64::try_from(
-        written
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_millis(),
-    )
-    .ok()?;
-    Some(Newest { date, written_ms })
-}
-
-/// How long after the coordinator's last real work a journal file still counts as closing it.
-/// The handoff's own tool summary can land after the file is written, a hand-written file is
-/// followed by "done", and a `:fresh` seed is answered a moment after its block is written.
-pub(crate) const CLOSE_GRACE_MS: i64 = 10 * 60 * 1000;
-
-/// When the coordinator was last used, read before anything is added to its conversation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct LastUse {
-    /// The local date of its newest entry of any kind: the day it was last open.
-    pub(crate) date: Option<Date>,
-    /// The start of its newest entry that is not a Dovetail notice: when the user and the
-    /// coordinator last worked, in Unix milliseconds.
-    pub(crate) work_ms: Option<i64>,
-}
-
-/// The newest journal file: its day and when it was last written, in Unix milliseconds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Newest {
-    pub(crate) date: Date,
-    pub(crate) written_ms: i64,
-}
-
-/// What the first open of `today` does with the coordinator (ADR 0012 and its 2026-11-11
-/// amendment).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Morning {
-    /// Resume the session as before: nothing to decide.
-    Resume,
-    /// A new session seeded with the journal of this day.
-    Fresh(Date),
-    /// The coordinator was used on this day and the newest journal is older than that use:
-    /// the day was never closed, so its session is kept and the user is told.
-    Unclosed(Date),
-}
-
-/// Decides the first open of `today`. A fresh coordinator needs a journal file from an earlier
-/// day, a coordinator last used before today, and the file at least as new as that use (within
-/// [`CLOSE_GRACE_MS`]). With an older file the day was not closed, and starting from it would
-/// lose that day.
-pub(crate) fn morning(newest: Option<Newest>, used: LastUse, today: Date) -> Morning {
-    let (Some(newest), Some(date)) = (newest, used.date) else {
-        return Morning::Resume;
-    };
-    if newest.date >= today || date >= today {
-        return Morning::Resume;
-    }
-    match used.work_ms {
-        Some(work) if newest.written_ms + CLOSE_GRACE_MS < work => Morning::Unclosed(date),
-        _ => Morning::Fresh(newest.date),
-    }
-}
-
-/// `day` as a person says it: its weekday, with the date when that would be ambiguous.
-fn day_name(day: Date, today: Date) -> String {
-    if today.since(day).is_ok_and(|s| s.get_days() < 7) {
-        day.strftime("%A").to_string()
-    } else {
-        day.strftime("%A %-d %B").to_string()
-    }
-}
-
-/// The handoff in a journal file: the Handoff section of the last block Dovetail wrote, or the
-/// whole file when Dovetail wrote none (the coordinator wrote it by hand).
+/// Extracts the `## Handoff` section from `handoff.md`, or returns the whole file trimmed when
+/// there is no `## Handoff` heading.
 pub(crate) fn handoff(text: &str) -> &str {
-    let Some(at) = text.rfind(MARKER) else {
+    let mut offset = 0;
+    let mut found = None;
+    for l in text.split_inclusive('\n') {
+        if l.trim_end() == HANDOFF_HEADING {
+            found = Some(offset + l.len());
+            break;
+        }
+        offset += l.len();
+    }
+    let Some(start) = found else {
         return text.trim();
     };
-    let block = &text[at + MARKER.len()..];
-    let Some((start, len)) = find_handoff_heading(block) else {
-        return block.trim();
-    };
-    let body = &block[start + len..];
+    let body = &text[start..];
     let end = body
         .match_indices("\n## ")
         .map(|(i, _)| i)
@@ -174,23 +74,7 @@ pub(crate) fn handoff(text: &str) -> &str {
     body[..end].trim()
 }
 
-/// The offset and length of the first Handoff heading line of `text`: `## Handoff`, or
-/// `## Handoff (fresh start HH:MM)` in a block `:fresh` wrote.
-fn find_handoff_heading(text: &str) -> Option<(usize, usize)> {
-    let mut offset = 0;
-    for l in text.split_inclusive('\n') {
-        let line = l.trim_end();
-        if line == HANDOFF_HEADING
-            || (line.starts_with("## Handoff (fresh start ") && line.ends_with(')'))
-        {
-            return Some((offset, line.len()));
-        }
-        offset += l.len();
-    }
-    None
-}
-
-/// Why a closed day has no handoff from the coordinator.
+/// Why a handoff request has no reply from the coordinator.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum NoHandoff {
     #[error("the coordinator has not run yet")]
@@ -207,40 +91,35 @@ pub(crate) enum NoHandoff {
     SessionEnded,
 }
 
-/// The block Dovetail writes for a closed day. `handoff` is the coordinator's reply, or why it
-/// has none.
-pub(crate) fn block(handoff: Result<&str, &NoHandoff>, facts: &str) -> String {
-    block_titled(HANDOFF_HEADING, handoff, facts)
-}
-
-/// [`block`] with the Handoff section's heading given: `## Handoff (fresh start 14:05)` for a
-/// mid-day fresh start.
-fn block_titled(heading: &str, handoff: Result<&str, &NoHandoff>, facts: &str) -> String {
-    let handoff = match handoff {
+/// Formats an ephemeral `handoff.md` with the coordinator's reply (or why it has none) and
+/// Dovetail's current facts.
+pub(crate) fn format_handoff(
+    date: Date,
+    time: &str,
+    handoff: Result<&str, &NoHandoff>,
+    facts: &str,
+) -> String {
+    let body = match handoff {
         Ok(text) => text.trim().to_owned(),
         Err(why) => format!("_No handoff from the coordinator: {why}._"),
     };
     format!(
-        "{MARKER}\n\n{heading}\n\n{handoff}\n\n## Facts\n\n{}\n",
+        "# Handoff ({date} {time})\n\n{HANDOFF_HEADING}\n\n{body}\n\n## Facts\n\n{}\n",
         facts.trim()
     )
 }
 
-/// Writes `block` as the journal file for `date`, or appends it to the file already there: a
-/// journal file is never replaced. The new content goes to a temporary file first and is renamed
-/// over the old one, so a failed write leaves the old file as it was.
-pub(crate) fn write(dir: &Path, date: Date, block: &str) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(dir)?;
-    let path = file(dir, date);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(old) => format!("{}\n\n---\n\n{block}", old.trim_end()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => format!("# {date}\n\n{block}"),
-        Err(e) => return Err(e),
-    };
-    let tmp = dir.join(format!(".{date}.md.tmp"));
+/// Atomically writes `text` to `path` (`<data>/projects/<id>/handoff.md`), overwriting any
+/// previous handoff. Writes to a sibling `.handoff.md.tmp` first and renames over the target,
+/// so a failed write leaves any existing file intact.
+pub(crate) fn write_handoff(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_file_name(".handoff.md.tmp");
     std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, &path)?;
-    Ok(path)
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 /// Open tasks by bucket, Now first, in board order.
@@ -380,36 +259,28 @@ fn first_line(text: &str) -> String {
     }
 }
 
-/// What `:eod` asks the coordinator.
-fn eod_prompt(date: Date) -> String {
-    format!(
-        "The user is closing the day. Write your handoff for tomorrow's fresh coordinator, \
-         under a page of markdown: the open threads; what you were about to do; decisions in \
-         flight and why; anything the user asked you to remember; what matters first tomorrow. \
-         Reply with the handoff only: Dovetail saves your reply as the Handoff section of \
-         journal/{date}.md, next to its own facts (tasks, slices, Needs you). Do not write the \
-         file yourself, and start no other work."
-    )
+/// What `:handoff` (and `SwitchDriver { handoff: true }`) asks the outgoing coordinator.
+fn handoff_prompt() -> &'static str {
+    "The user is starting a fresh coordinator session. Write a concise handoff for the next \
+     coordinator, under a page of markdown: the open threads; what you were about to do; \
+     decisions in flight and why; anything the user asked you to remember; what matters first \
+     next. Reply with the handoff only: Dovetail saves your reply internally alongside its own \
+     facts (tasks, slices, Needs you). Do not write any file yourself, and start no other work."
 }
 
 /// Why a coordinator gets a new session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Fresh {
-    /// The first open of a new day: the handoff is in the file of this earlier `date`.
-    NewDay { date: Date },
-    /// `:fresh` at `time` (HH:MM) today: the handoff is the last block of today's file.
-    MidDay { date: Date, time: String },
-    /// `:fresh` at `time` (HH:MM) today: no handoff, no seed; nothing is written to the journal.
+    /// `:handoff` or `SwitchDriver { handoff: true }` at `time` (HH:MM) on `date`.
+    Handoff { date: Date, time: String },
+    /// `:fresh` or `SwitchDriver { handoff: false }` at `time` (HH:MM): no handoff, no seed.
     Clean { date: Date, time: String },
 }
 
 impl Fresh {
-    /// The date of the journal file that holds the handoff.
     fn date(&self) -> Date {
         match self {
-            Fresh::NewDay { date } | Fresh::MidDay { date, .. } | Fresh::Clean { date, .. } => {
-                *date
-            }
+            Fresh::Handoff { date, .. } | Fresh::Clean { date, .. } => *date,
         }
     }
 }
@@ -417,7 +288,6 @@ impl Fresh {
 /// The notice posted in the coordinator's chat when it gets a new session. It says where the
 /// previous transcript is, when that is known: no item is raised (task #38).
 fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
-    let date = kind.date();
     let kept = match old_transcript {
         Some(path) => format!(
             "The previous session's transcript is kept at {}.",
@@ -426,21 +296,19 @@ fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
         None => "The previous session's transcript is kept.".to_owned(),
     };
     match kind {
-        Fresh::NewDay { .. } => {
-            format!("New day: a fresh coordinator session, seeded with the {date} handoff. {kept}")
+        Fresh::Handoff { time, .. } => {
+            format!(
+                "Fresh start at {time}: a new coordinator session, seeded with the handoff. {kept}"
+            )
         }
-        Fresh::MidDay { time, .. } => format!(
-            "Fresh start at {time}: a new coordinator session, seeded with the handoff in \
-             journal/{date}.md. {kept}"
-        ),
         Fresh::Clean { time, .. } => {
             format!("Fresh coordinator at {time}: a new session with no handoff. {kept}")
         }
     }
 }
 
-/// A `:fresh` whose handoff is written: the coordinator's old session is stopping, and the new
-/// one starts when it has exited ([`Core::coordinator_exited`]).
+/// A `:fresh` / `:handoff` whose outgoing coordinator is stopping: the new one starts when it has
+/// exited ([`Core::coordinator_exited`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingFresh {
     kind: Fresh,
@@ -450,76 +318,53 @@ pub(crate) struct PendingFresh {
     switch: Option<SwitchTarget>,
 }
 
-/// The first prompt of a fresh coordinator: a new day's, or a mid-day `:fresh`'s. Both hold the
-/// handoff and the open tasks.
+/// The first prompt of a fresh coordinator seeded with a handoff and the open tasks.
 fn seed_prompt(
     today: Date,
-    kind: &Fresh,
+    time: &str,
+    date: Date,
     handoff: &str,
     tasks: &str,
     old_transcript: Option<&Path>,
-    journaled: bool,
 ) -> String {
-    let date = kind.date();
     let transcript = old_transcript
         .map(|p| format!(" Its transcript is at {}.", p.display()))
         .unwrap_or_default();
-    let intro = match kind {
-        Fresh::NewDay { .. } => format!(
-            "This is a fresh coordinator session for {today}. Yesterday's coordinator left the \
-             handoff below in journal/{date}.md; its conversation is kept but not continued.{transcript}"
-        ),
-        Fresh::Clean { .. } => unreachable!("a clean start has no seed"),
-        Fresh::MidDay { time, .. } if journaled => format!(
-            "This is a fresh coordinator session, started at {time} on {today}. The previous \
-             coordinator left the handoff below in journal/{date}.md; its conversation is kept \
-             but not continued.{transcript}"
-        ),
-        Fresh::MidDay { time, .. } => format!(
-            "This is a fresh coordinator session, started at {time} on {today}. The previous \
-             coordinator left the handoff below; its conversation is kept but not continued.{transcript}"
-        ),
-    };
     format!(
-        "{intro}\n\n# Handoff from {date}\n\n{handoff}\n\n# Open tasks\n\n{tasks}\n\n\
+        "This is a fresh coordinator session, started at {time} on {today}. The previous \
+         coordinator left the handoff below; its conversation is kept but not continued.\
+         {transcript}\n\n# Handoff from {date}\n\n{handoff}\n\n# Open tasks\n\n{tasks}\n\n\
          Read this, check anything you need to, then tell the user in a few lines what you \
          would pick up first. Start no work until they answer."
     )
 }
 
-/// An `:eod` waiting for the coordinator's handoff.
+/// A `:handoff` or driver switch waiting for the outgoing coordinator's handoff reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closing {
-    /// The day being closed.
+    /// The local date when the handoff started.
     pub(crate) date: Date,
     /// The coordinator's reply so far: the text of its latest `result`.
     pub(crate) reply: Option<String>,
     /// Set when no more is coming: the reply is final, or why there is none.
     pub(crate) done: Option<Result<String, NoHandoff>>,
-    /// `Some("HH:MM")` for a `:fresh`: the handoff also starts a new coordinator session.
-    pub(crate) fresh: Option<String>,
+    /// `"HH:MM"` when the handoff was requested.
+    pub(crate) time: String,
     /// Set by `Command::SwitchDriver` (`handoff: true`).
     pub(crate) switch: Option<SwitchTarget>,
 }
 
 impl Core {
-    /// The project's journal directory; `None` for a folder not registered yet.
-    fn journal_dir(&self) -> Option<PathBuf> {
+    /// Path to the project's ephemeral `handoff.md`, or `None` when not registered.
+    fn handoff_path(&self) -> Option<PathBuf> {
         let project = self.tracking.project.registered()?;
-        Some(self.paths.journal(&project.id))
+        Some(self.paths.handoff(&project.id))
     }
 
-    /// The journal as the UI sees it.
+    /// Coordinator handoff state as the UI sees it.
     pub(crate) fn journal_state(&self) -> Option<JournalState> {
-        let dir = self.journal_dir()?;
         Some(JournalState {
-            latest: latest(&dir).map(|d| d.to_string()),
             closing: self.agents.closing.is_some(),
-            fresh: self
-                .agents
-                .closing
-                .as_ref()
-                .is_some_and(|c| c.fresh.is_some()),
         })
     }
 
@@ -529,14 +374,9 @@ impl Core {
         }
     }
 
-    /// `:eod`: asks the coordinator for its handoff. The file is written once its turn ends
-    /// ([`Core::closing_turn_ended`]), or at once with the facts alone if it cannot answer.
-    pub(crate) fn end_of_day(&mut self) {
-        self.ask_for_handoff(None, None);
-    }
-
-    /// `:handoff`: the same request, and a new coordinator once the handoff is written. Refused
-    /// while the coordinator's turn runs (it is not interrupted) or before it has run at all.
+    /// `:handoff`: asks the coordinator for its handoff, saves it internally, and starts a new
+    /// coordinator session seeded with it. Refused while the coordinator's turn runs (it is not
+    /// interrupted) or before it has run at all.
     pub(crate) fn handoff_start(&mut self) {
         let id = AgentId(COORDINATOR.into());
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -553,11 +393,11 @@ impl Core {
             return;
         }
         let time = jiff::Zoned::now().strftime("%H:%M").to_string();
-        self.ask_for_handoff(Some(time), None);
+        self.ask_for_handoff(time, None);
     }
 
     /// `:fresh`: a new coordinator session with no handoff. The same refusals as `:handoff`;
-    /// nothing is written to the journal.
+    /// nothing is written to `handoff.md`.
     pub(crate) fn fresh_session(&mut self) {
         let id = AgentId(COORDINATOR.into());
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -565,7 +405,7 @@ impl Core {
             return;
         }
         if self.agents.closing.is_some() {
-            self.fail("already closing the day: waiting for the coordinator's handoff");
+            self.fail("already waiting for the coordinator's handoff");
             return;
         }
         if self.agents.pending_fresh.is_some() {
@@ -595,13 +435,9 @@ impl Core {
         });
     }
 
-    fn ask_for_handoff(&mut self, fresh: Option<String>, switch: Option<SwitchTarget>) {
-        if switch.is_none() && self.journal_dir().is_none() {
-            self.fail("not a Dovetail project yet, so it has no journal: :project add keeps it");
-            return;
-        }
+    fn ask_for_handoff(&mut self, time: String, switch: Option<SwitchTarget>) {
         if self.agents.closing.is_some() {
-            self.fail("already closing the day: waiting for the coordinator's handoff");
+            self.fail("already waiting for the coordinator's handoff");
             return;
         }
         if self.agents.pending_fresh.is_some() {
@@ -613,7 +449,7 @@ impl Core {
             date,
             reply: None,
             done: None,
-            fresh,
+            time,
             switch,
         });
         self.emit_journal();
@@ -626,10 +462,10 @@ impl Core {
         let sent = if !has_run {
             Err(NoHandoff::NeverRan)
         } else {
-            let prompt = eod_prompt(date);
+            let prompt = handoff_prompt();
             self.send_text(
                 &id,
-                &prompt,
+                prompt,
                 EntryKind::Notice,
                 format!("Dovetail: {prompt}"),
             )
@@ -640,8 +476,8 @@ impl Core {
         }
     }
 
-    /// A `result` from the coordinator while the day closes: its text is the handoff so far.
-    /// `last` is true when the session has nothing left to do, so the reply is final.
+    /// A `result` from the coordinator while a handoff is in flight: its text is the handoff so
+    /// far. `last` is true when the session has nothing left to do, so the reply is final.
     pub(crate) fn closing_result(
         &mut self,
         text: Option<String>,
@@ -674,7 +510,7 @@ impl Core {
         self.closing_done(reply);
     }
 
-    /// The coordinator's session ended while the day closes.
+    /// The coordinator's session ended while waiting for its handoff.
     pub(crate) fn closing_exit(&mut self) {
         if self
             .agents
@@ -686,35 +522,31 @@ impl Core {
         }
     }
 
-    /// No more is coming for the handoff: the file is written from the loop
-    /// ([`Input::CloseDay`]), which can read the tasks.
+    /// No more is coming for the handoff: finalize from the loop ([`Input::HandoffReady`]),
+    /// which can read the tasks.
     fn closing_done(&mut self, reply: Result<String, NoHandoff>) {
         if let Some(closing) = &mut self.agents.closing {
             closing.done = Some(reply);
-            let _ = self.inputs.send(Input::CloseDay);
+            let _ = self.inputs.send(Input::HandoffReady);
         }
     }
 
-    /// Writes the day's block and tells the UI.
-    pub(crate) async fn write_journal(&mut self) {
+    /// Writes the ephemeral `handoff.md`, starts the fresh coordinator session, and tells the UI.
+    pub(crate) async fn finish_handoff(&mut self) {
         let Some(Closing {
             date,
             done: Some(reply),
-            fresh,
+            time,
             switch,
             ..
         }) = self.agents.closing.take()
         else {
             return;
         };
-        let dir = self.journal_dir();
-        if dir.is_none() && switch.is_none() {
-            return;
-        }
         let tasks = match self.db.load_tasks().await {
             Ok(tasks) => tasks,
             Err(e) => {
-                tracing::warn!("reading tasks for the journal: {e}");
+                tracing::warn!("reading tasks for handoff: {e}");
                 Vec::new()
             }
         };
@@ -725,45 +557,29 @@ impl Core {
         // over: the old session stays, and nothing is written. A driver switch proceeds on facts
         // alone so a session at its limit cannot trap the user.
         if switch.is_none()
-            && let (Some(_), Err(why)) = (&fresh, &reply)
+            && let Err(why) = &reply
         {
             self.fail(format!("fresh start cancelled, no handoff: {why}"));
             self.emit_journal();
             return;
         }
-        let mut journaled = false;
-        if let Some(dir) = dir {
-            let text = match &fresh {
-                Some(time) => block_titled(
-                    &format!("{HANDOFF_HEADING} (fresh start {time})"),
-                    reply.as_deref(),
-                    &facts,
-                ),
-                None => block(reply.as_deref(), &facts),
-            };
-            match write(&dir, date, &text) {
-                Ok(path) => {
-                    journaled = true;
-                    tracing::info!(path = %path.display(), "journal written");
-                    let note = match (&reply, &fresh, &switch) {
-                        (Ok(_), Some(time), _) => {
-                            format!("fresh start at {time}: handoff added to journal/{date}.md")
-                        }
-                        (Ok(_), None, _) => format!("day closed: journal/{date}.md written"),
-                        (Err(why), _, Some(target)) => format!(
-                            "switch to {} without a handoff ({why}): journal/{date}.md written",
+        if let Some(path) = self.handoff_path() {
+            let text = format_handoff(date, &time, reply.as_deref(), &facts);
+            match write_handoff(&path, &text) {
+                Ok(()) => {
+                    tracing::info!(path = %path.display(), "handoff written");
+                    let note = match (&reply, &switch) {
+                        (Ok(_), _) => format!("fresh start at {time}: handoff saved"),
+                        (Err(why), Some(target)) => format!(
+                            "switch to {} without a handoff ({why}): facts saved",
                             target.driver.label()
                         ),
-                        (Err(why), _, None) => {
-                            format!(
-                                "day closed without a handoff ({why}): journal/{date}.md written"
-                            )
-                        }
+                        (Err(why), None) => format!("fresh start cancelled ({why})"),
                     };
                     self.activity(dovetail_api::activity::ActivityKind::Lifecycle, None, note);
                 }
                 Err(e) => {
-                    self.fail(format!("writing journal/{date}.md: {e}"));
+                    self.fail(format!("writing {}: {e}", path.display()));
                     if switch.is_none() {
                         self.emit_journal();
                         return;
@@ -771,42 +587,34 @@ impl Core {
                 }
             }
         }
-        if let Some(time) = fresh {
-            let old_transcript = self
-                .agents
-                .rows
-                .get(&AgentId(COORDINATOR.into()))
-                .and_then(|r| r.transcript_path.clone());
-            let kind = Fresh::MidDay {
+        let old_transcript = self
+            .agents
+            .rows
+            .get(&AgentId(COORDINATOR.into()))
+            .and_then(|r| r.transcript_path.clone());
+        let kind = Fresh::Handoff {
+            date,
+            time: time.clone(),
+        };
+        let seed = match (&reply, &switch) {
+            (Ok(handoff), _) => seed_prompt(
+                today(),
+                &time,
                 date,
-                time: time.clone(),
-            };
-            let seed = match &reply {
-                Ok(handoff) => Some(seed_prompt(
-                    today(),
-                    &kind,
-                    handoff.trim(),
-                    &open_tasks(&tasks),
-                    old_transcript.as_deref(),
-                    journaled,
-                )),
-                Err(why) if switch.is_some() => Some(fallback_seed_prompt(
-                    today(),
-                    &time,
-                    why,
-                    &facts,
-                    old_transcript.as_deref(),
-                )),
-                Err(_) => None,
-            };
-            if let Some(seed) = seed {
-                self.begin_fresh(PendingFresh {
-                    kind,
-                    seed: Some(seed),
-                    switch,
-                });
+                handoff.trim(),
+                &open_tasks(&tasks),
+                old_transcript.as_deref(),
+            ),
+            (Err(why), Some(_)) => {
+                fallback_seed_prompt(today(), &time, why, &facts, old_transcript.as_deref())
             }
-        }
+            (Err(_), None) => return,
+        };
+        self.begin_fresh(PendingFresh {
+            kind,
+            seed: Some(seed),
+            switch,
+        });
         self.emit_journal();
     }
 
@@ -823,29 +631,18 @@ impl Core {
         }
     }
 
-    /// When the coordinator was last used, from its newest conversation entries.
-    pub(crate) fn coordinator_last_used(&self) -> LastUse {
+    /// The local date of the coordinator's newest conversation entry, read before anything is
+    /// added to its conversation (used by [`Core::morning_tangents`]).
+    pub(crate) fn coordinator_last_used_date(&self) -> Option<Date> {
         let id = AgentId(COORDINATOR.into());
-        let Some(tail) = self.agents.tails.get(&id) else {
-            return LastUse::default();
-        };
-        LastUse {
-            date: tail.entries.last().and_then(|e| date_of(e.at_ms)),
-            work_ms: tail
-                .entries
-                .iter()
-                .rev()
-                .find(|e| !matches!(e.kind, EntryKind::Notice | EntryKind::AgentMessage))
-                .map(|e| e.at_ms),
-        }
+        let tail = self.agents.tails.get(&id)?;
+        tail.entries.last().and_then(|e| date_of(e.at_ms))
     }
 
-    /// Starts the coordinator for the day. On the first open of a new day (see [`morning`]) it
-    /// gets a new session seeded with the newest journal file, or, when that file is older than
-    /// the coordinator's last use, keeps its session and says in Needs you that the day was not
-    /// closed. Otherwise yesterday's session resumes as before. `last_used` is read before
-    /// anything was added to its conversation.
-    pub(crate) async fn start_coordinator(&mut self, last_used: LastUse) {
+    /// Starts (or resumes) the coordinator. When the coordinator was previously recorded in
+    /// another folder (before ADR 0021), it starts fresh in its current folder seeded with any
+    /// saved handoff and the open tasks.
+    pub(crate) async fn start_coordinator(&mut self) {
         let id = AgentId(COORDINATOR.into());
         let today = today();
         // A coordinator recorded in another folder (the repo, before ADR 0021) cannot resume
@@ -855,60 +652,13 @@ impl Core {
             self.moved_coordinator(today).await;
             return;
         }
-        let newest = self.journal_dir().and_then(|dir| newest(&dir));
-        let fresh = match morning(newest, last_used, today) {
-            Morning::Fresh(date) => Some(date),
-            Morning::Unclosed(day) => {
-                let text = format!(
-                    "{} wasn't closed; kept that coordinator. `:eod` to close it.",
-                    day_name(day, today)
-                );
-                let open =
-                    self.activity.inbox.values().any(
-                        |p| matches!(&p.item.kind, InboxKind::Error { text: t } if *t == text),
-                    );
-                if !open {
-                    self.raise(&id, InboxKind::Error { text }, Waiter::None);
-                }
-                None
-            }
-            Morning::Resume => None,
-        };
-        let Some((date, path)) = fresh
-            .zip(self.journal_dir())
-            .map(|(d, dir)| (d, file(&dir, d)))
-        else {
-            if let Err(e) = self.ensure_live(&id) {
-                self.fail(e);
-            }
-            return;
-        };
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) => {
-                // Nothing to seed it with: yesterday's session carries on.
-                self.fail(format!("reading {}: {e}", path.display()));
-                if let Err(e) = self.ensure_live(&id) {
-                    self.fail(e);
-                }
-                return;
-            }
-        };
-        let tasks = self.db.load_tasks().await.unwrap_or_default();
-        let kind = Fresh::NewDay { date };
-        let seed = seed_prompt(
-            today,
-            &kind,
-            handoff(&text),
-            &open_tasks(&tasks),
-            None,
-            true,
-        );
-        self.fresh_coordinator(&kind, Some(&seed), None);
+        if let Err(e) = self.ensure_live(&id) {
+            self.fail(e);
+        }
     }
 
     /// The coordinator moved to its own folder (ADR 0021 point 8): a new session there, seeded
-    /// with the newest handoff, if any, and the open tasks. The old session stays on disk; a
+    /// with the latest handoff, if any, and the open tasks. The old session stays on disk; a
     /// Needs-you note says how to reopen it by hand, since Claude Code resumes it only from the
     /// folder it ran in.
     async fn moved_coordinator(&mut self, today: Date) {
@@ -930,14 +680,14 @@ impl Core {
             .iter()
             .map(|r| format!("`{}` ({})", r.name, r.path.display()))
             .collect();
-        let latest_handoff = self.journal_dir().and_then(|dir| {
-            let date = latest(&dir)?;
-            let text = std::fs::read_to_string(file(&dir, date)).ok()?;
-            Some((date, handoff(&text).to_owned()))
+        let latest_handoff = self.handoff_path().and_then(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            let body = handoff(&text).to_owned();
+            (!body.is_empty()).then_some(body)
         });
         let handoff_block = match &latest_handoff {
-            Some((date, text)) => format!("# Handoff from {date}\n\n{text}"),
-            None => "No handoff was written (`:eod` writes one).".to_owned(),
+            Some(text) => format!("# Handoff\n\n{text}"),
+            None => "No previous handoff.".to_owned(),
         };
         let tasks = self.db.load_tasks().await.unwrap_or_default();
         let attached = if repos.is_empty() {
@@ -963,7 +713,7 @@ impl Core {
                  tasks{}.",
                 folder.display(),
                 if latest_handoff.is_some() {
-                    " and the newest handoff"
+                    " and the latest handoff"
                 } else {
                     ""
                 }
@@ -1023,7 +773,7 @@ impl Core {
                 },
             ));
         }
-        tracing::info!(journal = %date, ?kind, switched, "fresh coordinator");
+        tracing::info!(%date, ?kind, switched, "fresh coordinator");
         self.notice(&id, fresh_notice(kind, old_transcript.as_deref()));
         let started = match seed {
             Some(seed) => self.send_text(&id, seed, EntryKind::Notice, format!("Dovetail: {seed}")),
@@ -1069,10 +819,7 @@ mod tests {
     fn the_fresh_notice_names_the_kept_transcript_or_says_it_is_kept() {
         let path = Path::new("/home/u/.claude/projects/p/abc.jsonl");
         let kinds = [
-            Fresh::NewDay {
-                date: d("2026-11-10"),
-            },
-            Fresh::MidDay {
+            Fresh::Handoff {
                 date: d("2026-11-11"),
                 time: "14:05".into(),
             },
@@ -1100,111 +847,9 @@ mod tests {
             }
         }
         assert!(
-            fresh_notice(&kinds[1], None).contains("journal/2026-11-11.md"),
-            "the mid-day notice names the handoff file"
+            !fresh_notice(&kinds[0], None).contains("journal/"),
+            "notice must not mention retired daily journal paths"
         );
-    }
-
-    const HOUR: i64 = 60 * 60 * 1000;
-
-    fn ms(day: &str, hour: i64) -> i64 {
-        d(day)
-            .at(0, 0, 0, 0)
-            .to_zoned(jiff::tz::TimeZone::UTC)
-            .unwrap()
-            .timestamp()
-            .as_millisecond()
-            + hour * HOUR
-    }
-
-    fn newest(day: &str, hour: i64) -> Option<Newest> {
-        Some(Newest {
-            date: d(day),
-            written_ms: ms(day, hour),
-        })
-    }
-
-    fn used(day: &str, hour: i64) -> LastUse {
-        LastUse {
-            date: Some(d(day)),
-            work_ms: Some(ms(day, hour)),
-        }
-    }
-
-    #[test]
-    fn a_new_day_needs_an_older_journal_written_after_the_last_use() {
-        let today = d("2026-11-11");
-        // The morning after `:eod`: the file was written after the last work.
-        assert_eq!(
-            morning(newest("2026-11-10", 18), used("2026-11-10", 17), today),
-            Morning::Fresh(d("2026-11-10"))
-        );
-        // Opened again later the same day: the fresh one carries on.
-        assert_eq!(
-            morning(newest("2026-11-10", 18), used("2026-11-11", 9), today),
-            Morning::Resume
-        );
-        // Closed today already (an `:eod` and a restart).
-        assert_eq!(
-            morning(newest("2026-11-11", 8), used("2026-11-10", 17), today),
-            Morning::Resume
-        );
-        // No journal, or a coordinator that never talked.
-        assert_eq!(
-            morning(None, used("2026-11-09", 12), today),
-            Morning::Resume
-        );
-        assert_eq!(
-            morning(newest("2026-11-09", 12), LastUse::default(), today),
-            Morning::Resume
-        );
-        // Several days away: the newest journal still seeds it.
-        assert_eq!(
-            morning(newest("2026-11-06", 18), used("2026-11-06", 17), today),
-            Morning::Fresh(d("2026-11-06"))
-        );
-    }
-
-    #[test]
-    fn a_day_that_was_never_closed_keeps_its_coordinator() {
-        let today = d("2026-11-11");
-        // Used Monday without `:eod`; the newest journal is Friday's.
-        assert_eq!(
-            morning(newest("2026-11-06", 18), used("2026-11-09", 15), today),
-            Morning::Unclosed(d("2026-11-09"))
-        );
-        // The same day, closed by hand a little after the last message.
-        assert_eq!(
-            morning(newest("2026-11-09", 15), used("2026-11-09", 15), today),
-            Morning::Fresh(d("2026-11-09"))
-        );
-    }
-
-    #[test]
-    fn a_fresh_start_closes_the_day_only_until_the_work_goes_on() {
-        let today = d("2026-11-11");
-        // `:fresh` at 12 wrote a block; the seed's notice and its reply came right after.
-        let at_noon = newest("2026-11-10", 12);
-        let seed_reply = LastUse {
-            date: Some(d("2026-11-10")),
-            work_ms: Some(ms("2026-11-10", 12) + 30_000),
-        };
-        assert_eq!(
-            morning(at_noon, seed_reply, today),
-            Morning::Fresh(d("2026-11-10"))
-        );
-        // The afternoon's work went on without `:eod`: that handoff is stale.
-        assert_eq!(
-            morning(at_noon, used("2026-11-10", 17), today),
-            Morning::Unclosed(d("2026-11-10"))
-        );
-    }
-
-    #[test]
-    fn a_day_is_named_by_its_weekday_when_that_is_unambiguous() {
-        let today = d("2026-11-11");
-        assert_eq!(day_name(d("2026-11-09"), today), "Monday");
-        assert_eq!(day_name(d("2026-11-02"), today), "Monday 2 November");
     }
 
     #[test]
@@ -1214,38 +859,31 @@ mod tests {
     }
 
     #[test]
-    fn a_dovetail_block_gives_its_handoff_section() {
-        let block = block(
+    fn format_handoff_gives_its_handoff_section_and_facts() {
+        let text = format_handoff(
+            d("2026-11-10"),
+            "14:05",
             Ok("Open: PR #20.\n\n### Detail\n\nmore"),
             "### Open tasks\n\n- #1",
         );
-        let text = format!("# 2026-11-10\n\n{block}");
+        assert!(text.starts_with("# Handoff (2026-11-10 14:05)\n"), "{text}");
         assert_eq!(handoff(&text), "Open: PR #20.\n\n### Detail\n\nmore");
+        assert!(
+            text.contains("## Facts\n\n### Open tasks\n\n- #1"),
+            "{text}"
+        );
     }
 
     #[test]
-    fn a_fresh_start_block_is_the_newest_handoff() {
+    fn write_handoff_overwrites_atomically() {
         let dir = tempfile::tempdir().unwrap();
-        let date = d("2026-11-10");
-        write(dir.path(), date, &block(Ok("morning"), "facts")).unwrap();
-        let fresh = block_titled("## Handoff (fresh start 14:05)", Ok("midday"), "facts");
-        write(dir.path(), date, &fresh).unwrap();
-        let text = std::fs::read_to_string(file(dir.path(), date)).unwrap();
-        assert!(text.contains("morning"));
-        assert_eq!(handoff(&text), "midday");
-    }
-
-    #[test]
-    fn the_last_block_of_a_file_wins() {
-        let dir = tempfile::tempdir().unwrap();
-        let date = d("2026-11-10");
-        std::fs::write(file(dir.path(), date), "Hand-written notes\n").unwrap();
-        write(dir.path(), date, &block(Ok("first"), "facts")).unwrap();
-        write(dir.path(), date, &block(Ok("second"), "facts")).unwrap();
-        let text = std::fs::read_to_string(file(dir.path(), date)).unwrap();
-        // Nothing replaced: the hand-written part and both blocks are there.
-        assert!(text.starts_with("Hand-written notes\n\n---\n\n"));
-        assert!(text.contains("first"));
+        let path = dir.path().join("handoff.md");
+        let first = format_handoff(d("2026-11-10"), "11:00", Ok("first"), "facts");
+        write_handoff(&path, &first).unwrap();
+        let second = format_handoff(d("2026-11-10"), "14:05", Ok("second"), "facts");
+        write_handoff(&path, &second).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("first"), "previous handoff must be replaced");
         assert_eq!(handoff(&text), "second");
         // No temporary file left behind.
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -1253,30 +891,15 @@ mod tests {
 
     #[test]
     fn a_missing_handoff_says_why() {
-        let text = block(Err(&NoHandoff::Interrupted), "facts");
+        let text = format_handoff(
+            d("2026-11-10"),
+            "14:05",
+            Err(&NoHandoff::Interrupted),
+            "facts",
+        );
         assert_eq!(
             handoff(&text),
             "_No handoff from the coordinator: its turn was interrupted._"
-        );
-    }
-
-    #[test]
-    fn latest_reads_dated_files_only() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(latest(&dir.path().join("missing")), None);
-        for name in [
-            "2026-11-09.md",
-            "2026-11-10.md",
-            "notes.md",
-            "2026-13-01.md",
-        ] {
-            std::fs::write(dir.path().join(name), "x").unwrap();
-        }
-        std::fs::write(dir.path().join(".2026-11-12.md.tmp"), "x").unwrap();
-        assert_eq!(latest(dir.path()), Some(d("2026-11-10")));
-        assert_eq!(
-            file(dir.path(), d("2026-11-10")),
-            dir.path().join("2026-11-10.md")
         );
     }
 

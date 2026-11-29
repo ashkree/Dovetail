@@ -162,11 +162,7 @@ fn hello_and_a_full_snapshot_roundtrip() {
             note: None,
             failed: false,
         }),
-        journal: Some(JournalState {
-            latest: Some("2026-11-10".into()),
-            closing: false,
-            fresh: false,
-        }),
+        journal: Some(JournalState { closing: false }),
         upgrade_building: true,
         maps: vec![map_summary()],
         research: vec![research_summary()],

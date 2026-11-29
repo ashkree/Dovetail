@@ -1,5 +1,5 @@
-//! Agents domain: slices, side chats, tangents, reports, journals, todos, attachments, completion,
-//! and agy model discovery.
+//! Agents domain: slices, side chats, tangents, reports, coordinator handoffs, todos,
+//! attachments, completion, and agy model discovery.
 
 pub(crate) mod agy_models;
 pub(crate) mod attachments;
@@ -82,9 +82,11 @@ pub(crate) struct AgentState {
     /// Each session's slash commands and skills, as it last listed them; kept after the process
     /// stops so `/` completion still works for a dormant slice.
     pub(crate) commands: BTreeMap<AgentId, Vec<SlashCommand>>,
-    /// An `:eod` waiting for the coordinator's handoff (ADR 0012, `journal`).
+    /// A `:handoff` or driver switch waiting for the outgoing coordinator's handoff reply
+    /// (ADR 0032 §4, `journal`).
     pub(crate) closing: Option<journal::Closing>,
-    /// A `:fresh` whose handoff is written: the new coordinator starts once the old exits.
+    /// A `:fresh` / `:handoff` whose outgoing coordinator is stopping: the new one starts once
+    /// the old exits.
     pub(crate) pending_fresh: Option<journal::PendingFresh>,
     /// Tangents' database (ADR 0017, `tangents`), or why tangents are off.
     pub(crate) tangents: Result<Db, tangents::TangentError>,
@@ -222,7 +224,6 @@ impl Core {
 
     pub(crate) fn handle_journal_command(&mut self, command: JournalCommand) {
         match command {
-            JournalCommand::EndOfDay => self.end_of_day(),
             JournalCommand::Handoff => self.handoff_start(),
             JournalCommand::FreshSession => self.fresh_session(),
         }

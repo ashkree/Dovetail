@@ -84,8 +84,8 @@ impl Paths {
         self.data.join("registry.db")
     }
 
-    /// A project's own state folder, `<data>/projects/<id>/`: its `state.db`, journal, default
-    /// research folder, worktrees and the coordinator's `home/`.
+    /// A project's own state folder, `<data>/projects/<id>/`: its `state.db`, ephemeral
+    /// `handoff.md`, default research folder, worktrees and the coordinator's `home/`.
     pub fn project_dir(&self, project: &str) -> PathBuf {
         self.data.join("projects").join(project)
     }
@@ -133,9 +133,9 @@ impl Paths {
         self.data.join("projects").join(project).join("worktrees")
     }
 
-    /// A project's end-of-day journal: one `YYYY-MM-DD.md` per closed day (ADR 0012).
-    pub fn journal(&self, project: &str) -> PathBuf {
-        self.data.join("projects").join(project).join("journal")
+    /// Ephemeral coordinator handoff for `:handoff` and driver switches (ADR 0032 §4).
+    pub fn handoff(&self, project: &str) -> PathBuf {
+        self.data.join("projects").join(project).join("handoff.md")
     }
 
     /// Generated launch files for one session (`settings.json`, `mcp.json`), never in a repo.

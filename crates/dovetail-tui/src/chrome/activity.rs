@@ -136,9 +136,7 @@ fn basename(path: &str) -> &str {
 /// A command that takes a while to finish, and that the core reports on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Busy {
-    /// `:eod`, waiting for the coordinator's handoff.
-    ClosingDay,
-    /// `:handoff`, waiting for the same handoff.
+    /// `:handoff` (or a driver switch with handoff), waiting for the coordinator's handoff.
     FreshStart,
     /// `:upgrade`, building in the background.
     Upgrade,
@@ -148,7 +146,6 @@ impl Busy {
     /// The status bar's wording while it runs.
     pub fn wording(self) -> &'static str {
         match self {
-            Busy::ClosingDay => "Closing the day…",
             Busy::FreshStart => "Starting fresh…",
             Busy::Upgrade => "Building the upgrade…",
         }
@@ -157,7 +154,6 @@ impl Busy {
     /// The notice that shows when it is done.
     pub fn done(self) -> &'static str {
         match self {
-            Busy::ClosingDay => "day closed",
             Busy::FreshStart => "fresh start ready",
             Busy::Upgrade => "upgrade build finished; see Needs you",
         }
@@ -166,8 +162,7 @@ impl Busy {
     /// Which command the snapshot says is running, if any.
     fn of(snap: &Snapshot) -> Option<Busy> {
         match &snap.journal {
-            Some(j) if j.closing && j.fresh => Some(Busy::FreshStart),
-            Some(j) if j.closing => Some(Busy::ClosingDay),
+            Some(j) if j.closing => Some(Busy::FreshStart),
             _ if snap.upgrade_building => Some(Busy::Upgrade),
             _ => None,
         }
