@@ -129,15 +129,7 @@ impl Core {
             None if name == COORDINATOR => format!("dovetail-{key}-coordinator"),
             None => format!("dovetail-{key}-slice-{name}"),
         };
-        id.chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '-'
-                }
-            })
-            .collect()
+        task_list_safe(&id)
     }
 
     /// Memory is read from `/proc` (decision #47): the probe found caps unavailable, so
@@ -1570,6 +1562,20 @@ fn tool_arg(input: &serde_json::Value) -> String {
         .and_then(|s| s.lines().find(|l| !l.trim().is_empty()))
         .map(|s| s.trim().chars().take(200).collect())
         .unwrap_or_default()
+}
+
+/// `text` as a task-list id may hold it (`CLAUDE_CODE_TASK_LIST_ID` names a folder): ASCII
+/// letters, digits, `-` and `_`, anything else as `-`.
+pub(crate) fn task_list_safe(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

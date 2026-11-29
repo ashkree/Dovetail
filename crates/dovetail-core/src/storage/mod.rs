@@ -11,8 +11,10 @@
 //! (ADR 0005).
 
 mod counts;
+mod merge;
 mod registry;
 
+pub use merge::{Excluded, MergeError, MergeOptions, MergeReport, TableCount, merge_state};
 pub use registry::NewRepo;
 pub(crate) mod sessions;
 
