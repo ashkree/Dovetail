@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{git, test_paths};
+use common::{git, read, test_paths};
 use dovetail_api::task::TaskId;
 use dovetail_core::db::Db;
 use dovetail_core::merge_project;
@@ -553,4 +553,62 @@ fn set_dir_and_rename_repo_refuse_what_they_cannot_do() {
         working_dir::plan_working_dir(p, "beta", Some(&taken)).unwrap_err(),
         ProjectOpError::Open(_)
     ));
+}
+
+/// beta's coordinator has Claude Code memory in its data folder; the working directory is set to
+/// a new folder whose memory is empty, or already has its own `MEMORY.md` (`clash`).
+fn set_dir_with_memory(
+    clash: bool,
+) -> (Setup, PathBuf, dovetail_core::working_dir::WorkingDirDone) {
+    use dovetail_core::working_dir;
+    let s = setup();
+    let p = &s.paths;
+    let old_memory = claude_project_folder(&s.claude, &p.project_home("beta")).join("memory");
+    write(&old_memory.join("MEMORY.md"), "old index");
+    write(&old_memory.join("hosting.md"), "Cloudflare");
+    let company = s.root.join("company-b");
+    fs::create_dir_all(&company).unwrap();
+    let company = company.canonicalize().unwrap();
+    let new_memory = claude_project_folder(&s.claude, &company).join("memory");
+    if clash {
+        write(&new_memory.join("MEMORY.md"), "new index");
+    }
+    let plan = working_dir::plan_working_dir(p, "beta", Some(&company)).unwrap();
+    let line = format!(
+        "4. copy coordinator memory: 2 note(s) from {} to {}",
+        old_memory.display(),
+        new_memory.display()
+    );
+    assert!(
+        plan.describe().iter().any(|l| l.starts_with(&line)),
+        "{:?}",
+        plan.describe()
+    );
+    assert!(!new_memory.join("hosting.md").exists(), "not by the plan");
+    let done = working_dir::apply_working_dir(p, &plan).unwrap();
+    // The old memory stays with the old session.
+    assert_eq!(read(&old_memory.join("hosting.md")), "Cloudflare");
+    assert_eq!(read(&new_memory.join("hosting.md")), "Cloudflare");
+    (s, new_memory, done)
+}
+
+#[test]
+fn set_dir_copies_the_coordinators_memory_to_its_new_folder() {
+    let (_s, new_memory, done) = set_dir_with_memory(false);
+    assert!(done.problems.is_empty(), "{:?}", done.problems);
+    assert_eq!(done.memory_copied, 2);
+    assert_eq!(read(&new_memory.join("MEMORY.md")), "old index");
+}
+
+#[test]
+fn set_dir_keeps_a_memory_file_the_new_folder_has_and_names_it() {
+    let (_s, new_memory, done) = set_dir_with_memory(true);
+    assert_eq!(done.memory_copied, 1);
+    assert_eq!(read(&new_memory.join("MEMORY.md")), "new index");
+    assert_eq!(done.problems.len(), 1, "{:?}", done.problems);
+    assert!(
+        done.problems[0].contains("MEMORY.md"),
+        "{:?}",
+        done.problems
+    );
 }

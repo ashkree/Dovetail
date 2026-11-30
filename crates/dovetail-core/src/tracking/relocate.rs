@@ -24,6 +24,7 @@ use crate::project_admin::expand_home;
 use crate::projects::{self, Project, ProjectError, Repo};
 use crate::recipe;
 use crate::session::carry::{self, rebase};
+use crate::session::launch;
 use crate::storage::{AgentRow, Db, DbError, NewRepo};
 
 use super::project_ops::{OpenElsewhere, clash_note, note, refuse_open};
@@ -192,6 +193,24 @@ pub struct AgentMove {
     pub to: PathBuf,
 }
 
+/// The repo path's own Claude Code folder under one Claude home, `<home>/projects/<encoded old
+/// path>/`: transcripts of sessions that ran in the main checkout and the repo's memory, which
+/// slices in its worktrees read too. It follows the move whether or not an agent is recorded
+/// there (ADR 0033 point 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFolder {
+    /// The Claude home.
+    pub home: PathBuf,
+    /// The folder for the old path.
+    pub from: PathBuf,
+    /// The folder for the new path.
+    pub to: PathBuf,
+    /// Files in the old folder.
+    pub files: usize,
+    /// Files in its `memory/`.
+    pub notes: usize,
+}
+
 /// Every change a move makes, worked out without making any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovePlan {
@@ -217,6 +236,8 @@ pub struct MovePlan {
     pub recipe: Option<(PathBuf, Vec<String>)>,
     /// Agents whose folder changes.
     pub agents: Vec<AgentMove>,
+    /// The repo path's own Claude Code folders that no agent of [`Self::agents`] carries.
+    pub repo_folders: Vec<RepoFolder>,
     /// The working directory, when it is the repo or inside it: before and after.
     pub working_dir: Option<(PathBuf, PathBuf)>,
     /// What is at the old path.
@@ -273,6 +294,16 @@ impl MovePlan {
                 }
             ));
         }
+        for folder in &self.repo_folders {
+            lines.push(format!(
+                "carry Claude Code folder {} -> {} ({} file(s); memory: {} note(s)), merging \
+                 file by file, never overwriting",
+                folder.from.display(),
+                folder.to.display(),
+                folder.files,
+                folder.notes
+            ));
+        }
         lines.push(format!(
             "post an Activity note: moved {} from {} to {}",
             self.repo.name,
@@ -308,6 +339,8 @@ pub struct MoveReport {
     pub recipe_keys: Vec<String>,
     /// Agents whose folder changed, with their transcripts where they are now.
     pub agents: Vec<AgentMove>,
+    /// The repo path's own Claude Code folders carried (see [`RepoFolder`]).
+    pub folders: usize,
     /// The working directory's change, if it moved too.
     pub working_dir: Option<(PathBuf, PathBuf)>,
     /// Steps that failed after the registry was updated; each can be redone by hand.
@@ -334,6 +367,13 @@ impl MoveReport {
         }
         if !self.recipe_keys.is_empty() {
             done.push(format!("recipe {} rewritten", self.recipe_keys.join(", ")));
+        }
+        if self.folders > 0 {
+            done.push(count(
+                self.folders,
+                "Claude Code folder carried",
+                "Claude Code folders carried",
+            ));
         }
         if let Some((_, to)) = &self.working_dir {
             done.push(format!("working directory now {}", to.display()));
@@ -453,7 +493,7 @@ pub fn plan_move(
         ProjectState::Registered(project.clone()),
         ProjectState::Registered(after),
     );
-    let agents = agents
+    let moved: Vec<AgentMove> = agents
         .iter()
         .filter_map(|row| {
             let before = session_folder(row, agents, &before_state, paths)?;
@@ -475,6 +515,7 @@ pub fn plan_move(
             })
         })
         .collect();
+    let repo_folders = repo_folders(agents, &moved, &from, &to);
     Ok(MovePlan {
         project: project.id.clone(),
         repo: stored,
@@ -486,10 +527,49 @@ pub fn plan_move(
         missing,
         links,
         recipe,
-        agents,
+        agents: moved,
+        repo_folders,
         working_dir,
         old_path,
     })
+}
+
+/// The repo path's Claude Code folder under each Claude home the project's Claude agents use,
+/// where it exists and no agent of `moved` (which run in the repo itself) carries it already.
+/// Reads only.
+fn repo_folders(
+    agents: &[AgentRow],
+    moved: &[AgentMove],
+    from: &Path,
+    to: &Path,
+) -> Vec<RepoFolder> {
+    let homes: std::collections::BTreeSet<PathBuf> = agents
+        .iter()
+        .filter(|row| row.agent.driver == DriverKind::Claude)
+        .map(|row| {
+            row.claude_home
+                .clone()
+                .unwrap_or_else(crate::profile::default_dir)
+        })
+        .collect();
+    homes
+        .into_iter()
+        .filter(|home| {
+            !moved
+                .iter()
+                .any(|a| a.from == from && a.claude_home.as_ref() == Some(home))
+        })
+        .filter_map(|home| {
+            let old = launch::claude_project_folder(&home, from);
+            old.is_dir().then(|| RepoFolder {
+                files: carry::count_files(&old),
+                notes: carry::count_files(&old.join("memory")),
+                to: launch::claude_project_folder(&home, to),
+                from: old,
+                home,
+            })
+        })
+        .collect()
 }
 
 fn pick_repo<'a>(project: &'a Project, name: Option<&str>) -> Result<&'a Repo, RelocateError> {
@@ -844,6 +924,23 @@ pub fn apply_move(
         }
         agents.push(agent);
     }
+    // The repo path's own folder: no agent here runs in it, so none can be writing to it.
+    let mut folders = 0;
+    for folder in &plan.repo_folders {
+        match carry::carry_claude_state(&folder.home, &plan.from, &plan.to) {
+            Ok(report) => {
+                if !report.clashes.is_empty() {
+                    problems.push(format!("Claude Code files {}", clash_note(&report)));
+                }
+                folders += 1;
+                carried.push(report);
+            }
+            Err(e) => problems.push(format!(
+                "carrying Claude Code folder {}: {e}",
+                folder.from.display()
+            )),
+        }
+    }
     if let Err(e) = db
         .rewrite_agent_paths(plan.from.clone(), plan.to.clone(), carried)
         .wait()
@@ -860,6 +957,7 @@ pub fn apply_move(
         relinked,
         recipe_keys,
         agents,
+        folders,
         working_dir: plan.working_dir.clone(),
         problems,
         later,

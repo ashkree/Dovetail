@@ -16,7 +16,7 @@ use crate::app::upgrade::answering_sockets;
 use crate::paths::Paths;
 use crate::projects::ProjectError;
 use crate::research::RebuildError;
-use crate::session::carry::{CarryError, CarryReport};
+use crate::session::carry::{CarryError, CarryReport, MemoryCopy};
 use crate::storage::{AgentFolder, Db, DbError, MergeError};
 
 /// An app is open on a project the change would touch: it holds that project's sessions.
@@ -68,6 +68,20 @@ pub(crate) fn claude_homes(agents: &[AgentFolder]) -> Vec<PathBuf> {
         .map(|a| a.claude_home.clone().unwrap_or_else(|| default.clone()))
         .collect();
     homes.into_iter().collect()
+}
+
+/// The memory files a copy left out because the new memory folder has files of the same name.
+pub(crate) fn memory_clash_note(copy: &MemoryCopy) -> String {
+    format!(
+        "coordinator memory: kept {} in {} (it has its own); not copied from {}",
+        copy.clashes
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", "),
+        copy.to.display(),
+        copy.from.display()
+    )
 }
 
 /// The files a carry left in place because the new folder had files of the same name.
