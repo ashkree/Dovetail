@@ -198,6 +198,7 @@ const LIBRARY: Scope = Scope::Buffer(BufferKind::Library);
 const READER: Scope = Scope::Buffer(BufferKind::Reader);
 const ASK: Scope = Scope::Buffer(BufferKind::Ask);
 const TANGENTS: Scope = Scope::Buffer(BufferKind::Tangents);
+const HOME: Scope = Scope::Buffer(BufferKind::Home);
 const CONFIRM: Scope = Scope::Confirm;
 
 /// The v1 keymap (Decisions 10, 17 and 24; plan B2).
@@ -235,6 +236,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader>a", Action::ShowActivity),
     bind(N, G, "<leader>m", Action::ShowMessages),
     bind(N, G, "<leader>e", Action::ShowEfforts),
+    bind(N, G, "<leader>h", Action::ShowHome),
     bind(N, G, "<leader>R", Action::ListResearch),
     bind(N, G, "<leader>sn", Action::NewSlice),
     bind(N, G, "<leader>sq", Action::NewSideChat),
@@ -373,6 +375,19 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, EFFORTS, "b", Action::TaskCycleBucket),
     bind(N, EFFORTS, "p", Action::TaskCyclePLevel),
     bind(N, EFFORTS, "dd", Action::TaskArchive),
+    // The home screen: `Enter` runs the row, `1`-`9` open a recent project, and its one-key
+    // actions are in `HOME_ACTIONS`.
+    bind(N, HOME, "<Esc>", Action::BackToConversation),
+    bind(N, HOME, "<CR>", Action::HomeOpen),
+    bind(N, HOME, "1", Action::HomeProject1),
+    bind(N, HOME, "2", Action::HomeProject2),
+    bind(N, HOME, "3", Action::HomeProject3),
+    bind(N, HOME, "4", Action::HomeProject4),
+    bind(N, HOME, "5", Action::HomeProject5),
+    bind(N, HOME, "6", Action::HomeProject6),
+    bind(N, HOME, "7", Action::HomeProject7),
+    bind(N, HOME, "8", Action::HomeProject8),
+    bind(N, HOME, "9", Action::HomeProject9),
     // An inbox item in full goes back with Esc; the answer keys are in `INBOX_ANSWERS`.
     bind(N, INBOX_DETAIL, "<Esc>", Action::BackToConversation),
     // Modal confirm dialogs (driver switching).
@@ -398,14 +413,34 @@ pub const INBOX_ANSWERS: &[(&str, Action)] = &[
     ("<CR>", Action::InboxOpen),
 ];
 
-/// The whole built-in table: [`BINDINGS`] plus [`INBOX_ANSWERS`] in each inbox scope.
+/// The home screen's one-key actions, in the order it lists them. Each is an action that exists
+/// elsewhere; the home screen draws its rows from this table, so a key shown there is the key bound.
+pub const HOME_ACTIONS: &[(&str, Action)] = &[
+    ("a", Action::RegisterProject),
+    ("n", Action::NewProject),
+    ("p", Action::SwitchProject),
+    ("c", Action::FocusCoordinator),
+    ("?", Action::ShowKeys),
+    ("q", Action::Quit),
+];
+
+/// The whole built-in table: [`BINDINGS`], [`INBOX_ANSWERS`] in each inbox scope and
+/// [`HOME_ACTIONS`] on the home screen.
 pub fn default_bindings() -> Vec<Binding> {
     let answers = [INBOX, INBOX_DETAIL].into_iter().flat_map(|scope| {
         INBOX_ANSWERS
             .iter()
             .map(move |&(keys, action)| bind(N, scope, keys, action))
     });
-    BINDINGS.iter().copied().chain(answers).collect()
+    let home = HOME_ACTIONS
+        .iter()
+        .map(|&(keys, action)| bind(N, HOME, keys, action));
+    BINDINGS
+        .iter()
+        .copied()
+        .chain(answers)
+        .chain(home)
+        .collect()
 }
 
 /// A key sequence as shown to the user (`␣ss`, `gg`, `^j`).

@@ -86,6 +86,16 @@ after leaving home) reaches it. After `:project add` succeeds, home stays until 
 - `GLOSSARY.md`: **Home** (the start screen shown outside a project; _Avoid_: dashboard, greeter,
   splash).
 
+## As built (2026-11-30)
+
+- `1`–`9` are nine unit actions, `Action::HomeProject1`–`HomeProject9` (the action registry is a
+  table of plain variants), so `:keys` lists them under Projects.
+- The one-key actions are one table, `keymap::HOME_ACTIONS`; the buffer draws its rows from it.
+- `Action::NewProject` from a key (or `:keys`) now opens the command line with `project new `
+  typed; `:project new` with no name still prints its usage.
+- `a` stays bound in a registered folder, where it sends `:project add` as before; it is only
+  left off the screen there.
+
 ## Risks and open questions
 
 - The coordinator of an unregistered folder still starts behind home and costs a session; leaving
