@@ -1,0 +1,28 @@
+---
+source: crates/dovetail-tui/tests/home.rs
+expression: "render(&mut app, 80, 24)"
+---
+┌ screens ─────────────────────────────────────────────────────────────────────┐
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌ home ────────────────────────────────┐┌ inbox ───────────────────────────────┐
+│                                      ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
+│             ▓░ dovetail              ││   ? slice-4  Which route pref… 10:12 │
+│                                      ││   ✓ slice-4  Handler wired; t… 10:09 │
+│ Recent projects                      ││                                      │
+│ ▸ 1  · business    open · /src/busin ││                                      │
+│   2  ◇ ssgit       /src/ssgit        ││ y allow · d deny · r reply · x dism… │
+│   3  · notes-site  /src/notes-site   │└──────────────────────────────────────┘
+│                                      │┌ tasks 4 · agents 3 ──────────────────┐
+│ Actions                              ││ ◐ ◆ coordinator              working │
+│   a  Add this folder as a project    ││ ▾ Now (2)                            │
+│   n  New research project            ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│   p  All projects                    ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│   c  Chat with the coordinator       ││         ⎇ dovetail/slice-4           │
+│   ?  Keys                            ││         ✓ write route tests          │
+│   q  Quit                            ││         ◐ wire handler to registry   │
+│                                      ││         ○ update OpenAPI spec ⊘ blo… │
+│                                      ││       ✓ ◇ rebase                done │
+│ ⏎ open · Esc back                    ││ ⏎ open · o fold · dd archive         │
+└──────────────────────────────────────┘└──────────────────────────────────────┘
+ NORMAL   business  ⚠ not a Dovetail project yet: :project add keeps it ctx 62%

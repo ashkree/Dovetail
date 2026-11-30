@@ -1,22 +1,23 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
+assertion_line: 127
 expression: "render(&mut app, 100, 18)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣e efforts · ␣R rese┌ ␣ ────────────────────────────────────────────────────────────┐
-└──────────────────────────────────│ Move                                       s…  +agents        │
-┌ coordinator ─────────────────────│ n   focus the inbox                        Tasks              │
-│                                  │ ␣   find any task, agent or inbox item     t   capture a task │
-│                                  │ Views                                      Projects           │
-│   ── coordinator · 10:14 ◐ ──────│ z   focus mode: hide the side column       p…  +projects      │
-│                                  │ a   activity feed                                             │
-│   It needs a key. slice-7 can onl│ m   message timeline                                          │
-│   with FS_EVAL_VIRTUAL_KEY set.▌ │ e   efforts tree                                              │
-│                                  │ R   list tasks that have research                             │
-│   ⠋ Mortising… 0s                │ ?   show or hide the side chats                               │
-│                                  │ r   reading mode: library, reader and Ask                     │
-└──────────────────────────────────│ Agents                                                        │
-┌ chat › coordinator ──────────────│ c   show the coordinator                                      │
-│   › i or ^j to type · ]] [[ turns│ ⇥   back to the previous agent                                │
-└──────────────────────────────────└───────────────────────────────────────────────────────────────┘
+│ ␣c session · ␣e effor┌ ␣ ────────────────────────────────────────────────────────────────────────┐
+└──────────────────────│ Move                                       ⇥   back to the previous agent │
+┌ coordinator ─────────│ n   focus the inbox                        s…  +agents                    │
+│                      │ ␣   find any task, agent or inbox item     Tasks                          │
+│                      │ Views                                      t   capture a task             │
+│   ── coordinator · 10│ z   focus mode: hide the side column       Projects                       │
+│                      │ a   activity feed                          p…  +projects                  │
+│   It needs a key. sli│ m   message timeline                                                      │
+│   with FS_EVAL_VIRTUA│ e   efforts tree                                                          │
+│                      │ h   home: recent projects and actions                                     │
+│   ⠋ Mortising… 0s    │ R   list tasks that have research                                         │
+│                      │ ?   show or hide the side chats                                           │
+└──────────────────────│ r   reading mode: library, reader and Ask                                 │
+┌ chat › coordinator ──│ Agents                                                                    │
+│   › i or ^j to type ·│ c   show the coordinator                                                  │
+└──────────────────────└───────────────────────────────────────────────────────────────────────────┘
  NORMAL   business  ␣ …                                                                     ctx 62%

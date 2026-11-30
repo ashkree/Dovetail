@@ -36,6 +36,8 @@ pub enum BufferKind {
     Ask,
     /// The tangents list: Tangents' tangents, to triage (ADR 0017).
     Tangents,
+    /// The home screen: recent projects and one-key actions, shown on launch outside a project.
+    Home,
 }
 
 /// A slot in the layout.

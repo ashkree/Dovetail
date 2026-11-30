@@ -164,6 +164,9 @@ pub enum Action {
     ShowMessages,
     /// Show the efforts tree in the main region (or go back if it is showing).
     ShowEfforts,
+    /// Show the home screen in the main region (or go back if it is showing): recent projects
+    /// and one-key actions. It also shows on launch outside a project.
+    ShowHome,
     /// Return the main region to the conversation.
     BackToConversation,
     /// Open the Activity or message item's agent.
@@ -240,6 +243,27 @@ pub enum Action {
     OpenSliceWorktree,
     /// Copy the focused slice's worktree path to the clipboard.
     CopySliceWorktreePath,
+    // --- home screen ---
+    /// Run the home row under the cursor: open its project, or run its action.
+    HomeOpen,
+    /// Open the first recent project on the home screen (`1`; the others are `2` to `9`).
+    HomeProject1,
+    /// Open the second recent project on the home screen.
+    HomeProject2,
+    /// Open the third recent project on the home screen.
+    HomeProject3,
+    /// Open the fourth recent project on the home screen.
+    HomeProject4,
+    /// Open the fifth recent project on the home screen.
+    HomeProject5,
+    /// Open the sixth recent project on the home screen.
+    HomeProject6,
+    /// Open the seventh recent project on the home screen.
+    HomeProject7,
+    /// Open the eighth recent project on the home screen.
+    HomeProject8,
+    /// Open the ninth recent project on the home screen.
+    HomeProject9,
     // --- inbox ---
     /// Allow a permission request once.
     InboxAllow,
@@ -399,6 +423,7 @@ registry! {
     ShowActivity: Views, "activity feed";
     ShowMessages: Views, "message timeline";
     ShowEfforts: Views, "efforts tree";
+    ShowHome: Views, "home: recent projects and actions";
     BackToConversation: Views, "back to the conversation";
     FeedOpen: Views, "open the item's agent";
     NewSlice: Agents, "start a slice (name, then brief)";
@@ -431,6 +456,16 @@ registry! {
     TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";
     CopySliceWorktreePath: Agents, "copy the slice's worktree path";
+    HomeOpen: Projects, "open the project or run the action";
+    HomeProject1: Projects, "open recent project 1";
+    HomeProject2: Projects, "open recent project 2";
+    HomeProject3: Projects, "open recent project 3";
+    HomeProject4: Projects, "open recent project 4";
+    HomeProject5: Projects, "open recent project 5";
+    HomeProject6: Projects, "open recent project 6";
+    HomeProject7: Projects, "open recent project 7";
+    HomeProject8: Projects, "open recent project 8";
+    HomeProject9: Projects, "open recent project 9";
     InboxAllow: Inbox, "allow once";
     InboxAllowAlways: Inbox, "allow and add the offered rule";
     InboxDeny: Inbox, "deny";
@@ -446,6 +481,22 @@ registry! {
 }
 
 impl Action {
+    /// For `HomeProject1` to `HomeProject9`: which recent project, from 0.
+    pub fn home_project(self) -> Option<usize> {
+        const PROJECTS: [Action; 9] = [
+            Action::HomeProject1,
+            Action::HomeProject2,
+            Action::HomeProject3,
+            Action::HomeProject4,
+            Action::HomeProject5,
+            Action::HomeProject6,
+            Action::HomeProject7,
+            Action::HomeProject8,
+            Action::HomeProject9,
+        ];
+        PROJECTS.iter().position(|a| *a == self)
+    }
+
     /// One line saying what the action does.
     pub fn describe(self) -> &'static str {
         self.entry().1

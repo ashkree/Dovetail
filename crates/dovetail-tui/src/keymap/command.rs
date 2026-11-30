@@ -54,6 +54,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("activity", Action::ShowActivity),
     ("messages", Action::ShowMessages),
     ("efforts", Action::ShowEfforts),
+    ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
     ("worktree-path", Action::CopySliceWorktreePath),
     ("switch", Action::PickAgent),
