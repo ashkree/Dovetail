@@ -316,6 +316,97 @@ fn copy_entry(json: &Path, old: &Path, new: &Path) -> Result<EntryCarry, CarryEr
     Ok(EntryCarry::Copied)
 }
 
+/// The files under `dir`, counted recursively; 0 when it is missing or unreadable. Reads only:
+/// for `--dry-run` descriptions.
+pub fn count_files(dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => count_files(&e.path()),
+            Ok(_) => 1,
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// Claude Code's memory folder for working folder `cwd` under Claude home `home`:
+/// `<home>/projects/<encoded cwd>/memory`.
+pub fn memory_folder(home: &Path, cwd: &Path) -> PathBuf {
+    claude_project_folder(home, cwd).join("memory")
+}
+
+/// What [`copy_memory`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemoryCopy {
+    /// The old memory folder.
+    pub from: PathBuf,
+    /// The new memory folder.
+    pub to: PathBuf,
+    /// Files copied, relative to the folders.
+    pub copied: Vec<PathBuf>,
+    /// Files not copied because the new folder has one of the same name (it is kept).
+    pub clashes: Vec<PathBuf>,
+}
+
+/// Copies Claude Code's memory for `old_cwd` to `new_cwd` under Claude home `home`, file by file,
+/// never overwriting: a name the new folder has already is kept and listed as a clash. The old
+/// folder stays as it was (its session stays readable there), so this is safe while that session
+/// runs. A missing old folder is a no-op. Used when the coordinator's folder changes (a working
+/// directory set or cleared, ADR 0033).
+pub fn copy_memory(home: &Path, old_cwd: &Path, new_cwd: &Path) -> Result<MemoryCopy, CarryError> {
+    let mut report = MemoryCopy {
+        from: memory_folder(home, old_cwd),
+        to: memory_folder(home, new_cwd),
+        ..MemoryCopy::default()
+    };
+    if report.from != report.to && report.from.is_dir() {
+        let (from, to) = (report.from.clone(), report.to.clone());
+        copy_into(&from, &to, Path::new(""), &mut report)?;
+    }
+    Ok(report)
+}
+
+fn copy_into(
+    from: &Path,
+    to: &Path,
+    rel: &Path,
+    report: &mut MemoryCopy,
+) -> Result<(), CarryError> {
+    let src_dir = from.join(rel);
+    let dst_dir = to.join(rel);
+    fs::create_dir_all(&dst_dir).map_err(io(format!("creating {}", dst_dir.display())))?;
+    let mut entries: Vec<fs::DirEntry> = fs::read_dir(&src_dir)
+        .map_err(io(format!("reading {}", src_dir.display())))?
+        .collect::<Result<_, _>>()
+        .map_err(io(format!("reading {}", src_dir.display())))?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let rel = rel.join(entry.file_name());
+        let kind = entry
+            .file_type()
+            .map_err(io(format!("reading {}", entry.path().display())))?;
+        if kind.is_dir() {
+            copy_into(from, to, &rel, report)?;
+            continue;
+        }
+        let dst = to.join(&rel);
+        if fs::symlink_metadata(&dst).is_ok() {
+            report.clashes.push(rel);
+            continue;
+        }
+        fs::copy(entry.path(), &dst).map_err(io(format!(
+            "copying {} to {}",
+            entry.path().display(),
+            dst.display()
+        )))?;
+        report.copied.push(rel);
+    }
+    Ok(())
+}
+
 /// `path` with `old` replaced by `new` when `old` is `path` or one of its parent folders (a
 /// component boundary: `/a/b` is a prefix of `/a/b/c`, not of `/a/bc`).
 pub fn rebase(path: &Path, old: &Path, new: &Path) -> Option<PathBuf> {
@@ -522,6 +613,52 @@ mod tests {
         let again = carry_with_json(&home, &json, old, new).expect("again");
         assert_eq!(again.entry, EntryCarry::Kept);
         assert!(!json.with_extension("json.dovetail-tmp").exists());
+    }
+
+    #[test]
+    fn memory_is_copied_into_an_empty_folder_and_the_old_one_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("claude");
+        let (old, new) = (Path::new("/data/p/home"), Path::new("/work/p"));
+        let src = memory_folder(&home, old);
+        write(&src.join("MEMORY.md"), "- [a](a.md)");
+        write(&src.join("a.md"), "a");
+        fs::create_dir_all(memory_folder(&home, new)).unwrap();
+
+        let report = copy_memory(&home, old, new).unwrap();
+
+        assert_eq!(
+            report.copied,
+            [PathBuf::from("MEMORY.md"), PathBuf::from("a.md")]
+        );
+        assert!(report.clashes.is_empty());
+        let dst = memory_folder(&home, new);
+        assert_eq!(fs::read_to_string(dst.join("a.md")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(src.join("a.md")).unwrap(), "a");
+        assert_eq!(count_files(&claude_project_folder(&home, old)), 2);
+    }
+
+    #[test]
+    fn a_memory_file_the_new_folder_has_is_kept_and_listed() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("claude");
+        let (old, new) = (Path::new("/data/p/home"), Path::new("/work/p"));
+        write(&memory_folder(&home, old).join("MEMORY.md"), "old index");
+        write(&memory_folder(&home, old).join("b.md"), "b");
+        write(&memory_folder(&home, new).join("MEMORY.md"), "new index");
+
+        let report = copy_memory(&home, old, new).unwrap();
+
+        assert_eq!(report.copied, [PathBuf::from("b.md")]);
+        assert_eq!(report.clashes, [PathBuf::from("MEMORY.md")]);
+        let dst = memory_folder(&home, new);
+        assert_eq!(
+            fs::read_to_string(dst.join("MEMORY.md")).unwrap(),
+            "new index"
+        );
+        // No memory at all: nothing to do, nothing created.
+        let none = copy_memory(&home, Path::new("/nowhere"), Path::new("/else")).unwrap();
+        assert!(none.copied.is_empty() && !none.to.exists());
     }
 
     #[test]

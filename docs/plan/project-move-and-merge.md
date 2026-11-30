@@ -31,6 +31,7 @@ On 29 Nov 2026 the landing-page repo moved from `~/Documents/ssgit-landing-page`
 12. Per-folder agent state follows a path change, whether from a move, an id rename or a worktree migration:
     - Claude: rename `<account>/projects/<encoded path>/` to the new name, merging file by file and never overwriting. Copy the `.claude.json` per-path entry (trust, allowed tools) to the new path and keep the old one.
     - agy: it resumes by conversation id and gets a fresh `cwd`, so Dovetail rewrites nothing. A spike confirms that a resumed conversation works in a new folder.
+    - Added 2026-11-30: a move also carries the repo path's own Claude folder (its memory and old transcripts) when no agent is recorded there, and a working-directory change copies the coordinator's memory to its new folder.
 13. Absolute paths in **config** (recipe values, recorded worktree symlinks) are rewritten. **History** is never rewritten (chat, decisions, sources, handoffs). One Activity note records "moved from … to …".
 14. A leftover symlink at the old path is offered for removal only when it points at the new location. A real folder there is never touched.
 

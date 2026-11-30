@@ -684,6 +684,20 @@ impl Core {
         let Some(row) = self.agents.rows.get(&id).cloned() else {
             return;
         };
+        // Its Claude Code memory comes along (a copy: the old session keeps its own).
+        if row.agent.driver == dovetail_api::model::DriverKind::Claude {
+            let claude_home = row
+                .claude_home
+                .clone()
+                .unwrap_or_else(crate::profile::default_dir);
+            match crate::session::carry::copy_memory(&claude_home, old_dir, new_dir) {
+                Ok(copy) if !copy.clashes.is_empty() => {
+                    self.notice(&id, crate::tracking::project_ops::memory_clash_note(&copy));
+                }
+                Ok(_) => {}
+                Err(e) => self.notice(&id, format!("coordinator memory was not copied: {e}")),
+            }
+        }
         let has_run = row.transcript_path.is_some();
         let is_live = self.sessions.live.contains_key(&id);
         if !has_run && !is_live {

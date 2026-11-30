@@ -408,6 +408,50 @@ fn a_working_dir_inside_the_repo_follows_it_and_the_coordinator_resumes() {
     h.quit();
 }
 
+/// `:project dir` in the app (ADR 0031 §5): the coordinator restarts fresh in the new folder, and
+/// its Claude Code memory is copied there; the old session keeps its own.
+#[test]
+fn a_working_dir_set_in_the_app_copies_the_coordinators_memory() {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    register(&paths, &repo, None);
+    let home = dir.path().join("profiles/mine");
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_with(
+        fake.clone(),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    prompt(&h, "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| finished_turns(s) > 0);
+    let old = fake.started_specs()[0].cwd.clone();
+    let memory = |cwd: &Path| claude_project_folder(&home, cwd).join("memory");
+    std::fs::create_dir_all(memory(&old)).unwrap();
+    std::fs::write(memory(&old).join("hosting.md"), "Cloudflare").unwrap();
+    let company = dir.path().canonicalize().unwrap().join("company");
+    std::fs::create_dir_all(&company).unwrap();
+
+    h.send(Command::Project(ProjectCommand::SetWorkingDir {
+        id: ProjectId("p".into()),
+        path: Some(company.clone()),
+    }));
+    h.wait_for("the new working directory", |s| {
+        s.project
+            .as_ref()
+            .is_some_and(|p| p.working_dir.as_ref() == Some(&company))
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !memory(&company).join("hosting.md").exists() {
+        assert!(Instant::now() < deadline, "the memory was not copied");
+        h.drain(Duration::from_millis(20));
+    }
+    assert_eq!(read(&memory(&company).join("hosting.md")), "Cloudflare");
+    assert_eq!(read(&memory(&old).join("hosting.md")), "Cloudflare");
+    h.quit();
+}
+
 // --- the checks, on `plan_move` directly ---
 
 struct Scratch {
@@ -779,4 +823,118 @@ fn a_slice_moved_while_running_resumes_in_its_new_folder() {
     assert!(!transcript.exists());
     assert!(other.exists(), "another session's file stays");
     h.quit();
+}
+
+/// Files under `dir`, relative, sorted.
+fn files_under(dir: &Path) -> Vec<String> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.push(path.strip_prefix(root).unwrap().display().to_string());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if dir.is_dir() {
+        walk(dir, dir, &mut out);
+    }
+    out.sort();
+    out
+}
+
+/// The real case: the repo's Claude Code folder holds its memory and four sessions from before
+/// coordinators had their own folder, and no agent is recorded working in the repo. Claude has
+/// already made the new folder with an empty `memory/`, or one with its own `MEMORY.md`
+/// (`clash`). Returns the scratch, the Claude home, the new path and the move's report.
+fn move_with_an_old_repo_folder(
+    clash: bool,
+) -> (Scratch, PathBuf, PathBuf, Vec<String>, relocate::MoveReport) {
+    let s = scratch();
+    let home = s.dir.path().join("claude");
+    // A coordinator that ran in Dovetail's own folder: it is not in the repo, so it doesn't move.
+    let coordinator_cwd = s.dir.path().join("coordinator-home");
+    seed(
+        &s.paths,
+        session_row(
+            "coordinator",
+            AgentKind::Coordinator,
+            None,
+            &home,
+            claude_project_folder(&home, &coordinator_cwd).join("c.jsonl"),
+            None,
+        ),
+    );
+    let old = claude_project_folder(&home, &s.repo);
+    let put = |rel: &str, text: &str| {
+        let path = old.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    put("memory/MEMORY.md", "old index");
+    put("memory/no-scroll-animations.md", "a note");
+    for n in 1..=4 {
+        put(&format!("session-{n}.jsonl"), "{}");
+        put(&format!("session-{n}/subagents/a.jsonl"), "{}");
+    }
+    let before = files_under(&old);
+    let new = s.dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&s.repo, &new).unwrap();
+    let new_memory = claude_project_folder(&home, &new).join("memory");
+    std::fs::create_dir_all(&new_memory).unwrap();
+    if clash {
+        std::fs::write(new_memory.join("MEMORY.md"), "new index").unwrap();
+    }
+
+    let db = dovetail_core::db::Db::open(&s.paths, Some("p")).expect("db");
+    let project = dovetail_core::projects::find(&db, "p").expect("project");
+    let agents = db.load_agents().wait().expect("agents");
+    let planned = relocate::plan_move(&db, &s.paths, &project, &agents, None, &new, false).unwrap();
+    assert!(planned.agents.is_empty(), "{:?}", planned.agents);
+    let line = format!(
+        "carry Claude Code folder {} -> {} (10 file(s); memory: 2 note(s))",
+        old.display(),
+        claude_project_folder(&home, &new).display()
+    );
+    assert!(
+        planned.describe().iter().any(|l| l.starts_with(&line)),
+        "{:?}",
+        planned.describe()
+    );
+    let report = relocate::apply_move(&db, &s.paths, &planned, &Default::default()).unwrap();
+    (s, home, new, before, report)
+}
+
+#[test]
+fn the_repo_folders_own_claude_state_follows_a_move_with_no_agent_in_it() {
+    let (s, home, new, before, report) = move_with_an_old_repo_folder(false);
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!(report.folders, 1);
+    assert!(report.summary().contains("1 Claude Code folder carried"));
+    // Everything is in the new folder, nothing is lost, and the old folder is gone.
+    assert_eq!(files_under(&claude_project_folder(&home, &new)), before);
+    assert!(!claude_project_folder(&home, &s.repo).exists());
+}
+
+#[test]
+fn a_memory_file_the_new_repo_folder_has_is_kept_and_named() {
+    let (s, home, new, _, report) = move_with_an_old_repo_folder(true);
+    let new_folder = claude_project_folder(&home, &new);
+    assert_eq!(read(&new_folder.join("memory/MEMORY.md")), "new index");
+    assert_eq!(
+        read(&new_folder.join("memory/no-scroll-animations.md")),
+        "a note"
+    );
+    assert!(new_folder.join("session-4.jsonl").exists());
+    // The old index stays where it was, and the problem says so.
+    let old = claude_project_folder(&home, &s.repo);
+    assert_eq!(files_under(&old), ["memory/MEMORY.md"]);
+    assert_eq!(report.problems.len(), 1, "{:?}", report.problems);
+    assert!(
+        report.problems[0].contains("memory/MEMORY.md"),
+        "{:?}",
+        report.problems
+    );
 }

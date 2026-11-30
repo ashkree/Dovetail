@@ -25,6 +25,7 @@ A second clone therefore never looks like a move. If two projects match, Dovetai
 
 **3. Per-folder agent state follows a path change** (move, id rename, worktree migration):
 - Claude Code: its `projects/<encoded path>/` folder is renamed to the new path's name, merged file by file and never overwritten. The per-path entry in `.claude.json` (trust, allowed tools) is copied to the new path, and the old entry is kept.
+- On a move, the repo path's own folder comes along too, whether or not an agent is recorded working there: it holds the repo's memory, which slices in its worktrees read, and transcripts of sessions that ran in the main checkout. When the coordinator's folder changes with the working directory, its memory is copied (never overwriting) to the new folder's, and its old session keeps its own.
 - A session still running when its folder changes keeps writing to the old folder: its `.claude.json` entry is copied at once, and its own transcript files move to the new folder when it next starts. A folder shared with a running session is never renamed under it.
 - agy: resumes by conversation id with a fresh `cwd`, so nothing is rewritten. A spike confirms that a resumed conversation works in the new folder.
 

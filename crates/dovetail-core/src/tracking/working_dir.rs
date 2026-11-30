@@ -10,7 +10,9 @@
 //! 3. when the coordinator has run, gives it a new session and holds the seed the app sends at a
 //!    working-directory restart (handoff and open tasks): with the app closed, the coordinator
 //!    starts fresh in the new folder at its next start;
-//! 4. posts one Activity note.
+//! 4. copies the coordinator's Claude Code memory to its new folder (never overwriting; the old
+//!    memory stays with its old session);
+//! 5. posts one Activity note.
 
 use std::path::{Path, PathBuf};
 
@@ -22,10 +24,11 @@ use crate::paths::Paths;
 use crate::project_admin::{expand_home, prepare_working_dir};
 use crate::projects::{self, Project, ProjectError};
 use crate::research::{RebuildError, Rebuilt, rebuild_files, root_of};
+use crate::session::carry;
 use crate::storage::{Db, DbError, Scratch};
 
 use super::project_ops::ProjectOpError;
-use super::project_ops::{ensure_state, note, refuse_open};
+use super::project_ops::{ensure_state, memory_clash_note, note, refuse_open};
 
 /// Every change setting (or clearing) a working directory makes, worked out without making any.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +47,21 @@ pub struct WorkingDirPlan {
     /// changes: that session is replaced by a fresh, seeded one. A coordinator that never ran
     /// has nothing to carry and simply starts in the new folder.
     pub coordinator: Option<PathBuf>,
+    /// The coordinator's Claude Code memory, when it has some in the folder it leaves.
+    pub memory: Option<MemoryMove>,
+}
+
+/// The coordinator's Claude Code memory, copied from its old folder's to its new folder's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryMove {
+    /// The Claude home it ran under.
+    pub claude_home: PathBuf,
+    /// The memory folder it has now.
+    pub from: PathBuf,
+    /// The memory folder for its new folder.
+    pub to: PathBuf,
+    /// Files in [`Self::from`].
+    pub notes: usize,
 }
 
 /// A folder before and after the change.
@@ -123,16 +141,30 @@ pub fn plan_working_dir(
         old: root_of(paths, &project).map_err(RebuildError::from)?,
         new: root_of(paths, &after).map_err(RebuildError::from)?,
     };
-    let coordinator = if sp.state_db(id).is_file() && home.old != home.new {
+    let row = if sp.state_db(id).is_file() && home.old != home.new {
         Db::open(sp, Some(id))?
             .load_agents()
             .wait()?
             .into_iter()
             .find(|r| r.agent.id.0 == COORDINATOR)
-            .and_then(|r| r.transcript_path)
     } else {
         None
     };
+    let memory = row.as_ref().and_then(|r| {
+        let claude_home = r
+            .claude_home
+            .clone()
+            .unwrap_or_else(crate::profile::default_dir);
+        let from = carry::memory_folder(&claude_home, &home.old);
+        let notes = carry::count_files(&from);
+        (notes > 0).then(|| MemoryMove {
+            to: carry::memory_folder(&claude_home, &home.new),
+            claude_home,
+            from,
+            notes,
+        })
+    });
+    let coordinator = row.and_then(|r| r.transcript_path);
     Ok(WorkingDirPlan {
         project,
         to,
@@ -140,6 +172,7 @@ pub fn plan_working_dir(
         home,
         research,
         coordinator,
+        memory,
     })
 }
 
@@ -182,7 +215,17 @@ impl WorkingDirPlan {
                 self.home.new.display()
             )),
         }
-        lines.push("4. an Activity note".into());
+        match &self.memory {
+            Some(m) => lines.push(format!(
+                "4. copy coordinator memory: {} note(s) from {} to {} (never overwriting; the old \
+                 ones stay)",
+                m.notes,
+                m.from.display(),
+                m.to.display()
+            )),
+            None => lines.push("4. coordinator memory: none to copy".into()),
+        }
+        lines.push("5. an Activity note".into());
         lines
     }
 }
@@ -196,6 +239,8 @@ pub struct WorkingDirDone {
     pub research: Rebuilt,
     /// The coordinator will start fresh, with a held seed.
     pub coordinator_fresh: bool,
+    /// Memory files copied to the coordinator's new folder.
+    pub memory_copied: usize,
     /// Steps that failed after the registry changed; each can be redone by hand.
     pub problems: Vec<String>,
 }
@@ -218,6 +263,12 @@ impl WorkingDirDone {
         ));
         if self.coordinator_fresh {
             lines.push("the coordinator starts fresh there at its next start".into());
+        }
+        if self.memory_copied > 0 {
+            lines.push(format!(
+                "coordinator memory: {} note(s) copied",
+                self.memory_copied
+            ));
         }
         for p in &self.problems {
             lines.push(format!("problem: {p}"));
@@ -258,6 +309,18 @@ pub fn apply_working_dir(
             Err(e) => problems.push(format!("coordinator: {e}")),
         }
     }
+    let mut memory_copied = 0;
+    if let Some(m) = &plan.memory {
+        match carry::copy_memory(&m.claude_home, &plan.home.old, &new_home) {
+            Ok(copy) => {
+                memory_copied = copy.copied.len();
+                if !copy.clashes.is_empty() {
+                    problems.push(memory_clash_note(&copy));
+                }
+            }
+            Err(e) => problems.push(format!("coordinator memory: {e}")),
+        }
+    }
     let text = format!(
         "working directory changed to {}; files in {} were left untouched",
         new_home.display(),
@@ -270,6 +333,7 @@ pub fn apply_working_dir(
         project,
         research,
         coordinator_fresh,
+        memory_copied,
         problems,
     })
 }
