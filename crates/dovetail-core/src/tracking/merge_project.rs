@@ -18,130 +18,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::paths::Paths;
-use crate::projects::{self, Project, ProjectError};
+use crate::projects::{self, Project};
 use crate::research::{RebuildError, Rebuilt, rebuild_files, root_of};
-use crate::session::carry::{self, CarryError, CarryReport};
-use crate::storage::{
-    Db, DbError, MergeError, MergeOptions, MergeReport, Scratch, merge_state, repo_clash,
-};
+use crate::session::carry::{self, CarryReport};
+use crate::storage::{Db, DbError, MergeOptions, MergeReport, Scratch, merge_state, repo_clash};
 
 use super::project_ops::{
-    OpenElsewhere, clash_note, claude_homes, ensure_state, note, refuse_open, task_pairs,
+    AfterCommitCause, ProjectOpError, clash_note, claude_homes, ensure_state, note, refuse_open,
+    task_pairs,
 };
-
-/// Why a merge or an id rename refused or failed.
-#[derive(Debug, thiserror::Error)]
-pub enum ProjectOpError {
-    /// An app is open on the project.
-    #[error(transparent)]
-    Open(#[from] OpenElsewhere),
-    /// A project cannot be merged into itself.
-    #[error("project {0} cannot be merged into itself")]
-    SameProject(String),
-    /// The new id is not a project id.
-    #[error("{0:?} is not a valid project id: use lower case letters, digits and single dashes")]
-    InvalidId(String),
-    /// The new id is in use or reserved.
-    #[error("project id {0} is taken or reserved")]
-    Taken(String),
-    /// Tangents' id never changes (ADR 0017).
-    #[error("{0} is Tangents' reserved id: it cannot be merged or renamed")]
-    Reserved(String),
-    /// Something is already at a path the rename would move to.
-    #[error("{} exists already: move it away first", .0.display())]
-    Exists(PathBuf),
-    /// The from project's repos cannot join the into project's.
-    #[error("{0}")]
-    RepoClash(String),
-    /// The from project still has worktrees under its data folder, which the merge deletes.
-    #[error(
-        "project {project} has worktrees under its data folder ({}), which the merge deletes: \
-         run `dovetail worktrees migrate --project {project}` first, or remove them with \
-         `git worktree remove <path>`",
-        .paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
-    )]
-    LegacyWorktrees {
-        /// The project.
-        project: String,
-        /// The worktrees.
-        paths: Vec<PathBuf>,
-    },
-    /// The into project already holds the from project's rows.
-    #[error(
-        "project {into} already has agents imported from {from} (ids {from}.…): it looks merged \
-         already, so merging again would import everything twice"
-    )]
-    AlreadyMerged {
-        /// The from project.
-        from: String,
-        /// The into project.
-        into: String,
-    },
-    /// The state merge is committed, then a later step failed; nothing was deleted.
-    #[error(
-        "the state merge is committed, then {step} failed: {cause}. Nothing was deleted: project \
-         {from} is still registered with all its files. Do not run the merge again (it would \
-         import everything twice); fix the cause, then do what is left by hand:\n{left}"
-    )]
-    AfterCommit {
-        /// The from project.
-        from: String,
-        /// The step that failed.
-        step: &'static str,
-        /// Why.
-        #[source]
-        cause: Box<AfterCommitCause>,
-        /// The steps still to do, one per line.
-        left: String,
-    },
-    /// Finding a project failed.
-    #[error(transparent)]
-    Project(#[from] ProjectError),
-    /// The registry or a project's database failed.
-    #[error(transparent)]
-    Db(#[from] DbError),
-    /// The state merge refused or failed; nothing was written.
-    #[error(transparent)]
-    Merge(#[from] MergeError),
-    /// Reading the merged project's research root failed.
-    #[error(transparent)]
-    Research(#[from] RebuildError),
-    /// Moving the data folder failed, and renaming the registry back failed too.
-    #[error(
-        "{}: {source}; renaming the registry back failed too ({undo}): the project is registered \
-         as {new} with its folder still at the old path",
-        .path.display()
-    )]
-    NotRenamedBack {
-        /// The data folder.
-        path: PathBuf,
-        /// Why it did not move.
-        source: std::io::Error,
-        /// Why the registry was not renamed back.
-        undo: Box<DbError>,
-        /// The id the registry has now.
-        new: String,
-    },
-    /// A file or folder could not be read or moved.
-    #[error("{}: {source}", .path.display())]
-    Io {
-        /// The path.
-        path: PathBuf,
-        /// The cause.
-        source: std::io::Error,
-    },
-}
-
-/// Why a step after the committed state merge failed ([`ProjectOpError::AfterCommit`]).
-#[derive(Debug, thiserror::Error)]
-pub enum AfterCommitCause {
-    /// Renaming a task-list folder failed.
-    #[error(transparent)]
-    Carry(#[from] CarryError),
-    /// The registry failed.
-    #[error(transparent)]
-    Db(#[from] DbError),
-}
 
 /// The steps of a merge after the state merge (step 1), in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

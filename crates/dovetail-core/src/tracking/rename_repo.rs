@@ -15,11 +15,11 @@
 use std::fs;
 
 use crate::paths::Paths;
-use crate::projects::{self, Project, ProjectError};
+use crate::projects::{self, Project};
 use crate::recipe;
 use crate::storage::{Db, Scratch};
 
-use super::merge_project::ProjectOpError;
+use super::project_ops::ProjectOpError;
 use super::project_ops::{note, refuse_open};
 
 /// Every change a repo rename makes, worked out without making any.
@@ -45,11 +45,7 @@ pub fn plan_rename_repo(
     new: &str,
 ) -> Result<RepoRenamePlan, ProjectOpError> {
     refuse_open(paths, &[id])?;
-    let trimmed = new.trim();
-    if !trimmed.chars().any(|c| c.is_ascii_alphanumeric()) {
-        return Err(ProjectError::BadRepoName(new.to_owned()).into());
-    }
-    let new = projects::slug(trimmed);
+    let new = projects::repo_name(new)?;
     let scratch = Scratch::copy(paths, &[id])?;
     let sp = scratch.paths();
     let registry = Db::open(sp, None)?;
@@ -181,13 +177,23 @@ pub fn apply_rename_repo(
     }
     let mut recipe_tables = 0;
     let file = paths.recipe(&id);
-    if let Ok(text) = fs::read_to_string(&file)
-        && let Some((renamed, headers)) = recipe::rename_repo_tables(&text, &plan.old, &plan.new)
-    {
-        match fs::write(&file, renamed) {
-            Ok(()) => recipe_tables = headers.len(),
-            Err(e) => problems.push(format!("{}: {e}", file.display())),
+    match fs::read_to_string(&file) {
+        Ok(text) => {
+            if let Some((renamed, headers)) =
+                recipe::rename_repo_tables(&text, &plan.old, &plan.new)
+            {
+                match fs::write(&file, renamed) {
+                    Ok(()) => recipe_tables = headers.len(),
+                    Err(e) => problems.push(format!("writing {}: {e}", file.display())),
+                }
+            }
         }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => problems.push(format!(
+            "reading {}: {e}; rename its [repos.{}] tables by hand",
+            file.display(),
+            plan.old
+        )),
     }
     if let Some(db) = &db {
         let text = format!("repo {} renamed to {}", plan.old, plan.new);

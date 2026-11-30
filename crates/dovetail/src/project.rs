@@ -144,72 +144,72 @@ pub fn run(args: Args) -> Result<()> {
     }
 }
 
-fn set_dir(paths: &Paths, args: &SetDirArgs) -> Result<()> {
-    let plan = working_dir::plan_working_dir(paths, &args.id, args.path.as_deref())?;
-    for line in plan.describe() {
+/// The shape the four planned operations share: print the plan, stop on `--dry-run`, else apply
+/// it and print what was done.
+fn plan_then_apply<P, D, E>(
+    plan: Result<P, E>,
+    describe: impl Fn(&P) -> Vec<String>,
+    dry_run: bool,
+    apply: impl FnOnce(&P) -> Result<D, E>,
+    summary: impl FnOnce(&D, &P) -> Vec<String>,
+) -> Result<()>
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    let plan = plan?;
+    for line in describe(&plan) {
         println!("{line}");
     }
-    if args.dry_run {
+    if dry_run {
         println!("dry run: nothing was changed");
         return Ok(());
     }
-    let done = working_dir::apply_working_dir(paths, &plan)?;
+    let done = apply(&plan)?;
     println!();
-    for line in done.summary() {
+    for line in summary(&done, &plan) {
         println!("{line}");
     }
     Ok(())
+}
+
+fn set_dir(paths: &Paths, args: &SetDirArgs) -> Result<()> {
+    plan_then_apply(
+        working_dir::plan_working_dir(paths, &args.id, args.path.as_deref()),
+        working_dir::WorkingDirPlan::describe,
+        args.dry_run,
+        |plan| working_dir::apply_working_dir(paths, plan),
+        |done, _| done.summary(),
+    )
 }
 
 fn rename_repo(paths: &Paths, args: &RenameRepoArgs) -> Result<()> {
-    let plan = rename_repo::plan_rename_repo(paths, &args.id, &args.old, &args.new)?;
-    for line in plan.describe() {
-        println!("{line}");
-    }
-    if args.dry_run {
-        println!("dry run: nothing was changed");
-        return Ok(());
-    }
-    let done = rename_repo::apply_rename_repo(paths, &plan)?;
-    println!();
-    for line in done.summary(&plan) {
-        println!("{line}");
-    }
-    Ok(())
+    plan_then_apply(
+        rename_repo::plan_rename_repo(paths, &args.id, &args.old, &args.new),
+        rename_repo::RepoRenamePlan::describe,
+        args.dry_run,
+        |plan| rename_repo::apply_rename_repo(paths, plan),
+        rename_repo::RepoRenameDone::summary,
+    )
 }
 
 fn merge(paths: &Paths, args: &MergeArgs) -> Result<()> {
-    let plan = merge_project::plan_merge(paths, &args.from, &args.into, args.drop_repos)?;
-    for line in plan.describe() {
-        println!("{line}");
-    }
-    if args.dry_run {
-        println!("dry run: nothing was changed");
-        return Ok(());
-    }
-    let done = merge_project::apply_merge(paths, &plan)?;
-    println!();
-    for line in done.summary(&plan) {
-        println!("{line}");
-    }
-    Ok(())
+    plan_then_apply(
+        merge_project::plan_merge(paths, &args.from, &args.into, args.drop_repos),
+        merge_project::MergePlan::describe,
+        args.dry_run,
+        |plan| merge_project::apply_merge(paths, plan),
+        merge_project::MergeDone::summary,
+    )
 }
 
 fn rename_id(paths: &Paths, args: &RenameIdArgs) -> Result<()> {
-    let plan = rename_id::plan_rename(paths, &args.id, &args.new_id, args.name.as_deref())?;
-    for line in plan.describe() {
-        println!("{line}");
-    }
-    if args.dry_run {
-        println!("dry run: nothing was changed");
-        return Ok(());
-    }
-    let done = rename_id::apply_rename(paths, &plan)?;
-    println!();
-    for line in done.summary(&plan) {
-        println!("{line}");
-    }
-    Ok(())
+    plan_then_apply(
+        rename_id::plan_rename(paths, &args.id, &args.new_id, args.name.as_deref()),
+        rename_id::RenamePlan::describe,
+        args.dry_run,
+        |plan| rename_id::apply_rename(paths, plan),
+        rename_id::RenameDone::summary,
+    )
 }
 
 fn move_repo(args: MoveArgs) -> Result<()> {
@@ -244,7 +244,7 @@ fn move_repo(args: MoveArgs) -> Result<()> {
         println!("dry run: nothing was changed");
         return Ok(());
     }
-    let report = relocate::apply_move(&db, &paths, &plan)?;
+    let report = relocate::apply_move(&db, &paths, &plan, &Default::default())?;
     relocate::record(&db, &report)?;
     println!("{}", report.summary());
     if let Some(link) = &report.old_link {

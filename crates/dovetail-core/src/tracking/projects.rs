@@ -577,6 +577,16 @@ fn looks_moved(db: &Db, candidate: &Candidate) -> Result<Vec<MovedMatch>, Projec
     ))
 }
 
+/// A repo name as typed, made kebab case ([`slug`]); refused when it has no letter or digit.
+pub fn repo_name(given: &str) -> Result<String, ProjectError> {
+    let trimmed = given.trim();
+    if trimmed.chars().any(|c| c.is_ascii_alphanumeric()) {
+        Ok(slug(trimmed))
+    } else {
+        Err(ProjectError::BadRepoName(given.to_owned()))
+    }
+}
+
 /// The repo at `path` (a folder inside a git repo) as it would be added, called `name` (made
 /// kebab case) or after its folder. Blocks on `git`.
 pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError> {
@@ -586,8 +596,7 @@ pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError>
     })?;
     let identity = identify(&dir)?;
     let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(given) if given.chars().any(|c| c.is_ascii_alphanumeric()) => slug(given),
-        Some(given) => return Err(ProjectError::BadRepoName(given.to_owned())),
+        Some(given) => repo_name(given)?,
         None => slug(&folder_name(&identity.repo_path)),
     };
     Ok(NewRepo {

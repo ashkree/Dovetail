@@ -15,7 +15,7 @@ use dovetail_api::{
 use dovetail_core::paths::Paths;
 use dovetail_core::relocate::{self, OldPath, RelocateError};
 use dovetail_core::session::launch::claude_project_folder;
-use dovetail_driver::ReplayOptions;
+use dovetail_driver::{ReplayOptions, Sent};
 
 /// Registers project `p` (account `mine`, so sessions use a temp Claude home) with `repo`, and
 /// optionally a working directory, for the next harness.
@@ -544,7 +544,7 @@ fn apply_move_updates_the_registry_and_rewrites_the_recipe() {
         planned.describe()
     );
     let db = dovetail_core::db::Db::open(&s.paths, Some("p")).expect("db");
-    let report = relocate::apply_move(&db, &s.paths, &planned).unwrap();
+    let report = relocate::apply_move(&db, &s.paths, &planned, &Default::default()).unwrap();
     assert!(report.problems.is_empty(), "{:?}", report.problems);
     assert_eq!(report.project.repos[0].path, new);
     assert_eq!(report.project.repos[0].git_common_dir, new.join(".git"));
@@ -633,5 +633,150 @@ fn a_session_that_does_not_exit_in_time_is_not_carried_and_is_named() {
     // The rest of the move happened.
     h.wait_for("the repo at its new path", |s| moved_to(s, &new));
     h.fake.resume();
+    h.quit();
+}
+
+/// A slice in `.worktrees/c` that has run, with its transcript filed under its folder; returns
+/// the temp dir, repo, paths, Claude home, worktree and transcript.
+fn slice_that_has_run() -> (tempfile::TempDir, PathBuf, Paths, PathBuf, PathBuf, PathBuf) {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    let repo = repo.canonicalize().unwrap();
+    let home = dir.path().join("profiles/mine");
+    let wt = repo.join(".worktrees/c");
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "dovetail/c",
+            wt.to_str().unwrap(),
+        ],
+    );
+    let transcript = claude_project_folder(&home, &wt).join("slice-c-session.jsonl");
+    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    std::fs::write(&transcript, "{}\n").unwrap();
+    seed(
+        &paths,
+        session_row(
+            "slice-c",
+            AgentKind::Slice,
+            Some(wt.clone()),
+            &home,
+            transcript.clone(),
+            None,
+        ),
+    );
+    register(&paths, &repo, None);
+    (dir, repo, paths, home, wt, transcript)
+}
+
+fn prompt_agent(h: &Harness, agent: &str, text: &str) {
+    h.send(Command::Conversation(
+        dovetail_api::conversation::ConversationCommand::Prompt {
+            agent: dovetail_api::agent::AgentId(agent.into()),
+            text: text.into(),
+            attachments: Vec::new(),
+            effort: None,
+        },
+    ));
+}
+
+/// ADR 0033: "Idle slices keep their sessions". A slice idle between turns keeps running
+/// through the move; its Claude Code files are not touched under it.
+#[test]
+fn an_idle_slice_keeps_running_through_a_move() {
+    let (dir, repo, paths, _home, _wt, transcript) = slice_that_has_run();
+    // Paused after the first turn's `result`: idle, its process still running.
+    let fake = fresh_fixture(4);
+    let mut h = Harness::start_with(
+        fake.clone(),
+        paths.clone(),
+        None,
+        profiles_config(dir.path()),
+    );
+    prompt_agent(&h, "slice-c", "hello");
+    wait_specs_while(&mut h, 1);
+    h.wait_for("the reply", |s| finished_turns(s) > 0);
+
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    h.send(move_command(&new));
+    h.wait_for("the move", |s| move_note(s).is_some());
+    let note = move_note(&h.snap).unwrap();
+    assert!(note.contains("c kept running"), "{note}");
+    assert!(!note.contains("not done"), "{note}");
+    assert!(
+        !fake.sent().iter().any(|s| matches!(s, Sent::Shutdown(_))),
+        "the idle slice was stopped"
+    );
+    assert_eq!(fake.started_specs().len(), 1, "nothing restarted");
+    // Still filed where its running process writes it.
+    assert!(transcript.exists());
+    // Its worktree path follows the move.
+    let c = h.snap.agents.iter().find(|a| a.id.0 == "slice-c").unwrap();
+    assert_eq!(
+        c.worktree.as_ref().map(|w| w.path.clone()),
+        Some(new.join(".worktrees/c"))
+    );
+    fake.resume();
+    h.quit();
+}
+
+/// A slice that kept running through a move resumes in its new folder at its next start: its
+/// transcript moves to the new folder's Claude Code project folder first, and only its own.
+#[test]
+fn a_slice_moved_while_running_resumes_in_its_new_folder() {
+    let (dir, repo, paths, home, _wt, transcript) = slice_that_has_run();
+    let other = transcript.with_file_name("someone-else.jsonl");
+    std::fs::write(&other, "{}\n").unwrap();
+    // What the move left: the repo and worktree moved, the transcript still filed under the old
+    // folder (as a running session left it).
+    let new = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&repo, &new).unwrap();
+    git(
+        &new,
+        &[
+            "worktree",
+            "repair",
+            new.join(".worktrees/c").to_str().unwrap(),
+        ],
+    );
+    let db = dovetail_core::db::Db::open(&paths, Some("p")).expect("db");
+    db.rewrite_agent_paths(repo.clone(), new.clone(), Vec::new())
+        .wait()
+        .expect("paths");
+    drop(db);
+    let reg = dovetail_core::db::Db::open(&paths, None).expect("registry");
+    let project = reg.list_projects().wait().unwrap().remove(0);
+    let identity = dovetail_core::projects::identify(&new).unwrap();
+    reg.move_repo(
+        "p".into(),
+        project.repos[0].id,
+        dovetail_core::db::NewRepo {
+            name: project.repos[0].name.clone(),
+            path: new.clone(),
+            git_common_dir: identity.git_common_dir,
+            fingerprint: None,
+        },
+        None,
+    )
+    .wait()
+    .expect("registry move");
+    drop(reg);
+
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_with(fake.clone(), paths, None, profiles_config(dir.path()));
+    prompt_agent(&h, "slice-c", "again");
+    wait_specs_while(&mut h, 1);
+    let spec = fake.started_specs()[0].clone();
+    let new_wt = new.join(".worktrees/c");
+    assert_eq!(spec.cwd, new_wt);
+    assert!(spec.resume, "it resumes rather than starting fresh");
+    let carried = claude_project_folder(&home, &new_wt).join("slice-c-session.jsonl");
+    assert!(carried.exists(), "its transcript followed it");
+    assert!(!transcript.exists());
+    assert!(other.exists(), "another session's file stays");
     h.quit();
 }

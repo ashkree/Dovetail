@@ -125,6 +125,54 @@ pub fn carry_claude_state(
     carry_with_json(home, &claude_json(home), old_cwd, new_cwd)
 }
 
+/// Copies only the `.claude.json` entry of `old_cwd` to `new_cwd` (trust, allowed tools), when
+/// the new path has none, keeping the old one: for a session still running, whose project
+/// folder must wait for [`carry_session`] at its next start.
+pub fn carry_claude_entry(
+    home: &Path,
+    old_cwd: &Path,
+    new_cwd: &Path,
+) -> Result<EntryCarry, CarryError> {
+    copy_entry(&claude_json(home), old_cwd, new_cwd)
+}
+
+/// Moves one session's files, `<session>.jsonl` and its `<session>/` folder (subagent
+/// transcripts, tool results), from project folder `from` to `to`, never overwriting: a name
+/// `to` has already stays in `from` and is listed as a clash. The rest of `from` stays: other
+/// sessions may still write there. Missing files are no-ops.
+pub fn carry_session(from: &Path, to: &Path, session: &str) -> Result<CarryReport, CarryError> {
+    let mut report = CarryReport {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        folder: FolderCarry::Absent,
+        moved: Vec::new(),
+        clashes: Vec::new(),
+        entry: EntryCarry::Absent,
+    };
+    if from == to {
+        return Ok(report);
+    }
+    for name in [format!("{session}.jsonl"), session.to_owned()] {
+        let (src, dst) = (from.join(&name), to.join(&name));
+        if fs::symlink_metadata(&src).is_err() {
+            continue;
+        }
+        if fs::symlink_metadata(&dst).is_ok() {
+            report.clashes.push(PathBuf::from(name));
+            continue;
+        }
+        fs::create_dir_all(to).map_err(io(format!("creating {}", to.display())))?;
+        fs::rename(&src, &dst).map_err(io(format!(
+            "moving {} to {}",
+            src.display(),
+            dst.display()
+        )))?;
+        report.moved.push(PathBuf::from(name));
+        report.folder = FolderCarry::Merged;
+    }
+    Ok(report)
+}
+
 /// [`carry_claude_state`] with the `.claude.json` path given.
 fn carry_with_json(
     home: &Path,
@@ -352,6 +400,36 @@ mod tests {
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().expect("parent")).expect("dir");
         fs::write(path, text).expect("write");
+    }
+
+    #[test]
+    fn one_session_moves_and_the_rest_of_its_folder_stays() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (from, to) = (dir.path().join("old"), dir.path().join("new"));
+        write(&from.join("s1.jsonl"), "mine");
+        write(&from.join("s1/subagents/a.jsonl"), "sub");
+        write(&from.join("s2.jsonl"), "another session");
+        let report = carry_session(&from, &to, "s1").expect("carry");
+        assert_eq!(fs::read_to_string(to.join("s1.jsonl")).unwrap(), "mine");
+        assert!(to.join("s1/subagents/a.jsonl").exists());
+        assert!(from.join("s2.jsonl").exists(), "other sessions stay");
+        assert_eq!(
+            report.carried(&from.join("s1/subagents/a.jsonl")),
+            Some(to.join("s1/subagents/a.jsonl"))
+        );
+        assert_eq!(report.carried(&from.join("s2.jsonl")), None);
+    }
+
+    #[test]
+    fn a_session_the_new_folder_has_already_stays() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (from, to) = (dir.path().join("old"), dir.path().join("new"));
+        write(&from.join("s1.jsonl"), "old");
+        write(&to.join("s1.jsonl"), "new");
+        let report = carry_session(&from, &to, "s1").expect("carry");
+        assert_eq!(report.clashes, vec![PathBuf::from("s1.jsonl")]);
+        assert_eq!(fs::read_to_string(from.join("s1.jsonl")).unwrap(), "old");
+        assert_eq!(fs::read_to_string(to.join("s1.jsonl")).unwrap(), "new");
     }
 
     #[test]

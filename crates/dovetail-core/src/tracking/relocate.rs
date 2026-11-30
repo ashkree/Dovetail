@@ -10,6 +10,7 @@
 //! blocking task. Whether a turn is running is the caller's to check: the core knows its live
 //! sessions, the CLI refuses while the project is open at all.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -232,6 +233,11 @@ impl MovePlan {
             self.from.display(),
             self.to.display()
         )];
+        lines.push(format!(
+            "store the repo's fingerprint from the new path ({} root commit(s), {} remote(s))",
+            self.fingerprint.root_commits.len(),
+            self.fingerprint.remotes.len()
+        ));
         if let Some((from, to)) = &self.working_dir {
             lines.push(format!(
                 "working directory: {} -> {}",
@@ -267,6 +273,12 @@ impl MovePlan {
                 }
             ));
         }
+        lines.push(format!(
+            "post an Activity note: moved {} from {} to {}",
+            self.repo.name,
+            self.from.display(),
+            self.to.display()
+        ));
         if self.old_path == OldPath::LinkToNew {
             lines.push(format!(
                 "{} is a symlink to the new place: offered for removal",
@@ -300,6 +312,8 @@ pub struct MoveReport {
     pub working_dir: Option<(PathBuf, PathBuf)>,
     /// Steps that failed after the registry was updated; each can be redone by hand.
     pub problems: Vec<String>,
+    /// Agents left running, by name: their Claude Code state follows at their next start.
+    pub later: Vec<String>,
     /// The old path, when it is a symlink to the new one.
     pub old_link: Option<PathBuf>,
 }
@@ -323,6 +337,12 @@ impl MoveReport {
         }
         if let Some((_, to)) = &self.working_dir {
             done.push(format!("working directory now {}", to.display()));
+        }
+        if !self.later.is_empty() {
+            done.push(format!(
+                "{} kept running (Claude Code state follows at the next start)",
+                self.later.join(", ")
+            ));
         }
         let mut text = format!(
             "moved {} from {} to {}",
@@ -551,7 +571,7 @@ pub fn adopt_moved(
         .ok_or_else(|| ProjectError::UnknownId(project.to_owned()))?;
     let agents = db.load_agents().wait()?;
     let plan = plan_move(&db, paths, &found, &agents, Some(repo), to, false)?;
-    let report = apply_move(&db, paths, &plan)?;
+    let report = apply_move(&db, paths, &plan, &HashSet::new())?;
     record(&db, &report)?;
     Ok(report)
 }
@@ -704,8 +724,19 @@ fn links_to_repoint(
 /// Every later step that fails is listed in [`MoveReport::problems`] and the rest go on: each
 /// can be redone (`git worktree repair` is safe to re-run). `db` has the project's `state.db`
 /// open. Worktrees in `<repo>/.worktrees/` came along with the folder; legacy ones under the
-/// data folder stay put; one repair from the new main checkout fixes both. The Activity note is the caller's to post ([`MoveReport::summary`]).
-pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport, RelocateError> {
+/// data folder stay put; one repair from the new main checkout fixes both. The Activity note is
+/// the caller's to post ([`MoveReport::summary`]).
+///
+/// `running` are the agents of `plan.agents` whose sessions still run (always empty from the
+/// CLI, which refuses while Dovetail is open). Their Claude Code folder is never touched under a
+/// live writer, nor is any folder one of them shares: those agents get only their `.claude.json`
+/// entry now, and their transcript follows at their next start (the core's launch).
+pub fn apply_move(
+    db: &Db,
+    paths: &Paths,
+    plan: &MovePlan,
+    running: &HashSet<AgentId>,
+) -> Result<MoveReport, RelocateError> {
     let project = db
         .move_repo(
             plan.project.clone(),
@@ -758,11 +789,39 @@ pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport,
         }
     }
 
+    // A folder shared with a running agent waits as a whole (side chats share the repo's).
+    let live_folders: Vec<(&Path, &Path)> = plan
+        .agents
+        .iter()
+        .filter(|a| running.contains(&a.agent))
+        .filter_map(|a| Some((a.claude_home.as_deref()?, a.from.as_path())))
+        .collect();
     let mut agents = Vec::new();
     let mut carried = Vec::new();
+    let mut later = Vec::new();
     for agent in &plan.agents {
         let mut agent = agent.clone();
-        if let Some(home) = &agent.claude_home {
+        let waits = agent
+            .claude_home
+            .as_deref()
+            .is_some_and(|home| live_folders.contains(&(home, agent.from.as_path())));
+        if waits && let Some(home) = &agent.claude_home {
+            if let Err(e) = carry::carry_claude_entry(home, &agent.from, &agent.to) {
+                problems.push(format!(
+                    "copying {}'s Claude Code settings: {e}",
+                    agent.name
+                ));
+            }
+            if agent.agent.0 == crate::engine::COORDINATOR {
+                problems.push(format!(
+                    "{} was still running, so its Claude Code state stays filed under {}",
+                    agent.name,
+                    agent.from.display()
+                ));
+            } else {
+                later.push(agent.name.clone());
+            }
+        } else if let Some(home) = &agent.claude_home {
             match carry::carry_claude_state(home, &agent.from, &agent.to) {
                 Ok(report) => {
                     if !report.clashes.is_empty() {
@@ -803,6 +862,7 @@ pub fn apply_move(db: &Db, paths: &Paths, plan: &MovePlan) -> Result<MoveReport,
         agents,
         working_dir: plan.working_dir.clone(),
         problems,
+        later,
         old_link: (plan.old_path == OldPath::LinkToNew).then(|| plan.from.clone()),
     })
 }

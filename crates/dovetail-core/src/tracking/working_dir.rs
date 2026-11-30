@@ -24,7 +24,7 @@ use crate::projects::{self, Project, ProjectError};
 use crate::research::{RebuildError, Rebuilt, rebuild_files, root_of};
 use crate::storage::{Db, DbError, Scratch};
 
-use super::merge_project::ProjectOpError;
+use super::project_ops::ProjectOpError;
 use super::project_ops::{ensure_state, note, refuse_open};
 
 /// Every change setting (or clearing) a working directory makes, worked out without making any.
@@ -36,12 +36,23 @@ pub struct WorkingDirPlan {
     pub to: Option<PathBuf>,
     /// The folder does not exist yet and will be created.
     pub create: bool,
-    /// The coordinator's folder before and after.
-    pub home: (PathBuf, PathBuf),
-    /// The research root before and after.
-    pub research: (PathBuf, PathBuf),
-    /// The coordinator has a session to replace: its transcript, when one is recorded.
-    pub coordinator: Option<Option<PathBuf>>,
+    /// The coordinator's folder.
+    pub home: Change,
+    /// The research root.
+    pub research: Change,
+    /// The transcript of the coordinator's last session, when it has run in a folder that
+    /// changes: that session is replaced by a fresh, seeded one. A coordinator that never ran
+    /// has nothing to carry and simply starts in the new folder.
+    pub coordinator: Option<PathBuf>,
+}
+
+/// A folder before and after the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// Before.
+    pub old: PathBuf,
+    /// After.
+    pub new: PathBuf,
 }
 
 /// Works out setting project `id`'s working directory to `to` (`None`: clear it). Changes
@@ -104,19 +115,21 @@ pub fn plan_working_dir(
     drop(registry);
     let mut after = project.clone();
     after.working_dir.clone_from(&to);
-    let home = (project.home(paths), after.home(paths));
-    let research = (
-        root_of(paths, &project).map_err(RebuildError::from)?,
-        root_of(paths, &after).map_err(RebuildError::from)?,
-    );
-    let coordinator = if sp.state_db(id).is_file() && home.0 != home.1 {
+    let home = Change {
+        old: project.home(paths),
+        new: after.home(paths),
+    };
+    let research = Change {
+        old: root_of(paths, &project).map_err(RebuildError::from)?,
+        new: root_of(paths, &after).map_err(RebuildError::from)?,
+    };
+    let coordinator = if sp.state_db(id).is_file() && home.old != home.new {
         Db::open(sp, Some(id))?
             .load_agents()
             .wait()?
             .into_iter()
             .find(|r| r.agent.id.0 == COORDINATOR)
-            .filter(|r| r.transcript_path.is_some())
-            .map(|r| r.transcript_path)
+            .and_then(|r| r.transcript_path)
     } else {
         None
     };
@@ -154,22 +167,19 @@ impl WorkingDirPlan {
         }
         lines.push(format!(
             "2. research files rebuilt into {} (files in {} are left untouched)",
-            self.research.1.display(),
-            self.research.0.display()
+            self.research.new.display(),
+            self.research.old.display()
         ));
         match &self.coordinator {
             Some(transcript) => lines.push(format!(
                 "3. coordinator: starts fresh in {} at its next start, seeded with the handoff \
-                 and the open tasks{}",
-                self.home.1.display(),
-                transcript.as_ref().map_or_else(String::new, |t| format!(
-                    "; its last session stays at {}",
-                    t.display()
-                ))
+                 and the open tasks; its last session stays at {}",
+                self.home.new.display(),
+                transcript.display()
             )),
             None => lines.push(format!(
                 "3. coordinator: runs in {} (no session to replace)",
-                self.home.1.display()
+                self.home.new.display()
             )),
         }
         lines.push("4. an Activity note".into());
@@ -243,7 +253,7 @@ pub fn apply_working_dir(
     let new_home = project.home(paths);
     let mut coordinator_fresh = false;
     if plan.coordinator.is_some() {
-        match hold_fresh_coordinator(&db, paths, &project, &plan.home.0, &new_home) {
+        match hold_fresh_coordinator(&db, paths, &project, &plan.home.old, &new_home) {
             Ok(fresh) => coordinator_fresh = fresh,
             Err(e) => problems.push(format!("coordinator: {e}")),
         }
@@ -251,7 +261,7 @@ pub fn apply_working_dir(
     let text = format!(
         "working directory changed to {}; files in {} were left untouched",
         new_home.display(),
-        plan.home.0.display()
+        plan.home.old.display()
     );
     if let Err(e) = note(&db, text) {
         problems.push(format!("the Activity note: {e}"));

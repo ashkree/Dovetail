@@ -373,9 +373,11 @@ impl Core {
 
     /// `:project move` (ADR 0033 point 1): re-points a repo of the open project that the user
     /// moved. Refused while the coordinator or an agent the move touches has a turn running.
-    /// Agents whose folder changes are stopped first, and the move goes on once they have exited
+    /// Idle slices and other agents keep running: their Claude Code state follows them when they
+    /// next start ([`Core::carry_on_start`]). Only a coordinator whose folder changes is stopped
+    /// first, since it restarts anyway; the move goes on once it has exited
     /// ([`Core::finish_move`]). Afterwards the coordinator restarts resumed (new `--add-dir`,
-    /// maybe a new folder); the stopped agents resume in the new place when next opened.
+    /// maybe a new folder).
     pub(crate) async fn move_repo(
         &mut self,
         project: ProjectId,
@@ -409,10 +411,13 @@ impl Core {
         if !busy.is_empty() {
             return self.fail(relocate::RelocateError::Busy(busy.join(", ")).to_string());
         }
-        // Their folders change under them: stop them, and carry their state only once each
-        // has exited, never under a live writer.
+        // The coordinator restarts after a move anyway: stop it now, and carry its state once it
+        // has exited, never under a live writer. Other live agents keep running.
         let mut waiting = HashSet::new();
         for moved in &plan.agents {
+            if moved.agent.0 != crate::engine::COORDINATOR {
+                continue;
+            }
             if let Some(live) = self.sessions.live.get_mut(&moved.agent) {
                 live.stopping = true;
                 live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
@@ -450,39 +455,44 @@ impl Core {
         }
     }
 
-    /// The second half of a repo move, once its stopped sessions have exited or the wait ran
-    /// out: the agents still running keep their Claude Code state where it was (listed in the
-    /// note); everything else is applied.
+    /// The second half of a repo move, once a stopped coordinator has exited or the wait ran
+    /// out. Agents still running keep their Claude Code state where it is until they next start
+    /// (a coordinator still running after the wait is named in the note); everything else is
+    /// applied.
     pub(crate) async fn finish_move(&mut self, token: u64) {
-        let Some(PendingMove { mut plan, .. }) = self
+        let Some(PendingMove { plan, .. }) = self
             .tracking
             .moving
             .take_if(|pending| pending.token == token)
         else {
             return;
         };
-        let mut skipped = Vec::new();
-        plan.agents.retain(|a| {
-            let running = self.sessions.live.contains_key(&a.agent);
-            if running && a.claude_home.is_some() {
-                skipped.push(format!(
-                    "{} was still running, so its Claude Code state stays filed under {}",
-                    a.name,
-                    a.from.display()
-                ));
-            }
-            !running
-        });
+        let running: HashSet<AgentId> = plan
+            .agents
+            .iter()
+            .filter(|a| self.sessions.live.contains_key(&a.agent))
+            .map(|a| a.agent.clone())
+            .collect();
         let (db, paths) = (self.db.clone(), self.paths.clone());
         let applied = {
-            let plan = plan.clone();
-            tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan)).await
+            let (plan, running) = (plan.clone(), running.clone());
+            tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan, &running))
+                .await
         };
-        let mut report = match blocking(applied, "the move") {
+        let report = match blocking(applied, "the move") {
             Ok(report) => report,
             Err(e) => return self.fail(e),
         };
-        report.problems.extend(skipped);
+        for kept in plan.agents.iter().filter(|a| running.contains(&a.agent)) {
+            self.notice(
+                &kept.agent,
+                format!(
+                    "Its folder moved to {}. This session keeps running from the old path; it \
+                     works in the new one from its next start.",
+                    kept.to.display()
+                ),
+            );
+        }
         self.tracking.project = ProjectState::Registered(report.project.clone());
         let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
         for id in ids {

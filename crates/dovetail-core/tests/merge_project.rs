@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use common::{git, test_paths};
 use dovetail_api::task::TaskId;
 use dovetail_core::db::Db;
-use dovetail_core::merge_project::{self, ProjectOpError};
+use dovetail_core::merge_project;
 use dovetail_core::paths::Paths;
 use dovetail_core::project_ops::OpenElsewhere;
+use dovetail_core::project_ops::ProjectOpError;
 use dovetail_core::rename_id;
 use dovetail_core::session::launch::claude_project_folder;
 use rusqlite::Connection;
@@ -527,7 +528,7 @@ fn set_dir_and_rename_repo_refuse_what_they_cannot_do() {
     ));
     // Cleared, the coordinator goes back to the data folder.
     let plan = working_dir::plan_working_dir(p, "alpha", None).unwrap();
-    assert_eq!(plan.home.1, p.project_home("alpha"));
+    assert_eq!(plan.home.new, p.project_home("alpha"));
     let done = working_dir::apply_working_dir(p, &plan).unwrap();
     assert_eq!(done.project.working_dir, None);
 

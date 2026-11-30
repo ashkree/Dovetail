@@ -133,7 +133,7 @@ All new code reuses:
 
 ## Edge cases
 
-- **Live slices:** repair. Refuse only while a turn is running, naming the agents.
+- **Live slices:** repair. Refuse only while a turn is running, naming the agents. Idle slices keep running; their Claude Code transcript moves at their next start (decided 2026-11-30).
 - **Old path missing:** the normal case for a move.
 - **Old path still holds the repo:** refuse with "it hasn't moved"; Dovetail never moves folders itself.
 - **Old path holds a different repo:** treated as stale; the fingerprint decides.

@@ -397,6 +397,68 @@ impl Core {
         here != folder(cwd) && canonical.as_deref().is_none_or(|c| here != folder(c))
     }
 
+    /// A session whose folder moved while it ran (a repo move keeps idle agents running, ADR
+    /// 0033): before it starts again, its transcript moves from the old folder's Claude Code
+    /// project folder to the one for `cwd`, so it resumes there. Only that session's files move
+    /// ([`carry::carry_session`]); other sessions of the old folder may still be running. Only
+    /// under the Claude home `home` it was recorded with; never for the coordinator's folder,
+    /// whose transcript filed elsewhere means a fresh start (ADR 0021). A failure is a notice,
+    /// and the start goes on.
+    pub(crate) fn carry_on_start(
+        &mut self,
+        id: &AgentId,
+        cwd: &std::path::Path,
+        home: &std::path::Path,
+    ) {
+        if !self.filed_elsewhere(id, cwd) {
+            return;
+        }
+        let Some(row) = self.agents.rows.get(id) else {
+            return;
+        };
+        let recorded = row
+            .claude_home
+            .clone()
+            .unwrap_or_else(crate::profile::default_dir);
+        let (Some(transcript), Some(session)) = (&row.transcript_path, &row.session_id) else {
+            return;
+        };
+        if !crate::profile::same_dir(&recorded, home) || !transcript.exists() {
+            return;
+        }
+        let (Some(from), Some(to)) = (
+            transcript.parent(),
+            launch::transcript_path(home, cwd, session)
+                .parent()
+                .map(std::path::Path::to_path_buf),
+        ) else {
+            return;
+        };
+        let report = match carry::carry_session(from, &to, session) {
+            Ok(report) => report,
+            Err(e) => {
+                return self.notice(
+                    id,
+                    format!(
+                        "Could not move this session's Claude Code files to its new folder: {e}"
+                    ),
+                );
+            }
+        };
+        let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
+        for other in ids {
+            self.update_agent(&other, |row| {
+                if let Some(new) = row
+                    .transcript_path
+                    .as_deref()
+                    .and_then(|t| report.carried(t))
+                {
+                    row.transcript_path = Some(new);
+                }
+            });
+        }
+    }
+
     /// What to start for `id` on `driver`: its row, the session id, and whether the session
     /// resumes. Claude Code sessions start fresh when their transcript is filed elsewhere or
     /// recorded under another profile; other drivers keep their id and resume when a transcript
@@ -411,8 +473,11 @@ impl Core {
             let home = self.sessions.claude.clone()?;
             // Only sessions in the coordinator's folder moved (ADR 0021); a slice's never does,
             // and is never started fresh on a guess about its path.
-            let elsewhere = cwd == self.tracking.project.coordinator_folder(&self.paths)
-                && self.filed_elsewhere(id, cwd);
+            let coordinator_folder = cwd == self.tracking.project.coordinator_folder(&self.paths);
+            if !coordinator_folder {
+                self.carry_on_start(id, cwd, &home.dir);
+            }
+            let elsewhere = coordinator_folder && self.filed_elsewhere(id, cwd);
             let Some(row) = self.agents.rows.get_mut(id) else {
                 return Err(SessionError::NoAgent(id.0.clone()));
             };

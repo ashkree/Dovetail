@@ -26,7 +26,7 @@ use crate::session::carry::{self, CarryReport, rebase};
 use crate::sessions::task_list_prefix;
 use crate::storage::{AgentFolder, Db, Scratch};
 
-use super::merge_project::ProjectOpError;
+use super::project_ops::ProjectOpError;
 use super::project_ops::{clash_note, claude_homes, note, refuse_open};
 use dovetail_api::agents::agent::AgentKind;
 use dovetail_api::agents::tangent::TANGENTS_PROJECT;
