@@ -414,5 +414,30 @@ mod tests {
         );
         assert!(!args.dry_run);
         assert!(parse(&["project", "rename-repo", "a", "b"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "add-repo",
+            "helix",
+            "~/Documents/helix/projects/helix-v2",
+            "--name",
+            "helix-v2",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::AddRepo(args),
+        })) = cli.command
+        else {
+            panic!("not an add-repo");
+        };
+        assert_eq!(args.id, "helix");
+        assert_eq!(
+            args.path,
+            std::path::Path::new("~/Documents/helix/projects/helix-v2")
+        );
+        assert_eq!(args.name.as_deref(), Some("helix-v2"));
+        assert!(args.dry_run);
+        assert!(parse(&["project", "add-repo", "helix"]).is_err());
     }
 }

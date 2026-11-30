@@ -661,3 +661,91 @@ fn a_move_dry_run_creates_and_migrates_nothing() {
         assert_eq!(w.paths.state_db("p").exists(), state.is_some());
     }
 }
+
+/// helix's next step (after ssgit): its working directory `~/Documents/helix` is a plain folder,
+/// and its repo `projects/helix-v2` sits inside it. `project add-repo` registers the inner repo by
+/// itself; the dry run changes nothing.
+#[test]
+fn add_repo_registers_a_repo_nested_in_a_plain_working_dir() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().canonicalize().unwrap();
+    let home = root.join("home");
+    let paths = Paths {
+        data: root.join("dovetail/data"),
+        config: root.join("dovetail/config"),
+        state: root.join("dovetail/state"),
+        runtime: root.join("dovetail/run"),
+    };
+    fs::create_dir_all(root.join("tmp")).unwrap();
+    let company = home.join("Documents/helix");
+    let repo = company.join("projects/helix-v2");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    write(&repo.join("README.md"), "helix\n");
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "init"]);
+    git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "git@github.com:example/helix.git",
+        ],
+    );
+    let registry = Db::open(&paths, None).expect("registry");
+    registry
+        .create_project(
+            "helix".into(),
+            "helix".into(),
+            None,
+            Some(company.clone()),
+            None,
+        )
+        .wait()
+        .expect("helix");
+    drop(registry);
+    let w = World {
+        _dir: dir,
+        root,
+        claude: home.join(".claude"),
+        home,
+        paths,
+        outer: company.clone(),
+        inner: repo.clone(),
+        link: company.join("gone"),
+    };
+    let (planned, done) = step(
+        &w,
+        1,
+        &[
+            "project",
+            "add-repo",
+            "helix",
+            "~/Documents/helix/projects/helix-v2",
+        ],
+    );
+    assert!(
+        planned.contains("add repo helix-v2 to project helix"),
+        "{planned}"
+    );
+    assert!(
+        planned.contains("1 root commit(s), 1 remote(s)"),
+        "{planned}"
+    );
+    assert!(
+        done.contains("project helix now has repo helix-v2"),
+        "{done}"
+    );
+    let registry = Db::open(&w.paths, None).expect("registry");
+    let helix = projects::find(&registry, "helix").expect("helix");
+    assert_eq!(helix.working_dir.as_deref(), Some(company.as_path()));
+    assert_eq!(
+        helix
+            .repos
+            .iter()
+            .map(|r| (r.name.as_str(), r.path.as_path()))
+            .collect::<Vec<_>>(),
+        [("helix-v2", repo.as_path())]
+    );
+}

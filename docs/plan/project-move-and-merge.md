@@ -132,6 +132,8 @@ All new code reuses:
 - `scripts/try-project-move.sh`: scratch-only. It uses `DOVETAIL_*` dirs under `target/dovetail-dev/`, scratch repos in a temp dir and a fake Claude home. It builds an ssgit-like setup (outer non-commit repo, inner repo with a slice worktree, two projects) and runs the full sequence with dry-runs first.
 - Hand-over: the exact ssgit command list (merge `--drop-repos` → rename-id → `:project dir` → move → remove symlink), for you to run.
 
+**Added after the ssgit run (2026-11-30):** `dovetail project add-repo <id> <path> [--name] [--dry-run]` (`tracking/add_repo.rs`), the CLI twin of `ProjectCommand::AddRepo`, for attaching helix's `projects/helix-v2` to its plain working directory.
+
 ## Edge cases
 
 - **Live slices:** repair. Refuse only while a turn is running, naming the agents. Idle slices keep running; their Claude Code transcript moves at their next start (decided 2026-11-30).

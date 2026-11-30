@@ -33,7 +33,7 @@ pub use storage as db;
 pub(crate) use tracking::project_admin;
 pub use tracking::projects;
 pub use tracking::relocate;
-pub use tracking::{merge_project, project_ops, rename_id, rename_repo, working_dir};
+pub use tracking::{add_repo, merge_project, project_ops, rename_id, rename_repo, working_dir};
 pub(crate) use visual::preview;
 
 pub use engine::{COORDINATOR, CoreError, CoreHandle, CoreOptions, UpgradeOptions, spawn};

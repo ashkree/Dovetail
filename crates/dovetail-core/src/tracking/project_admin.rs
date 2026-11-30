@@ -168,7 +168,7 @@ impl ProjectOp {
                 db.set_working_dir(id.0, path)
             }
             ProjectOp::AddRepo { id, path, name } => {
-                let repo = projects::repo_at(&expand_home(&path), name.as_deref())?;
+                let repo = super::add_repo::new_repo(&path, name.as_deref())?;
                 db.add_repo(id.0, repo)
             }
             ProjectOp::RemoveRepo { id, repo } => {
