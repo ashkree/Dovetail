@@ -16,13 +16,14 @@ mod registry;
 
 pub use merge::{Excluded, MergeError, MergeOptions, MergeReport, TableCount, merge_state};
 pub use registry::NewRepo;
+pub(crate) use registry::repo_clash;
 pub(crate) mod sessions;
 
 pub use crate::research::db as research;
 pub use crate::tracking::db::CriterionStep;
 use crate::tracking::db::{efforts, tasks};
 pub use crate::visual::db::{CanvasState, USER};
-pub use sessions::{AgentRow, ModelChoice, QueuedSlice};
+pub use sessions::{AgentFolder, AgentRow, ModelChoice, QueuedSlice};
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -325,6 +326,42 @@ impl Db {
         repo: dovetail_api::tracking::project::RepoId,
     ) -> Pending<Project> {
         self.run(move |c, _| registry::remove_repo(&c.registry, &id, repo))
+    }
+
+    /// Re-points a moved repo of project `id` (ADR 0033), and its working directory with it when
+    /// `working_dir` is given. `to.name` is ignored: the repo keeps its name.
+    pub fn move_repo(
+        &self,
+        id: String,
+        repo: dovetail_api::tracking::project::RepoId,
+        to: NewRepo,
+        working_dir: Option<PathBuf>,
+    ) -> Pending<Project> {
+        self.run(move |c, _| {
+            registry::move_repo(&mut c.registry, &id, repo, &to, working_dir.as_deref())
+        })
+    }
+
+    /// Gives project `id` the id `new`, and the name `name` when given (ADR 0033 point 5): the
+    /// registry half of `dovetail project rename-id`.
+    pub fn rename_project_id(
+        &self,
+        id: String,
+        new: String,
+        name: Option<String>,
+    ) -> Pending<Project> {
+        self.run(move |c, _| registry::rename_id(&mut c.registry, &id, &new, name.as_deref()))
+    }
+
+    /// Moves (or with `drop_repos` detaches) project `from`'s repos to `into` and deletes
+    /// `from`'s row, in one transaction: the registry half of `dovetail project merge`.
+    pub fn finish_merge(&self, from: String, into: String, drop_repos: bool) -> Pending<Project> {
+        self.run(move |c, _| registry::finish_merge(&mut c.registry, &from, &into, drop_repos))
+    }
+
+    /// Renames project `id`'s repo `old` to `new` (`dovetail project rename-repo`).
+    pub fn rename_repo(&self, id: String, old: String, new: String) -> Pending<Project> {
+        self.run(move |c, _| registry::rename_repo(&c.registry, &id, &old, &new))
     }
 
     /// Renames project `id`.
@@ -797,6 +834,23 @@ impl Db {
         self.run(|c, _| sessions::kept_worktrees(c.state()?))
     }
 
+    /// Every agent's folders and lists, archived ones too ([`sessions::agent_folders`]).
+    pub fn agent_folders(&self) -> Pending<Vec<sessions::AgentFolder>> {
+        self.run(|c, _| sessions::agent_folders(c.state()?))
+    }
+
+    /// Points queued slice starts that asked for repo `old` (by name) at `new`: the state half
+    /// of `dovetail project rename-repo`. How many rows changed.
+    pub fn rename_queued_repo(&self, old: String, new: String) -> Pending<usize> {
+        self.run(move |c, _| sessions::rename_queued_repo(c.state()?, &old, &new))
+    }
+
+    /// Renames the task lists that start with `old` to start with `new` instead
+    /// ([`sessions::rename_task_lists`]).
+    pub fn rename_task_lists(&self, old: String, new: String) -> Pending<usize> {
+        self.run(move |c, _| sessions::rename_task_lists(c.state()?, &old, &new))
+    }
+
     /// Re-points stored agent and kept-worktree paths after `old` became `new`
     /// ([`crate::session::carry::rewrite_agent_paths`]).
     pub fn rewrite_agent_paths(
@@ -911,6 +965,68 @@ fn open_read_only(path: &Path) -> Result<Option<Connection>, DbError> {
         )));
     }
     Ok(Some(conn))
+}
+
+/// Copies of `registry.db` and some projects' `state.db` in a temporary folder, removed on drop:
+/// what a CLI plan or dry run reads, since opening a database runs its pending migrations and
+/// the real files must stay as they are. Run only while no app has them open (a copy of a file
+/// being written could be torn).
+#[derive(Debug)]
+pub struct Scratch {
+    dir: PathBuf,
+    paths: Paths,
+}
+
+impl Scratch {
+    /// Copies the registry and each of `projects`' `state.db` (with its `-wal`, if any) from
+    /// `real`. The copy's [`Scratch::paths`] differ from `real` only in `data`.
+    pub fn copy(real: &Paths, projects: &[&str]) -> Result<Self, DbError> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir =
+            std::env::temp_dir().join(format!("dovetail-scratch-{}-{stamp}", std::process::id()));
+        let paths = Paths {
+            data: dir.join("data"),
+            ..real.clone()
+        };
+        let scratch = Self { dir, paths };
+        copy_db(&real.registry_db(), &scratch.paths.registry_db())?;
+        for id in projects {
+            copy_db(&real.state_db(id), &scratch.paths.state_db(id))?;
+        }
+        Ok(scratch)
+    }
+
+    /// The paths to open the copies with.
+    pub fn paths(&self) -> &Paths {
+        &self.paths
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Copies database `from` (and its `-wal`) to `to`. A missing `from` is copied as nothing.
+fn copy_db(from: &Path, to: &Path) -> Result<(), DbError> {
+    let io = |path: &Path| {
+        let path = path.to_owned();
+        move |source| DbError::Io { path, source }
+    };
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir).map_err(io(dir))?;
+    }
+    for suffix in ["", "-wal"] {
+        let src = PathBuf::from(format!("{}{suffix}", from.display()));
+        if src.is_file() {
+            let dst = PathBuf::from(format!("{}{suffix}", to.display()));
+            std::fs::copy(&src, &dst).map_err(io(&src))?;
+        }
+    }
+    Ok(())
 }
 
 fn open_connection(path: &Path, migrations: &[Migration]) -> Result<Connection, DbError> {

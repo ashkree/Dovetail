@@ -3,10 +3,16 @@
 pub(crate) mod db;
 pub(crate) mod efforts;
 pub mod home;
+pub mod merge_project;
 pub(crate) mod project_admin;
+pub mod project_ops;
 pub mod projects;
 pub(crate) mod read;
 pub(crate) mod registration;
+pub mod relocate;
+pub mod rename_id;
+pub mod rename_repo;
+pub mod working_dir;
 
 pub use registration::RegisterError;
 
@@ -49,6 +55,21 @@ pub(crate) struct TrackingState {
     /// The project's repos changed while the coordinator ran (ADR 0021 point 4): what to tell it
     /// once it has restarted with its new `--add-dir` flags.
     pub(crate) reattach: Option<String>,
+    /// A repo move waiting for the sessions it stopped to exit before it carries their state.
+    pub(crate) moving: Option<registration::PendingMove>,
+    /// Numbers repo moves, so a late timer finds no move to finish.
+    pub(crate) move_token: u64,
+    /// What startup found out about the folder besides it being unregistered (ADR 0033 point 2).
+    pub(crate) detected: Option<Detected>,
+}
+
+/// A repo registered elsewhere that the unregistered folder looks like, moved.
+#[derive(Debug, Clone)]
+pub(crate) enum Detected {
+    /// One project: the UI is asked ([`ProjectEvent::LooksMoved`]).
+    Moved(ProjectEvent),
+    /// Several: a startup warning names them.
+    Ambiguous(String),
 }
 
 impl TrackingState {
@@ -59,6 +80,9 @@ impl TrackingState {
             effort_tags: HashMap::new(),
             sent_back: HashMap::new(),
             reattach: None,
+            moving: None,
+            move_token: 0,
+            detected: None,
         }
     }
 }
@@ -97,6 +121,16 @@ impl Core {
                     Err(message) => self.fail(message),
                 }
             }
+            ProjectCommand::MoveRepo {
+                project,
+                repo,
+                to,
+                force,
+            } => self.move_repo(project, repo, to, force).await,
+            ProjectCommand::AdoptMoved { project, repo, to } => {
+                self.adopt_moved(project, repo, to).await;
+            }
+            ProjectCommand::RemoveOldLink { path, to } => self.remove_old_link(path, to).await,
             ProjectCommand::SetRecipeProfile { project, profile } => {
                 self.set_recipe_profile(project, profile);
             }

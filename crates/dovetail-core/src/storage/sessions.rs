@@ -728,3 +728,93 @@ pub(super) fn forget_todo_list(conn: &mut Connection, list: &str) -> Result<(), 
     conn.execute("DELETE FROM todo_items WHERE list_id = ?1", params![list])?;
     Ok(())
 }
+
+/// Where one agent's state lives on disk, archived agents included: what a project id rename
+/// carries (ADR 0033 point 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentFolder {
+    /// The agent's id.
+    pub id: String,
+    /// Its kind.
+    pub kind: AgentKind,
+    /// The CLI it ran on.
+    pub driver: dovetail_api::model::DriverKind,
+    /// Its worktree, if it had one.
+    pub worktree: Option<PathBuf>,
+    /// Its Claude home; `None`: the default one.
+    pub claude_home: Option<PathBuf>,
+    /// Its recorded transcript.
+    pub transcript: Option<PathBuf>,
+    /// Its native task list.
+    pub task_list: Option<String>,
+}
+
+pub(super) fn agent_folders(conn: &mut Connection) -> Result<Vec<AgentFolder>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, kind, driver, worktree_path, claude_home, transcript_path, task_list_id \
+         FROM agents ORDER BY created_ms, id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, Option<String>>(3)?,
+            r.get::<_, Option<String>>(4)?,
+            r.get::<_, Option<String>>(5)?,
+            r.get::<_, Option<String>>(6)?,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, kind, driver, worktree, home, transcript, task_list) = row?;
+        let driver = dovetail_api::model::DriverKind::parse(&driver)
+            .ok_or_else(|| DbError::Corrupt(format!("driver {driver:?}")))?;
+        out.push(AgentFolder {
+            id,
+            kind: kind_from_text(&kind)?,
+            driver,
+            worktree: worktree.map(PathBuf::from),
+            claude_home: home.map(PathBuf::from),
+            transcript: transcript.map(PathBuf::from),
+            task_list,
+        });
+    }
+    Ok(out)
+}
+
+/// Points queued slice starts for repo `old` at `new`; how many rows changed.
+pub(super) fn rename_queued_repo(
+    conn: &Connection,
+    old: &str,
+    new: &str,
+) -> Result<usize, DbError> {
+    Ok(conn.execute(
+        "UPDATE slice_queue SET repo = ?2 WHERE repo = ?1",
+        params![old, new],
+    )?)
+}
+
+/// Every task-list id stored with prefix `old` (`agents.task_list_id`, `todo_items.list_id`)
+/// gets `new` in its place, in one transaction. Returns how many rows changed.
+pub(super) fn rename_task_lists(
+    conn: &mut Connection,
+    old: &str,
+    new: &str,
+) -> Result<usize, DbError> {
+    let tx = conn.transaction()?;
+    // `substr` from the byte after the prefix: ids are ASCII (`task_list_safe`).
+    let start = old.len() as i64 + 1;
+    let agents = tx.execute(
+        "UPDATE agents SET task_list_id = ?2 || substr(task_list_id, ?3) \
+         WHERE substr(task_list_id, 1, ?4) = ?1",
+        params![old, new, start, old.len() as i64],
+    )?;
+    let items = tx.execute(
+        "UPDATE todo_items SET list_id = ?2 || substr(list_id, ?3) \
+         WHERE substr(list_id, 1, ?4) = ?1",
+        params![old, new, start, old.len() as i64],
+    )?;
+    tx.commit()?;
+    Ok(agents + items)
+}

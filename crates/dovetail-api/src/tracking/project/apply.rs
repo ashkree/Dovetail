@@ -13,6 +13,9 @@ pub(crate) fn apply(state: &mut Snapshot, event: ProjectEvent) {
             upsert(&mut state.projects, project, |p| p.id.clone());
         }
         // Nothing to store: the UI acts on these as they pass through.
-        ProjectEvent::Opening { .. } | ProjectEvent::RecipeStarted { .. } => {}
+        ProjectEvent::Opening { .. }
+        | ProjectEvent::RecipeStarted { .. }
+        | ProjectEvent::Moved { .. }
+        | ProjectEvent::LooksMoved { .. } => {}
     }
 }

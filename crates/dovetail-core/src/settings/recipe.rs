@@ -222,6 +222,275 @@ pub fn set_profile_text(text: &str, profile: &str) -> Option<String> {
     (found && parsed.profile.as_deref() == Some(profile)).then_some(out)
 }
 
+/// Recipe text with the top-level `name` set to `name`: its line replaced (comments and every
+/// other byte kept), or a `name = …` line put first when there is none.
+pub fn set_name_text(text: &str, name: &str) -> String {
+    let line = format!("name = {}", toml::Value::String(name.to_owned()));
+    let mut out = String::with_capacity(text.len() + line.len() + 1);
+    let mut found = false;
+    let mut in_table = false;
+    for l in text.split_inclusive('\n') {
+        let trimmed = l.trim_start();
+        in_table |= trimmed.starts_with('[');
+        let is_name = !in_table
+            && trimmed
+                .strip_prefix("name")
+                .is_some_and(|rest| rest.trim_start().starts_with('='));
+        if is_name && !found {
+            found = true;
+            out.push_str(&line);
+            out.push_str(if l.ends_with('\n') { "\n" } else { "" });
+        } else {
+            out.push_str(l);
+        }
+    }
+    if found {
+        out
+    } else {
+        format!("{line}\n{text}")
+    }
+}
+
+/// Recipe text with the `[repos.<old>]` tables (and their sub-tables, like `[repos.<old>.env]`)
+/// renamed to `[repos.<new>]` (plan M6: a renamed repo). Only the table headers change; every
+/// other byte, comments included, stays as it was. Returns the new text and the headers changed,
+/// or `None` when no table named `old`.
+pub fn rename_repo_tables(text: &str, old: &str, new: &str) -> Option<(String, Vec<String>)> {
+    let mut out = String::with_capacity(text.len());
+    let mut headers = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let rest = line.trim_start();
+        let renamed = rest.strip_prefix('[').and_then(|after| {
+            // `[repos.web]`, `[repos.web.env]`, and the quoted `[repos."web"]`.
+            let after_dot = after.trim_start().strip_prefix("repos")?.trim_start();
+            let key = after_dot.strip_prefix('.')?.trim_start();
+            let tail = [old.to_owned(), format!("\"{old}\""), format!("'{old}'")]
+                .into_iter()
+                .find_map(|form| key.strip_prefix(form.as_str()).map(str::to_owned))?;
+            let next = tail.trim_start();
+            (next.starts_with(']') || next.starts_with('.')).then(|| format!("[repos.{new}{tail}"))
+        });
+        match renamed {
+            Some(header) => {
+                out.push_str(indent);
+                out.push_str(&header);
+                headers.push(header.split(']').next().unwrap_or("").to_owned() + "]");
+            }
+            None => out.push_str(line),
+        }
+    }
+    (!headers.is_empty()).then_some((out, headers))
+}
+
+/// Recipe text with every path value that starts with `old` (the whole path, or `old` followed by
+/// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `preview`,
+/// `[env]`, `[worktree] setup` and the `[repos.*]` tables are read; in the shell commands
+/// (`preview`, `setup`) each word is checked, not only the first. Every other byte, comments
+/// included, stays as it was. A value
+/// written with `~` is compared with `~` expanded to `$HOME`, and keeps the `~` form when `new` is
+/// under `$HOME`. Returns the new text and the keys changed (`research_dir`, `env.KEY`,
+/// `repos.web.env.KEY`), or `None` when nothing named `old`.
+pub fn rewrite_paths(text: &str, old: &Path, new: &Path) -> Option<(String, Vec<String>)> {
+    let home = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned());
+    rewrite_paths_with_home(text, old, new, home.as_deref())
+}
+
+/// [`rewrite_paths`] with `home` for `~` (`None`: a `~` value is left as it is).
+fn rewrite_paths_with_home(
+    text: &str,
+    old: &Path,
+    new: &Path,
+    home: Option<&str>,
+) -> Option<(String, Vec<String>)> {
+    let (old, new) = (old.to_string_lossy(), new.to_string_lossy());
+    let old = old.trim_end_matches('/');
+    if old.is_empty() {
+        return None;
+    }
+    let home = home
+        .map(|h| h.trim_end_matches('/'))
+        .filter(|h| !h.is_empty());
+    let paths = PathRewrite {
+        old,
+        new: &new,
+        home,
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut keys = Vec::new();
+    let mut table = String::new();
+    // The key whose array value runs on over the next lines, and how deep it is open.
+    let mut open: Option<(String, i32)> = None;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if open.is_none() && trimmed.starts_with('[') {
+            table = trimmed
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            out.push_str(line);
+            continue;
+        }
+        let (key, value_at) = match &open {
+            Some((key, _)) => (key.clone(), 0),
+            None => match line.find('=') {
+                Some(eq) if !trimmed.starts_with('#') => {
+                    let key = line[..eq].trim().trim_matches(['"', '\'']).to_owned();
+                    (key, eq + 1)
+                }
+                _ => {
+                    out.push_str(line);
+                    continue;
+                }
+            },
+        };
+        let top = table.is_empty() && (key == "research_dir" || key == "preview");
+        let wanted = top
+            || table == "env"
+            || (table == "worktree" && key == "setup")
+            || table == "repos"
+            || table.starts_with("repos.");
+        // Shell commands can name a path past their first word: each word is read.
+        let command = key == "preview" || key == "setup";
+        let (value, depth, changed) = rewrite_strings(&line[value_at..], &paths, command);
+        let depth = depth + open.as_ref().map_or(0, |(_, d)| *d);
+        open = (depth > 0).then(|| (key.clone(), depth));
+        if wanted && changed {
+            out.push_str(&line[..value_at]);
+            out.push_str(&value);
+            let name = if table.is_empty() {
+                key
+            } else {
+                format!("{table}.{key}")
+            };
+            if !keys.contains(&name) {
+                keys.push(name);
+            }
+        } else {
+            out.push_str(line);
+        }
+    }
+    (!keys.is_empty()).then_some((out, keys))
+}
+
+/// The paths a [`rewrite_paths`] moves, and `$HOME` for values written with `~`.
+struct PathRewrite<'a> {
+    old: &'a str,
+    new: &'a str,
+    home: Option<&'a str>,
+}
+
+impl PathRewrite<'_> {
+    /// `content` (a string literal's body) moved from `old` to `new`, or `None` when it does not
+    /// start with `old` on a component boundary. A `~` value is compared expanded and keeps its
+    /// `~` when `new` is under `$HOME`.
+    fn rewrite(&self, content: &str) -> Option<String> {
+        let tilde = self
+            .home
+            .zip(content.strip_prefix('~'))
+            .filter(|(_, rest)| rest.is_empty() || rest.starts_with('/'));
+        let expanded = match tilde {
+            Some((home, rest)) => format!("{home}{rest}"),
+            None => content.to_owned(),
+        };
+        let tail = expanded
+            .strip_prefix(self.old)
+            .filter(|tail| tail.is_empty() || tail.starts_with('/'))?;
+        let under_home = tilde.and_then(|(home, _)| {
+            self.new
+                .strip_prefix(home)
+                .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+        });
+        Some(match under_home {
+            Some(rest) => format!("~{rest}{tail}"),
+            None => format!("{}{tail}", self.new),
+        })
+    }
+}
+
+impl PathRewrite<'_> {
+    /// `content`, a shell command, with each space-separated word that starts with `old` moved
+    /// as [`PathRewrite::rewrite`] moves a whole value; `None` when no word changed.
+    fn rewrite_words(&self, content: &str) -> Option<String> {
+        let mut changed = false;
+        let words: Vec<String> = content
+            .split(' ')
+            .map(|word| match self.rewrite(word) {
+                Some(moved) => {
+                    changed = true;
+                    moved
+                }
+                None => word.to_owned(),
+            })
+            .collect();
+        changed.then(|| words.join(" "))
+    }
+}
+
+/// `value` (the rest of a line after `=`) with each string literal that starts with `paths.old`
+/// moved to `paths.new`; how many `[` it leaves open; whether anything changed. Stops reading at
+/// a comment.
+fn rewrite_strings(value: &str, paths: &PathRewrite, command: bool) -> (String, i32, bool) {
+    let mut out = String::with_capacity(value.len());
+    let mut depth = 0;
+    let mut changed = false;
+    let mut rest = value;
+    while let Some(c) = rest.chars().next() {
+        match c {
+            '#' => {
+                out.push_str(rest);
+                return (out, depth, changed);
+            }
+            '"' | '\'' => {
+                // The closing quote: a basic string skips escaped characters.
+                let body = &rest[1..];
+                let mut end = None;
+                let mut escaped = false;
+                for (i, ch) in body.char_indices() {
+                    if c == '"' && escaped {
+                        escaped = false;
+                    } else if c == '"' && ch == '\\' {
+                        escaped = true;
+                    } else if ch == c {
+                        end = Some(i);
+                        break;
+                    }
+                }
+                let Some(end) = end else {
+                    out.push_str(rest);
+                    return (out, depth, changed);
+                };
+                let content = &body[..end];
+                out.push(c);
+                let moved = if command {
+                    paths.rewrite_words(content)
+                } else {
+                    paths.rewrite(content)
+                };
+                match moved {
+                    Some(moved) => {
+                        out.push_str(&moved);
+                        changed = true;
+                    }
+                    None => out.push_str(content),
+                }
+                out.push(c);
+                rest = &body[end + 1..];
+                continue;
+            }
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    (out, depth, changed)
+}
+
 /// FNV-1a: a stable, dependency-free hash for `{worktree_hash}`.
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
@@ -231,6 +500,21 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_name_line_is_replaced_or_put_first() {
+        // The whole line is replaced, its comment too; a `name` inside a table stays.
+        let text = "# c\nname = \"old\" # old\n[env]\nname = \"x\"\n";
+        let out = set_name_text(text, "new \"one\"");
+        assert_eq!(out, "# c\nname = 'new \"one\"'\n[env]\nname = \"x\"\n");
+        assert_eq!(
+            Recipe::parse(&out).unwrap().name.as_deref(),
+            Some("new \"one\"")
+        );
+        let none = set_name_text("[env]\nA = \"1\"\n", "p");
+        assert_eq!(none, "name = \"p\"\n[env]\nA = \"1\"\n");
+        assert_eq!(Recipe::parse(&none).unwrap().name.as_deref(), Some("p"));
+    }
+
     #[test]
     fn a_repos_preview_line_replaces_the_projects() {
         let r = super::Recipe::parse(
@@ -317,6 +601,132 @@ mod tests {
         assert_eq!(docs.env["C"], "3");
         assert_eq!(recipe.for_repo("api"), recipe);
         assert!(Recipe::parse("[repos.web]\nsymlink = []\n").is_err());
+    }
+
+    /// Plan M6: a renamed repo's tables follow it; comments, other repos' tables and values stay.
+    #[test]
+    fn a_renamed_repos_tables_follow_it() {
+        let text = "# top\n[repos.web] # the site\nsetup = []\n[repos.web.env]\nA = \"repos.web\"\n\
+                    [repos.webapp]\nsetup = []\n[repos.\"web\"]\n";
+        let (out, headers) = rename_repo_tables(text, "web", "site").expect("renamed");
+        assert_eq!(
+            out,
+            "# top\n[repos.site] # the site\nsetup = []\n[repos.site.env]\nA = \"repos.web\"\n\
+             [repos.webapp]\nsetup = []\n[repos.site]\n"
+        );
+        assert_eq!(
+            headers,
+            ["[repos.site]", "[repos.site.env]", "[repos.site]"]
+        );
+        assert!(rename_repo_tables(text, "api", "x").is_none());
+    }
+
+    /// ADR 0033: a moved repo's path is rewritten in `research_dir`, `[worktree] setup`, `[env]`
+    /// and `[repos.*]`, on a component boundary, keeping comments and everything else.
+    #[test]
+    fn paths_under_the_old_repo_are_rewritten_and_comments_stay() {
+        let text = "# top\nname = \"/old/repo\"\nresearch_dir = \"/old/repo/docs\" # mine\n\
+                    [worktree]\nsetup = [\"/old/repo/x\"]\n[env]\n# keep\nA = \"/old/repo\"\n\
+                    B = \"/old/repository\"\nC = '/old/repo/c'\n[repos.web]\nsetup = [\n  \"cd /old/repo\",\n  \"/old/repo/run\",\n]\n\
+                    [repos.web.env]\nD = \"/old/repo/d\"\n";
+        let (out, keys) =
+            rewrite_paths(text, Path::new("/old/repo"), Path::new("/new/place")).unwrap();
+        assert_eq!(
+            out,
+            "# top\nname = \"/old/repo\"\nresearch_dir = \"/new/place/docs\" # mine\n\
+             [worktree]\nsetup = [\"/new/place/x\"]\n[env]\n# keep\nA = \"/new/place\"\n\
+             B = \"/old/repository\"\nC = '/new/place/c'\n[repos.web]\nsetup = [\n  \"cd /new/place\",\n  \"/new/place/run\",\n]\n\
+             [repos.web.env]\nD = \"/new/place/d\"\n"
+        );
+        assert_eq!(
+            keys,
+            [
+                "research_dir",
+                "worktree.setup",
+                "env.A",
+                "env.C",
+                "repos.web.setup",
+                "repos.web.env.D"
+            ]
+        );
+        assert!(Recipe::parse(&out).is_ok());
+        assert_eq!(
+            rewrite_paths(
+                "[env]\nA = \"/else\"\n",
+                Path::new("/old/repo"),
+                Path::new("/n")
+            ),
+            None
+        );
+    }
+
+    /// The shell commands (`preview`, `[worktree] setup`) are rewritten word by word; other
+    /// top-level keys and tables are not read.
+    #[test]
+    fn preview_and_setup_commands_are_rewritten_word_by_word() {
+        let text = "name = \"/old/repo\"\npreview = \"cd /old/repo/web && npm run dev\"\n\
+                    [worktree]\nsymlink = [\".env\"]\n\
+                    setup = [\"/old/repo/scripts/setup.sh --fast\", \"cp /old/repository/x .\"]\n";
+        let (out, keys) =
+            rewrite_paths(text, Path::new("/old/repo"), Path::new("/new/place")).unwrap();
+        assert_eq!(
+            out,
+            "name = \"/old/repo\"\npreview = \"cd /new/place/web && npm run dev\"\n\
+             [worktree]\nsymlink = [\".env\"]\n\
+             setup = [\"/new/place/scripts/setup.sh --fast\", \"cp /old/repository/x .\"]\n"
+        );
+        assert_eq!(keys, ["preview", "worktree.setup"]);
+        assert!(Recipe::parse(&out).is_ok());
+    }
+
+    /// A value written with `~` is compared with `$HOME` expanded, and keeps its `~` when the new
+    /// path is under `$HOME`; it is written out in full when the new path is not.
+    #[test]
+    fn a_tilde_value_is_compared_expanded_and_keeps_its_tilde() {
+        let text = "research_dir = \"~/old/repo/docs\"\n[env]\nA = \"~/old/repository\"\n\
+                    B = \"~\"\nC = \"~other/old/repo\"\n";
+        let home = Some("/home/u");
+        let (out, keys) = rewrite_paths_with_home(
+            text,
+            Path::new("/home/u/old/repo"),
+            Path::new("/home/u/new/place"),
+            home,
+        )
+        .unwrap();
+        assert_eq!(
+            out,
+            "research_dir = \"~/new/place/docs\"\n[env]\nA = \"~/old/repository\"\n\
+             B = \"~\"\nC = \"~other/old/repo\"\n"
+        );
+        assert_eq!(keys, ["research_dir"]);
+
+        // Moved out of `$HOME`: the full path, as `~` cannot name it.
+        let (out, _) = rewrite_paths_with_home(
+            text,
+            Path::new("/home/u/old/repo"),
+            Path::new("/srv/place"),
+            home,
+        )
+        .unwrap();
+        assert!(
+            out.starts_with("research_dir = \"/srv/place/docs\"\n"),
+            "{out}"
+        );
+        // `~` alone names `$HOME`; a new path that only shares its prefix is written in full.
+        let (out, keys) = rewrite_paths_with_home(
+            "[env]\nH = \"~\"\n",
+            Path::new("/home/u"),
+            Path::new("/home/u2"),
+            home,
+        )
+        .unwrap();
+        assert_eq!(out, "[env]\nH = \"/home/u2\"\n");
+        assert_eq!(keys, ["env.H"]);
+        // Without `$HOME`, a `~` value is left as it is.
+        assert_eq!(
+            rewrite_paths_with_home(text, Path::new("/home/u/old/repo"), Path::new("/n"), None),
+            None
+        );
     }
 
     #[test]

@@ -1,20 +1,22 @@
 //! Registering the open folder as a project (ADR 0005), and the project state the core runs
 //! on before and after.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::agents::agent::{AgentId, AgentKind};
-use dovetail_api::tracking::project::{ProjectEvent, ProjectSummary, RepoId};
+use dovetail_api::tracking::project::{ProjectEvent, ProjectId, ProjectSummary, RepoId};
 
 use crate::engine::{Core, CoreHandler, serve};
 use crate::paths::Paths;
 use crate::project_admin::{self, ProjectOp};
 use crate::projects::{Candidate, Project, ProjectError, Repo};
 use crate::recipe;
+use crate::relocate;
 use crate::socket::{self, SocketHandler};
-use crate::storage::DbError;
+use crate::storage::{AgentRow, DbError};
 
 /// Registering the open folder as a project (ADR 0005).
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +24,46 @@ pub enum RegisterError {
     /// Storage failed.
     #[error(transparent)]
     Db(#[from] DbError),
+}
+
+/// How long a repo move waits for the sessions it stopped to exit: their shutdown grace, then a
+/// second for the kill and reap ([`crate::engine::shutdown::QUIT_GRACE`]).
+pub(crate) const MOVE_EXIT_WAIT: std::time::Duration =
+    crate::engine::shutdown::QUIT_GRACE.saturating_add(std::time::Duration::from_secs(1));
+
+/// A repo move between stopping the sessions whose folder changes and applying it.
+#[derive(Debug)]
+pub(crate) struct PendingMove {
+    /// Which move this is ([`crate::tracking::TrackingState::move_token`]).
+    pub(crate) token: u64,
+    /// What it will do.
+    pub(crate) plan: relocate::MovePlan,
+    /// The stopped sessions not exited yet.
+    pub(crate) waiting: HashSet<AgentId>,
+}
+
+/// Why a blocking task gave no value: its own error, or the task itself failed.
+#[derive(Debug, thiserror::Error)]
+enum Blocking<E: std::fmt::Display> {
+    #[error("{0}")]
+    Failed(E),
+    #[error("{what} did not run: {join}")]
+    NotRun {
+        what: &'static str,
+        join: tokio::task::JoinError,
+    },
+}
+
+/// A blocking task's value, or why there is none (`what` names the task).
+fn blocking<T, E: std::fmt::Display>(
+    joined: Result<Result<T, E>, tokio::task::JoinError>,
+    what: &'static str,
+) -> Result<T, Blocking<E>> {
+    match joined {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(e)) => Err(Blocking::Failed(e)),
+        Err(join) => Err(Blocking::NotRun { what, join }),
+    }
 }
 
 /// The warning shown until the folder is a project.
@@ -138,6 +180,48 @@ impl ProjectState {
             ProjectState::Unregistered { .. } => None,
         }
     }
+
+    /// The repo agent `row` works in (ADR 0021): a slice's stored repo, or the first when it has
+    /// none stored (slices from before the migration); a subagent's parent's (`find` looks rows
+    /// up by id); for any other agent, the first repo. `None` in a project with no repos, when
+    /// the repo was removed, or when a subagent's parent is not found.
+    pub(crate) fn repo_of<'a>(
+        &self,
+        row: &'a AgentRow,
+        find: impl Fn(&AgentId) -> Option<&'a AgentRow>,
+    ) -> Option<Repo> {
+        let mut row = row;
+        loop {
+            match (row.agent.kind, &row.agent.parent) {
+                (AgentKind::Subagent { .. }, Some(parent)) if *parent != row.agent.id => {
+                    row = find(parent)?;
+                }
+                (AgentKind::Slice, _) => return self.repo(row.repo),
+                _ => return self.repo(None),
+            }
+        }
+    }
+
+    /// The working directory of `agent`'s session: a slice's worktree (or, without git, the
+    /// folder of `repo`, the repo it works in: [`Self::repo_of`]), a tangent's Tangents' folder
+    /// whatever project runs it (ADR 0017), else the coordinator's folder (ADR 0021).
+    pub(crate) fn session_cwd(
+        &self,
+        paths: &Paths,
+        agent: &dovetail_api::agents::agent::Agent,
+        repo: impl FnOnce() -> Option<Repo>,
+    ) -> PathBuf {
+        match (agent.kind, &agent.worktree) {
+            (AgentKind::Slice, Some(w)) => w.path.clone(),
+            (AgentKind::Slice, None) => {
+                repo().map_or_else(|| self.coordinator_folder(paths), |r| r.path)
+            }
+            (AgentKind::Tangent, _) => {
+                paths.project_dir(dovetail_api::agents::tangent::TANGENTS_PROJECT)
+            }
+            _ => self.coordinator_folder(paths),
+        }
+    }
 }
 
 impl Core {
@@ -189,10 +273,9 @@ impl Core {
         // `start` runs git and reads files: off the loop's thread.
         let (db, paths, config) = (self.db.clone(), self.paths.clone(), self.config.clone());
         let started = tokio::task::spawn_blocking(move || op.start(&db, &paths, &config)).await;
-        let pending = match started {
-            Ok(Ok(pending)) => pending,
-            Ok(Err(e)) => return self.fail(e.to_string()),
-            Err(e) => return self.fail(format!("the project change did not run: {e}")),
+        let pending = match blocking(started, "the project change") {
+            Ok(pending) => pending,
+            Err(e) => return self.fail(e),
         };
         let project = match pending.await {
             Ok(project) => project,
@@ -285,6 +368,234 @@ impl Core {
                 self.activity(ActivityKind::Lifecycle, None, line.clone());
             }
             self.reattach_coordinator(text);
+        }
+    }
+
+    /// `:project move` (ADR 0033 point 1): re-points a repo of the open project that the user
+    /// moved. Refused while the coordinator or an agent the move touches has a turn running.
+    /// Idle slices and other agents keep running: their Claude Code state follows them when they
+    /// next start ([`Core::carry_on_start`]). Only a coordinator whose folder changes is stopped
+    /// first, since it restarts anyway; the move goes on once it has exited
+    /// ([`Core::finish_move`]). Afterwards the coordinator restarts resumed (new `--add-dir`,
+    /// maybe a new folder).
+    pub(crate) async fn move_repo(
+        &mut self,
+        project: ProjectId,
+        repo: Option<String>,
+        to: PathBuf,
+        force: bool,
+    ) {
+        let Some(open) = self
+            .tracking
+            .project
+            .registered()
+            .filter(|p| p.id == project.0)
+            .cloned()
+        else {
+            return self.fail(relocate::RelocateError::NotOpen(project.0).to_string());
+        };
+        if self.tracking.moving.is_some() {
+            return self.fail("a repo move is already waiting for its sessions to stop");
+        }
+        let rows: Vec<AgentRow> = self.agents.rows.values().cloned().collect();
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let planned = tokio::task::spawn_blocking(move || {
+            relocate::plan_move(&db, &paths, &open, &rows, repo.as_deref(), &to, force)
+        })
+        .await;
+        let plan = match blocking(planned, "the move") {
+            Ok(plan) => plan,
+            Err(e) => return self.fail(e),
+        };
+        let busy = self.busy_for_move(&plan);
+        if !busy.is_empty() {
+            return self.fail(relocate::RelocateError::Busy(busy.join(", ")).to_string());
+        }
+        // The coordinator restarts after a move anyway: stop it now, and carry its state once it
+        // has exited, never under a live writer. Other live agents keep running.
+        let mut waiting = HashSet::new();
+        for moved in &plan.agents {
+            if moved.agent.0 != crate::engine::COORDINATOR {
+                continue;
+            }
+            if let Some(live) = self.sessions.live.get_mut(&moved.agent) {
+                live.stopping = true;
+                live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
+                waiting.insert(moved.agent.clone());
+            }
+        }
+        self.tracking.move_token += 1;
+        let token = self.tracking.move_token;
+        let empty = waiting.is_empty();
+        self.tracking.moving = Some(PendingMove {
+            token,
+            plan,
+            waiting,
+        });
+        if empty {
+            return self.finish_move(token).await;
+        }
+        let inputs = self.inputs.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(MOVE_EXIT_WAIT).await;
+            let _ = inputs.send(crate::engine::Input::MoveSessionsStopped { token });
+        });
+    }
+
+    /// A session exited: when it was the last one a repo move waits for, the move goes on.
+    pub(crate) fn move_session_exited(&mut self, agent: &AgentId) {
+        let Some(pending) = self.tracking.moving.as_mut() else {
+            return;
+        };
+        if pending.waiting.remove(agent) && pending.waiting.is_empty() {
+            let token = pending.token;
+            let _ = self
+                .inputs
+                .send(crate::engine::Input::MoveSessionsStopped { token });
+        }
+    }
+
+    /// The second half of a repo move, once a stopped coordinator has exited or the wait ran
+    /// out. Agents still running keep their Claude Code state where it is until they next start
+    /// (a coordinator still running after the wait is named in the note); everything else is
+    /// applied.
+    pub(crate) async fn finish_move(&mut self, token: u64) {
+        let Some(PendingMove { plan, .. }) = self
+            .tracking
+            .moving
+            .take_if(|pending| pending.token == token)
+        else {
+            return;
+        };
+        let running: HashSet<AgentId> = plan
+            .agents
+            .iter()
+            .filter(|a| self.sessions.live.contains_key(&a.agent))
+            .map(|a| a.agent.clone())
+            .collect();
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let applied = {
+            let (plan, running) = (plan.clone(), running.clone());
+            tokio::task::spawn_blocking(move || relocate::apply_move(&db, &paths, &plan, &running))
+                .await
+        };
+        let report = match blocking(applied, "the move") {
+            Ok(report) => report,
+            Err(e) => return self.fail(e),
+        };
+        for kept in plan.agents.iter().filter(|a| running.contains(&a.agent)) {
+            self.notice(
+                &kept.agent,
+                format!(
+                    "Its folder moved to {}. This session keeps running from the old path; it \
+                     works in the new one from its next start.",
+                    kept.to.display()
+                ),
+            );
+        }
+        self.tracking.project = ProjectState::Registered(report.project.clone());
+        let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
+        for id in ids {
+            let transcript = report
+                .agents
+                .iter()
+                .find(|a| a.agent == id)
+                .map(|a| a.transcript.clone());
+            self.update_agent(&id, |row| {
+                if let Some(w) = &mut row.agent.worktree
+                    && let Some(new) =
+                        crate::session::carry::rebase(&w.path, &report.from, &report.to)
+                {
+                    w.path = new;
+                }
+                if let Some(transcript) = transcript {
+                    row.transcript_path = transcript;
+                }
+            });
+        }
+        let summary = report.summary();
+        self.activity(ActivityKind::Lifecycle, None, summary.clone());
+        let project_summary = self.project_summary(&report.project).await;
+        self.emit(dovetail_api::Event::Project(ProjectEvent::Upserted(
+            project_summary,
+        )));
+        self.emit(dovetail_api::Event::Project(ProjectEvent::Moved {
+            project: ProjectId(report.project.id.clone()),
+            repo: report.repo.clone(),
+            from: report.from.clone(),
+            to: report.to.clone(),
+            summary,
+            old_link: report.old_link.clone(),
+        }));
+        if report.working_dir.is_some() {
+            self.rebuild_research_files().await;
+        }
+        self.reattach_coordinator(format!(
+            "Dovetail: repo `{}` moved from {} to {}; use the new path from now on. Old paths in \
+             the history were left as they were.",
+            report.repo,
+            report.from.display(),
+            report.to.display()
+        ));
+    }
+
+    /// The live sessions a move must wait for, by name: the coordinator, the repo's slices and
+    /// their subagents, and any agent whose folder changes, while a turn runs.
+    fn busy_for_move(&self, plan: &relocate::MovePlan) -> Vec<String> {
+        self.agents
+            .rows
+            .values()
+            .filter(|r| {
+                r.agent.kind == AgentKind::Coordinator
+                    || plan.agents.iter().any(|a| a.agent == r.agent.id)
+                    || (matches!(r.agent.kind, AgentKind::Slice | AgentKind::Subagent { .. })
+                        && self
+                            .repo_of(&r.agent.id)
+                            .is_some_and(|x| x.id == plan.repo.id))
+            })
+            .filter(|r| {
+                self.sessions
+                    .live
+                    .get(&r.agent.id)
+                    .is_some_and(|live| live.turn.busy())
+            })
+            .map(|r| r.agent.name.clone())
+            .collect()
+    }
+
+    /// Accepting [`ProjectEvent::LooksMoved`] (ADR 0033 point 2): re-points `repo` of the
+    /// registered project `project`, which this app does not have open, to `to`, the folder
+    /// this app is on, then opens the project the way the switcher does. Refused when another
+    /// Dovetail has the project open. The move's Activity note goes into the project's own
+    /// history ([`relocate::adopt_moved`]), not this folder's.
+    pub(crate) async fn adopt_moved(&mut self, project: ProjectId, repo: String, to: PathBuf) {
+        if self.tracking.project.registered().is_some() {
+            return self.fail("this folder is a project already: use :project move");
+        }
+        let paths = self.paths.clone();
+        let id = project.0.clone();
+        let moved =
+            tokio::task::spawn_blocking(move || relocate::adopt_moved(&paths, &id, &repo, &to))
+                .await;
+        match blocking(moved, "the move") {
+            Ok(_) => self.open_other_project(project).await,
+            Err(e) => self.fail(e),
+        }
+    }
+
+    /// Removes the symlink a move left at a repo's old path, after checking it is one to `to`,
+    /// the repo's new path.
+    pub(crate) async fn remove_old_link(&mut self, path: PathBuf, to: PathBuf) {
+        let link = path.clone();
+        let removed =
+            tokio::task::spawn_blocking(move || relocate::remove_old_link(&link, &to)).await;
+        match blocking(removed, "the symlink removal") {
+            Ok(()) => self.activity(
+                ActivityKind::Lifecycle,
+                None,
+                format!("removed the symlink at {}", path.display()),
+            ),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -448,7 +759,7 @@ impl Core {
             }
             Err(e) => tracing::warn!("project socket: {e}"),
         }
-        let old_lists = format!("dovetail-{}-", self.tracking.project.key());
+        let old_lists = crate::sessions::task_list_prefix(self.tracking.project.key());
         crate::worktree::adopt_setup_state(&self.paths, self.tracking.project.key(), &project.id);
         self.tracking.project = ProjectState::Registered(project.clone());
         let starter = self.write_starter_recipe(&project);
@@ -459,7 +770,7 @@ impl Core {
         self.profile_error_notice();
         // An agent that never ran takes the project id in its to-do list id. One that has run
         // keeps the id its process uses (its lists live there), across every later resume.
-        let new_lists = format!("dovetail-{}-", project.id);
+        let new_lists = crate::sessions::task_list_prefix(&project.id);
         let ids: Vec<AgentId> = self
             .agents
             .rows

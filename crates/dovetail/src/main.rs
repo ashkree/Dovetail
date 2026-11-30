@@ -5,6 +5,7 @@ mod hook;
 mod logging;
 mod login;
 mod mcp;
+mod project;
 mod tui;
 mod upgrade;
 mod worktrees;
@@ -61,6 +62,8 @@ enum Command {
     Upgrade(upgrade::Args),
     /// Move slice worktrees into each repo's `.worktrees/` (one-off).
     Worktrees(worktrees::Args),
+    /// Change a registered project (move or rename a repo, merge, rename its id, set its folder).
+    Project(project::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
     Hook(hook::Args),
@@ -109,6 +112,7 @@ fn main() -> Result<()> {
             Command::Login(args) => login::run(args),
             Command::Upgrade(args) => upgrade::run(args),
             Command::Worktrees(args) => worktrees::run(args),
+            Command::Project(args) => project::run(args),
             Command::Hook(args) => hook::run(args),
         };
     }
@@ -256,5 +260,159 @@ mod tests {
 
         assert!(parse(&["hook"]).is_err());
         assert!(parse(&["hook", "other"]).is_err());
+
+        let cli = parse(&["project", "move", "shop", "~/new/api"]).unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Move(args),
+        })) = cli.command
+        else {
+            panic!("not a move");
+        };
+        assert_eq!(args.id, "shop");
+        assert_eq!(args.path, std::path::PathBuf::from("~/new/api"));
+        assert!(args.repo.is_none() && !args.dry_run && !args.force && !args.remove_link);
+        let cli = parse(&[
+            "project",
+            "move",
+            "shop",
+            "--repo",
+            "web",
+            "/x",
+            "--dry-run",
+            "--force",
+            "--remove-link",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Move(args),
+        })) = cli.command
+        else {
+            panic!("not a move");
+        };
+        assert_eq!(args.repo.as_deref(), Some("web"));
+        assert!(args.dry_run && args.force && args.remove_link);
+        assert!(parse(&["project", "move", "shop"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "merge",
+            "ssgit",
+            "ssgit-landing-page",
+            "--drop-repos",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::Merge(args),
+        })) = cli.command
+        else {
+            panic!("not a merge");
+        };
+        assert_eq!(
+            (args.from.as_str(), args.into.as_str()),
+            ("ssgit", "ssgit-landing-page")
+        );
+        assert!(args.drop_repos && !args.dry_run);
+        let cli = parse(&["project", "merge", "a", "b", "--dry-run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::Merge(project::MergeArgs {
+                    drop_repos: false,
+                    dry_run: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "merge", "a"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "rename-id",
+            "ssgit-landing-page",
+            "ssgit",
+            "--name",
+            "ssgit",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::RenameId(args),
+        })) = cli.command
+        else {
+            panic!("not a rename-id");
+        };
+        assert_eq!(
+            (args.id.as_str(), args.new_id.as_str()),
+            ("ssgit-landing-page", "ssgit")
+        );
+        assert_eq!(args.name.as_deref(), Some("ssgit"));
+        assert!(!args.dry_run);
+        let cli = parse(&["project", "rename-id", "a", "b", "--dry-run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::RenameId(project::RenameIdArgs {
+                    name: None,
+                    dry_run: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "rename-id", "a"]).is_err());
+        assert!(parse(&["project"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "set-dir",
+            "ssgit",
+            "~/Documents/ssgit",
+            "--dry-run",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::SetDir(args),
+        })) = cli.command
+        else {
+            panic!("not a set-dir");
+        };
+        assert_eq!(
+            args.path.as_deref(),
+            Some(std::path::Path::new("~/Documents/ssgit"))
+        );
+        assert!(args.dry_run && !args.clear);
+        assert!(matches!(
+            parse(&["project", "set-dir", "a", "--clear"])
+                .unwrap()
+                .command,
+            Some(Command::Project(project::Args {
+                command: project::Sub::SetDir(project::SetDirArgs {
+                    path: None,
+                    clear: true,
+                    ..
+                }),
+            }))
+        ));
+        assert!(parse(&["project", "set-dir", "a"]).is_err());
+        assert!(parse(&["project", "set-dir", "a", "/x", "--clear"]).is_err());
+
+        let cli = parse(&[
+            "project",
+            "rename-repo",
+            "ssgit",
+            "ssgit-landing-page",
+            "landing-page",
+        ])
+        .unwrap();
+        let Some(Command::Project(project::Args {
+            command: project::Sub::RenameRepo(args),
+        })) = cli.command
+        else {
+            panic!("not a rename-repo");
+        };
+        assert_eq!(
+            (args.id.as_str(), args.old.as_str(), args.new.as_str()),
+            ("ssgit", "ssgit-landing-page", "landing-page")
+        );
+        assert!(!args.dry_run);
+        assert!(parse(&["project", "rename-repo", "a", "b"]).is_err());
     }
 }

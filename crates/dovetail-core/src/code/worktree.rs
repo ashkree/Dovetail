@@ -345,11 +345,7 @@ pub fn move_worktree(main: &Path, from: &Path, to: &Path) -> Result<(), Worktree
             to.as_os_str(),
         ],
     )?;
-    git(
-        main,
-        [OsStr::new("worktree"), "repair".as_ref(), to.as_os_str()],
-    )?;
-    Ok(())
+    repair(main, &[to.to_owned()])
 }
 
 /// Re-points the symlinks Dovetail made in worktree `name` (now at `wt`) whose target was at or
@@ -396,6 +392,23 @@ pub fn move_setup_state(
     fs::create_dir_all(paths.setup_root(to)).map_err(io("creating setup state dir"))?;
     fs::rename(&src, &dst).map_err(io(format!("moving {}", src.display())))?;
     Ok(true)
+}
+
+/// `git worktree repair <worktrees…>` from the main checkout `repo`: after the main checkout or
+/// the worktrees moved, each worktree and the repo point at each other again (ADR 0033). Safe to
+/// run again.
+pub fn repair(repo: &Path, worktrees: &[PathBuf]) -> Result<(), WorktreeError> {
+    if worktrees.is_empty() {
+        return Ok(());
+    }
+    git(
+        repo,
+        ["worktree", "repair"]
+            .into_iter()
+            .map(OsStr::new)
+            .chain(worktrees.iter().map(|w| w.as_os_str())),
+    )
+    .map(|_| ())
 }
 
 /// The main checkout of the repository that contains `dir` (which may be one of its worktrees).

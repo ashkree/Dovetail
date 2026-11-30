@@ -193,7 +193,7 @@ impl ProjectOp {
 
 /// Validates, expands `~`, creates if missing, canonicalizes, and runs `ensure_git_exclude` on a
 /// custom `working_dir` (ADR 0031).
-fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
+pub(crate) fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
     let trimmed = path.to_str().map(|s| Path::new(s.trim())).unwrap_or(path);
     if trimmed.as_os_str().is_empty() {
         return Err(ProjectError::EmptyWorkingDir);
@@ -220,7 +220,7 @@ fn prepare_working_dir(path: &Path) -> Result<PathBuf, ProjectError> {
 }
 
 /// `~/x` as the user typed it into a form: the home folder joined with `x`.
-fn expand_home(path: &Path) -> PathBuf {
+pub(crate) fn expand_home(path: &Path) -> PathBuf {
     match (path.strip_prefix("~"), std::env::var_os("HOME")) {
         (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => path.to_owned(),

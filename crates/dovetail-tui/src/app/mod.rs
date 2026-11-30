@@ -561,6 +561,31 @@ impl App {
                     )),
                     _ => None,
                 };
+                let moved = match &event {
+                    Event::Project(ProjectEvent::Moved {
+                        summary,
+                        old_link,
+                        to,
+                        ..
+                    }) => Some((summary.clone(), old_link.clone(), to.clone())),
+                    _ => None,
+                };
+                let looks_moved = match &event {
+                    Event::Project(ProjectEvent::LooksMoved {
+                        project,
+                        project_name,
+                        repo,
+                        old_path,
+                        path,
+                    }) => Some((
+                        project.clone(),
+                        project_name.clone(),
+                        repo.clone(),
+                        old_path.clone(),
+                        path.clone(),
+                    )),
+                    _ => None,
+                };
                 // Every agent is idle and the user said so (ADR 0014): quit without asking, so
                 // the binary can swap the new build in and start it.
                 // Likewise when the user picked another project (B24) and said yes.
@@ -594,6 +619,12 @@ impl App {
                         }
                         if let Some((project, name, path, profiles)) = recipe {
                             self.offer_profile(project, &name, path, &profiles);
+                        }
+                        if let Some((project, name, repo, old_path, path)) = looks_moved {
+                            self.offer_adopt_moved(project, &name, repo, old_path, path);
+                        }
+                        if let Some((summary, old_link, to)) = moved {
+                            self.repo_moved(summary, old_link, to);
                         }
                     }
                     ApplyResult::Gap { expected, got } => {
@@ -1201,6 +1232,7 @@ impl App {
             // A key (or `:keys`) gives no name: the command line opens ready for one.
             Action::NewProject => self.start_input(InputTarget::Command, "project new "),
             Action::SetWorkingDir => self.project_dir(""),
+            Action::MoveRepo => self.move_repo(""),
             Action::Quit => self.quit_asking(),
             Action::Handoff | Action::FreshSession => {
                 self.run_on_coordinator(None, action);

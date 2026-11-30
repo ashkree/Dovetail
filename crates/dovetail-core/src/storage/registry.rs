@@ -412,6 +412,87 @@ pub(super) fn remove_repo(conn: &Connection, id: &str, repo: RepoId) -> Result<P
     require(conn, id)
 }
 
+/// Re-points repo `repo` of project `id` to where it was moved (ADR 0033): its path, git common
+/// dir and fingerprint, and the project's working directory when `working_dir` is given, in one
+/// transaction. Refused when another repo has the new common dir, or another project the
+/// working directory.
+pub(super) fn move_repo(
+    conn: &mut Connection,
+    id: &str,
+    repo: RepoId,
+    to: &NewRepo,
+    working_dir: Option<&Path>,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let owner: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT project_id, id FROM repos WHERE git_common_dir = ?1",
+            [to.git_common_dir.to_string_lossy()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((project, other)) = owner
+        && other != repo.0
+    {
+        return Err(DbError::Refused(format!(
+            "{} is already a repo of project {project}",
+            to.path.display()
+        )));
+    }
+    let print = to.fingerprint.as_ref();
+    let changed = tx.execute(
+        "UPDATE repos SET path = ?3, git_common_dir = ?4, \
+         root_commits = COALESCE(?5, root_commits), remotes = COALESCE(?6, remotes) \
+         WHERE id = ?1 AND project_id = ?2",
+        params![
+            repo.0,
+            id,
+            to.path.to_string_lossy(),
+            to.git_common_dir.to_string_lossy(),
+            print.map(Fingerprint::roots_column),
+            print.map(Fingerprint::remotes_column),
+        ],
+    )?;
+    if changed == 0 {
+        return Err(DbError::NotFound(format!(
+            "project {id} has no repo {}",
+            repo.0
+        )));
+    }
+    if let Some(dir) = working_dir {
+        set_working_dir(&tx, id, Some(dir))?;
+    }
+    let project = require(&tx, id)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+/// Renames project `id`'s repo `old` to `new` (plan M6); its id, and so every slice's link to
+/// it, stays. Refused when the project has no repo `old` or has one named `new` already.
+pub(super) fn rename_repo(
+    conn: &Connection,
+    id: &str,
+    old: &str,
+    new: &str,
+) -> Result<Project, DbError> {
+    let project = require(conn, id)?;
+    if project.repo_named(new).is_some() {
+        return Err(DbError::Refused(format!(
+            "project {id} already has a repo named {new}"
+        )));
+    }
+    let changed = conn.execute(
+        "UPDATE repos SET name = ?3 WHERE project_id = ?1 AND name = ?2",
+        params![id, old, new],
+    )?;
+    if changed == 0 {
+        return Err(DbError::NotFound(format!(
+            "project {id} has no repo named {old}"
+        )));
+    }
+    require(conn, id)
+}
+
 /// Renames project `id`; its id stays.
 pub(super) fn rename(conn: &Connection, id: &str, name: &str) -> Result<Project, DbError> {
     conn.execute(
@@ -464,4 +545,96 @@ pub(super) fn touch(conn: &Connection, id: &str, now_ms: i64) -> Result<(), DbEr
         params![id, now_ms],
     )?;
     Ok(())
+}
+
+/// Gives project `id` the id `new` (ADR 0033 point 5), and the display name `name` when given,
+/// in one transaction: a new project row, its repos moved over, the old row deleted. Refused
+/// when `new` is taken or reserved.
+pub(super) fn rename_id(
+    conn: &mut Connection,
+    id: &str,
+    new: &str,
+    name: Option<&str>,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let old = require(&tx, id)?;
+    if new == TANGENTS_PROJECT || get(&tx, new)?.is_some() {
+        return Err(DbError::Refused(format!("project id {new} is taken")));
+    }
+    tx.execute(
+        &format!(
+            "INSERT INTO projects ({COLUMNS}) \
+             SELECT ?2, COALESCE(?3, name), account, working_dir, last_opened_ms \
+             FROM projects WHERE id = ?1"
+        ),
+        params![id, new, name],
+    )?;
+    tx.execute(
+        "UPDATE repos SET project_id = ?2 WHERE project_id = ?1",
+        params![id, new],
+    )?;
+    tx.execute("DELETE FROM projects WHERE id = ?1", [id])?;
+    let project = require(&tx, new)?;
+    if project.repos.len() != old.repos.len() {
+        return Err(DbError::Corrupt(format!(
+            "renaming {id} to {new}: {} repos became {}",
+            old.repos.len(),
+            project.repos.len()
+        )));
+    }
+    tx.commit()?;
+    Ok(project)
+}
+
+/// The registry half of merging project `from` into `into` (ADR 0033 point 4), in one
+/// transaction: `from`'s repos move to `into` (keeping their ids, which agents store) or, with
+/// `drop_repos`, are detached; then `from`'s row is deleted. Refused when a repo of `from` has
+/// the name or path of one of `into`'s.
+pub(super) fn finish_merge(
+    conn: &mut Connection,
+    from: &str,
+    into: &str,
+    drop_repos: bool,
+) -> Result<Project, DbError> {
+    let tx = conn.transaction()?;
+    let source = require(&tx, from)?;
+    let target = require(&tx, into)?;
+    if drop_repos {
+        tx.execute("DELETE FROM repos WHERE project_id = ?1", [from])?;
+    } else {
+        if let Some(clash) = repo_clash(&source, &target) {
+            return Err(DbError::Refused(clash));
+        }
+        tx.execute(
+            "UPDATE repos SET project_id = ?2 WHERE project_id = ?1",
+            params![from, into],
+        )?;
+    }
+    tx.execute("DELETE FROM projects WHERE id = ?1", [from])?;
+    let project = require(&tx, into)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+/// Why `from`'s repos cannot join `into`'s: a repo name or path both have. Repo names are unique
+/// in a project.
+pub(crate) fn repo_clash(from: &Project, into: &Project) -> Option<String> {
+    from.repos.iter().find_map(|r| {
+        into.repos.iter().find_map(|other| {
+            if other.name == r.name {
+                Some(format!(
+                    "both projects have a repo named {}: remove it from one of them first, \
+                     or merge with --drop-repos",
+                    r.name
+                ))
+            } else if other.path == r.path {
+                Some(format!(
+                    "both projects have the repo at {}",
+                    r.path.display()
+                ))
+            } else {
+                None
+            }
+        })
+    })
 }

@@ -79,6 +79,45 @@ pub enum ProjectCommand {
         /// The repo.
         repo: RepoId,
     },
+    /// Re-point a repo whose folder the user moved (ADR 0033 point 1). The core checks that `to`
+    /// is the same repo and that its old path no longer holds it, refuses while the coordinator
+    /// or one of the repo's agents has a turn running, then updates the registry, repairs the
+    /// worktrees and rewrites recipe paths. Dovetail never moves the folder itself. Answered with
+    /// [`super::ProjectEvent::Upserted`] and [`super::ProjectEvent::Moved`].
+    MoveRepo {
+        /// The project.
+        project: ProjectId,
+        /// The repo's name; `None` when the project has one repo.
+        #[serde(default)]
+        repo: Option<String>,
+        /// Where the repo is now, as typed (`~` is expanded).
+        to: PathBuf,
+        /// Move a repo with nothing to compare (no commits, no remote) all the same.
+        #[serde(default)]
+        force: bool,
+    },
+    /// Accept [`super::ProjectEvent::LooksMoved`]: re-point `repo` of the registered, not open
+    /// project `project` to `to` (the folder this app is open on), as [`Self::MoveRepo`] does
+    /// for the open one, then switch into the project as [`Self::Open`] does. Valid only while
+    /// the app is on an unregistered folder. Refused while another Dovetail has the project
+    /// open. Answered with [`super::ProjectEvent::Opening`].
+    AdoptMoved {
+        /// The project.
+        project: ProjectId,
+        /// The repo's name.
+        repo: String,
+        /// Where the repo is now.
+        to: PathBuf,
+    },
+    /// Remove the symlink left at a moved repo's old path ([`super::ProjectEvent::Moved`]'s
+    /// `old_link`). Refused unless `path` is a symlink that resolves to `to`, the moved repo's
+    /// new path (the event's `to`); a real folder, or a link to anything else, is never touched.
+    RemoveOldLink {
+        /// The symlink.
+        path: PathBuf,
+        /// The moved repo's new path.
+        to: PathBuf,
+    },
     /// Register a repo as a project.
     Register {
         /// Path inside the repo.

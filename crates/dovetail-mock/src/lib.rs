@@ -710,6 +710,15 @@ impl MockCore {
             Command::Project(ProjectCommand::SetWorkingDir { id, path }) => {
                 self.set_working_dir(id, path)
             }
+            Command::Project(ProjectCommand::MoveRepo {
+                project, repo, to, ..
+            }) => self.move_repo(project, repo, to),
+            Command::Project(ProjectCommand::RemoveOldLink { .. }) => {
+                self.fail("the mock touches no files".into())
+            }
+            Command::Project(ProjectCommand::AdoptMoved { .. }) => {
+                self.fail("the mock does not switch projects; the real app restarts on it".into())
+            }
             Command::Project(ProjectCommand::Open { .. }) => {
                 self.fail("the mock does not switch projects; the real app restarts on it".into())
             }
@@ -953,6 +962,40 @@ impl MockCore {
         });
         self.ready
             .push_back(ServerMsg::Snapshot(self.state.trimmed()));
+    }
+
+    /// `:project move`: the mock has no disk, so it trusts the path and only re-points the repo.
+    fn move_repo(&mut self, id: ProjectId, repo: Option<String>, to: std::path::PathBuf) {
+        let Some(mut summary) = self.state.projects.iter().find(|p| p.id == id).cloned() else {
+            return self.fail(format!("there is no project {}", id.0));
+        };
+        let index = match &repo {
+            Some(name) => summary.repos.iter().position(|r| r.name == *name),
+            None if summary.repos.len() == 1 => Some(0),
+            None => None,
+        };
+        let Some(index) = index else {
+            return self.fail(match repo {
+                Some(name) => format!("project {} has no repo named {name}", id.0),
+                None => format!("project {} has several repos: name the one to move", id.0),
+            });
+        };
+        let from = std::mem::replace(&mut summary.repos[index].path, to.clone());
+        let name = summary.repos[index].name.clone();
+        if index == 0 {
+            summary.repo_path = to.clone();
+        }
+        let text = format!("moved {name} from {} to {}", from.display(), to.display());
+        self.emit(Event::Project(ProjectEvent::Upserted(summary)));
+        self.emit(Event::Project(ProjectEvent::Moved {
+            project: id,
+            repo: name,
+            from,
+            to,
+            summary: text.clone(),
+            old_link: None,
+        }));
+        self.activity(None, ActivityKind::Lifecycle, text);
     }
 
     fn set_working_dir(&mut self, id: ProjectId, path: Option<std::path::PathBuf>) {

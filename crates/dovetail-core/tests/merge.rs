@@ -205,6 +205,7 @@ fn opts(dry_run: bool) -> MergeOptions {
         from_project: "from".into(),
         into_project: "into".into(),
         coordinator_suffix: "(from, before merge)".into(),
+        drop_repo_ids: false,
         dry_run,
     }
 }

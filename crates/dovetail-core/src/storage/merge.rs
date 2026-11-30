@@ -21,7 +21,7 @@ use dovetail_api::tracking::{effort::UNSORTED_EFFORT, task::TaskId};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, types::Value};
 
 use super::{DbError, STATE_MIGRATIONS, USER, now_ms, open_connection};
-use crate::sessions::task_list_safe;
+use crate::sessions::{task_list_prefix, task_list_safe};
 
 /// What the merge is told about the two projects.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +34,10 @@ pub struct MergeOptions {
     /// Added to the name of every imported coordinator, e.g. `(ssgit, before merge)`; also put in
     /// front of the from coordinator's held notes.
     pub coordinator_suffix: String,
+    /// The from project's repos are detached rather than moved (`--drop-repos`): every imported
+    /// `agents.repo_id`, which names one of them, becomes NULL so nothing points at a repo the
+    /// registry no longer has.
+    pub drop_repo_ids: bool,
     /// Run everything and build the report, then roll back.
     pub dry_run: bool,
 }
@@ -51,6 +55,9 @@ pub struct MergeReport {
     pub excluded: Vec<Excluded>,
     /// Rows that changed on the way in beyond their ids, in words.
     pub notes: Vec<String>,
+    /// The from project's task-list ids (`agents.task_list_id`, `todo_items.list_id`) that
+    /// changed, old to new, sorted: Claude Code's `tasks/<id>/` folders follow them.
+    pub task_lists: Vec<(String, String)>,
 }
 
 /// The rows of one table.
@@ -269,7 +276,8 @@ const RULES: &[TableRule] = &[
         ],
     },
     // Imported archived (`closed_ms` set): readable, never resumed (decision 7). Coordinators
-    // get the suffix. `repo_id` is a registry id and stays; repos move with the caller.
+    // get the suffix. `repo_id` is a registry id: it stays when the caller moves the from
+    // project's repos, and becomes NULL when it drops them.
     TableRule {
         table: "agents",
         rows: Rows::Import,
@@ -300,7 +308,7 @@ const RULES: &[TableRule] = &[
             ("takeover", Keep),
             ("chosen_model", Keep),
             ("chosen_effort", Keep),
-            ("repo_id", Keep),
+            ("repo_id", With(repo_id)),
             ("driver", Keep),
         ],
     },
@@ -597,6 +605,7 @@ struct Ctx {
     from_list: String,
     into_list: String,
     suffix: String,
+    drop_repo_ids: bool,
     now: i64,
     /// Per table with an integer id: from id → into id (new, or the existing row's).
     ids: HashMap<&'static str, HashMap<i64, i64>>,
@@ -713,6 +722,7 @@ fn import(conn: &mut Connection, opts: &MergeOptions) -> Result<MergeReport, Mer
         from_list: task_list_safe(&opts.from_project),
         into_list: task_list_safe(&opts.into_project),
         suffix: opts.coordinator_suffix.clone(),
+        drop_repo_ids: opts.drop_repo_ids,
         now: now_ms(),
         ids: HashMap::new(),
         effort_names: HashMap::new(),
@@ -829,6 +839,7 @@ fn import(conn: &mut Connection, opts: &MergeOptions) -> Result<MergeReport, Mer
         .collect();
     tasks.sort();
     report.tasks = tasks;
+    report.task_lists = changed_task_lists(&tx, &ctx)?;
     describe_changes(&tx, &ctx, &mut notes)?;
     report.notes = notes;
 
@@ -1121,10 +1132,13 @@ fn describe_changes(
         ));
     }
     let with_repo = n("SELECT COUNT(*) FROM src.agents WHERE repo_id IS NOT NULL")?;
-    if with_repo > 0 {
+    if with_repo > 0 && ctx.drop_repo_ids {
         notes.push(format!(
-            "{with_repo} agents keep their registry repo ids; moving or dropping the from \
-             project's repos is the caller's"
+            "{with_repo} agents lose their repo (the from project's repos are dropped)"
+        ));
+    } else if with_repo > 0 {
+        notes.push(format!(
+            "{with_repo} agents keep their registry repo ids (the repos come along)"
         ));
     }
     Ok(())
@@ -1161,7 +1175,7 @@ fn task_list(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
     let Value::Text(list) = value else {
         return Ok(value.clone());
     };
-    let Some(rest) = list.strip_prefix(&format!("dovetail-{}-", ctx.from_list)) else {
+    let Some(rest) = list.strip_prefix(&task_list_prefix(&ctx.from_list)) else {
         return Ok(value.clone());
     };
     let task = rest
@@ -1169,9 +1183,47 @@ fn task_list(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
         .and_then(|n| n.parse::<i64>().ok())
         .and_then(|n| ctx.id("tasks", n));
     Ok(Value::Text(match task {
-        Some(new) => format!("dovetail-{}-task-{new}", ctx.into_list),
-        None => format!("dovetail-{}-merged-{}-{rest}", ctx.into_list, ctx.from_list),
+        Some(new) => format!("{}task-{new}", task_list_prefix(&ctx.into_list)),
+        None => format!(
+            "{}merged-{}-{rest}",
+            task_list_prefix(&ctx.into_list),
+            ctx.from_list
+        ),
     }))
+}
+
+/// The from project's task-list ids that the merge renames, old to new, sorted.
+fn changed_task_lists(conn: &Connection, ctx: &Ctx) -> Result<Vec<(String, String)>, MergeError> {
+    let lists: Vec<String> = conn
+        .prepare(
+            "SELECT task_list_id FROM src.agents WHERE task_list_id IS NOT NULL \
+             UNION SELECT list_id FROM src.todo_items ORDER BY 1",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut out = Vec::new();
+    for old in lists {
+        // `task_list` reads no other column of the row.
+        let row = Row {
+            rule: &RULES[0],
+            values: Vec::new(),
+        };
+        if let Value::Text(new) = task_list(ctx, &row, &Value::Text(old.clone()))?
+            && new != old
+        {
+            out.push((old, new));
+        }
+    }
+    Ok(out)
+}
+
+/// NULL when the from project's repos are dropped; kept otherwise.
+fn repo_id(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
+    Ok(if ctx.drop_repo_ids {
+        Value::Null
+    } else {
+        value.clone()
+    })
 }
 
 fn agent_name(ctx: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> {
@@ -1418,6 +1470,7 @@ mod tests {
             from_project: "from".into(),
             into_project: "into".into(),
             coordinator_suffix: "(from, before merge)".into(),
+            drop_repo_ids: false,
             dry_run: false,
         }
     }
@@ -1525,6 +1578,7 @@ mod tests {
             from_list: task_list_safe("old-p"),
             into_list: task_list_safe("base"),
             suffix: "(old-p, before merge)".into(),
+            drop_repo_ids: false,
             now: 7,
             ids,
             effort_names: HashMap::new(),

@@ -181,7 +181,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `nucleo` 0.5 | tui | default | Fuzzy picker (required) |
 | `pulldown-cmark` 0.13 | tui | no default features | Markdown (required) |
 | `tokio` | driver, core | `rt-multi-thread`, `process`, `io-util`, `net`, `sync`, `time`, `macros` | Process and socket IO, core only |
-| `rusqlite` 0.41 | core | `bundled` (FTS5 included) | Required |
+| `rusqlite` 0.41 | core; `dovetail` binary (dev only) | `bundled` (FTS5 included) | Required. The binary's end-to-end test (`crates/dovetail/tests/ssgit_sequence.rs`) seeds and reads scratch databases with it; nothing outside the core opens SQLite at run time |
 | `rusqlite_migration` | core | none | Small migration layer; check it supports this `rusqlite` version |
 | `toml` | core | default | Recipe and `config.toml` |
 | `thiserror`, `anyhow` | libraries, binary | none | Required by conventions |

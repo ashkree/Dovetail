@@ -21,6 +21,7 @@ use dovetail_api::tracking::project::{
 };
 
 use crate::paths::Paths;
+use crate::relocate::{self, MovedMatch};
 use crate::storage::{Db, DbError, NewRepo};
 
 /// One repo of a project (ADR 0021): a git repository (ADR 0031), or for now a
@@ -230,6 +231,39 @@ pub enum Resolution {
     Registered(Project),
     /// It does not; this is what `:project add` would register.
     Candidate(Candidate),
+    /// It is not registered, but it looks like a registered repo that was moved here (ADR 0033
+    /// point 2): the repo shares a root commit or remote and its stored path no longer holds it.
+    /// The app runs as for a [`Resolution::Candidate`] and offers to re-point the repo.
+    Moved {
+        /// The project the repo belongs to.
+        project: Box<Project>,
+        /// The repo.
+        repo: Box<Repo>,
+        /// Where the registry has it.
+        old_path: PathBuf,
+        /// The folder, as it would be registered.
+        candidate: Candidate,
+    },
+    /// It looks like a moved repo of several registered projects: no prompt, a warning names
+    /// them and points to `dovetail project move`.
+    AmbiguousMove {
+        /// The folder, as it would be registered.
+        candidate: Candidate,
+        /// Every project and repo it looks like.
+        matches: Vec<MovedMatch>,
+    },
+}
+
+impl Resolution {
+    /// The folder as a candidate when it is not registered, whatever else was found.
+    pub fn candidate(&self) -> Option<&Candidate> {
+        match self {
+            Resolution::Registered(_) => None,
+            Resolution::Candidate(candidate)
+            | Resolution::Moved { candidate, .. }
+            | Resolution::AmbiguousMove { candidate, .. } => Some(candidate),
+        }
+    }
 }
 
 /// Errors from project lookup and registration.
@@ -413,7 +447,7 @@ pub fn ensure_git_exclude(dir: &Path, entry: &str) -> Result<(), ProjectError> {
     Ok(())
 }
 
-fn git_toplevel(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn git_toplevel(dir: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
         .args(["rev-parse", "--path-format=absolute", "--show-toplevel"])
         .current_dir(dir)
@@ -494,17 +528,62 @@ pub fn locate(db: &Db, dir: &Path) -> Result<Resolution, ProjectError> {
             Ok(Resolution::Registered(project))
         }
         None => match identity {
-            Some(id) => Ok(Resolution::Candidate(Candidate {
-                name: folder_name(&id.repo_path),
-                repo_path: id.repo_path,
-                git_common_dir: Some(id.git_common_dir),
-            })),
+            Some(id) => {
+                let candidate = Candidate {
+                    name: folder_name(&id.repo_path),
+                    repo_path: id.repo_path,
+                    git_common_dir: Some(id.git_common_dir),
+                };
+                let mut moved = looks_moved(db, &candidate)?;
+                Ok(match moved.len() {
+                    0 => Resolution::Candidate(candidate),
+                    1 => {
+                        let found = moved.remove(0);
+                        Resolution::Moved {
+                            project: Box::new(found.project),
+                            repo: Box::new(found.repo),
+                            old_path: found.old_path,
+                            candidate,
+                        }
+                    }
+                    _ => Resolution::AmbiguousMove {
+                        candidate,
+                        matches: moved,
+                    },
+                })
+            }
             None => Ok(Resolution::Candidate(Candidate {
                 name: folder_name(&dir),
                 repo_path: dir,
                 git_common_dir: None,
             })),
         },
+    }
+}
+
+/// The registered repos the candidate looks like, moved there. Runs git (the fingerprint).
+fn looks_moved(db: &Db, candidate: &Candidate) -> Result<Vec<MovedMatch>, ProjectError> {
+    let Ok(print) = fingerprint(&candidate.repo_path) else {
+        return Ok(Vec::new());
+    };
+    let to = candidate
+        .repo_path
+        .canonicalize()
+        .unwrap_or_else(|_| candidate.repo_path.clone());
+    Ok(relocate::find_moved(
+        &db.list_projects().wait()?,
+        &to,
+        &print,
+    ))
+}
+
+/// A repo name as typed, made kebab case ([`slug`]); refused when it has no letter or digit.
+pub fn repo_name(given: &str) -> Result<String, ProjectError> {
+    let trimmed = given.trim();
+    if trimmed.chars().any(|c| c.is_ascii_alphanumeric()) {
+        Ok(slug(trimmed))
+    } else {
+        Err(ProjectError::BadRepoName(given.to_owned()))
     }
 }
 
@@ -517,8 +596,7 @@ pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError>
     })?;
     let identity = identify(&dir)?;
     let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(given) if given.chars().any(|c| c.is_ascii_alphanumeric()) => slug(given),
-        Some(given) => return Err(ProjectError::BadRepoName(given.to_owned())),
+        Some(given) => repo_name(given)?,
         None => slug(&folder_name(&identity.repo_path)),
     };
     Ok(NewRepo {
@@ -533,7 +611,11 @@ pub fn repo_at(path: &Path, name: Option<&str>) -> Result<NewRepo, ProjectError>
 pub fn require(db: &Db, dir: &Path) -> Result<Project, ProjectError> {
     match locate(db, dir)? {
         Resolution::Registered(project) => Ok(project),
-        Resolution::Candidate(candidate) => Err(ProjectError::NotRegistered(candidate.repo_path)),
+        Resolution::Candidate(candidate)
+        | Resolution::Moved { candidate, .. }
+        | Resolution::AmbiguousMove { candidate, .. } => {
+            Err(ProjectError::NotRegistered(candidate.repo_path))
+        }
     }
 }
 
@@ -624,7 +706,7 @@ mod tests {
         for folder in [api.join("src"), web.join("src")] {
             match locate(&db, &folder).unwrap() {
                 Resolution::Registered(p) => assert_eq!(p.id, shop.id),
-                Resolution::Candidate(c) => panic!("{} not found: {c:?}", folder.display()),
+                other => panic!("{} not found: {other:?}", folder.display()),
             }
         }
         assert!(matches!(

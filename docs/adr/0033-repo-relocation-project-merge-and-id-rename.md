@@ -14,7 +14,7 @@ Why: the landing-page repo moved from `~/Documents/ssgit-landing-page` into the 
 - They update the registry, repair every worktree of the repo with `git worktree repair`, re-point recorded worktree symlinks, and rewrite recipe values that name the old path.
 - The project id and everything in `state.db` stay as they are.
 - History (chat, decisions, sources, handoffs) is never rewritten. One Activity note records the move.
-- They refuse only while the coordinator or one of that repo's agents has a turn running, and name them. Idle slices keep their sessions.
+- They refuse only while the coordinator or one of that repo's agents has a turn running, and name them. Idle slices keep running through the move (decided 2026-11-30); only a coordinator whose folder changes is stopped, since it restarts after a move anyway.
 - A leftover symlink at the old path is offered for removal only when it points at the new location.
 
 **2. A moved repo is recognised, never guessed.** Each repo stores a fingerprint: its root commits and its normalised remote URLs. Opening Dovetail in an unregistered repo offers "This looks like <project>, moved from <old path>. Update its location? (y/n)" only when both hold:
@@ -25,6 +25,7 @@ A second clone therefore never looks like a move. If two projects match, Dovetai
 
 **3. Per-folder agent state follows a path change** (move, id rename, worktree migration):
 - Claude Code: its `projects/<encoded path>/` folder is renamed to the new path's name, merged file by file and never overwritten. The per-path entry in `.claude.json` (trust, allowed tools) is copied to the new path, and the old entry is kept.
+- A session still running when its folder changes keeps writing to the old folder: its `.claude.json` entry is copied at once, and its own transcript files move to the new folder when it next starts. A folder shared with a running session is never renamed under it.
 - agy: resumes by conversation id with a fresh `cwd`, so nothing is rewritten. A spike confirms that a resumed conversation works in the new folder.
 
 **4. Merging folds one project into another.** `dovetail project merge <from> <into> [--drop-repos] [--dry-run]`:

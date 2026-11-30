@@ -23,6 +23,7 @@ pub(crate) use code::{worktree, worktree_info};
 pub use engine as service;
 pub(crate) use mcp::{socket, tools};
 pub(crate) use research::docs;
+pub use research::{RebuildError, Rebuilt, rebuild_files};
 pub use sessions as session;
 pub(crate) use sessions::{foreground, oom};
 pub use sessions::{memory, takeover};
@@ -31,6 +32,8 @@ pub use settings::{config, paths, recipe};
 pub use storage as db;
 pub(crate) use tracking::project_admin;
 pub use tracking::projects;
+pub use tracking::relocate;
+pub use tracking::{merge_project, project_ops, rename_id, rename_repo, working_dir};
 pub(crate) use visual::preview;
 
 pub use engine::{COORDINATOR, CoreError, CoreHandle, CoreOptions, UpgradeOptions, spawn};

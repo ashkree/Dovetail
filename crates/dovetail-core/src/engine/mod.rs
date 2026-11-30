@@ -45,7 +45,7 @@ use crate::code::worktree::WorktreeError;
 use crate::mcp::socket::{self, BoxFuture, HandlerError, SocketError, SocketHandler, ToolCall};
 use crate::settings::{config::Config, paths::Paths};
 use crate::storage::{AgentRow, Db, DbError, Pending, now_ms};
-use crate::tracking::{projects::Resolution, registration::ProjectState};
+use crate::tracking::{Detected, projects::Resolution, registration::ProjectState};
 
 /// The coordinator's agent id: one per project.
 pub const COORDINATOR: &str = "coordinator";
@@ -130,12 +130,47 @@ pub fn spawn(
     config: Config,
     options: CoreOptions,
 ) -> Result<(CoreLink, CoreHandle), CoreError> {
+    let mut detected = None;
     let (project, db) = match resolution {
         Resolution::Registered(p) => {
             let db = Db::open(&paths, Some(&p.id))?;
             (ProjectState::Registered(p), db)
         }
         Resolution::Candidate(candidate) => {
+            let db = Db::open_unregistered(&paths)?;
+            let key = format!("new-{}", std::process::id());
+            (ProjectState::Unregistered { candidate, key }, db)
+        }
+        Resolution::Moved {
+            project,
+            repo,
+            old_path,
+            candidate,
+        } => {
+            detected = Some(Detected::Moved(
+                dovetail_api::tracking::project::ProjectEvent::LooksMoved {
+                    project: dovetail_api::tracking::project::ProjectId(project.id),
+                    project_name: project.name,
+                    repo: repo.name,
+                    old_path,
+                    path: candidate.repo_path.clone(),
+                },
+            ));
+            let db = Db::open_unregistered(&paths)?;
+            let key = format!("new-{}", std::process::id());
+            (ProjectState::Unregistered { candidate, key }, db)
+        }
+        Resolution::AmbiguousMove { candidate, matches } => {
+            let list = matches
+                .iter()
+                .map(|m| format!("{} (repo {})", m.project.id, m.repo.name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            detected = Some(Detected::Ambiguous(format!(
+                "this folder looks like a moved repo of {list}: run `dovetail project move <id> \
+                 {}` for the right one",
+                candidate.repo_path.display()
+            )));
             let db = Db::open_unregistered(&paths)?;
             let key = format!("new-{}", std::process::id());
             (ProjectState::Unregistered { candidate, key }, db)
@@ -206,6 +241,7 @@ pub fn spawn(
                 core.app.upgrade.restart = restart_flag;
                 core.switch_to = switch_slot;
                 core.agents.tangents = tangents;
+                core.tracking.detected = detected;
                 core.run(input_rx).await
             });
             sockets.extend(more);
@@ -323,6 +359,11 @@ pub(crate) enum Input {
     OpenerFailed(String),
     /// The editor run in the UI's terminal exited; the message says why it failed, if it did.
     EditorExited(Option<String>),
+    /// A repo move's stopped sessions have all exited, or its wait ran out
+    /// ([`crate::tracking::registration::MOVE_EXIT_WAIT`]): carry on with move `token`.
+    MoveSessionsStopped {
+        token: u64,
+    },
     /// Native `claude` started for a take-over (M14).
     NativeStarted {
         agent: AgentId,
@@ -507,6 +548,9 @@ impl Core {
         self.startup_warnings();
         self.load_agy_models().await;
         self.send_snapshot(true).await;
+        if let Some(Detected::Moved(event)) = self.tracking.detected.take() {
+            self.emit(Event::Project(event));
+        }
         self.refresh_agy_models();
         self.sweep_attachments();
         self.rebuild_research_files().await;
@@ -652,6 +696,7 @@ impl Core {
                 Input::Preview { agent, run, report } => self.on_preview(&agent, run, report),
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
                 Input::NativeExited { agent, end } => self.native_exited(&agent, end),
+                Input::MoveSessionsStopped { token } => self.finish_move(token).await,
             }
             if self.quitting.is_none() {
                 self.start_queued().await;
@@ -785,6 +830,12 @@ impl Core {
             self.activity.warnings.push(Warning {
                 id: WarningId("tangents".into()),
                 text: why.to_string(),
+            });
+        }
+        if let Some(Detected::Ambiguous(text)) = &self.tracking.detected {
+            self.activity.warnings.push(Warning {
+                id: WarningId("moved-ambiguous".into()),
+                text: text.clone(),
             });
         }
         if self.tracking.project.registered().is_none() {

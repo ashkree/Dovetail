@@ -18,6 +18,38 @@ pub enum ProjectEvent {
     /// (ADR 0021). Replaces it in `projects`, or adds it; replaces `project` too when it is the
     /// open one.
     Upserted(ProjectSummary),
+    /// A repo was re-pointed to where the user moved it ([`super::ProjectCommand::MoveRepo`]). The
+    /// project itself arrives in [`ProjectEvent::Upserted`]; this changes nothing in the snapshot.
+    Moved {
+        /// The project.
+        project: ProjectId,
+        /// The repo's name.
+        repo: String,
+        /// Its old path.
+        from: PathBuf,
+        /// Its new path.
+        to: PathBuf,
+        /// What was done, in one line (worktrees repaired, links re-pointed, recipe keys).
+        summary: String,
+        /// The old path, when it is a symlink to the new one: the UI offers to remove it with
+        /// [`super::ProjectCommand::RemoveOldLink`].
+        old_link: Option<PathBuf>,
+    },
+    /// The folder this app opened on looks like a registered repo that was moved: it shares a
+    /// root commit or remote with it, and the repo's old path no longer holds it. The UI asks
+    /// and answers with [`super::ProjectCommand::AdoptMoved`]. Changes nothing in the snapshot.
+    LooksMoved {
+        /// The project the repo belongs to.
+        project: ProjectId,
+        /// Its display name.
+        project_name: String,
+        /// The repo's name.
+        repo: String,
+        /// Where the registry has it.
+        old_path: PathBuf,
+        /// The folder this app is open on.
+        path: PathBuf,
+    },
     /// [`super::ProjectCommand::Register`] wrote a starter recipe for the project, which had none
     /// (task #31). The UI offers `profiles` (config.toml's, empty for none) and answers with
     /// [`super::ProjectCommand::SetRecipeProfile`]. Changes nothing in the snapshot.
