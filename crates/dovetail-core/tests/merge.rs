@@ -272,6 +272,16 @@ fn every_row_comes_over_with_counts_checked() {
     // Unsorted folds; the shared source and kept worktree are the into rows.
     assert_eq!(table(&report, "efforts").merged, 1);
     assert_eq!(table(&report, "sources").merged, 1);
+    // The note counts only the sources the into project already had, not the ones just imported.
+    let shared: Vec<_> = report
+        .notes
+        .iter()
+        .filter(|n| n.contains("are shared"))
+        .collect();
+    assert_eq!(
+        shared,
+        ["1 sources the into project already had are shared"]
+    );
     assert_eq!(table(&report, "kept_worktrees").merged, 1);
     assert_eq!(table(&report, "tasks").imported, 4);
     assert_eq!(table(&report, "agents").imported, 4);

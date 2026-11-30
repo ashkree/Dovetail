@@ -840,7 +840,13 @@ fn import(conn: &mut Connection, opts: &MergeOptions) -> Result<MergeReport, Mer
     tasks.sort();
     report.tasks = tasks;
     report.task_lists = changed_task_lists(&tx, &ctx)?;
-    describe_changes(&tx, &ctx, &mut notes)?;
+    // Counted by the import itself: once the rows are in, every from source matches one.
+    let shared = report
+        .tables
+        .iter()
+        .find(|t| t.table == "sources")
+        .map_or(0, |t| t.merged);
+    describe_changes(&tx, &ctx, shared, &mut notes)?;
     report.notes = notes;
 
     if opts.dry_run {
@@ -1079,6 +1085,7 @@ fn name_efforts(
 fn describe_changes(
     conn: &Connection,
     ctx: &Ctx,
+    shared: u64,
     notes: &mut Vec<String>,
 ) -> Result<(), MergeError> {
     let n = |sql: &str| -> Result<i64, MergeError> { Ok(conn.query_row(sql, [], |r| r.get(0))?) };
@@ -1116,9 +1123,6 @@ fn describe_changes(
             "{expired} open inbox items expired at the merge (their agents are archived)"
         ));
     }
-    let shared = n("SELECT COUNT(*) FROM src.sources s \
-         WHERE EXISTS (SELECT 1 FROM main.sources m \
-                       WHERE m.locator IS s.locator AND m.content_hash IS s.content_hash)")?;
     if shared > 0 {
         notes.push(format!(
             "{shared} sources the into project already had are shared"
