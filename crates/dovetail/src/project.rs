@@ -13,6 +13,9 @@
 //! `dovetail project set-dir <id> <path>` (or `--clear`) sets a project's working directory
 //! (`dovetail_core::working_dir`), and `dovetail project rename-repo <id> <old> <new>` renames
 //! one of its repos (`dovetail_core::rename_repo`); both with Dovetail closed on the project.
+//!
+//! `dovetail project add-repo <id> <path> [--name <name>]` adds the git repo holding `path` to a
+//! project (`dovetail_core::add_repo`), with Dovetail closed on the project.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
@@ -21,7 +24,9 @@ use anyhow::{Context, Result};
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::{Db, Scratch};
 use dovetail_core::tracking::projects;
-use dovetail_core::{merge_project, project_ops, relocate, rename_id, rename_repo, working_dir};
+use dovetail_core::{
+    add_repo, merge_project, project_ops, relocate, rename_id, rename_repo, working_dir,
+};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -41,6 +46,25 @@ pub enum Sub {
     SetDir(SetDirArgs),
     /// Rename one of a project's repos.
     RenameRepo(RenameRepoArgs),
+    /// Add the git repo holding PATH to a project.
+    AddRepo(AddRepoArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct AddRepoArgs {
+    /// The project's id.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// A folder inside the repo (its own top level is registered, so a repo nested in another
+    /// folder is added by itself).
+    #[arg(value_name = "PATH")]
+    pub path: PathBuf,
+    /// What agents call it; by default the slug of its folder's name.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Print every change and stop.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -141,6 +165,7 @@ pub fn run(args: Args) -> Result<()> {
         Sub::RenameId(args) => rename_id(&Paths::from_env(), &args),
         Sub::SetDir(args) => set_dir(&Paths::from_env(), &args),
         Sub::RenameRepo(args) => rename_repo(&Paths::from_env(), &args),
+        Sub::AddRepo(args) => add_repo(&Paths::from_env(), &args),
     }
 }
 
@@ -189,6 +214,16 @@ fn rename_repo(paths: &Paths, args: &RenameRepoArgs) -> Result<()> {
         args.dry_run,
         |plan| rename_repo::apply_rename_repo(paths, plan),
         rename_repo::RepoRenameDone::summary,
+    )
+}
+
+fn add_repo(paths: &Paths, args: &AddRepoArgs) -> Result<()> {
+    plan_then_apply(
+        add_repo::plan_add_repo(paths, &args.id, &args.path, args.name.as_deref()),
+        add_repo::AddRepoPlan::describe,
+        args.dry_run,
+        |plan| add_repo::apply_add_repo(paths, plan),
+        add_repo::AddRepoDone::summary,
     )
 }
 

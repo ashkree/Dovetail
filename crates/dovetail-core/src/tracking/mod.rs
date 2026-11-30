@@ -1,5 +1,6 @@
 //! Tracking domain: projects, registration, Home loop, efforts, and task/decision formatting & SQL.
 
+pub mod add_repo;
 pub(crate) mod db;
 pub(crate) mod efforts;
 pub mod home;
