@@ -2,6 +2,7 @@
 //! and handles its buffer-local actions.
 
 pub mod chat;
+pub mod home;
 pub mod inbox;
 mod list;
 pub mod reading;
@@ -27,6 +28,7 @@ pub use crate::canvas::kitty::Figure;
 pub use chat::conversation::ConversationBuffer;
 pub use chat::feed::{ActivityBuffer, MessagesBuffer};
 pub use chat::side_panel::{SidePanelBuffer, side_chats};
+pub use home::HomeBuffer;
 pub use inbox::inbox_detail::InboxDetailBuffer;
 pub use inbox::list::{InboxBuffer, ordered as inbox_order};
 pub(crate) use inbox::list::{input_summary, tangents_title, unfiled_title};
@@ -164,6 +166,10 @@ pub enum Effect {
     },
     /// Attach a tangent to the focused task of this project (or one picked, when none is).
     AttachTangent(TaskId),
+    /// Open another project, asking first as the project switcher does.
+    OpenProject(dovetail_api::tracking::project::ProjectId),
+    /// Run an app action, as its key would (the home screen's action rows).
+    Run(Action),
 }
 
 /// A view with its own state and buffer-local keys.
@@ -221,6 +227,8 @@ pub struct Buffers {
     pub ask: AskBuffer,
     /// The tangents list (ADR 0017).
     pub tangents: TangentsBuffer,
+    /// The home screen.
+    pub home: HomeBuffer,
 }
 
 impl Buffers {
@@ -240,6 +248,7 @@ impl Buffers {
             reader: ReaderBuffer::default(),
             ask: AskBuffer::default(),
             tangents: TangentsBuffer::default(),
+            home: HomeBuffer::default(),
         }
     }
 
@@ -259,6 +268,7 @@ impl Buffers {
             BufferKind::Reader => &mut self.reader,
             BufferKind::Ask => &mut self.ask,
             BufferKind::Tangents => &mut self.tangents,
+            BufferKind::Home => &mut self.home,
         }
     }
 }

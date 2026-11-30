@@ -55,6 +55,7 @@ Modal, neovim-style, no mouse required.
 | `<leader><Tab>` | Toggle between the current agent and the previous one |
 | `<leader>s…` | Sessions: new slice, take over, interrupt, cycle permission mode |
 | `<leader>e` / `<leader>z` | Efforts tree / focus mode |
+| `<leader>h` / `:home` | Home: recent projects on `1`–`9` and one-key actions (also the first screen outside a project) |
 | `<leader>t` | Quick capture a task |
 | `<leader>/` | Search everything (v1.1) |
 | `<leader>r` | Reading mode: library, report and Ask side by side (v1.1) |

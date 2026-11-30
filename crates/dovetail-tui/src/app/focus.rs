@@ -158,7 +158,8 @@ impl App {
             BufferKind::Activity
             | BufferKind::Messages
             | BufferKind::SidePanel
-            | BufferKind::Tangents => None,
+            | BufferKind::Tangents
+            | BufferKind::Home => None,
         }
     }
 

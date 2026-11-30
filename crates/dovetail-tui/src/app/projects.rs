@@ -13,6 +13,7 @@ use dovetail_api::{
 use std::path::PathBuf;
 
 use crate::keymap::command::{self, ProjectDir};
+use crate::layout::region::{BufferKind, RegionId};
 
 use super::overlay::{Overlay, Purpose};
 use super::{App, Confirm, Then};
@@ -43,6 +44,23 @@ impl App {
             Picker::new("Projects", items),
             Purpose::Open,
         ));
+    }
+
+    /// On the first snapshot: outside a project (an unregistered folder) the home screen shows
+    /// in the main region; inside one the app opens on the coordinator as before.
+    pub(super) fn show_home_at_launch(&mut self) {
+        if std::mem::replace(&mut self.launched, true) {
+            return;
+        }
+        let unregistered = self
+            .snap
+            .warnings
+            .iter()
+            .any(|w| w.id.0 == UNREGISTERED_WARNING);
+        if unregistered {
+            self.regions.show(RegionId::Main, BufferKind::Home);
+            self.regions.set_focus(RegionId::Main);
+        }
     }
 
     /// A project was picked: ask, then the core quits and the app starts again on it.

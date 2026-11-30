@@ -7,8 +7,8 @@ A keyboard-first app for running many Claude Code agents across a project's line
 ### Projects
 
 **Home** (v2):
-The first screen, listing every project; entering one opens its workspace.
-_Avoid_: dashboard, launcher, project switcher
+The first screen outside a project: a dovetail joint over the recent projects and a few one-key actions; picking a project opens it. It can be opened from anywhere.
+_Avoid_: dashboard, launcher, greeter, splash, project switcher
 
 **Project** (changed in v2, ADR 0031):
 A named workspace holding one optional working directory, any number of exclusive git repos (including none), and one account.

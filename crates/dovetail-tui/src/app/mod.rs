@@ -168,6 +168,8 @@ pub struct App {
     chat_site: ChatSite,
     /// Focus mode (`<leader>z`): the side column is hidden.
     focus_mode: bool,
+    /// The first snapshot has arrived: the home screen shows on launch only.
+    launched: bool,
     /// The key being handled is a second Ctrl-C inside the hint's window.
     exit_armed: bool,
     /// The loop clock at the key being handled, for actions that arm a timeout.
@@ -202,6 +204,7 @@ impl App {
             quit: false,
             chat_site: ChatSite::Main,
             focus_mode: false,
+            launched: false,
             exit_armed: false,
             mono_ms: 0,
             dirty: true,
@@ -446,6 +449,7 @@ impl App {
                 snapshot.tasks.iter_mut().for_each(without_review);
                 self.snap = snapshot;
                 self.pending.resyncing = false;
+                self.show_home_at_launch();
                 self.offer_new_project();
             }
             ServerMsg::Event { seq, mut event } => {
@@ -1166,6 +1170,7 @@ impl App {
             Action::ShowActivity => self.toggle_main(BufferKind::Activity),
             Action::ShowMessages => self.toggle_main(BufferKind::Messages),
             Action::ShowEfforts => self.toggle_main(BufferKind::Efforts),
+            Action::ShowHome => self.toggle_main(BufferKind::Home),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
                 match self.focused_slice_worktree() {
                     None => self.note = Some("no slice worktree here".into()),
@@ -1224,7 +1229,8 @@ impl App {
                     .push(Command::Project(ProjectCommand::Register { path }));
             }
             Action::SwitchProject => self.open_project_picker(),
-            Action::NewProject => self.run_with_arg(Action::NewProject, ""),
+            // A key (or `:keys`) gives no name: the command line opens ready for one.
+            Action::NewProject => self.start_input(InputTarget::Command, "project new "),
             Action::SetWorkingDir => self.project_dir(""),
             Action::MoveRepo => self.move_repo(""),
             Action::Quit => self.quit_asking(),
@@ -1328,6 +1334,8 @@ impl App {
                 self.pick_tangent_project(tangent, start);
             }
             Effect::AttachTangent(tangent) => self.attach_tangent(tangent),
+            Effect::OpenProject(id) => self.pick_project(id),
+            Effect::Run(action) => self.run(action),
         }
     }
 
@@ -1360,6 +1368,7 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::ShowActivity
             | Action::ShowMessages
             | Action::ShowEfforts
+            | Action::ShowHome
             | Action::ToggleSidePanel
             | Action::NewSideChat
             | Action::NewTangent
