@@ -72,6 +72,10 @@ _Avoid_: effort chat, thread (a filtered view of one effort's messages), coordin
 The effort a chat message belongs to: the focused effort for the user's messages, the slice's task's effort for slice reports.
 _Avoid_: label, channel, topic
 
+**Effort lead** (v2, ADR 0035):
+An opt-in session for one open effort (never `Unsorted`), created only when the user asks for it. It runs in the project's working directory (or internal folder when unset) with every repo attached, holds the same coordination tools as the coordinator plus `coordination_report`, and reports milestones or cross-effort blockers back to the project coordinator.
+_Avoid_: effort chat (the conversation, not the agent/role), sub-coordinator
+
 **Slice** (changed in v2):
 A long-lived session that owns one piece of work in exactly one repo, with exactly one worktree of its own. An effort may have slices in several repos.
 _Avoid_: worker, worker session

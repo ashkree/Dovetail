@@ -15,14 +15,14 @@ expression: "render(&mut app, 80, 24)"
 │                                      │└──────────────────────────────────────┘
 │  ▎── coordinator · 10:14 ─────────   │┌ tasks 4 · agents 3 ──────────────────┐
 │                                      ││ ○ ◆ coordinator                 idle │
-│  ▎Two things.                        ││ ▾ Now (2)                            │
+│  ▎Two things.                        ││ ▾ ● business-surface       2 running │
+│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
+│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│                                      ││         ⎇ dovetail/slice-7           │
 │                                      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
 │                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│                                      ││         ⎇ dovetail/slice-4           │
-│                                      ││         ✓ write route tests          │
-│                                      ││         ◐ wire handler to registry   │
-└──────────────────────────────────────┘│         ○ update OpenAPI spec ⊘ blo… │
-┌ chat › coordinator ──────────────────┐│       ✓ ◇ rebase                done │
+└──────────────────────────────────────┘│         ⎇ dovetail/slice-4           │
+┌ chat › coordinator ──────────────────┐│         ✓ write route tests          │
 │   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business                                                      ctx 62%

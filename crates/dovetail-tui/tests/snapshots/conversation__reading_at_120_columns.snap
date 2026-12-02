@@ -21,24 +21,24 @@ expression: "render(&mut reading_app(), 120, 40)"
 │                                                                         │└───────────────────────────────────────────┘
 │  ▎• the handler in crates/api/src/routes.rs                             │┌ tasks 4 · agents 3 ───────────────────────┐
 │                                                                         ││ ○ ◆ coordinator                      idle │
-│  ▎• the eval path, which fails before it logs                           ││ ▾ Now (2)                                 │
-│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│  ▎• the CI config                                                       ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│                                                                         ││         ⎇ dovetail/slice-4                │
-│  ▎rust                                                                  ││         ✓ write route tests               │
-│  ▎  let key = std::env::var("FS_EVAL_VIRTUAL_KEY")?;                    ││         ◐ wire handler to registry        │
-│                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
-│  ▎Slice   │ State                                                       ││       ✓ ◇ rebase                     done │
-│  ▎────────┼────────                                                     ││       ◐ ◇ explore callers 12 tools · Grep │
-│  ▎slice-4 │ editing                                                     ││ ▾ ⚠ #2 get_decision 500 P0                │
-│  ▎slice-7 │ blocked                                                     ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
+│  ▎• the eval path, which fails before it logs                           ││ ▾ ● business-surface            2 running │
+│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
+│  ▎• the CI config                                                       ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
 │                                                                         ││         ⎇ dovetail/slice-7                │
-│  ▎│ Merge order: #1231 first, then the 500 fix.                         ││ ▾ Next (1)                                │
-│                                                                         ││   ○ #3 idea: eval key flow P2             │
-│                                                                         ││ ▸ Later (1)                               │
-│                                                                         ││ ▸ Done (1)                                │
+│  ▎rust                                                                  ││ ▾ ⚠ #1 business surface P1       PR #1231 │
+│  ▎  let key = std::env::var("FS_EVAL_VIRTUAL_KEY")?;                    ││   ▾ ◐ ◆ slice-4  edits        working 71% │
+│                                                                         ││         ⎇ dovetail/slice-4                │
+│  ▎Slice   │ State                                                       ││         ✓ write route tests               │
+│  ▎────────┼────────                                                     ││         ◐ wire handler to registry        │
+│  ▎slice-4 │ editing                                                     ││         ○ update OpenAPI spec ⊘ blocked   │
+│  ▎slice-7 │ blocked                                                     ││       ✓ ◇ rebase                     done │
+│                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
+│  ▎│ Merge order: #1231 first, then the 500 fix.                         ││   ○ #3 idea: eval key flow P2             │
+│                                                                         ││ ▸ unsorted                        2 tasks │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
 └─────────────────────────────────────────────────────────────────────────┘│                                           │
 ┌ chat › coordinator ─────────────────────────────────────────────────────┐│                                           │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · dd archive              │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business                                                                                              ctx 62%

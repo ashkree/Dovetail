@@ -17,18 +17,18 @@ expression: "render(&mut app, 120, 30)"
 │                                                                         │└───────────────────────────────────────────┘
 │    • Flat plans leave money behind [3].                                 │┌ tasks 4 · agents 3 ───────────────────────┐
 │                                                                         ││ ◐ ◆ coordinator                   working │
-│    A long paragraph so that the reading column has something to wrap    ││ ▾ Now (2)                                 │
-│    at narrow widths: pricing research is mostly reading, and reading    ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│    wants calm lines of text that do not run across a whole wide         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│    terminal.                                                            ││         ⎇ dovetail/slice-4                │
+│    A long paragraph so that the reading column has something to wrap    ││ ▾ ● business-surface            2 running │
+│    at narrow widths: pricing research is mostly reading, and reading    ││ ▾ ⚠ #2 get_decision 500 P0                │
+│    wants calm lines of text that do not run across a whole wide         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
+│    terminal.                                                            ││         ⎇ dovetail/slice-7                │
+│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
+│                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
+│                                                                         ││         ⎇ dovetail/slice-4                │
 │                                                                         ││         ✓ write route tests               │
 │                                                                         ││         ◐ wire handler to registry        │
 │                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
 │                                                                         ││       ✓ ◇ rebase                     done │
 │                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│                                                                         ││         ⎇ dovetail/slice-7                │
-│ j k scroll · gg G · e edit file · / search · esc back                   ││ ⏎ open · o fold · dd archive              │
+│ j k scroll · gg G · e edit file · / search · esc back                   ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business                                                                                              ctx 62%

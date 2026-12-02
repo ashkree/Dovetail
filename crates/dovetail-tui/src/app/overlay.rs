@@ -51,6 +51,8 @@ pub(super) enum Purpose {
     StartTangent(TaskId),
     /// Attach this tangent to the chosen task of the open project.
     AttachTangent(TaskId),
+    /// Move this task to the chosen open effort.
+    MoveTaskToEffort(TaskId),
 }
 
 /// The note when the profile picker keeps the default (task #31).
@@ -299,6 +301,21 @@ impl App {
         ));
     }
 
+    /// `m` in Tree/Efforts, `:effort move`: pick an open effort to move `task` into.
+    pub(super) fn open_move_effort_picker(&mut self, task: TaskId) {
+        let current = self
+            .snap
+            .tasks
+            .iter()
+            .find(|t| t.id == task)
+            .map(|t| t.effort);
+        let items = switcher::effort_items(&self.snap, &self.theme, current);
+        self.open_overlay(Overlay::Picker(
+            Picker::new(format!("Move #{} to effort", task.0), items),
+            Purpose::MoveTaskToEffort(task),
+        ));
+    }
+
     /// `y` or Enter on an unfiled finding: pick the task to file it under.
     pub(super) fn open_file_picker(&mut self, item: InboxId) {
         let items = switcher::task_items(&self.snap, &self.theme);
@@ -377,6 +394,18 @@ impl App {
                             self.note = Some(format!("attaching the tangent to #{}", task.0));
                             self.outbox
                                 .push(Command::Tangent(TangentCommand::Attach { tangent, task }));
+                        }
+                        (Purpose::MoveTaskToEffort(id), SwitchKey::Effort(effort)) => {
+                            self.outbox.push(Command::Task(TaskCommand::Move {
+                                id,
+                                effort,
+                                criterion: None,
+                            }));
+                            let name = self.snap.efforts.iter().find(|e| e.id == effort).map_or(
+                                dovetail_api::tracking::effort::UNSORTED_EFFORT_NAME,
+                                |e| e.name.as_str(),
+                            );
+                            self.note = Some(format!("moving #{} to {name}", id.0));
                         }
                         (_, key) => self.choose(key),
                     }
@@ -561,6 +590,9 @@ impl App {
                     self.start_chat(agent);
                     self.chat_view_mut().insert_command(&name);
                 }
+            }
+            SwitchKey::Effort(id) => {
+                self.focused_effort = Some(id);
             }
         }
     }

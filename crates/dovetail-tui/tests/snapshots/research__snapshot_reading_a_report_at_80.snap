@@ -17,18 +17,18 @@ expression: "render(&mut app, 80, 30)"
 │    • Churn is lower on seat plans    │└──────────────────────────────────────┘
 │      [F1, S2].                       │┌ tasks 4 · agents 3 ──────────────────┐
 │                                      ││ ◐ ◆ coordinator              working │
-│    • Flat plans leave money          ││ ▾ Now (2)                            │
-│      behind [3].                     ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│    A long paragraph so that the      ││         ⎇ dovetail/slice-4           │
-│    reading column has something      ││         ✓ write route tests          │
-│    to wrap at narrow widths:         ││         ◐ wire handler to registry   │
-│    pricing research is mostly        ││         ○ update OpenAPI spec ⊘ blo… │
-│    reading, and reading wants        ││       ✓ ◇ rebase                done │
-│    calm lines of text that do not    ││       ◐ ◇ explore c… 12 tools · Grep │
-│    run across a whole wide           ││ ▾ ⚠ #2 get_decision 500 P0           │
-│    terminal.                         ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│                                      ││         ⎇ dovetail/slice-7           │
+│    • Flat plans leave money          ││ ▾ ● business-surface       2 running │
+│      behind [3].                     ││ ▾ ⚠ #2 get_decision 500 P0           │
+│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│    A long paragraph so that the      ││         ⎇ dovetail/slice-7           │
+│    reading column has something      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│    to wrap at narrow widths:         ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│    pricing research is mostly        ││         ⎇ dovetail/slice-4           │
+│    reading, and reading wants        ││         ✓ write route tests          │
+│    calm lines of text that do not    ││         ◐ wire handler to registry   │
+│    run across a whole wide           ││         ○ update OpenAPI spec ⊘ blo… │
+│    terminal.                         ││       ✓ ◇ rebase                done │
+│                                      ││       ◐ ◇ explore c… 12 tools · Grep │
 │ j k scroll · e edit · esc back       ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business                                                      ctx 62%

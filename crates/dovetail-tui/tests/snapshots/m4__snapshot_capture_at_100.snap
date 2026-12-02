@@ -16,17 +16,17 @@ expression: "render(&mut app, 100, 28)"
 │   ─┌ new task ──────────────────────────────────────────────────────────────────────────────┐sm… │
 │    │ › check the eval key flow !p1 @next #1240                                              │────┘
 │   W│ P1 · Next · PR #1240                                                                   │────┐
-│    │ linked to: get_decision 500   Ctrl-l unlink                                            │    │
-│    │ ⏎ save · Tab save and open · esc cancel                                                │231 │
-│   ─└────────────────────────────────────────────────────────────────────────────────────────┘71% │
-│                                                          ││         ⎇ dovetail/slice-4           │
-│   It needs a key. slice-7 can only reach the eval path   ││         ✓ write route tests          │
-│   with FS_EVAL_VIRTUAL_KEY set.▌                         ││         ◐ wire handler to registry   │
-│                                                          ││         ○ update OpenAPI spec ⊘ blo… │
-│   ⠋ Mortising… 0s                                        ││       ✓ ◇ rebase                done │
-│                                                          ││       ◐ ◇ explore c… 12 tools · Grep │
-└──────────────────────────────────────────────────────────┘│ ▾ ⚠ #2 get_decision 500 P0           │
-┌ chat › coordinator ──────────────────────────────────────┐│   ▾ ⚠ ◆ slice-7  manual    needs you │
+│    │ linked to: get_decision 500   Ctrl-l unlink                                            │ing │
+│    │ ⏎ save · Tab save and open · esc cancel                                                │ing │
+│   ─└────────────────────────────────────────────────────────────────────────────────────────┘    │
+│                                                          ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│   It needs a key. slice-7 can only reach the eval path   ││         ⎇ dovetail/slice-7           │
+│   with FS_EVAL_VIRTUAL_KEY set.▌                         ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│                                                          ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│   ⠋ Mortising… 0s                                        ││         ⎇ dovetail/slice-4           │
+│                                                          ││         ✓ write route tests          │
+└──────────────────────────────────────────────────────────┘│         ◐ wire handler to registry   │
+┌ chat › coordinator ──────────────────────────────────────┐│         ○ update OpenAPI spec ⊘ blo… │
 │   › i or ^j to type · ]] [[ turns · zc zo fold entry …   ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
  INSERT   business                                                                          ctx 62%

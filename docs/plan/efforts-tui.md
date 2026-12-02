@@ -2,7 +2,7 @@
 
 Implements **ADR 0035** (`docs/adr/0035-effort-chats-and-tui.md`, D53, 2026-12-02), refining `docs/design-v2.md` §3–§4, ADR 0030 §3, and ADR 0032 §3.
 
-**Status: Draft — waiting for user review and OK before any code changes.**
+**Status: Approved (2026-12-02, D54).**
 
 ## Context & what already exists
 
@@ -46,7 +46,7 @@ No new external dependencies are needed for any stage.
   - `:effort rename <name>` → `EffortCommand::Rename` on selected/focused effort
   - `:effort goal <text>` → `EffortCommand::Update { patch: [EffortChange::QuestionOrGoal(..)] }`
   - `:effort close` / `:effort reopen` → `EffortCommand::Update { patch: [EffortChange::Status(..)] }`
-  - `:effort move` (or `m` on a task in `Tree`/`Efforts`) → picker over open efforts → `Command::Task(TaskCommand::MoveToEffort { .. })` (already supported by `Core::move_task`).
+  - `:effort move` (or `m` on a task in `Tree`/`Efforts`) → picker over open efforts → `Command::Task(TaskCommand::Move { .. })` (already supported by `Core::move_task`).
 
 ### Verification
 - `MockCore` integration tests in `crates/dovetail-tui/tests/`: sidebar shows efforts (focused expanded, others folded), no `Now`/`Next`/`Later` headers, `:effort new` / `:effort close` / task move emit expected `EffortCommand` / `TaskCommand`.
@@ -115,7 +115,7 @@ No new external dependencies are needed for any stage.
   - Register `0024_agent_effort.sql` in `STATE_MIGRATIONS` (`crates/dovetail-core/src/storage/mod.rs`).
   - `storage/sessions.rs`: add `effort_id` to `save_agent` / `load_agents` (populated directly into `Agent::effort_id`) and map `"effort_lead"` ↔ `AgentKind::EffortLead` in `kind_to_text` / `kind_from_text`.
 - **`crates/dovetail-core/src/settings/config.rs` & `sessions/`:**
-  - `SuitesConfig`: add `effort_lead` field (defaulting to `Role::EffortLead.default_suites()`) and handle `Role::EffortLead` in `for_role()`.
+  - `RoleSuites`: add `effort_lead` field (defaulting to `Role::EffortLead.default_suites()`) and handle `Role::EffortLead` in `for_role()`.
   - `sessions/mod.rs`: `Core::role_of` maps `AgentKind::EffortLead => Role::EffortLead`.
   - `sessions/launch/mod.rs`: `EffortLead` launches in `project.coordinator_folder(&self.paths)` with `add_dirs` = all project repos (`--add-dir`), `CliMode::Auto`, and role prompt `effort-lead`.
 - **`crates/dovetail-core/src/agents/effort_lead.rs` (new, wired in `agents/mod.rs` and `engine/mod.rs`):**
@@ -171,27 +171,24 @@ No new external dependencies are needed for any stage.
 
 ---
 
-## Risks and open questions
+## Decisions locked on review (D54, 2026-12-02)
 
-Please confirm these choices before Stage 1 code starts:
-
-1. **Canonical term for `GLOSSARY.md`:** Should the opt-in per-effort session be called **Effort lead** (recommended — distinguishes the agent/role from the conversation, and avoids colliding with `GLOSSARY.md`'s existing "Project chat: _Avoid_: effort chat") or **Effort chat**? `GLOSSARY.md` is untouched until you pick.
-2. **Keybindings (user-facing):** Proposed defaults — adjust any you dislike:
+1. **Canonical term for `GLOSSARY.md`:** **Effort lead** (distinguishes the opt-in agent/role from the conversation, consistent with `GLOSSARY.md`'s **Project chat**).
+2. **Keybindings (user-facing):** Approved defaults:
    - Start effort lead on selected/focused effort: `L` in `Tree` / `Efforts` / `EffortDetail`, plus `:effort chat`.
    - Close effort lead: `dd` on the effort lead row (matching side chats/slices).
    - Create new effort: `A` in `Tree` / `Efforts` (next to `a` for new task), plus `:effort new`.
+   - Move task to another effort: `m` in `Tree` / `Efforts`, plus `:effort move`.
    - Toggle effort-switch strip: `<leader>ew` (`:effort strip`).
    - Toggle project-chat effort filter: `<leader>ef` (`:filter [effort|all]`).
    - Change outgoing effort tag in project coordinator chat: `Ctrl-e` in chat bar (cycles open efforts + untagged).
-3. **Slice report routing when an effort has an active effort lead:** When a slice on effort X calls `coordination_report` and effort X has an active effort lead, should Dovetail:
-   - *(Recommended)* Wake **only the effort lead** with the report, and mirror a collapsed `[effort]` `AgentMessage` line into the project coordinator's conversation *without* waking the project coordinator (avoids duplicate reviews and extra token spend); or
-   - Wake **both** the effort lead and the project coordinator?
-4. **When an effort lead reports back to the project coordinator:** Recommended rule for `config/roles/effort-lead.md` (kept under ~20 lines, Decision 8c): call `coordination_report` only on milestone completion, blockers that need cross-effort help, or when closing out the effort — not on every slice turn. Confirm this matches your expectation.
-5. **`Unsorted` effort behaviour:** Confirm that `Unsorted`:
+3. **Slice report routing when an effort has an active effort lead:** Wake **only the effort lead** with the report, and mirror a collapsed `[effort]` `AgentMessage` line into the project coordinator's conversation *without* waking the project coordinator.
+4. **When an effort lead reports back to the project coordinator:** Call `coordination_report` only on milestone completion, blockers that need cross-effort help, or when closing out the effort — not on every slice turn (`config/roles/effort-lead.md`, under ~20 lines per Decision 8c).
+5. **`Unsorted` effort behaviour:**
    - Cannot have an effort lead (refused in core);
-   - Is hidden in `SideBottom` when it has no open tasks (matching `EffortsTreeBuffer` today);
+   - Hidden in `SideBottom` when it has no open tasks;
    - Stays folded by default unless focused.
-6. **Bucket removal scope:** Stage 1 removes v1 bucket grouping (`Now`/`Next`/`Later`) from `SideBottom` (`TreeBuffer`) and drops `TaskCycleBucket` from the tree keymap, while keeping `tasks.bucket` in `state.db` and `dovetail-api::Task` (additive-only migrations). Confirm you do not want a fallback toggle to the old bucket view.
+6. **Bucket removal scope:** Stage 1 removes v1 bucket grouping (`Now`/`Next`/`Later`/`Done`) from `SideBottom` (`TreeBuffer`) and drops `TaskCycleBucket` from the tree keymap with no fallback toggle, while keeping `tasks.bucket` in `state.db` and `dovetail-api::Task` for storage compatibility.
 
 ### Technical risks
 - **Migration numbering:** `0024_agent_effort.sql` assumes `0023_agent_driver.sql` is still last on `main` when Stage 3 lands; rebase and renumber if another migration merges first (`scripts/check.sh` enforces this).

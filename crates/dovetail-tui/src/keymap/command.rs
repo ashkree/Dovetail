@@ -1,6 +1,7 @@
 //! `:` commands. Each resolves to an [`Action`] plus whatever text followed it.
 
 use dovetail_api::research::ResearchKind;
+use dovetail_api::tracking::effort::{EffortKind, NewEffort};
 use dovetail_api::tracking::task::TaskId;
 
 use crate::keymap::action::Action;
@@ -54,6 +55,13 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("activity", Action::ShowActivity),
     ("messages", Action::ShowMessages),
     ("efforts", Action::ShowEfforts),
+    ("effort new", Action::EffortNew),
+    ("effort rename", Action::EffortRename),
+    ("effort goal", Action::EffortGoal),
+    ("effort close", Action::EffortClose),
+    ("effort reopen", Action::EffortReopen),
+    ("effort move", Action::EffortMoveTask),
+    ("effort focus", Action::EffortFocus),
     ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
     ("worktree-path", Action::CopySliceWorktreePath),
@@ -93,6 +101,26 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
             ("new", Action::NewProject),
             ("dir", Action::SetWorkingDir),
             ("move", Action::MoveRepo),
+        ] {
+            if let Some(rest) = arg.strip_prefix(sub)
+                && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+            {
+                return Ok(Parsed {
+                    action,
+                    arg: rest.trim().to_string(),
+                });
+            }
+        }
+    }
+    if name == "effort" {
+        for (sub, action) in [
+            ("new", Action::EffortNew),
+            ("rename", Action::EffortRename),
+            ("goal", Action::EffortGoal),
+            ("close", Action::EffortClose),
+            ("reopen", Action::EffortReopen),
+            ("move", Action::EffortMoveTask),
+            ("focus", Action::EffortFocus),
         ] {
             if let Some(rest) = arg.strip_prefix(sub)
                 && (rest.is_empty() || rest.starts_with(char::is_whitespace))
@@ -255,6 +283,54 @@ pub fn parse_project_move<'a>(arg: &'a str, repos: &[&str]) -> Option<ProjectMov
     })
 }
 
+/// Parses an effort kind word (`feature`, `fix`, `cleanup`, `research`, `experiment`).
+pub fn parse_effort_kind(word: &str) -> Option<EffortKind> {
+    match word.to_ascii_lowercase().as_str() {
+        "feature" => Some(EffortKind::Feature),
+        "fix" => Some(EffortKind::Fix),
+        "cleanup" => Some(EffortKind::Cleanup),
+        "research" => Some(EffortKind::Research),
+        "experiment" => Some(EffortKind::Experiment),
+        _ => None,
+    }
+}
+
+/// Parses `:effort new <name> [--kind <kind>] [goal]`.
+pub fn parse_effort_new(arg: &str) -> Result<NewEffort, &'static str> {
+    let mut tokens = arg.split_whitespace();
+    let mut name: Option<String> = None;
+    let mut kind: Option<EffortKind> = None;
+    let mut goal_words = Vec::new();
+    while let Some(token) = tokens.next() {
+        if token == "--kind" {
+            let Some(val) = tokens.next() else {
+                return Err(
+                    "missing value for --kind (expected feature, fix, cleanup, research, or experiment)",
+                );
+            };
+            kind = Some(parse_effort_kind(val).ok_or(
+                "unknown effort kind (expected feature, fix, cleanup, research, or experiment)",
+            )?);
+        } else if let Some(val) = token.strip_prefix("--kind=") {
+            kind = Some(parse_effort_kind(val).ok_or(
+                "unknown effort kind (expected feature, fix, cleanup, research, or experiment)",
+            )?);
+        } else if name.is_none() {
+            name = Some(token.to_string());
+        } else {
+            goal_words.push(token);
+        }
+    }
+    let Some(name) = name else {
+        return Err("usage: :effort new <name> [--kind <kind>] [goal]");
+    };
+    Ok(NewEffort {
+        name,
+        kind: kind.unwrap_or(EffortKind::Feature),
+        question_or_goal: goal_words.join(" "),
+    })
+}
+
 /// Parses `:project new <name> --research`; returns `Some(name)` when `--research` and a
 /// non-empty name are present.
 pub fn parse_new_research_project(arg: &str) -> Option<String> {
@@ -394,6 +470,71 @@ mod tests {
         assert_eq!(
             parse("q now please").map(|p| p.arg),
             Ok("now please".into())
+        );
+    }
+
+    #[test]
+    fn effort_subcommands_parse_their_arguments() {
+        let new = parse("effort new auth --kind fix Fix login bug").unwrap();
+        assert_eq!(new.action, Action::EffortNew);
+        assert_eq!(
+            parse_effort_new(&new.arg),
+            Ok(NewEffort {
+                name: "auth".into(),
+                kind: EffortKind::Fix,
+                question_or_goal: "Fix login bug".into(),
+            })
+        );
+        assert_eq!(
+            parse_effort_new("evals --kind=research Which key flow?"),
+            Ok(NewEffort {
+                name: "evals".into(),
+                kind: EffortKind::Research,
+                question_or_goal: "Which key flow?".into(),
+            })
+        );
+        assert_eq!(
+            parse_effort_new("plain-effort"),
+            Ok(NewEffort {
+                name: "plain-effort".into(),
+                kind: EffortKind::Feature,
+                question_or_goal: String::new(),
+            })
+        );
+        assert!(parse_effort_new("").is_err());
+        assert!(parse_effort_new("auth --kind bogus").is_err());
+        assert_eq!(
+            parse("effort rename new-name"),
+            Ok(Parsed {
+                action: Action::EffortRename,
+                arg: "new-name".into(),
+            })
+        );
+        assert_eq!(
+            parse("effort goal Ship v2"),
+            Ok(Parsed {
+                action: Action::EffortGoal,
+                arg: "Ship v2".into(),
+            })
+        );
+        assert_eq!(
+            parse("effort close").map(|p| p.action),
+            Ok(Action::EffortClose)
+        );
+        assert_eq!(
+            parse("effort reopen").map(|p| p.action),
+            Ok(Action::EffortReopen)
+        );
+        assert_eq!(
+            parse("effort move").map(|p| p.action),
+            Ok(Action::EffortMoveTask)
+        );
+        assert_eq!(
+            parse("effort focus auth"),
+            Ok(Parsed {
+                action: Action::EffortFocus,
+                arg: "auth".into(),
+            })
         );
     }
 }

@@ -18,19 +18,19 @@ expression: wide
 │   Told slice-4 to stay out of src/decision.rs until slice-7 hands it back.                                               │└──────────────────────────────────────────────────────────────────────────┘
 │                                                                                                                          │┌ tasks 4 · agents 3 ──────────────────────────────────────────────────────┐
 │                                                                                                                          ││ ◐ ◆ coordinator                                                  working │
-│   ── You · 10:14 ─────────────────────────────────────────────────────────────────────────────────────────────────────   ││ ▾ Now (2)                                                                │
+│   ── You · 10:14 ─────────────────────────────────────────────────────────────────────────────────────────────────────   ││ ▾ ● business-surface                                           2 running │
+│                                                                                                                          ││ ▾ ⚠ #2 get_decision 500 P0                                               │
+│   What's blocking slice-7?                                                                                               ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
+│                                                                                                                          ││         ⎇ dovetail/slice-7                                               │
 │                                                                                                                          ││ ▾ ⚠ #1 business surface P1                                      PR #1231 │
-│   What's blocking slice-7?                                                                                               ││   ▾ ◐ ◆ slice-4  edits   rebasing the business su… ⠋ Dovetailing… 0s 71% │
+│   ── coordinator · 10:14 ◐ ───────────────────────────────────────────────────────────────────────────────────────────   ││   ▾ ◐ ◆ slice-4  edits   rebasing the business su… ⠋ Dovetailing… 0s 71% │
 │                                                                                                                          ││         ⎇ dovetail/slice-4                                               │
-│                                                                                                                          ││         ✓ write route tests                                              │
-│   ── coordinator · 10:14 ◐ ───────────────────────────────────────────────────────────────────────────────────────────   ││         ◐ wire handler to registry                                       │
-│                                                                                                                          ││         ○ update OpenAPI spec ⊘ blocked                                  │
-│   It needs a key. slice-7 can only reach the eval path with FS_EVAL_VIRTUAL_KEY set.▌                                    ││       ✓ ◇ rebase                                                    done │
-│                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
-│   ⠋ Mortising… 0s                                                                                                        ││ ▾ ⚠ #2 get_decision 500 P0                                               │
-│                                                                                                                          ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│         ⎇ dovetail/slice-7                                               │
-┌ chat › coordinator ──────────────────────────────────────────────────────────────────────────────────────────────────────┐│ ▾ Next (1)                                                               │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn                                                        ││ ⏎ open · o fold · s status · b bucket · p P-level · dd archive           │
+│   It needs a key. slice-7 can only reach the eval path with FS_EVAL_VIRTUAL_KEY set.▌                                    ││         ✓ write route tests                                              │
+│                                                                                                                          ││         ◐ wire handler to registry                                       │
+│   ⠋ Mortising… 0s                                                                                                        ││         ○ update OpenAPI spec ⊘ blocked                                  │
+│                                                                                                                          ││       ✓ ◇ rebase                                                    done │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│       ◐ ◇ explore callers                                12 tools · Grep │
+┌ chat › coordinator ──────────────────────────────────────────────────────────────────────────────────────────────────────┐│   ○ #3 idea: eval key flow P2                                            │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn                                                        ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business                                                                                                                                                                              ctx 62%

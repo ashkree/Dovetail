@@ -1,5 +1,5 @@
-//! The task tree: project tasks grouped by bucket, each with its agents, their branch and
-//! their to-do items.
+//! The sidebar task tree: project-level agents pinned at the top, followed by efforts with
+//! their tasks, agents, branches and to-do items.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,8 +9,8 @@ use dovetail_api::{
         Agent, AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock,
         TodoStatus,
     },
-    tracking::effort::EffortId,
-    tracking::task::{Bucket, PLevel, Task, TaskChange, TaskCommand, TaskId, TaskStatus},
+    tracking::effort::{CriterionState, EffortId, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME},
+    tracking::task::{PLevel, Task, TaskChange, TaskCommand, TaskId, TaskStatus},
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -20,9 +20,10 @@ use ratatui::widgets::Paragraph;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::super::{
-    Buffer, Effect, InputTarget, ViewCx, footer, next_bucket, next_p_level, next_status, pane,
-    pick_right, scroll_to, spans_width, spread_fit, status_glyph, status_word, step, title,
+    Buffer, Effect, InputTarget, ViewCx, footer, next_p_level, next_status, pane, pick_right,
+    scroll_to, spans_width, spread_fit, status_glyph, status_word, step, title,
 };
+use super::efforts::{EffortGroup, default_focused_effort, effort_groups, running_slices};
 use crate::chrome::activity;
 use crate::chrome::usage;
 use crate::fmt;
@@ -31,43 +32,10 @@ use crate::layout::region::BufferKind;
 use crate::render::working;
 use crate::theme::Theme;
 
-/// The groups the tree sorts tasks into.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Group {
-    /// No bucket yet; hidden when empty.
-    Unsorted,
-    /// Doing it now.
-    Now,
-    /// Up next.
-    Next,
-    /// Some time later.
-    Later,
-    /// Marked done.
-    Done,
-}
-
-impl Group {
-    fn label(self) -> &'static str {
-        match self {
-            Group::Unsorted => "Unsorted",
-            Group::Now => "Now",
-            Group::Next => "Next",
-            Group::Later => "Later",
-            Group::Done => "Done",
-        }
-    }
-
-    fn expanded_by_default(self) -> bool {
-        !matches!(self, Group::Later | Group::Done)
-    }
-}
-
 /// Identifies a tree row across rebuilds, so a live update never moves the cursor.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RowKey {
-    /// A bucket header (the side column's tree).
-    Group(Group),
-    /// An effort (the efforts tree).
+    /// An effort.
     Effort(EffortId),
     /// The blank row above an effort (the efforts tree); the cursor never rests on it.
     Gap(EffortId),
@@ -171,6 +139,11 @@ impl TreeView {
         self.folds.insert(rows[i].key.clone(), open);
     }
 
+    /// Removes any manual fold override for `key`, returning it to its default fold state.
+    pub(super) fn clear_fold(&mut self, key: &RowKey) {
+        self.folds.remove(key);
+    }
+
     fn move_selection(
         &mut self,
         rows: &[Row],
@@ -220,16 +193,20 @@ impl TreeView {
         self.selected = Some(rows[index].key.clone());
         self.last_index = index;
         if let RowKey::Task(id) = rows[index].key
-            && cx
-                .snap
-                .tasks
-                .iter()
-                .any(|t| t.id == id && t.coordinator_created)
+            && let Some(task) = cx.snap.tasks.iter().find(|t| t.id == id)
         {
-            effects.push(Effect::Command(Command::Task(TaskCommand::Update {
-                id,
-                patch: vec![TaskChange::Seen],
-            })));
+            let effort = if cx.snap.efforts.iter().any(|e| e.id == task.effort) {
+                task.effort
+            } else {
+                UNSORTED_EFFORT
+            };
+            effects.push(Effect::FocusEffort(effort));
+            if task.coordinator_created {
+                effects.push(Effect::Command(Command::Task(TaskCommand::Update {
+                    id,
+                    patch: vec![TaskChange::Seen],
+                })));
+            }
         }
     }
 
@@ -304,6 +281,26 @@ impl TreeView {
         }
     }
 
+    /// The effort the cursor is on or under.
+    pub(super) fn selected_effort(&self, rows: &[Row], snap: &Snapshot) -> Option<EffortId> {
+        let effort_of = |task_id: TaskId| {
+            let task = snap.tasks.iter().find(|t| t.id == task_id)?;
+            Some(if snap.efforts.iter().any(|e| e.id == task.effort) {
+                task.effort
+            } else {
+                UNSORTED_EFFORT
+            })
+        };
+        match self.selected_key(rows)? {
+            RowKey::Effort(id) | RowKey::Gap(id) => Some(id),
+            RowKey::Task(id) => effort_of(id),
+            RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
+                let task = snap.agents.iter().find(|a| a.id == id)?.task?;
+                effort_of(task)
+            }
+        }
+    }
+
     /// The task the cursor is on or under.
     pub(super) fn selected_task(&self, rows: &[Row], snap: &Snapshot) -> Option<TaskId> {
         match self.selected_key(rows)? {
@@ -311,7 +308,7 @@ impl TreeView {
             RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
                 snap.agents.iter().find(|a| a.id == id)?.task
             }
-            RowKey::Group(_) | RowKey::Effort(_) | RowKey::Gap(_) => None,
+            RowKey::Effort(_) | RowKey::Gap(_) => None,
         }
     }
 
@@ -370,7 +367,8 @@ impl TreeView {
                 match &rows[i].key {
                     RowKey::Agent(id) => effects.push(Effect::OpenAgent(id.clone())),
                     RowKey::Task(id) => effects.push(Effect::OpenTask(*id)),
-                    RowKey::Group(_) | RowKey::Effort(_) => {
+                    RowKey::Effort(id) => {
+                        effects.push(Effect::FocusEffort(*id));
                         if let Some(open) = rows[i].fold {
                             self.set_fold(rows, i, !open);
                         }
@@ -391,9 +389,6 @@ impl TreeView {
             }),
             Action::TaskCycleStatus => on_task(effects, &|t| {
                 update(t.id, TaskChange::Status(next_status(t.status)))
-            }),
-            Action::TaskCycleBucket => on_task(effects, &|t| {
-                update(t.id, TaskChange::Bucket(next_bucket(t.bucket)))
             }),
             Action::TaskCyclePLevel => on_task(effects, &|t| {
                 update(t.id, TaskChange::PLevel(next_p_level(t.p_level)))
@@ -589,6 +584,11 @@ impl TreeBuffer {
         self.view.selected_agent(&self.rows(cx))
     }
 
+    /// The effort the cursor is on or under.
+    pub fn selected_effort(&self, cx: &ViewCx) -> Option<EffortId> {
+        self.view.selected_effort(&self.rows(cx), cx.snap)
+    }
+
     /// The task the cursor is on or under.
     pub fn selected_task(&self, cx: &ViewCx) -> Option<TaskId> {
         self.view.selected_task(&self.rows(cx), cx.snap)
@@ -596,7 +596,6 @@ impl TreeBuffer {
 
     fn rows(&self, cx: &ViewCx) -> Vec<Row> {
         let snap = cx.snap;
-        let theme = cx.theme;
         let mut rows = Vec::new();
         let waiting = agents_waiting(snap);
 
@@ -610,52 +609,33 @@ impl TreeBuffer {
                 .agent_rows(cx, agent, 0, Detail::Compact, &mut rows);
         }
 
-        for group in [
-            Group::Unsorted,
-            Group::Now,
-            Group::Next,
-            Group::Later,
-            Group::Done,
-        ] {
-            let tasks = tasks_in(snap, group);
-            if tasks.is_empty() && matches!(group, Group::Unsorted | Group::Done) {
+        let active_effort = cx.focused_effort.or_else(|| default_focused_effort(snap));
+
+        for group in effort_groups(snap) {
+            // D54: hide Unsorted in SideBottom when it has no open tasks.
+            if group.id == UNSORTED_EFFORT && !group.has_open_tasks() {
                 continue;
             }
-            let key = RowKey::Group(group);
-            let open = self.view.is_expanded(&key, group.expanded_by_default());
-            rows.push(Row {
-                fold: Some(open),
-                ..Row::plain(
-                    key,
-                    0,
-                    vec![Span::styled(
-                        format!("{} ({})", group.label(), tasks.len()),
-                        theme.dim().add_modifier(Modifier::BOLD),
-                    )],
-                )
-            });
+            let key = RowKey::Effort(group.id);
+            let is_focused = active_effort == Some(group.id);
+            let open = self.view.is_expanded(&key, is_focused);
+            rows.push(compact_effort_row(cx, &group, open, is_focused));
             if !open {
                 continue;
             }
-            for task in tasks {
-                self.task_rows(cx, task, group, &waiting, &mut rows);
+            for task in &group.tasks {
+                self.task_rows(cx, task, &waiting, &mut rows);
             }
         }
         rows
     }
 
-    fn task_rows(
-        &self,
-        cx: &ViewCx,
-        task: &Task,
-        group: Group,
-        waiting: &HashSet<TaskId>,
-        rows: &mut Vec<Row>,
-    ) {
+    fn task_rows(&self, cx: &ViewCx, task: &Task, waiting: &HashSet<TaskId>, rows: &mut Vec<Row>) {
         let theme = cx.theme;
         let key = RowKey::Task(task.id);
         let open = self.view.is_expanded(&key, true);
-        let (glyph, color) = task_glyph(task, waiting.contains(&task.id), theme);
+        let done = task.status == TaskStatus::Done;
+        let (glyph, color) = task_glyph(task, !done && waiting.contains(&task.id), theme);
         let mut left = vec![
             Span::styled(glyph, theme.fg(color)),
             Span::raw(" "),
@@ -664,9 +644,6 @@ impl TreeBuffer {
         ];
         if let Some(p) = task.p_level {
             left.push(Span::styled(format!(" {}", p_label(p)), theme.dim()));
-            if mismatch(p, task.bucket) {
-                left.push(Span::styled(" ≠", theme.fg(theme.needs_you)));
-            }
         }
         if task.coordinator_created {
             left.push(Span::styled(" ✦", theme.accent()));
@@ -684,17 +661,110 @@ impl TreeBuffer {
             .pr
             .map(|pr| vec![vec![Span::styled(format!("PR #{pr}"), theme.dim())]])
             .unwrap_or_default();
-        let sessions = task_sessions(cx.snap, task.id);
+        let sessions = if done {
+            Vec::new()
+        } else {
+            task_sessions(cx.snap, task.id)
+        };
         rows.push(Row {
             fold: (!sessions.is_empty()).then_some(open),
             right,
             ..Row::plain(key, 1, left)
         });
-        if open && group != Group::Done {
+        if open {
             for agent in sessions {
                 self.view.agent_rows(cx, agent, 2, Detail::Compact, rows);
             }
         }
+    }
+}
+
+/// A compact effort header row for the sidebar tree: accent marker when focused, effort name,
+/// short criteria count (`2/4`) or task count for Unsorted, and running slice indicator when > 0.
+fn compact_effort_row(cx: &ViewCx, group: &EffortGroup, open: bool, focused: bool) -> Row {
+    let theme = cx.theme;
+    let closed = group.closed();
+    let mut left = Vec::new();
+    if focused {
+        left.push(Span::styled("● ", theme.accent()));
+    }
+    let name = match group.effort.filter(|_| group.id != UNSORTED_EFFORT) {
+        Some(effort) => effort.name.clone(),
+        None => UNSORTED_EFFORT_NAME.to_owned(),
+    };
+    let name_style = if focused {
+        theme.accent()
+    } else if closed || group.id == UNSORTED_EFFORT {
+        theme.dim().add_modifier(Modifier::BOLD)
+    } else {
+        theme.body().add_modifier(Modifier::BOLD)
+    };
+    left.push(Span::styled(name, name_style));
+
+    let running = running_slices(cx.snap, &group.tasks);
+    let running_full = (running > 0)
+        .then(|| Span::styled(format!(" · {running} running"), theme.fg(theme.working)));
+    let running_short =
+        (running > 0).then(|| Span::styled(format!(" ◐{running}"), theme.fg(theme.working)));
+
+    let right = if group.id == UNSORTED_EFFORT {
+        let n = group.tasks.len();
+        let full_count = Span::styled(
+            format!("{n} task{}", if n == 1 { "" } else { "s" }),
+            theme.dim(),
+        );
+        let short_count = Span::styled(format!("{n}"), theme.dim());
+        let mut versions = Vec::new();
+        let mut v0 = vec![full_count.clone()];
+        v0.extend(running_full.clone());
+        versions.push(v0);
+        if let Some(rs) = &running_short {
+            versions.push(vec![short_count.clone(), rs.clone()]);
+        }
+        versions.push(vec![short_count]);
+        versions
+    } else {
+        let criteria = group.effort.map_or(&[][..], |e| &e.criteria[..]);
+        let met = criteria
+            .iter()
+            .filter(|c| c.state == CriterionState::Met)
+            .count();
+        let total = criteria.len();
+        let criteria_span = (total > 0).then(|| {
+            let style = if met == total {
+                theme.fg(theme.ok)
+            } else {
+                theme.dim()
+            };
+            Span::styled(format!("{met}/{total}"), style)
+        });
+        let mut versions = Vec::new();
+        if let Some(c) = &criteria_span {
+            if let Some(rf) = &running_full {
+                versions.push(vec![c.clone(), rf.clone()]);
+            }
+            if let Some(rs) = &running_short {
+                versions.push(vec![c.clone(), rs.clone()]);
+            }
+            versions.push(vec![c.clone()]);
+        } else if running > 0 {
+            versions.push(vec![Span::styled(
+                format!("{running} running"),
+                theme.fg(theme.working),
+            )]);
+            versions.push(vec![Span::styled(
+                format!("◐{running}"),
+                theme.fg(theme.working),
+            )]);
+        }
+        versions
+    };
+
+    let fold = (!group.tasks.is_empty()).then_some(open);
+    Row {
+        fold,
+        right,
+        ..Row::plain(RowKey::Effort(group.id), 0, left)
     }
 }
 
@@ -755,38 +825,6 @@ pub(crate) fn agents_waiting(snap: &Snapshot) -> HashSet<TaskId> {
         .iter()
         .filter_map(|item| snap.agents.iter().find(|a| a.id == item.agent)?.task)
         .collect()
-}
-
-/// Tasks of a group in display order. Now keeps the user's own order; the other buckets sort
-/// by P-level, most important first, then by order.
-fn tasks_in(snap: &Snapshot, group: Group) -> Vec<&Task> {
-    let mut tasks: Vec<&Task> = snap
-        .tasks
-        .iter()
-        .filter(|t| match (group, t.status) {
-            (_, TaskStatus::Archived) => false,
-            (Group::Done, status) => status == TaskStatus::Done,
-            (_, TaskStatus::Done) => false,
-            (Group::Unsorted, _) => t.bucket.is_none(),
-            (Group::Now, _) => t.bucket == Some(Bucket::Now),
-            (Group::Next, _) => t.bucket == Some(Bucket::Next),
-            (Group::Later, _) => t.bucket == Some(Bucket::Later),
-        })
-        .collect();
-    if group == Group::Now {
-        tasks.sort_by_key(|t| (t.order, t.id));
-    } else {
-        tasks.sort_by_key(|t| (t.p_level.is_none(), t.p_level, t.order, t.id));
-    }
-    tasks
-}
-
-/// A P0 left for later, or a P3 in Now, deserves a second look.
-fn mismatch(p: PLevel, bucket: Option<Bucket>) -> bool {
-    matches!(
-        (p, bucket),
-        (PLevel::P0, Some(Bucket::Later)) | (PLevel::P3, Some(Bucket::Now))
-    )
 }
 
 /// `P0` to `P3`.
@@ -1059,8 +1097,8 @@ impl Buffer for TreeBuffer {
             frame,
             inner,
             &[
-                "⏎ open · o fold · s status · b bucket · p P-level · dd archive",
-                "⏎ open · o fold · s b p cycle · dd archive",
+                "⏎ open · o fold · s status · p P-level · m move · A effort · dd archive",
+                "⏎ open · o fold · s p m A · dd archive",
                 "⏎ open · o fold · dd archive",
             ],
             cx.theme,
@@ -1069,31 +1107,24 @@ impl Buffer for TreeBuffer {
 
     fn on_action(&mut self, action: Action, cx: &ViewCx, effects: &mut Vec<Effect>) -> bool {
         let rows = self.rows(cx);
-        if self.view.on_action(&rows, action, cx, effects) {
+        if action == Action::TreeOpen
+            && let Some(i) = self.view.resolve(&rows)
+            && let RowKey::Effort(id) = rows[i].key
+        {
+            effects.push(Effect::FocusEffort(id));
+            let active = cx
+                .focused_effort
+                .or_else(|| default_focused_effort(cx.snap));
+            if active == Some(id) {
+                if let Some(open) = rows[i].fold {
+                    self.view.set_fold(&rows, i, !open);
+                }
+            } else {
+                self.view.clear_fold(&rows[i].key);
+            }
             return true;
         }
-        match action {
-            Action::TreeMoveDown | Action::TreeMoveUp => {
-                let delta = if action == Action::TreeMoveDown {
-                    1
-                } else {
-                    -1
-                };
-                let task = self
-                    .view
-                    .selected_task(&rows, cx.snap)
-                    .and_then(|id| cx.snap.tasks.iter().find(|t| t.id == id));
-                effects.push(match task {
-                    Some(t) if t.bucket == Some(Bucket::Now) => {
-                        Effect::Command(Command::Task(TaskCommand::Reorder { id: t.id, delta }))
-                    }
-                    Some(_) => Effect::Note("J and K reorder tasks within Now".into()),
-                    None => Effect::Note("select a task first".into()),
-                });
-            }
-            _ => return false,
-        }
-        true
+        self.view.on_action(&rows, action, cx, effects)
     }
 
     fn search_rows(&self, cx: &ViewCx) -> Vec<String> {

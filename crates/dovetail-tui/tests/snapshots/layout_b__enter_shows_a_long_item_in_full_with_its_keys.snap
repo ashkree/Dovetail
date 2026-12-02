@@ -18,7 +18,10 @@ expression: screen
 │ I'd go with /v2 and add the redirect in the same PR.                    │└───────────────────────────────────────────┘
 │                                                                         │┌ tasks 4 · agents 3 ───────────────────────┐
 │                                                                         ││ ◐ ◆ coordinator                   working │
-│                                                                         ││ ▾ Now (2)                                 │
+│                                                                         ││ ▾ ● business-surface            2 running │
+│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
+│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
+│                                                                         ││         ⎇ dovetail/slice-7                │
 │                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
 │                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
 │                                                                         ││         ⎇ dovetail/slice-4                │
@@ -27,10 +30,7 @@ expression: screen
 │                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
 │                                                                         ││       ✓ ◇ rebase                     done │
 │                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│                                                                         ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ Next (1)                                │
-│ r reply · ⏎ open agent · esc back                                       ││ ⏎ open · o fold · dd archive              │
+│                                                                         ││   ○ #3 idea: eval key flow P2             │
+│ r reply · ⏎ open agent · esc back                                       ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business                                                                                              ctx 62%

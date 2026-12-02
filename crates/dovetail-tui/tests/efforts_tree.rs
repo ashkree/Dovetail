@@ -10,8 +10,8 @@ use dovetail_api::{
     app::AppCommand,
     research::{ResearchSummary, RoundSummary},
     tracking::effort::{
-        Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus,
-        UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
+        Criterion, CriterionId, CriterionState, Effort, EffortChange, EffortCommand, EffortId,
+        EffortKind, EffortStatus, NewEffort, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
     },
     tracking::project::{RepoId, RepoSummary},
     tracking::task::{TaskChange, TaskCommand, TaskId, TaskStatus},
@@ -513,4 +513,160 @@ fn snapshot_efforts_tree_at_120() {
 fn snapshot_efforts_tree_at_200() {
     let mut app = efforts();
     insta::assert_snapshot!(render(&mut app, 200, 34));
+}
+
+// --- Stage 1: sidebar effort tree & in-TUI effort management ---
+
+#[test]
+fn sidebar_expands_focused_effort_and_folds_others_with_no_v1_buckets() {
+    let mut app = app_with(efforts_world());
+    assert_eq!(app.focused_effort(), Some(BUSINESS));
+    let screen = render(&mut app, 120, 40);
+    for old_bucket in ["Now (", "Next (", "Later (", "Done ("] {
+        assert!(
+            !screen.contains(old_bucket),
+            "v1 bucket {old_bucket:?} must not appear in sidebar: {screen}"
+        );
+    }
+    // Focused effort is expanded with its accent marker, criteria count, and tasks.
+    assert!(screen.contains("● business-surface"), "{screen}");
+    assert!(screen.contains("1/3"), "{screen}");
+    assert!(screen.contains("business surface"), "{screen}");
+    // Other efforts (open, closed, and Unsorted) are folded by default.
+    assert!(screen.contains("▸ eval-keys"), "{screen}");
+    assert!(!screen.contains("idea: eval key flow"), "{screen}");
+    assert!(screen.contains("▸ legacy-api"), "{screen}");
+    assert!(!screen.contains("release notes"), "{screen}");
+    assert!(screen.contains("▸ unsorted"), "{screen}");
+    assert!(!screen.contains("docs sweep"), "{screen}");
+}
+
+#[test]
+fn sidebar_hides_unsorted_when_it_has_no_open_tasks() {
+    let mut snap = efforts_world();
+    // Move open task #4 out of Unsorted; leave no open tasks in Unsorted.
+    snap.tasks
+        .iter_mut()
+        .find(|t| t.id == TaskId(4))
+        .expect("task 4")
+        .effort = EVAL_KEYS;
+    let mut app = app_with(snap);
+    let screen = render(&mut app, 120, 40);
+    assert!(
+        !screen.contains("unsorted"),
+        "Unsorted with no open tasks should be hidden: {screen}"
+    );
+}
+
+#[test]
+fn enter_on_a_folded_effort_in_sidebar_focuses_and_expands_it() {
+    let mut app = app_with(efforts_world());
+    assert_eq!(app.focused_effort(), Some(BUSINESS));
+    // Focus SideBottom tree.
+    press(&mut app, "lj");
+    select(&mut app, "eval-keys");
+    assert_eq!(app.selected_effort(), Some(EVAL_KEYS));
+    app.on_key(enter(), 10);
+    assert_eq!(app.focused_effort(), Some(EVAL_KEYS));
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains("● eval-keys"), "{screen}");
+    assert!(screen.contains("idea: eval key flow"), "{screen}");
+    // Previously focused effort folds back automatically.
+    assert!(screen.contains("▸ business-surface"), "{screen}");
+    assert!(!screen.contains("get_decision 500"), "{screen}");
+}
+
+#[test]
+fn capital_a_and_colon_effort_commands_emit_effort_commands() {
+    let mut app = app_with(efforts_world());
+    // Focus SideBottom tree and press `A`: opens command line prefilled with `effort new `.
+    press(&mut app, "lj");
+    type_keys(&mut app, "A");
+    type_keys(&mut app, "auth --kind fix Fix login");
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Create(NewEffort {
+            name: "auth".into(),
+            kind: EffortKind::Fix,
+            question_or_goal: "Fix login".into(),
+        }))]
+    );
+
+    // Select business-surface and test rename, goal, close, reopen.
+    select(&mut app, "business-surface");
+    type_keys(&mut app, ":effort rename core-surface");
+    app.on_key(enter(), 200);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Rename {
+            id: BUSINESS,
+            name: "core-surface".into(),
+        })]
+    );
+
+    type_keys(&mut app, ":effort goal New goal");
+    app.on_key(enter(), 300);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::QuestionOrGoal("New goal".into())],
+        })]
+    );
+
+    type_keys(&mut app, ":effort close");
+    app.on_key(enter(), 400);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::Status(EffortStatus::Closed)],
+        })]
+    );
+
+    type_keys(&mut app, ":effort reopen");
+    app.on_key(enter(), 500);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::Status(EffortStatus::Open)],
+        })]
+    );
+}
+
+#[test]
+fn m_on_a_task_opens_effort_picker_and_emits_task_move() {
+    let mut app = app_with(efforts_world());
+    press(&mut app, "lj");
+    select(&mut app, "business surface");
+    type_keys(&mut app, "m");
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains("Move #1 to effort"), "{screen}");
+    assert!(screen.contains("eval-keys"), "{screen}");
+    // Closed efforts are not offered.
+    assert!(!screen.contains("legacy-api"), "{screen}");
+    type_keys(&mut app, "eval");
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Task(TaskCommand::Move {
+            id: TaskId(1),
+            effort: EVAL_KEYS,
+            criterion: None,
+        })]
+    );
+}
+
+#[test]
+fn mock_core_sidebar_starts_with_focused_effort_expanded() {
+    let core = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+    let mut app = app_with(core.state().clone());
+    assert!(app.focused_effort().is_some());
+    let screen = render(&mut app, 120, 40);
+    for old_bucket in ["Now (", "Next (", "Later (", "Done ("] {
+        assert!(!screen.contains(old_bucket), "{screen}");
+    }
+    assert!(screen.contains("● "), "{screen}");
 }

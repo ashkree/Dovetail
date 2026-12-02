@@ -98,11 +98,17 @@ fn leader_question_mark_toggles_the_panel_in_place_of_the_tree() {
     assert!(screen.contains("┌ coordinator "), "{screen}");
     assert!(screen.contains("┌ inbox "), "{screen}");
     assert!(screen.contains("┌ side-1 "), "{screen}");
-    assert!(!screen.contains("Now (2)"), "the tree gives way: {screen}");
+    assert!(
+        !screen.contains("business-surface"),
+        "the tree gives way: {screen}"
+    );
     press(&mut app, " ?");
     assert!(!app.side_panel_open());
     let screen = render(&mut app, 120, 34);
-    assert!(screen.contains("Now (2)"), "the tree is back: {screen}");
+    assert!(
+        screen.contains("business-surface"),
+        "the tree is back: {screen}"
+    );
     assert!(!screen.contains("┌ side-1 "), "{screen}");
 }
 

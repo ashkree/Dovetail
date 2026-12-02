@@ -6,6 +6,9 @@ use dovetail_api::{
     agents::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock},
     app::AppCommand,
     research::ResearchCommand,
+    tracking::effort::{
+        EffortChange, EffortCommand, EffortId, EffortStatus, UNSORTED_EFFORT, effort_name,
+    },
     tracking::task::TaskId,
 };
 
@@ -163,12 +166,40 @@ impl App {
         }
     }
 
+    /// The effort currently selected in the focused tree, or the focused task's effort,
+    /// falling back to the app's [`focused_effort`](Self::focused_effort).
+    pub fn selected_effort(&self) -> Option<EffortId> {
+        let from_focus = match self.regions.focused_buffer() {
+            BufferKind::Tree => self.buffers.tree.selected_effort(&cx!(self)),
+            BufferKind::Efforts => self.buffers.efforts.selected_effort(&cx!(self)),
+            _ => self
+                .focused_task()
+                .and_then(|id| self.snap.tasks.iter().find(|t| t.id == id))
+                .map(|t| {
+                    if self.snap.efforts.iter().any(|e| e.id == t.effort) {
+                        t.effort
+                    } else {
+                        UNSORTED_EFFORT
+                    }
+                }),
+        };
+        from_focus.or(self.focused_effort)
+    }
+
     /// Shows a task's detail in the main region.
     /// `from_efforts`: opened from the efforts tree, so `Esc` goes back to it. Every other way in
     /// (the side column's tree, picker, quick capture) goes back to the conversation.
     pub(super) fn open_task(&mut self, id: TaskId, from_efforts: bool) {
         if self.reading_mode() {
             self.leave_reading_mode();
+        }
+        if let Some(task) = self.snap.tasks.iter().find(|t| t.id == id) {
+            let effort = if self.snap.efforts.iter().any(|e| e.id == task.effort) {
+                task.effort
+            } else {
+                UNSORTED_EFFORT
+            };
+            self.focused_effort = Some(effort);
         }
         self.detail_from_efforts = from_efforts;
         self.buffers.task_detail.show(id);
@@ -298,7 +329,105 @@ impl App {
                 Some(task) => self.log_decision(task, arg.to_string()),
                 None => self.note = Some("no task in focus to decide on".into()),
             },
+            Action::EffortNew => match command::parse_effort_new(arg) {
+                Ok(new) => {
+                    self.outbox
+                        .push(Command::Effort(EffortCommand::Create(new)));
+                }
+                Err(msg) => self.note = Some(msg.into()),
+            },
+            Action::EffortRename => self.effort_rename(arg),
+            Action::EffortGoal => self.effort_goal(arg),
+            Action::EffortClose => self.effort_set_status(EffortStatus::Closed),
+            Action::EffortReopen => self.effort_set_status(EffortStatus::Open),
+            Action::EffortMoveTask => self.effort_move_task(),
+            Action::EffortFocus => self.effort_focus(arg),
             other => self.run(other),
+        }
+    }
+
+    fn effort_rename(&mut self, arg: &str) {
+        if arg.is_empty() {
+            self.note = Some("usage: :effort rename <name>".into());
+            return;
+        }
+        let Some(id) = self.selected_effort() else {
+            self.note = Some("no effort selected".into());
+            return;
+        };
+        if id == UNSORTED_EFFORT {
+            self.note = Some("Unsorted cannot be renamed".into());
+            return;
+        }
+        self.outbox.push(Command::Effort(EffortCommand::Rename {
+            id,
+            name: arg.to_string(),
+        }));
+    }
+
+    fn effort_goal(&mut self, arg: &str) {
+        if arg.is_empty() {
+            self.note = Some("usage: :effort goal <text>".into());
+            return;
+        }
+        let Some(id) = self.selected_effort() else {
+            self.note = Some("no effort selected".into());
+            return;
+        };
+        if id == UNSORTED_EFFORT {
+            self.note = Some("Unsorted has no editable goal".into());
+            return;
+        }
+        self.outbox.push(Command::Effort(EffortCommand::Update {
+            id,
+            patch: vec![EffortChange::QuestionOrGoal(arg.to_string())],
+        }));
+    }
+
+    pub(super) fn effort_set_status(&mut self, status: EffortStatus) {
+        let Some(id) = self.selected_effort() else {
+            self.note = Some("no effort selected".into());
+            return;
+        };
+        if id == UNSORTED_EFFORT {
+            self.note = Some(match status {
+                EffortStatus::Closed => "Unsorted cannot be closed".into(),
+                EffortStatus::Open => "Unsorted is always open".into(),
+            });
+            return;
+        }
+        self.outbox.push(Command::Effort(EffortCommand::Update {
+            id,
+            patch: vec![EffortChange::Status(status)],
+        }));
+    }
+
+    pub(super) fn effort_move_task(&mut self) {
+        let Some(task) = self.focused_task() else {
+            self.note = Some("select a task first".into());
+            return;
+        };
+        self.open_move_effort_picker(task);
+    }
+
+    pub(super) fn effort_focus(&mut self, arg: &str) {
+        if arg.is_empty() {
+            match self.selected_effort() {
+                Some(id) => self.focused_effort = Some(id),
+                None => self.note = Some("no effort to focus".into()),
+            }
+            return;
+        }
+        let slug = effort_name(arg);
+        let found = self
+            .snap
+            .efforts
+            .iter()
+            .find(|e| e.name == arg || (!slug.is_empty() && e.name == slug))
+            .map(|e| e.id);
+        match found {
+            Some(id) => self.focused_effort = Some(id),
+            None => self.note = Some(format!("no effort named {arg}")),
         }
     }
 

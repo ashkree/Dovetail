@@ -21,17 +21,17 @@ expression: "render(&mut app, 120, 40)"
 │                                                                         │└───────────────────────────────────────────┘
 │   ── You · 10:14 ────────────────────────────────────────────────────   │┌ tasks 4 · agents 3 ───────────────────────┐
 │                                                                         ││ ◐ ◆ coordinator                   working │
-│   What's blocking slice-7?                                              ││ ▾ Now (2)                                 │
-│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││         ⎇ dovetail/slice-4                │
-│                                                                         ││         ✓ write route tests               │
-│   It needs a key. slice-7 can only reach the eval path with             ││         ◐ wire handler to registry        │
-│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││         ○ update OpenAPI spec ⊘ blocked   │
-│                                                                         ││       ✓ ◇ rebase                     done │
-│                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
+│   What's blocking slice-7?                                              ││ ▾ ● business-surface            2 running │
 │                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
 │                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
+│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││         ⎇ dovetail/slice-7                │
+│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
+│   It needs a key. slice-7 can only reach the eval path with             ││   ▾ ◐ ◆ slice-4  edits        working 71% │
+│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││         ⎇ dovetail/slice-4                │
+│                                                                         ││         ✓ write route tests               │
+│                                                                         ││         ◐ wire handler to registry        │
+│                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
+│                                                                         ││       ✓ ◇ rebase                     done │
 │                                                                ┌ ␣s ─────────────────────────────────────────────────┐
 │                                                                │ Agents                                              │
 │                                                                │ s  switch agent                                     │

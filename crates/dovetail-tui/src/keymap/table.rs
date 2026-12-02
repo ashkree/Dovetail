@@ -348,31 +348,31 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, ASK, "dd", Action::CloseAsk),
     bind(Mode::Insert, ASK, "<PageDown>", Action::PageDown),
     bind(Mode::Insert, ASK, "<PageUp>", Action::PageUp),
-    // Task tree (Decision 24).
+    // Task tree (Decision 24, ADR 0035).
     bind(N, TREE, "<CR>", Action::TreeOpen),
     bind(N, TREE, "o", Action::TreeToggleFold),
     bind(N, TREE, "a", Action::QuickCapture),
+    bind(N, TREE, "A", Action::EffortNew),
+    bind(N, TREE, "m", Action::EffortMoveTask),
     bind(N, TREE, "e", Action::TaskEditTitle),
     bind(N, TREE, "s", Action::TaskCycleStatus),
-    bind(N, TREE, "b", Action::TaskCycleBucket),
     bind(N, TREE, "p", Action::TaskCyclePLevel),
-    bind(N, TREE, "J", Action::TreeMoveDown),
-    bind(N, TREE, "K", Action::TreeMoveUp),
     bind(N, TREE, "dd", Action::TaskArchive),
     // On a slice row `e` opens its worktree (the tree resolves the row kind); `y` copies its path.
     bind(N, TREE, "y", Action::CopySliceWorktreePath),
-    // Efforts tree (ADR 0032 §3): the task tree's keys, plus `h`/`l` to fold and unfold. Where
-    // there is nothing to fold or no parent to go to, `h`/`l` keep their region focus (B2).
+    // Efforts tree (ADR 0032 §3, ADR 0035): the task tree's keys, plus `h`/`l` to fold and unfold.
+    // Where there is nothing to fold or no parent to go to, `h`/`l` keep their region focus (B2).
     bind(N, EFFORTS, "<Esc>", Action::BackToConversation),
     bind(N, EFFORTS, "<CR>", Action::TreeOpen),
     bind(N, EFFORTS, "o", Action::TreeToggleFold),
     bind(N, EFFORTS, "h", Action::TreeCollapse),
     bind(N, EFFORTS, "l", Action::TreeExpand),
     bind(N, EFFORTS, "a", Action::QuickCapture),
+    bind(N, EFFORTS, "A", Action::EffortNew),
+    bind(N, EFFORTS, "m", Action::EffortMoveTask),
     bind(N, EFFORTS, "e", Action::TaskEditTitle),
     bind(N, EFFORTS, "y", Action::CopySliceWorktreePath),
     bind(N, EFFORTS, "s", Action::TaskCycleStatus),
-    bind(N, EFFORTS, "b", Action::TaskCycleBucket),
     bind(N, EFFORTS, "p", Action::TaskCyclePLevel),
     bind(N, EFFORTS, "dd", Action::TaskArchive),
     // The home screen: `Enter` runs the row, `1`-`9` open a recent project, and its one-key

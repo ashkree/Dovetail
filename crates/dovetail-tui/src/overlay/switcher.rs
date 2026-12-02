@@ -9,6 +9,9 @@ use dovetail_api::{
     activity::inbox::{InboxId, InboxItem, InboxKind},
     agents::agent::{Agent, AgentId, AgentKind, AgentStatus, SlashCommand},
     agents::tangent::TANGENTS_PROJECT,
+    tracking::effort::{
+        CriterionState, EffortId, EffortStatus, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME,
+    },
     tracking::project::{ProjectId, ProjectKind, ProjectSummary},
     tracking::task::{TaskId, TaskStatus},
 };
@@ -36,6 +39,8 @@ pub enum SwitchKey {
     Command(String),
     /// A registered project (the project switcher / browser).
     Project(ProjectId),
+    /// An effort (e.g. moving a task to another effort).
+    Effort(EffortId),
 }
 
 /// Agents in switcher order: those that need you first, then the most recently active, each
@@ -233,6 +238,61 @@ pub fn task_items(snap: &Snapshot, theme: &Theme) -> Vec<PickerItem<SwitchKey>> 
         .collect()
 }
 
+/// Rows for picking an open effort to move a task into: open efforts in id order, then
+/// `Unsorted`.
+pub fn effort_items(
+    snap: &Snapshot,
+    theme: &Theme,
+    current: Option<EffortId>,
+) -> Vec<PickerItem<SwitchKey>> {
+    let mut open: Vec<_> = snap
+        .efforts
+        .iter()
+        .filter(|e| e.id != UNSORTED_EFFORT && e.status == EffortStatus::Open)
+        .collect();
+    open.sort_by_key(|e| e.id);
+    let mut items: Vec<PickerItem<SwitchKey>> = open
+        .into_iter()
+        .map(|e| {
+            let kind = crate::buffers::tasks::efforts::kind_word(e.kind);
+            let detail = if current == Some(e.id) {
+                format!("{kind} · current")
+            } else {
+                kind.to_string()
+            };
+            PickerItem {
+                key: SwitchKey::Effort(e.id),
+                label: e.name.clone(),
+                haystack: format!("{} {} {}", e.name, kind, e.question_or_goal),
+                detail,
+                glyph: "●",
+                color: if current == Some(e.id) {
+                    theme.focus
+                } else {
+                    theme.dim
+                },
+                depth: 0,
+                section: "Open efforts",
+            }
+        })
+        .collect();
+    items.push(PickerItem {
+        key: SwitchKey::Effort(UNSORTED_EFFORT),
+        label: UNSORTED_EFFORT_NAME.to_owned(),
+        haystack: UNSORTED_EFFORT_NAME.to_owned(),
+        detail: if current == Some(UNSORTED_EFFORT) {
+            "current".to_owned()
+        } else {
+            String::new()
+        },
+        glyph: "○",
+        color: theme.dim,
+        depth: 0,
+        section: "Open efforts",
+    });
+    items
+}
+
 /// Rows for `:research`: the tasks that have research, with what each holds.
 pub fn research_items(snap: &Snapshot, theme: &Theme) -> Vec<PickerItem<SwitchKey>> {
     snap.research
@@ -392,7 +452,56 @@ pub fn preview(
                 .map(|i| inbox_preview(snap, i, width, theme))
                 .unwrap_or_default(),
         ),
+        SwitchKey::Effort(id) => ("Effort", effort_preview(snap, *id, width, theme)),
     }
+}
+
+fn effort_preview(
+    snap: &Snapshot,
+    id: EffortId,
+    width: usize,
+    theme: &Theme,
+) -> Vec<Line<'static>> {
+    if id == UNSORTED_EFFORT {
+        let mut out = vec![
+            Line::from(Span::styled(UNSORTED_EFFORT_NAME, theme.accent())),
+            Line::default(),
+        ];
+        out.extend(fmt::wrapped_lines(
+            "Tasks not sorted into a named effort yet.",
+            width,
+            theme.body(),
+        ));
+        return out;
+    }
+    let Some(effort) = snap.efforts.iter().find(|e| e.id == id) else {
+        return Vec::new();
+    };
+    let kind = crate::buffers::tasks::efforts::kind_word(effort.kind);
+    let status = match effort.status {
+        EffortStatus::Open => "open",
+        EffortStatus::Closed => "closed",
+    };
+    let met = effort
+        .criteria
+        .iter()
+        .filter(|c| c.state == CriterionState::Met)
+        .count();
+    let total = effort.criteria.len();
+    let mut facts = vec![kind.to_string(), status.to_string()];
+    if total > 0 {
+        facts.push(format!("criteria {met}/{total} met"));
+    }
+    let mut out = vec![
+        Line::from(Span::styled(effort.name.clone(), theme.accent())),
+        Line::from(Span::styled(facts.join(" · "), theme.dim())),
+    ];
+    let goal = effort.question_or_goal.trim();
+    if !goal.is_empty() {
+        out.push(Line::default());
+        out.extend(fmt::wrapped_lines(goal, width, theme.body()));
+    }
+    out
 }
 
 fn agent_preview(

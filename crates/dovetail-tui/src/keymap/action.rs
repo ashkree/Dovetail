@@ -227,12 +227,23 @@ pub enum Action {
     TaskCycleBucket,
     /// Cycle the selected task's P-level.
     TaskCyclePLevel,
-    /// Move the selected task down within Now.
-    TreeMoveDown,
-    /// Move the selected task up within Now.
-    TreeMoveUp,
     /// Archive the selected task.
     TaskArchive,
+    // --- efforts ---
+    /// Create a new effort (`A` in Tree/Efforts, `:effort new <name> [--kind <kind>] [goal]`).
+    EffortNew,
+    /// Rename the selected or focused effort (`:effort rename <name>`).
+    EffortRename,
+    /// Set the selected or focused effort's goal (`:effort goal <text>`).
+    EffortGoal,
+    /// Close the selected or focused effort (`:effort close`).
+    EffortClose,
+    /// Reopen a closed effort (`:effort reopen`).
+    EffortReopen,
+    /// Move the selected task to another effort (`m` in Tree/Efforts, `:effort move`).
+    EffortMoveTask,
+    /// Focus an effort (`:effort focus [name]`).
+    EffortFocus,
     // --- efforts tree ---
     /// Fold the selected node, or move to its parent when it is folded or has nothing to fold.
     /// Where there is no parent, it focuses the region to the left, as `h` does elsewhere.
@@ -452,9 +463,14 @@ registry! {
     TaskCycleStatus: Tasks, "cycle status: todo, in progress, done";
     TaskCycleBucket: Tasks, "cycle bucket";
     TaskCyclePLevel: Tasks, "cycle P-level";
-    TreeMoveDown: Tasks, "move the task down within Now";
-    TreeMoveUp: Tasks, "move the task up within Now";
     TaskArchive: Tasks, "archive the task";
+    EffortNew: Tasks, "create a new effort (:effort new <name> [--kind <kind>] [goal])";
+    EffortRename: Tasks, "rename the selected or focused effort";
+    EffortGoal: Tasks, "set the effort's goal";
+    EffortClose: Tasks, "close the selected or focused effort";
+    EffortReopen: Tasks, "reopen a closed effort";
+    EffortMoveTask: Tasks, "move the selected task to another effort";
+    EffortFocus: Tasks, "focus an effort";
     TreeCollapse: Tasks, "fold, or go to the parent";
     TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";

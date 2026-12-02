@@ -19,20 +19,20 @@ expression: "render(&mut app, 80, 34)"
 │                                      │└──────────────────────────────────────┘
 │ ▾ eval-keys  research · open         │┌ tasks 4 · agents 3 ──────────────────┐
 │     ○ to do        #3 idea: eval ke… ││ ◐ ◆ coordinator              working │
-│                                      ││ ▾ Now (2)                            │
-│ ▸ legacy-api  cleanup · closed       ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│                                      ││ ▾ ● business-surface 1/3 · 2 running │
+│ ▸ legacy-api  cleanup · closed       ││ ▾ ⚠ #2 get_decision 500 P0           │
+│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│ ▾ unsorted                    1 task ││         ⎇ dovetail/slice-7           │
+│     ○ to do        #4 docs sweep P0  ││ ▾ ⚠ #1 business surface P1  PR #1231 │
 │                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│ ▾ unsorted                    1 task ││         ⎇ dovetail/slice-4           │
-│     ○ to do        #4 docs sweep P0  ││         ✓ write route tests          │
+│                                      ││         ⎇ dovetail/slice-4           │
+│                                      ││         ✓ write route tests          │
 │                                      ││         ◐ wire handler to registry   │
 │                                      ││         ○ update OpenAPI spec ⊘ blo… │
 │                                      ││       ✓ ◇ rebase                done │
 │                                      ││       ◐ ◇ explore c… 12 tools · Grep │
-│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
-│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│                                      ││         ⎇ dovetail/slice-7           │
-│                                      ││ ▾ Next (1)                           │
-│                                      ││   ○ #3 idea: eval key flow P2        │
+│                                      ││ ▸ eval-keys                          │
+│                                      ││ ▸ legacy-api                         │
 │ ⏎ open · h/l fold · s a e y dd       ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business                                                      ctx 62%

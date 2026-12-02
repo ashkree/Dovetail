@@ -19,20 +19,20 @@ expression: "render(&mut app, 200, 34)"
 │                                                                                                                          │└──────────────────────────────────────────────────────────────────────────┘
 │ ▾ eval-keys  research · open  Which key flow lets evals run without a real key?                              no criteria │┌ tasks 4 · agents 3 ──────────────────────────────────────────────────────┐
 │     ○ to do        #3 idea: eval key flow P2                                 research · 1 round · 3 findings · 5 sources ││ ◐ ◆ coordinator                                                  working │
-│                                                                                                                          ││ ▾ Now (2)                                                                │
-│ ▸ legacy-api  cleanup · closed  Drop the v0 routes                                                           no criteria ││ ▾ ⚠ #1 business surface P1                                      PR #1231 │
+│                                                                                                                          ││ ▾ ● business-surface                                     1/3 · 2 running │
+│ ▸ legacy-api  cleanup · closed  Drop the v0 routes                                                           no criteria ││ ▾ ⚠ #2 get_decision 500 P0                                               │
+│                                                                                                                          ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
+│ ▾ unsorted                                                                                                        1 task ││         ⎇ dovetail/slice-7                                               │
+│     ○ to do        #4 docs sweep P0                                                                                      ││ ▾ ⚠ #1 business surface P1                                      PR #1231 │
 │                                                                                                                          ││   ▾ ◐ ◆ slice-4  edits                             ⠋ Dovetailing… 0s 71% │
-│ ▾ unsorted                                                                                                        1 task ││         ⎇ dovetail/slice-4                                               │
-│     ○ to do        #4 docs sweep P0                                                                                      ││         ✓ write route tests                                              │
+│                                                                                                                          ││         ⎇ dovetail/slice-4                                               │
+│                                                                                                                          ││         ✓ write route tests                                              │
 │                                                                                                                          ││         ◐ wire handler to registry                                       │
 │                                                                                                                          ││         ○ update OpenAPI spec ⊘ blocked                                  │
 │                                                                                                                          ││       ✓ ◇ rebase                                                    done │
 │                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
-│                                                                                                                          ││ ▾ ⚠ #2 get_decision 500 P0                                               │
-│                                                                                                                          ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
-│                                                                                                                          ││         ⎇ dovetail/slice-7                                               │
-│                                                                                                                          ││ ▾ Next (1)                                                               │
-│                                                                                                                          ││   ○ #3 idea: eval key flow P2                                            │
-│ ⏎ open · h/l fold · s status · e edit · y copy path · a add · dd archive · Esc back                                      ││ ⏎ open · o fold · s status · b bucket · p P-level · dd archive           │
+│                                                                                                                          ││ ▸ eval-keys                                                              │
+│                                                                                                                          ││ ▸ legacy-api                                                             │
+│ ⏎ open · h/l fold · s status · e edit · y copy path · a add · dd archive · Esc back                                      ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business                                                                                                                                                                              ctx 62%

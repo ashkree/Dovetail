@@ -25,22 +25,22 @@ expression: "render(&mut app, 80, 50)"
 │                                      │└──────────────────────────────────────┘
 │ ◆ Report  written Nov 1 09:45        │┌ tasks 4 · agents 3 ──────────────────┐
 │                                      ││ ◐ ◆ coordinator              working │
-│ Round 1 · closed · 2 findings · Oct  ││ ▾ Now (2)                            │
-│     per seat or flat?                ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│   F1   01 seat-plans  · 1 source     ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│   F2   02 flat-plans  · 1 source     ││         ⎇ dovetail/slice-4           │
+│ Round 1 · closed · 2 findings · Oct  ││ ▾ ● business-surface       2 running │
+│     per seat or flat?                ││ ▾ ⚠ #2 get_decision 500 P0           │
+│   F1   01 seat-plans  · 1 source     ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│   F2   02 flat-plans  · 1 source     ││         ⎇ dovetail/slice-7           │
+│                                      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│ Round 2 · open · 0 findings · Nov 1  ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│     what does churn look like?       ││         ⎇ dovetail/slice-4           │
 │                                      ││         ✓ write route tests          │
-│ Round 2 · open · 0 findings · Nov 1  ││         ◐ wire handler to registry   │
-│     what does churn look like?       ││         ○ update OpenAPI spec ⊘ blo… │
+│ Quick findings                       ││         ◐ wire handler to registry   │
+│   F3   01 churn-note  · 1 source     ││         ○ update OpenAPI spec ⊘ blo… │
 │                                      ││       ✓ ◇ rebase                done │
-│ Quick findings                       ││       ◐ ◇ explore c… 12 tools · Grep │
-│   F3   01 churn-note  · 1 source     ││ ▾ ⚠ #2 get_decision 500 P0           │
-│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│ Sources (2)                          ││         ⎇ dovetail/slice-7           │
-│   S1   web    https://example.com/p… ││ ▾ Next (1)                           │
-│   S2   search seat pricing churn     ││   ○ #3 idea: eval key flow P2        │
-│                                      ││ ▸ Later (1)                          │
-│ Decisions                            ││ ▸ Done (1)                           │
+│ Sources (2)                          ││       ◐ ◇ explore c… 12 tools · Grep │
+│   S1   web    https://example.com/p… ││   ○ #3 idea: eval key flow P2        │
+│   S2   search seat pricing churn     ││ ▸ unsorted                   2 tasks │
+│                                      ││                                      │
+│ Decisions                            ││                                      │
 │                                      ││                                      │
 │ (none yet · a to add one)            ││                                      │
 │                                      ││                                      │

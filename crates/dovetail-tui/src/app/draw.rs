@@ -54,6 +54,7 @@ impl App {
             now_ms: self.now_ms,
             tz: &self.tz,
             activity: &self.activity,
+            focused_effort: self.focused_effort,
         };
         for (region, area) in [
             (RegionId::SideTop, areas.side_top),
@@ -86,6 +87,7 @@ impl App {
             now_ms: self.now_ms,
             tz: &self.tz,
             activity: &self.activity,
+            focused_effort: self.focused_effort,
         };
         for region in RegionId::READING {
             let area = areas.of(region);

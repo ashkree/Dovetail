@@ -11,7 +11,7 @@ use dovetail_api::{
     agents::agent::AgentStatus,
     agents::conversation::ConversationCommand,
     app::{AppCommand, AppEvent},
-    tracking::task::{Bucket, NewTask, PLevel, TaskChange, TaskCommand, TaskId, TaskStatus},
+    tracking::task::{NewTask, PLevel, TaskChange, TaskCommand, TaskId, TaskStatus},
 };
 use dovetail_tui::Mode;
 use dovetail_tui::keymap::{SEQUENCE_TIMEOUT_MS, WHICH_KEY_DELAY_MS};
@@ -175,16 +175,10 @@ fn s_cycles_the_status_of_the_task_under_the_cursor() {
 }
 
 #[test]
-fn b_and_p_cycle_bucket_and_p_level() {
+fn p_cycles_p_level_and_b_is_unbound_in_tree() {
     let mut app = app_with(world());
     select(&mut app, "idea: eval key flow");
-    assert_eq!(
-        press(&mut app, "b"),
-        vec![Command::Task(TaskCommand::Update {
-            id: TaskId(3),
-            patch: vec![TaskChange::Bucket(Some(Bucket::Later))]
-        })]
-    );
+    assert_eq!(press(&mut app, "b"), vec![]);
     assert_eq!(
         press(&mut app, "p"),
         vec![Command::Task(TaskCommand::Update {
@@ -206,25 +200,9 @@ fn dd_archives_and_a_single_d_does_not() {
 }
 
 #[test]
-fn j_and_k_reorder_within_now_only() {
+fn o_folds_an_effort_and_hides_its_tasks() {
     let mut app = app_with(world());
-    select(&mut app, "business surface");
-    assert_eq!(
-        press(&mut app, "J"),
-        vec![Command::Task(TaskCommand::Reorder {
-            id: TaskId(1),
-            delta: 1
-        })]
-    );
-    select(&mut app, "idea: eval key flow");
-    assert_eq!(press(&mut app, "K"), vec![]);
-    assert_eq!(app.note(), Some("J and K reorder tasks within Now"));
-}
-
-#[test]
-fn o_folds_a_group_and_hides_its_tasks() {
-    let mut app = app_with(world());
-    select(&mut app, "Next (1)");
+    select(&mut app, "business-surface");
     press(&mut app, "o");
     assert!(!render(&mut app, 120, 40).contains("idea: eval key flow"));
     press(&mut app, "o");

@@ -18,25 +18,33 @@ fn layout_b_at_80_columns() {
 }
 
 #[test]
-fn the_tree_groups_tasks_and_hides_empty_unsorted() {
-    let mut app = app_with(world());
+fn the_tree_groups_tasks_by_effort_and_hides_empty_unsorted() {
+    let mut snap = world();
+    // Move all open unsorted tasks out so Unsorted has no open tasks (only Done task #5).
+    snap.tasks
+        .iter_mut()
+        .find(|t| t.id == dovetail_api::tracking::task::TaskId(4))
+        .expect("task 4")
+        .effort = dovetail_api::tracking::effort::EffortId(2);
+    let mut app = app_with(snap);
     let screen = render(&mut app, 120, 40);
+    for old_bucket in ["Now (", "Next (", "Later (", "Done ("] {
+        assert!(
+            !screen.contains(old_bucket),
+            "v1 bucket {old_bucket:?} must not appear: {screen}"
+        );
+    }
     assert!(
-        !screen.contains("Unsorted"),
-        "empty Unsorted shows no header"
+        !screen.contains("unsorted"),
+        "Unsorted with no open tasks is hidden: {screen}"
     );
-    let now = screen.find("Now (2)").expect("Now group");
-    let next = screen.find("Next (1)").expect("Next group");
-    let later = screen.find("Later (1)").expect("Later group");
-    let done = screen.find("Done (1)").expect("Done group");
-    assert!(now < next && next < later && later < done);
-    // Later and Done start collapsed, so their tasks are hidden.
-    assert!(!screen.contains("docs sweep"));
-    assert!(!screen.contains("release notes"));
+    assert!(screen.contains("● business-surface"), "{screen}");
+    assert!(screen.contains("business surface"), "{screen}");
+    assert!(!screen.contains("release notes"), "{screen}");
 }
 
 #[test]
-fn unsorted_tasks_show_above_now_with_their_markers() {
+fn task_markers_show_in_focused_effort_and_unsorted_starts_folded() {
     let mut snap = world();
     snap.tasks.push(dovetail_api::tracking::task::Task {
         id: dovetail_api::tracking::task::TaskId(9),
@@ -51,38 +59,17 @@ fn unsorted_tasks_show_above_now_with_their_markers() {
         follow_up_of: Some(dovetail_api::tracking::task::TaskId(1)),
         coordinator_created: true,
         related: vec![],
-        effort: Default::default(),
+        effort: dovetail_api::tracking::effort::EffortId(2),
         criterion: None,
     });
     let mut app = app_with(snap);
     let screen = render(&mut app, 120, 40);
-    let unsorted = screen.find("Unsorted (1)").expect("Unsorted group");
-    let now = screen.find("Now (2)").expect("Now group");
-    assert!(unsorted < now);
-    assert!(screen.contains("rename the flag ✦ ↳#1"));
-}
-
-#[test]
-fn a_p0_in_later_and_a_p3_in_now_are_flagged() {
-    let mut snap = world();
-    snap.tasks[2].p_level = Some(dovetail_api::tracking::task::PLevel::P3);
-    snap.tasks[2].bucket = Some(dovetail_api::tracking::task::Bucket::Now);
-    let mut app = app_with(snap);
-    let screen = render(&mut app, 120, 40);
-    let line = screen
-        .lines()
-        .find(|l| l.contains("idea: eval key flow"))
-        .expect("task row");
-    assert!(line.contains("P3 ≠"), "{line}");
-
-    // P0 in Later: unfold Later and look.
-    let mut app = app_with(world());
-    app.on_key(key('G'), 0);
-    for _ in 0..2 {
-        app.on_key(key('k'), 0);
-    }
-    let later_row = render(&mut app, 120, 40);
-    assert!(later_row.contains("Later (1)"));
+    assert!(screen.contains("rename the flag ✦ ↳#1"), "{screen}");
+    // Unsorted has open task #4 ("docs sweep"), so its header shows folded below business-surface.
+    let business = screen.find("business-surface").expect("business-surface");
+    let unsorted = screen.find("▸ unsorted").expect("folded unsorted");
+    assert!(business < unsorted);
+    assert!(!screen.contains("docs sweep"));
 }
 
 #[test]

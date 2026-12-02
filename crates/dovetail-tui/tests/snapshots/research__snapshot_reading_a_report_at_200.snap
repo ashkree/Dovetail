@@ -17,18 +17,18 @@ expression: "render(&mut app, 200, 30)"
 │                                                                                                                          │└──────────────────────────────────────────────────────────────────────────┘
 │             • Flat plans leave money behind [3].                                                                         │┌ tasks 4 · agents 3 ──────────────────────────────────────────────────────┐
 │                                                                                                                          ││ ◐ ◆ coordinator                                                  working │
-│             A long paragraph so that the reading column has something to wrap at narrow widths: pricing                  ││ ▾ Now (2)                                                                │
-│             research is mostly reading, and reading wants calm lines of text that do not run across a whole              ││ ▾ ⚠ #1 business surface P1                                      PR #1231 │
-│             wide terminal.                                                                                               ││   ▾ ◐ ◆ slice-4  edits                             ⠋ Dovetailing… 0s 71% │
+│             A long paragraph so that the reading column has something to wrap at narrow widths: pricing                  ││ ▾ ● business-surface                                           2 running │
+│             research is mostly reading, and reading wants calm lines of text that do not run across a whole              ││ ▾ ⚠ #2 get_decision 500 P0                                               │
+│             wide terminal.                                                                                               ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
+│                                                                                                                          ││         ⎇ dovetail/slice-7                                               │
+│                                                                                                                          ││ ▾ ⚠ #1 business surface P1                                      PR #1231 │
+│                                                                                                                          ││   ▾ ◐ ◆ slice-4  edits                             ⠋ Dovetailing… 0s 71% │
 │                                                                                                                          ││         ⎇ dovetail/slice-4                                               │
 │                                                                                                                          ││         ✓ write route tests                                              │
 │                                                                                                                          ││         ◐ wire handler to registry                                       │
 │                                                                                                                          ││         ○ update OpenAPI spec ⊘ blocked                                  │
 │                                                                                                                          ││       ✓ ◇ rebase                                                    done │
 │                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
-│                                                                                                                          ││ ▾ ⚠ #2 get_decision 500 P0                                               │
-│                                                                                                                          ││   ▾ ⚠ ◆ slice-7  manual                                    needs you 85% │
-│                                                                                                                          ││         ⎇ dovetail/slice-7                                               │
-│ j k scroll · gg G · e edit file · / search · esc back                                                                    ││ ⏎ open · o fold · s status · b bucket · p P-level · dd archive           │
+│ j k scroll · gg G · e edit file · / search · esc back                                                                    ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business                                                                                                                                                                              ctx 62%

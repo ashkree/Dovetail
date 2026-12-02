@@ -462,6 +462,7 @@ mod tests {
     fn core_events_redraw_the_screen_with_no_key_pressed() {
         use dovetail_api::{
             Event, Snapshot,
+            tracking::effort::{Effort, EffortId, EffortKind, EffortStatus, WhereWasI},
             tracking::task::{Task, TaskEvent, TaskId, TaskStatus},
         };
         let mut terminal =
@@ -478,7 +479,18 @@ mod tests {
             send(ServerMsg::Hello {
                 protocol: dovetail_api::PROTOCOL_VERSION,
             });
-            send(ServerMsg::Snapshot(Snapshot::default()));
+            send(ServerMsg::Snapshot(Snapshot {
+                efforts: vec![Effort {
+                    id: EffortId(2),
+                    name: "core-work".into(),
+                    kind: EffortKind::Feature,
+                    question_or_goal: String::new(),
+                    status: EffortStatus::Open,
+                    where_was_i: WhereWasI::default(),
+                    criteria: vec![],
+                }],
+                ..Snapshot::default()
+            }));
             // A pause long enough for the loop to draw and go back to sleep with nothing dirty.
             thread::sleep(Duration::from_millis(150));
             send(ServerMsg::Event {
@@ -496,7 +508,7 @@ mod tests {
                     follow_up_of: None,
                     coordinator_created: true,
                     related: vec![],
-                    effort: Default::default(),
+                    effort: EffortId(2),
                     criterion: None,
                 })),
             });

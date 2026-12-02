@@ -15,6 +15,10 @@ use dovetail_api::{
     },
     agents::conversation::{ConversationEntry, ConversationTail, EntryId, EntryKind},
     agents::model::DriverKind,
+    tracking::effort::{
+        Effort, EffortId, EffortKind, EffortStatus, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME,
+        WhereWasI,
+    },
     tracking::project::{ProjectId, ProjectSummary},
     tracking::task::{Bucket, PLevel, Task, TaskId, TaskStatus},
 };
@@ -152,6 +156,7 @@ pub fn world() -> Snapshot {
         branch: "dovetail/slice-7".into(),
     });
 
+    const BUSINESS: EffortId = EffortId(2);
     let mut t1 = task(
         1,
         "business surface",
@@ -160,20 +165,23 @@ pub fn world() -> Snapshot {
         Some(Bucket::Now),
     );
     t1.pr = Some(1231);
-    let t2 = task(
+    t1.effort = BUSINESS;
+    let mut t2 = task(
         2,
         "get_decision 500",
         TaskStatus::InProgress,
         Some(PLevel::P0),
         Some(Bucket::Now),
     );
-    let t3 = task(
+    t2.effort = BUSINESS;
+    let mut t3 = task(
         3,
         "idea: eval key flow",
         TaskStatus::Todo,
         Some(PLevel::P2),
         Some(Bucket::Next),
     );
+    t3.effort = BUSINESS;
     let t4 = task(
         4,
         "docs sweep",
@@ -188,6 +196,26 @@ pub fn world() -> Snapshot {
         Some(PLevel::P2),
         Some(Bucket::Now),
     );
+    let efforts = vec![
+        Effort {
+            id: UNSORTED_EFFORT,
+            name: UNSORTED_EFFORT_NAME.into(),
+            kind: EffortKind::Cleanup,
+            question_or_goal: "Tasks not sorted into an effort yet".into(),
+            status: EffortStatus::Open,
+            where_was_i: WhereWasI::default(),
+            criteria: vec![],
+        },
+        Effort {
+            id: BUSINESS,
+            name: "business-surface".into(),
+            kind: EffortKind::Feature,
+            question_or_goal: "Businesses manage their own decisions".into(),
+            status: EffortStatus::Open,
+            where_was_i: WhereWasI::default(),
+            criteria: vec![],
+        },
+    ];
 
     let todos = vec![
         todo("1", "write route tests", TodoStatus::Completed, vec![]),
@@ -291,6 +319,7 @@ pub fn world() -> Snapshot {
             needs_you: 3,
             cost_usd: 6.0,
         },
+        efforts,
         ..Snapshot::default()
     };
     snap.conversations.insert(

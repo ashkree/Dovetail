@@ -18,19 +18,19 @@ expression: "render(&mut app, 120, 32)"
 │ Agents                                                                  │└───────────────────────────────────────────┘
 │                                                                         │┌ tasks 4 · agents 3 ───────────────────────┐
 │ ◐ ◆ slice-4  working  ⎇ dovetail/slice-4                                ││ ◐ ◆ coordinator                   working │
-│ ✓ ◇ rebase  done                                                        ││ ▾ Now (2)                                 │
-│ ◐ ◇ explore callers  working                                            ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│ Decisions                                                               ││         ⎇ dovetail/slice-4                │
+│ ✓ ◇ rebase  done                                                        ││ ▾ ● business-surface            2 running │
+│ ◐ ◇ explore callers  working                                            ││ ▾ ⚠ #2 get_decision 500 P0                │
+│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
+│ Decisions                                                               ││         ⎇ dovetail/slice-7                │
+│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
+│ (none yet · a to add one)                                               ││   ▾ ◐ ◆ slice-4  edits        working 71% │
+│                                                                         ││         ⎇ dovetail/slice-4                │
 │                                                                         ││         ✓ write route tests               │
-│ (none yet · a to add one)                                               ││         ◐ wire handler to registry        │
+│                                                                         ││         ◐ wire handler to registry        │
 │                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
 │                                                                         ││       ✓ ◇ rebase                     done │
 │                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│                                                                         ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ Next (1)                                │
-│ s b p cycle · R relate · a decision · esc back                          ││ ⏎ open · o fold · dd archive              │
+│                                                                         ││   ○ #3 idea: eval key flow P2             │
+│ s b p cycle · R relate · a decision · esc back                          ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business                                                                                              ctx 62%

@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 147
 expression: filtered
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -8,12 +7,12 @@ expression: filtered
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ┌ Keys ────────────────────────────────────────────┐┌ Keys ────────────────────────────────────────────────────────┐ │
-│ │› worktree                                   3/125││ open the slice's worktree in the editor                      │ │
+│ │› worktree                                   4/130││ open the slice's worktree in the editor                      │ │
 │ │                                                  ││ Agents                                                       │ │
 │ │▌▸ open the slice's worktree in the edit :worktree││                                                              │ │
 │ │ ▸ copy the slice's worktree path y :worktree-path││ here                                                         │ │
 │ │ ▸ edit the task's title (on a slice: open its w e││   :worktree                                                  │ │
-│ │                                                  ││                                                              │ │
+│ │ ▸ create a new effort (:effort new  A :effort new││                                                              │ │
 │ │                                                  ││ Enter runs it                                                │ │
 │ │                                                  ││                                                              │ │
 │ │                                                  ││                                                              │ │
@@ -33,7 +32,7 @@ expression: filtered
 │ │                                                  ││                                                              │ │
 │ │                                                  ││                                                              │ │
 └─└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘ │
-┌ chat › coordinator ─────────────────────────────────────────────────────┐│   ○ #3 idea: eval key flow P2             │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · dd archive              │
+┌ chat › coordinator ─────────────────────────────────────────────────────┐│ ▸ unsorted                        2 tasks │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  INSERT   business                                                                                              ctx 62%

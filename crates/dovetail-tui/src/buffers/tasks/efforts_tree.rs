@@ -6,12 +6,10 @@
 use std::collections::HashSet;
 
 use dovetail_api::{
-    Snapshot,
-    agents::agent::{AgentId, AgentKind, AgentStatus},
+    agents::agent::AgentId,
     research::ResearchSummary,
     tracking::effort::{
-        CriterionState, Effort, EffortId, EffortKind, EffortStatus, UNSORTED_EFFORT,
-        UNSORTED_EFFORT_NAME,
+        CriterionState, EffortId, EffortStatus, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME,
     },
     tracking::task::{Task, TaskId, TaskStatus},
 };
@@ -22,6 +20,7 @@ use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 
 use super::super::{Buffer, Effect, ViewCx, footer, pane, title};
+use super::efforts::{EffortGroup, effort_groups, kind_word, running_slices};
 use super::task_research;
 use super::tree::{
     Detail, Row, RowKey, TreeView, agents_waiting, p_label, task_glyph, task_sessions, task_title,
@@ -43,21 +42,6 @@ pub struct EffortsTreeBuffer {
     view: TreeView,
 }
 
-/// One effort with the tasks that show under it.
-struct EffortGroup<'a> {
-    id: EffortId,
-    /// `None` for Unsorted when the snapshot does not list it.
-    effort: Option<&'a Effort>,
-    tasks: Vec<&'a Task>,
-}
-
-impl EffortGroup<'_> {
-    fn closed(&self) -> bool {
-        self.effort
-            .is_some_and(|e| e.status == EffortStatus::Closed)
-    }
-}
-
 impl EffortsTreeBuffer {
     /// Whether the last draw put a spinner on screen, so the UI must keep animating.
     pub fn shows_working(&self) -> bool {
@@ -67,6 +51,11 @@ impl EffortsTreeBuffer {
     /// Forgets the spinner; the next draw says again.
     pub fn clear_working(&mut self) {
         self.view.clear_working();
+    }
+
+    /// The effort the cursor is on or under.
+    pub fn selected_effort(&self, cx: &ViewCx) -> Option<EffortId> {
+        self.view.selected_effort(&self.rows(cx), cx.snap)
     }
 
     /// The task the cursor is on or under.
@@ -259,71 +248,6 @@ impl Buffer for EffortsTreeBuffer {
     }
 }
 
-/// The efforts in display order: open ones, then closed ones, each in id order, then Unsorted
-/// when it holds a task. A task whose effort the snapshot does not list shows under Unsorted, so
-/// none is ever hidden. Archived tasks never show.
-fn effort_groups(snap: &Snapshot) -> Vec<EffortGroup<'_>> {
-    let listed: HashSet<EffortId> = snap.efforts.iter().map(|e| e.id).collect();
-    let tasks_of = |id: EffortId| {
-        let mut tasks: Vec<&Task> = snap
-            .tasks
-            .iter()
-            .filter(|t| t.status != TaskStatus::Archived)
-            .filter(|t| {
-                if listed.contains(&t.effort) && t.effort != UNSORTED_EFFORT {
-                    t.effort == id
-                } else {
-                    id == UNSORTED_EFFORT
-                }
-            })
-            .collect();
-        tasks.sort_by_key(|t| {
-            (
-                status_rank(t.status),
-                t.p_level.is_none(),
-                t.p_level,
-                t.order,
-                t.id,
-            )
-        });
-        tasks
-    };
-    let mut efforts: Vec<&Effort> = snap
-        .efforts
-        .iter()
-        .filter(|e| e.id != UNSORTED_EFFORT)
-        .collect();
-    efforts.sort_by_key(|e| (e.status == EffortStatus::Closed, e.id));
-    let mut groups: Vec<EffortGroup> = efforts
-        .into_iter()
-        .map(|e| EffortGroup {
-            id: e.id,
-            effort: Some(e),
-            tasks: tasks_of(e.id),
-        })
-        .collect();
-    let unsorted = tasks_of(UNSORTED_EFFORT);
-    if !unsorted.is_empty() {
-        groups.push(EffortGroup {
-            id: UNSORTED_EFFORT,
-            effort: snap.efforts.iter().find(|e| e.id == UNSORTED_EFFORT),
-            tasks: unsorted,
-        });
-    }
-    groups
-}
-
-/// Work under way first, then what waits, then what is finished.
-fn status_rank(status: TaskStatus) -> u8 {
-    match status {
-        TaskStatus::Review => 0,
-        TaskStatus::InProgress => 1,
-        TaskStatus::Todo => 2,
-        TaskStatus::Done => 3,
-        TaskStatus::Archived => 4,
-    }
-}
-
 /// An effort's row: name, kind and status, then its goal (dim, the first thing a narrow pane
 /// drops), and on the right its criteria met and its running slices.
 fn effort_row(cx: &ViewCx, group: &EffortGroup, open: bool) -> Row {
@@ -422,16 +346,6 @@ fn effort_row(cx: &ViewCx, group: &EffortGroup, open: bool) -> Row {
     }
 }
 
-/// Slices still running on the effort's tasks.
-fn running_slices(snap: &Snapshot, tasks: &[&Task]) -> usize {
-    let ids: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
-    snap.agents
-        .iter()
-        .filter(|a| a.kind == AgentKind::Slice && a.status != AgentStatus::Done)
-        .filter(|a| a.task.is_some_and(|t| ids.contains(&t)))
-        .count()
-}
-
 /// A task row's right side, fullest first: needs you, the drift flag, its research and its PR.
 fn task_markers(
     task: &Task,
@@ -516,15 +430,5 @@ fn status_color(status: TaskStatus, theme: &Theme) -> Color {
         TaskStatus::Review => theme.focus,
         TaskStatus::Done => theme.ok,
         TaskStatus::Todo | TaskStatus::Archived => theme.dim,
-    }
-}
-
-fn kind_word(kind: EffortKind) -> &'static str {
-    match kind {
-        EffortKind::Feature => "feature",
-        EffortKind::Fix => "fix",
-        EffortKind::Cleanup => "cleanup",
-        EffortKind::Research => "research",
-        EffortKind::Experiment => "experiment",
     }
 }

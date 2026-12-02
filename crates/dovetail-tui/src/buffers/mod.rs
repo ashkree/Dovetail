@@ -14,6 +14,7 @@ use dovetail_api::{
     Command, Snapshot,
     activity::inbox::InboxId,
     agents::agent::{AgentId, AgentStatus},
+    tracking::effort::EffortId,
     tracking::task::{Bucket, PLevel, TaskId, TaskStatus},
 };
 use jiff::tz::TimeZone;
@@ -57,6 +58,8 @@ pub struct ViewCx<'a> {
     pub tz: &'a TimeZone,
     /// When each working indicator began.
     pub activity: &'a crate::chrome::activity::Activity,
+    /// The effort currently in focus (used by the sidebar tree for default fold state).
+    pub focused_effort: Option<EffortId>,
 }
 
 /// What typing in the prompt row is for.
@@ -95,6 +98,8 @@ pub enum Effect {
     OpenAgent(AgentId),
     /// Show a task's detail.
     OpenTask(TaskId),
+    /// Focus an effort (expands it in the sidebar tree and tracks it on the app).
+    FocusEffort(EffortId),
     /// Show an inbox item in full.
     OpenInboxItem(InboxId),
     /// Fetch a research document of a task and read it in the task detail.

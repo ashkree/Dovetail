@@ -15,14 +15,14 @@ expression: screen
 │   FS_EVAL_VIRTUAL_KEY set.▌          │└──────────────────────────────────────┘
 │                                      │┌ tasks 4 · agents 3 ──────────────────┐
 │   ⠋ Mortising… 0s                    ││ ◐ ◆ coordinator              working │
-│                                      ││ ▾ Now (2)                            │
-└──────────────────────────────────────┘│ ▾ ⚠ #1 business surface P1  PR #1231 │
-┌ chat › coordinator · ⏎ send · ^k read┐│   ▾ ◐ ◆ slice-4  edits   working 71% │
-│   › please rebase the payments       ││         ⎇ dovetail/slice-4           │
-│     slice onto main, rerun the       ││         ✓ write route tests          │
-│     integration suite, and tell      ││         ◐ wire handler to registry   │
-│     me whether the flaky             ││         ○ update OpenAPI spec ⊘ blo… │
-│     checkout-redirect test still     ││       ✓ ◇ rebase                done │
+│                                      ││ ▾ ● business-surface       2 running │
+└──────────────────────────────────────┘│ ▾ ⚠ #2 get_decision 500 P0           │
+┌ chat › coordinator · ⏎ send · ^k read┐│   ▾ ⚠ ◆ slice-7  manual    needs you │
+│   › please rebase the payments       ││         ⎇ dovetail/slice-7           │
+│     slice onto main, rerun the       ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│     integration suite, and tell      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
+│     me whether the flaky             ││         ⎇ dovetail/slice-4           │
+│     checkout-redirect test still     ││         ✓ write route tests          │
 │     fails                            ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  INSERT · coordinator   business                                        ctx 62%
