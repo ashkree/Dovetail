@@ -7,6 +7,7 @@ mod support;
 
 use dovetail_api::{
     Command, ServerMsg, Snapshot,
+    agents::agent::{AgentCommand, AgentKind, AgentStatus},
     app::AppCommand,
     research::{ResearchSummary, RoundSummary},
     tracking::effort::{
@@ -898,4 +899,169 @@ fn snapshot_conversation_with_effort_strip() {
     let mut app = app_with(effort_detail_world());
     leader(&mut app, "ew");
     insta::assert_snapshot!(render(&mut app, 140, 40));
+}
+
+// --- Stage 3: Opt-in effort lead sessions ---
+
+#[test]
+fn effort_lead_renders_under_its_effort_in_sidebar_and_efforts_tree_and_enter_opens_it() {
+    let mut snap = efforts_world();
+    let mut lead = agent(
+        "effort-business-surface",
+        AgentKind::EffortLead,
+        AgentStatus::Idle,
+        None,
+    );
+    lead.effort_id = Some(BUSINESS);
+    snap.agents.push(lead);
+    let mut app = app_with(snap);
+
+    // Sidebar: effort lead appears under business-surface (not pinned at top above it).
+    let side = render(&mut app, 120, 40);
+    let effort_pos = side.find("business-surface").expect("effort row");
+    let lead_pos = side
+        .find("effort-business-surface")
+        .expect("effort lead row");
+    let task_pos = side.find("get_decision 500").expect("first task row");
+    assert!(
+        effort_pos < lead_pos && lead_pos < task_pos,
+        "effort lead should appear right under its effort and before its tasks:\n{side}"
+    );
+
+    // Full-width <leader>e efforts tree: effort lead also renders directly under its effort.
+    leader(&mut app, "e");
+    let main = main_text(&mut app);
+    let m_effort = main.find("business-surface").expect("effort row");
+    let m_lead = main
+        .find("effort-business-surface")
+        .expect("effort lead row");
+    let m_task = main.find("get_decision 500").expect("first task row");
+    assert!(
+        m_effort < m_lead && m_lead < m_task,
+        "effort lead should appear right under its effort in <leader>e:\n{main}"
+    );
+
+    // Enter on the effort lead row opens its conversation.
+    to_row(&mut app, "effort-business-surface");
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.open_agent().map(|a| a.0.as_str()),
+        Some("effort-business-surface")
+    );
+    assert_eq!(app.focus(), RegionId::Main);
+}
+
+#[test]
+fn l_and_effort_chat_emit_start_effort_lead_and_dd_closes_effort_lead() {
+    let mut snap = efforts_world();
+    let mut app = app_with(snap.clone());
+
+    // Focus sidebar tree, select business-surface, press L -> StartEffortLead.
+    press(&mut app, "lj");
+    select(&mut app, "business-surface");
+    assert_eq!(
+        press(&mut app, "L"),
+        vec![Command::Agent(AgentCommand::StartEffortLead {
+            effort: BUSINESS,
+            brief: None,
+        })]
+    );
+
+    // `:effort chat` with a brief emits StartEffortLead with brief.
+    type_keys(&mut app, ":effort chat check API routes");
+    app.on_key(enter(), 200);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Agent(AgentCommand::StartEffortLead {
+            effort: BUSINESS,
+            brief: Some("check API routes".into()),
+        })]
+    );
+
+    // On Unsorted, L is refused (no command emitted).
+    select(&mut app, UNSORTED_EFFORT_NAME);
+    assert!(press(&mut app, "L").is_empty());
+
+    // With an active effort lead, `dd` on its row emits CloseSlice.
+    let mut lead = agent(
+        "effort-business-surface",
+        AgentKind::EffortLead,
+        AgentStatus::Idle,
+        None,
+    );
+    lead.effort_id = Some(BUSINESS);
+    snap.agents.push(lead);
+    let mut app = app_with(snap);
+    press(&mut app, "lj");
+    select(&mut app, "effort-business-surface");
+    assert_eq!(
+        press(&mut app, "dd"),
+        vec![Command::Agent(AgentCommand::CloseSlice {
+            agent: agent_id("effort-business-surface"),
+        })]
+    );
+}
+
+#[test]
+fn folded_effort_in_sidebar_shows_indicator_when_lead_is_working_or_needs_you() {
+    let mut snap = efforts_world();
+    let mut lead = agent(
+        "effort-eval-keys",
+        AgentKind::EffortLead,
+        AgentStatus::Working,
+        None,
+    );
+    lead.effort_id = Some(EVAL_KEYS);
+    snap.agents.push(lead);
+    let mut app = app_with(snap);
+
+    // eval-keys is folded by default (business-surface is focused); shows working glyph `◐`.
+    let screen = render(&mut app, 120, 40);
+    let line = line_with(&screen, "eval-keys");
+    assert!(
+        line.contains("◐"),
+        "expected working indicator on folded effort row: {line}"
+    );
+}
+
+#[test]
+fn effort_detail_shows_active_lead_enter_opens_it_and_l_starts_one() {
+    // Without an active lead: shows hint and L emits StartEffortLead.
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 50);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("L to start"), "{screen}");
+    assert_eq!(
+        press(&mut app, "L"),
+        vec![Command::Agent(AgentCommand::StartEffortLead {
+            effort: BUSINESS,
+            brief: None,
+        })]
+    );
+
+    // With an active effort lead: EffortDetail renders it and Enter opens its conversation.
+    let mut snap = effort_detail_world();
+    let mut lead = agent(
+        "effort-business-surface",
+        AgentKind::EffortLead,
+        AgentStatus::Working,
+        None,
+    );
+    lead.effort_id = Some(BUSINESS);
+    snap.agents.push(lead);
+    let mut app = app_with(snap);
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 60);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("effort-business-surface"), "{screen}");
+    // 3 criteria (indices 0, 1, 2), then the active effort lead (index 3).
+    type_keys(&mut app, "jjj");
+    app.on_key(enter(), 70);
+    assert_eq!(
+        app.open_agent().map(|a| a.0.as_str()),
+        Some("effort-business-surface")
+    );
 }

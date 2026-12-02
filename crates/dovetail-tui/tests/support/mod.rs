@@ -42,6 +42,7 @@ pub fn agent(id: &str, kind: AgentKind, status: AgentStatus, task: Option<i64>) 
         kind,
         parent: None,
         task: task.map(TaskId),
+        effort_id: None,
         worktree: None,
         status,
         status_line: String::new(),

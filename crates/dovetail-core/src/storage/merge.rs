@@ -310,6 +310,7 @@ const RULES: &[TableRule] = &[
             ("chosen_effort", Keep),
             ("repo_id", With(repo_id)),
             ("driver", Keep),
+            ("effort_id", Ref("efforts")),
         ],
     },
     TableRule {

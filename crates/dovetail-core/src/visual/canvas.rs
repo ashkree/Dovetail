@@ -174,6 +174,7 @@ impl Core {
     /// tagged, else Unsorted.
     fn tool_effort(&self, agent: &AgentId, named: Option<EffortId>) -> EffortId {
         named
+            .or_else(|| self.agents.rows.get(agent).and_then(|r| r.agent.effort_id))
             .or_else(|| self.tracking.effort_tags.get(agent).copied())
             .unwrap_or(UNSORTED_EFFORT)
     }

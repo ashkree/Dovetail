@@ -267,6 +267,7 @@ impl Core {
     pub(crate) fn role_of(&self, id: &AgentId) -> Option<Role> {
         self.agents.rows.get(id).map(|r| match r.agent.kind {
             AgentKind::Coordinator => Role::Coordinator,
+            AgentKind::EffortLead => Role::EffortLead,
             // A tangent is read-only like a side chat, with the same tools (ADR 0017).
             AgentKind::SideChat | AgentKind::Tangent => Role::SideChat,
             AgentKind::Ask => Role::Ask,
@@ -687,7 +688,7 @@ impl Core {
                 }
                 Ok(())
             }
-            AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent => {
+            AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent | AgentKind::EffortLead => {
                 if row.transcript_path.is_none() {
                     return Err(SessionError::NeverStarted(row.agent.name));
                 }
@@ -1453,11 +1454,16 @@ impl Core {
         // Rule 2: with background work or a queued input left, this is not the end (ADR 0001:
         // no item yet).
         let last = background == 0 && !more_queued;
-        if agent.0 == COORDINATOR {
+        if self
+            .agents
+            .closing
+            .as_ref()
+            .is_some_and(|c| &c.agent == agent)
+        {
             self.closing_result(reply, interrupted, errored, last);
-            if last {
-                self.reattach_after_turn();
-            }
+        }
+        if agent.0 == COORDINATOR && last {
+            self.reattach_after_turn();
         }
         if last {
             self.finished_turn(agent, preview);
@@ -1553,6 +1559,14 @@ impl Core {
         if let Some(confirmed) = live.close_after {
             self.finish_close(agent, confirmed);
         }
+        if self
+            .agents
+            .closing
+            .as_ref()
+            .is_some_and(|c| &c.agent == agent)
+        {
+            self.closing_exit();
+        }
         if agent.0 == COORDINATOR {
             if self.quitting.is_none() && (live.stopping || info.success) {
                 self.activity(
@@ -1561,8 +1575,14 @@ impl Core {
                     "coordinator exited".into(),
                 );
             }
-            self.closing_exit();
             self.coordinator_exited();
+        } else if self
+            .agents
+            .pending_fresh
+            .as_ref()
+            .is_some_and(|p| &p.agent == agent)
+        {
+            self.fresh_agent_exited();
         }
         // Stopped for a take-over: native starts now (M14).
         self.takeover_headless_exited(agent);

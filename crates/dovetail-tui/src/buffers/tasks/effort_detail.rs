@@ -3,6 +3,7 @@
 
 use dovetail_api::{
     Command, Snapshot,
+    agents::agent::AgentId,
     tracking::effort::{
         Criterion, CriterionId, CriterionState, EffortCommand, EffortId, EffortStatus,
         UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
@@ -19,7 +20,7 @@ use super::super::{
     Buffer, Effect, InputTarget, ListCursor, ViewCx, body_height, footer, p_label, pane, scroll_to,
     status_glyph, status_label, status_word, title,
 };
-use super::efforts::{effort_tasks, kind_word, running_slices};
+use super::efforts::{effort_lead, effort_tasks, kind_word, running_slices};
 use super::tree::{agents_waiting, task_glyph, task_sessions, task_title};
 use crate::fmt;
 use crate::keymap::action::Action;
@@ -27,15 +28,16 @@ use crate::layout::region::BufferKind;
 use crate::render::reading_column;
 use crate::theme::Theme;
 
-/// An interactive row in [`EffortDetailBuffer`]: a criterion or a task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// An interactive row in [`EffortDetailBuffer`]: a criterion, the active effort lead, or a task.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum DetailItem {
     Criterion(CriterionId),
+    Lead(AgentId),
     Task(TaskId),
 }
 
 /// One interactive row with the line range it occupies in the rendered document.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct ItemRow {
     item: DetailItem,
     first_line: usize,
@@ -167,11 +169,11 @@ fn build(snap: &Snapshot, effort_id: EffortId, width: usize, theme: &Theme) -> B
         }
     }
 
-    // 5. Effort lead slot (Stage 3 populates active effort lead here).
+    // 5. Effort lead slot.
     out.push(blank());
     out.push(label("Effort lead"));
     out.push(blank());
-    render_lead_section(snap, effort_id, theme, &mut out);
+    render_lead_section(snap, effort_id, is_closed, theme, &mut out, &mut items);
 
     // 6. Tasks.
     out.push(blank());
@@ -310,17 +312,48 @@ fn render_criterion(c: &Criterion, width: usize, theme: &Theme, out: &mut Vec<Li
     }
 }
 
-/// Placeholder effort lead slot; Stage 3 populates active effort lead here.
+/// Renders the effort lead section: the active effort lead (selectable with `Enter` to open its
+/// conversation), or a hint to start one with `L`.
 fn render_lead_section(
-    _snap: &Snapshot,
+    snap: &Snapshot,
     effort_id: EffortId,
+    is_closed: bool,
     theme: &Theme,
     out: &mut Vec<Line<'static>>,
+    items: &mut Vec<ItemRow>,
 ) {
+    if let Some(lead) = effort_lead(snap, effort_id) {
+        let first_line = out.len();
+        let (glyph, color) = status_glyph(lead.status, theme);
+        let mut spans = vec![
+            Span::styled(glyph, theme.fg(color)),
+            Span::raw(" "),
+            Span::styled(lead.name.clone(), theme.body().add_modifier(Modifier::BOLD)),
+            Span::styled(format!("  {}", status_word(lead.status)), theme.dim()),
+        ];
+        if let Some(pct) = lead.context_pct {
+            spans.push(Span::styled(format!(" · {pct}%"), theme.dim()));
+        }
+        let status_line = lead.status_line.trim();
+        if !status_line.is_empty() {
+            spans.push(Span::styled(format!("  {status_line}"), theme.dim()));
+        }
+        spans.push(Span::styled("  (⏎ open)", theme.dim()));
+        out.push(Line::from(spans));
+        let last_line = out.len().saturating_sub(1);
+        items.push(ItemRow {
+            item: DetailItem::Lead(lead.id.clone()),
+            first_line,
+            last_line,
+        });
+        return;
+    }
     let text = if effort_id == UNSORTED_EFFORT {
         "(Unsorted has no effort lead)"
-    } else {
+    } else if is_closed {
         "(no effort lead active)"
+    } else {
+        "(no effort lead active · L to start)"
     };
     out.push(Line::from(Span::styled(text, theme.dim())));
 }
@@ -410,16 +443,16 @@ impl EffortDetailBuffer {
         let idx = self
             .cursor
             .resolve(&built.items, |row, key| row.item == *key)?;
-        match built.items[idx].item {
-            DetailItem::Task(id) => Some(id),
-            DetailItem::Criterion(_) => None,
+        match &built.items[idx].item {
+            DetailItem::Task(id) => Some(*id),
+            DetailItem::Criterion(_) | DetailItem::Lead(_) => None,
         }
     }
 
     fn selected_item(&self, items: &[ItemRow]) -> Option<DetailItem> {
         self.cursor
             .resolve(items, |row, key| row.item == *key)
-            .map(|i| items[i].item)
+            .map(|i| items[i].item.clone())
     }
 
     fn approve_criterion(&self, snap: &Snapshot, id: CriterionId, effects: &mut Vec<Effect>) {
@@ -477,9 +510,11 @@ impl Buffer for EffortDetailBuffer {
         let width = usize::from(column.width);
         let built = build(cx.snap, effort_id, width, theme);
         self.items = built.items;
-        let selected_idx =
-            self.cursor
-                .sync(&self.items, |row, key| row.item == *key, |row| row.item);
+        let selected_idx = self.cursor.sync(
+            &self.items,
+            |row, key| row.item == *key,
+            |row| row.item.clone(),
+        );
 
         let height = body_height(inner);
         self.last_lines = built.lines.len();
@@ -546,9 +581,9 @@ impl Buffer for EffortDetailBuffer {
                     self.top = (self.top + 1).min(max_top);
                 } else {
                     let prev = self.cursor.resolve(&self.items, |r, k| r.item == *k);
-                    let next = self
-                        .cursor
-                        .step(&self.items, 1, |r, k| r.item == *k, |r| r.item);
+                    let next =
+                        self.cursor
+                            .step(&self.items, 1, |r, k| r.item == *k, |r| r.item.clone());
                     if prev == next {
                         self.top = (self.top + 1).min(max_top);
                     } else {
@@ -561,9 +596,9 @@ impl Buffer for EffortDetailBuffer {
                     self.top = self.top.saturating_sub(1);
                 } else {
                     let prev = self.cursor.resolve(&self.items, |r, k| r.item == *k);
-                    let next = self
-                        .cursor
-                        .step(&self.items, -1, |r, k| r.item == *k, |r| r.item);
+                    let next =
+                        self.cursor
+                            .step(&self.items, -1, |r, k| r.item == *k, |r| r.item.clone());
                     if prev == next {
                         self.top = self.top.saturating_sub(1);
                     } else {
@@ -574,14 +609,14 @@ impl Buffer for EffortDetailBuffer {
             Action::GoTop => {
                 self.top = 0;
                 if !self.items.is_empty() {
-                    self.cursor.goto(&self.items, 0, |r| r.item);
+                    self.cursor.goto(&self.items, 0, |r| r.item.clone());
                 }
             }
             Action::GoBottom => {
                 self.top = max_top;
                 if !self.items.is_empty() {
                     self.cursor
-                        .goto(&self.items, self.items.len() - 1, |r| r.item);
+                        .goto(&self.items, self.items.len() - 1, |r| r.item.clone());
                     self.follow = true;
                 }
             }
@@ -593,6 +628,7 @@ impl Buffer for EffortDetailBuffer {
             }
             Action::TreeOpen => match self.selected_item(&self.items) {
                 Some(DetailItem::Criterion(id)) => self.approve_criterion(cx.snap, id, effects),
+                Some(DetailItem::Lead(id)) => effects.push(Effect::OpenAgent(id)),
                 Some(DetailItem::Task(id)) => effects.push(Effect::OpenTask(id)),
                 None => {}
             },

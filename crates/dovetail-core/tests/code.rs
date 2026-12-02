@@ -57,6 +57,7 @@ fn the_sweep_archives_lost_slices_and_asks_about_unowned_worktrees() {
             kind: AgentKind::Slice,
             parent: None,
             task: None,
+            effort_id: None,
             worktree: Some(dovetail_api::agent::WorktreeRef {
                 path: paths.worktrees("p").join(name),
                 branch: format!("dovetail/{name}"),

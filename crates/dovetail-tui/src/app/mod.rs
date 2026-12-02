@@ -1150,26 +1150,45 @@ impl App {
         self.focus_mode
     }
 
-    /// `:handoff` and `:fresh` (also `/handoff`, `/fresh`): act on the coordinator only. `from`
-    /// is the session whose chat bar typed it, else the session the keys now talk to. For any
-    /// other session this sets a note and sends nothing. Returns whether the command ran.
+    /// `:handoff` and `:fresh` (also `/handoff`, `/fresh`): act on the coordinator or an active
+    /// effort lead. `from` is the session whose chat bar typed it, else the session the keys now
+    /// talk to. For any other session this sets a note and sends nothing. Returns whether the
+    /// command ran.
     fn run_on_coordinator(&mut self, from: Option<&AgentId>, action: Action) -> bool {
         let target = from.cloned().or_else(|| self.chat_target());
-        if target.is_some() && target != self.coordinator() {
-            self.note = Some("`:handoff` and `:fresh` act on the coordinator".into());
+        let is_coordinator = target.is_none() || target == self.coordinator();
+        let is_effort_lead = target.as_ref().is_some_and(|id| {
+            self.snapshot()
+                .agents
+                .iter()
+                .any(|a| &a.id == id && a.kind == AgentKind::EffortLead)
+        });
+        if !is_coordinator && !is_effort_lead {
+            self.note =
+                Some("`:handoff` and `:fresh` act on the coordinator or an effort lead".into());
             return false;
         }
-        match action {
-            Action::Handoff => {
+        match (action, is_effort_lead, target) {
+            (Action::Handoff, true, Some(agent)) => {
+                self.outbox
+                    .push(Command::Journal(JournalCommand::HandoffAgent { agent }));
+                self.note = Some("handoff: asking the effort lead for its handoff".into());
+            }
+            (Action::FreshSession, true, Some(agent)) => {
+                self.outbox
+                    .push(Command::Journal(JournalCommand::FreshAgent { agent }));
+                self.note = Some("fresh: starting a new effort lead session".into());
+            }
+            (Action::Handoff, _, _) => {
                 self.outbox.push(Command::Journal(JournalCommand::Handoff));
                 self.note = Some("handoff: asking the coordinator for its handoff".into());
             }
-            Action::FreshSession => {
+            (Action::FreshSession, _, _) => {
                 self.outbox
                     .push(Command::Journal(JournalCommand::FreshSession));
                 self.note = Some("fresh: starting a new coordinator session".into());
             }
-            other => {
+            (other, _, _) => {
                 unreachable!("only Handoff and FreshSession reach here, got {other:?}")
             }
         }
@@ -1240,6 +1259,7 @@ impl App {
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(""),
             Action::ToggleEffortStrip => self.toggle_effort_strip(),
+            Action::StartEffortLead => self.effort_start_lead(None),
             Action::ShowHome => self.toggle_main(BufferKind::Home),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
                 match self.focused_slice_worktree() {

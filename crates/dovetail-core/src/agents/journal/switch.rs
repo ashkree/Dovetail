@@ -147,6 +147,7 @@ impl Core {
                 ),
             );
             self.begin_fresh(PendingFresh {
+                agent: id.clone(),
                 kind: Fresh::Clean { date, time },
                 seed: None,
                 switch: Some(target),

@@ -119,7 +119,7 @@ fn with_a_slice_focused_both_commands_send_nothing_and_say_why() {
     assert_eq!(run(&mut app, "handoff"), vec![]);
     assert_eq!(
         app.note(),
-        Some("`:handoff` and `:fresh` act on the coordinator")
+        Some("`:handoff` and `:fresh` act on the coordinator or an effort lead")
     );
     assert_eq!(run(&mut app, "fresh"), vec![]);
 
@@ -131,7 +131,7 @@ fn with_a_slice_focused_both_commands_send_nothing_and_say_why() {
     assert_eq!(app.take_commands(), vec![]);
     assert_eq!(
         app.note(),
-        Some("`:handoff` and `:fresh` act on the coordinator")
+        Some("`:handoff` and `:fresh` act on the coordinator or an effort lead")
     );
 }
 
@@ -194,7 +194,7 @@ fn a_refused_slash_fresh_with_an_image_in_a_slice_does_not_claim_it_ran() {
     assert_eq!(app.take_commands(), vec![]);
     assert_eq!(
         app.note(),
-        Some("`:handoff` and `:fresh` act on the coordinator")
+        Some("`:handoff` and `:fresh` act on the coordinator or an effort lead")
     );
 }
 

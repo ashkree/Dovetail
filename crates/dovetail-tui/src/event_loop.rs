@@ -600,6 +600,7 @@ mod tests {
             kind,
             parent: None,
             task: None,
+            effort_id: None,
             worktree,
             status: AgentStatus::Idle,
             status_line: String::new(),

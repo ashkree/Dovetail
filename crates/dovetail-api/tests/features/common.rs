@@ -129,6 +129,7 @@ pub fn agent(id: &str, status: AgentStatus) -> Agent {
         kind: AgentKind::Slice,
         parent: None,
         task: None,
+        effort_id: None,
         worktree: None,
         status,
         status_line: String::new(),
@@ -154,6 +155,7 @@ pub fn subagent() -> Agent {
         kind: AgentKind::Subagent { background: true },
         parent: Some(id("slice-a")),
         task: Some(TaskId(3)),
+        effort_id: None,
         worktree: Some(WorktreeRef {
             path: "/tmp/wt/slice-a".into(),
             branch: "dovetail/slice-a".into(),

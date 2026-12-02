@@ -352,10 +352,12 @@ fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
     }
 }
 
-/// A `:fresh` / `:handoff` whose outgoing coordinator is stopping: the new one starts when it has
-/// exited ([`Core::coordinator_exited`]).
+/// A `:fresh` / `:handoff` whose outgoing session is stopping: the new one starts when it has
+/// exited ([`Core::coordinator_exited`] or [`Core::fresh_agent_exited`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingFresh {
+    /// The session being restarted (coordinator or effort lead).
+    pub(crate) agent: AgentId,
     kind: Fresh,
     /// `None` for a clean start: the new session gets no first message.
     seed: Option<String>,
@@ -384,9 +386,11 @@ fn seed_prompt(
     )
 }
 
-/// A `:handoff` or driver switch waiting for the outgoing coordinator's handoff reply.
+/// A `:handoff` or driver switch waiting for the outgoing session's handoff reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closing {
+    /// The session writing the handoff (coordinator or effort lead).
+    pub(crate) agent: AgentId,
     /// The local date when the handoff started.
     pub(crate) date: Date,
     /// The coordinator's reply so far: the text of its latest `result`.
@@ -423,74 +427,101 @@ impl Core {
     /// coordinator session seeded with it. Refused while the coordinator's turn runs (it is not
     /// interrupted) or before it has run at all.
     pub(crate) fn handoff_start(&mut self) {
-        let id = AgentId(COORDINATOR.into());
+        self.handoff_start_for(AgentId(COORDINATOR.into()));
+    }
+
+    /// `:handoff` for a specific session (coordinator or effort lead).
+    pub(crate) fn handoff_start_for(&mut self, id: AgentId) {
+        let Some(row) = self.agents.rows.get(&id) else {
+            self.fail(format!("no agent {}", id.0));
+            return;
+        };
+        if !matches!(
+            row.agent.kind,
+            AgentKind::Coordinator | AgentKind::EffortLead
+        ) {
+            self.fail("`:handoff` acts only on the coordinator or an effort lead");
+            return;
+        }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
             self.fail("turn running; try again when it finishes");
             return;
         }
-        if self
-            .agents
-            .rows
-            .get(&id)
-            .is_none_or(|r| r.transcript_path.is_none())
-        {
-            self.fail("the coordinator has not run yet, so there is no handoff to carry over");
+        if row.transcript_path.is_none() {
+            self.fail("this session has not run yet, so there is no handoff to carry over");
             return;
         }
         let time = jiff::Zoned::now().strftime("%H:%M").to_string();
-        self.ask_for_handoff(time, None);
+        self.ask_for_handoff_of(id, time, None);
     }
 
     /// `:fresh`: a new coordinator session with no handoff. The same refusals as `:handoff`;
     /// nothing is written to `handoff.md`.
     pub(crate) fn fresh_session(&mut self) {
-        let id = AgentId(COORDINATOR.into());
+        self.fresh_session_for(AgentId(COORDINATOR.into()));
+    }
+
+    /// `:fresh` for a specific session (coordinator or effort lead).
+    pub(crate) fn fresh_session_for(&mut self, id: AgentId) {
+        let Some(row) = self.agents.rows.get(&id) else {
+            self.fail(format!("no agent {}", id.0));
+            return;
+        };
+        if !matches!(
+            row.agent.kind,
+            AgentKind::Coordinator | AgentKind::EffortLead
+        ) {
+            self.fail("`:fresh` acts only on the coordinator or an effort lead");
+            return;
+        }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
             self.fail("turn running; try again when it finishes");
             return;
         }
         if self.agents.closing.is_some() {
-            self.fail("already waiting for the coordinator's handoff");
+            self.fail("already waiting for a handoff");
             return;
         }
         if self.agents.pending_fresh.is_some() {
-            self.fail("a fresh coordinator is starting");
+            self.fail("a fresh session is starting");
             return;
         }
-        if self
-            .agents
-            .rows
-            .get(&id)
-            .is_none_or(|r| r.transcript_path.is_none())
-        {
-            self.fail("the coordinator has no session yet, nothing to clear");
+        if row.transcript_path.is_none() {
+            self.fail("this session has not run yet, nothing to clear");
             return;
         }
         let date = today();
         let time = jiff::Zoned::now().strftime("%H:%M").to_string();
+        let label = row.agent.name.clone();
         self.activity(
             dovetail_api::activity::ActivityKind::Lifecycle,
             Some(&id),
-            format!("fresh coordinator at {time}, no handoff"),
+            format!("fresh {label} at {time}, no handoff"),
         );
         self.begin_fresh(PendingFresh {
+            agent: id,
             kind: Fresh::Clean { date, time },
             seed: None,
             switch: None,
         });
     }
 
-    fn ask_for_handoff(&mut self, time: String, switch: Option<SwitchTarget>) {
+    pub(super) fn ask_for_handoff(&mut self, time: String, switch: Option<SwitchTarget>) {
+        self.ask_for_handoff_of(AgentId(COORDINATOR.into()), time, switch);
+    }
+
+    fn ask_for_handoff_of(&mut self, id: AgentId, time: String, switch: Option<SwitchTarget>) {
         if self.agents.closing.is_some() {
-            self.fail("already waiting for the coordinator's handoff");
+            self.fail("already waiting for a handoff");
             return;
         }
         if self.agents.pending_fresh.is_some() {
-            self.fail("a fresh coordinator is starting");
+            self.fail("a fresh session is starting");
             return;
         }
         let date = today();
         self.agents.closing = Some(Closing {
+            agent: id.clone(),
             date,
             reply: None,
             done: None,
@@ -498,7 +529,6 @@ impl Core {
             switch,
         });
         self.emit_journal();
-        let id = AgentId(COORDINATOR.into());
         let has_run = self
             .agents
             .rows
@@ -576,9 +606,11 @@ impl Core {
         }
     }
 
-    /// Writes the ephemeral `handoff.md`, starts the fresh coordinator session, and tells the UI.
+    /// Writes the ephemeral `handoff.md` (for the coordinator), starts the fresh session, and
+    /// tells the UI.
     pub(crate) async fn finish_handoff(&mut self) {
         let Some(Closing {
+            agent,
             date,
             done: Some(reply),
             time,
@@ -588,6 +620,8 @@ impl Core {
         else {
             return;
         };
+        let is_coordinator = agent.0 == COORDINATOR;
+        let effort_id = self.agents.rows.get(&agent).and_then(|r| r.agent.effort_id);
         let tasks = match self.db.load_tasks().await {
             Ok(tasks) => tasks,
             Err(e) => {
@@ -595,9 +629,13 @@ impl Core {
                 Vec::new()
             }
         };
+        let scoped_tasks: Vec<Task> = match effort_id {
+            Some(eid) => tasks.iter().filter(|t| t.effort == eid).cloned().collect(),
+            None => tasks.clone(),
+        };
         let agents: Vec<&Agent> = self.agents.rows.values().map(|r| &r.agent).collect();
         let inbox: Vec<&InboxItem> = self.activity.inbox.values().map(|e| &e.item).collect();
-        let facts = facts(&tasks, &agents, &inbox);
+        let facts = facts(&scoped_tasks, &agents, &inbox);
         // A same-driver `:handoff` without a handoff would lose the context it exists to carry
         // over: the old session stays, and nothing is written. A driver switch proceeds on facts
         // alone so a session at its limit cannot trap the user.
@@ -608,7 +646,7 @@ impl Core {
             self.emit_journal();
             return;
         }
-        if let Some(path) = self.handoff_path() {
+        if is_coordinator && let Some(path) = self.handoff_path() {
             let text = format_handoff(date, &time, reply.as_deref(), &facts);
             match write_handoff(&path, &text) {
                 Ok(()) => {
@@ -635,27 +673,52 @@ impl Core {
         let old_transcript = self
             .agents
             .rows
-            .get(&AgentId(COORDINATOR.into()))
+            .get(&agent)
             .and_then(|r| r.transcript_path.clone());
         let kind = Fresh::Handoff {
             date,
             time: time.clone(),
         };
         let seed = match (&reply, &switch) {
-            (Ok(handoff), _) => seed_prompt(
-                today(),
-                &time,
-                date,
-                handoff.trim(),
-                &open_tasks(&tasks),
-                old_transcript.as_deref(),
-            ),
+            (Ok(handoff), _) => {
+                let mut tasks_section = open_tasks(&scoped_tasks);
+                if let Some(eid) = effort_id
+                    && let Some(effort) = self.tracking.efforts.get(&eid)
+                {
+                    let w = &effort.where_was_i;
+                    let mut card = String::new();
+                    if !w.last_done.trim().is_empty() {
+                        card.push_str(&format!("- Last done: {}\n", w.last_done.trim()));
+                    }
+                    if !w.waits_on_you.trim().is_empty() {
+                        card.push_str(&format!("- Waits on you: {}\n", w.waits_on_you.trim()));
+                    }
+                    if !w.next_step.trim().is_empty() {
+                        card.push_str(&format!("- Next step: {}\n", w.next_step.trim()));
+                    }
+                    if !card.is_empty() {
+                        tasks_section = format!(
+                            "## Where was I ({})\n\n{card}\n## Tasks\n\n{tasks_section}",
+                            effort.name
+                        );
+                    }
+                }
+                seed_prompt(
+                    today(),
+                    &time,
+                    date,
+                    handoff.trim(),
+                    &tasks_section,
+                    old_transcript.as_deref(),
+                )
+            }
             (Err(why), Some(_)) => {
                 fallback_seed_prompt(today(), &time, why, &facts, old_transcript.as_deref())
             }
             (Err(_), None) => return,
         };
         self.begin_fresh(PendingFresh {
+            agent,
             kind,
             seed: Some(seed),
             switch,
@@ -664,15 +727,21 @@ impl Core {
     }
 
     /// Stops the running session; the new one starts once it has exited.
-    fn begin_fresh(&mut self, pending: PendingFresh) {
-        let id = AgentId(COORDINATOR.into());
+    pub(super) fn begin_fresh(&mut self, pending: PendingFresh) {
+        let id = pending.agent.clone();
         self.agents.pending_fresh = Some(pending);
         match self.sessions.live.get_mut(&id) {
             Some(live) => {
                 live.stopping = true;
                 live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
             }
-            None => self.coordinator_exited(),
+            None => {
+                if id.0 == COORDINATOR {
+                    self.coordinator_exited();
+                } else {
+                    self.fresh_agent_exited();
+                }
+            }
         }
     }
 
@@ -724,6 +793,7 @@ impl Core {
                 return;
             }
             self.agents.pending_fresh = Some(PendingFresh {
+                agent: id.clone(),
                 kind,
                 seed: Some(seed),
                 switch: None,
@@ -854,22 +924,23 @@ impl Core {
         );
     }
 
-    /// Gives the coordinator a new session and sends it `seed`. The old session id and
-    /// transcript stay on disk; the notice names the transcript when it is known.
-    fn fresh_coordinator(
+    /// Gives `id` (coordinator or effort lead) a new session and sends it `seed`. The old session
+    /// id and transcript stay on disk; the notice names the transcript when it is known.
+    fn fresh_agent(
         &mut self,
+        id: &AgentId,
         kind: &Fresh,
         seed: Option<&str>,
         switch: Option<SwitchTarget>,
     ) {
         let date = kind.date();
-        let id = AgentId(COORDINATOR.into());
-        let Some(row) = self.agents.rows.get(&id) else {
+        let Some(row) = self.agents.rows.get(id) else {
             return;
         };
         let old_transcript = row.transcript_path.clone();
         let switched = switch.is_some();
-        self.update_agent(&id, |row| {
+        let is_coordinator = id.0 == COORDINATOR;
+        self.update_agent(id, |row| {
             row.session_id = Some(uuid::Uuid::new_v4().to_string());
             row.transcript_path = None;
             if let Some(target) = &switch {
@@ -877,7 +948,7 @@ impl Core {
             }
         });
         if switched {
-            self.agents.commands.remove(&id);
+            self.agents.commands.remove(id);
             self.emit(dovetail_api::Event::Agent(
                 dovetail_api::agents::agent::AgentEvent::CommandsChanged {
                     agent: id.clone(),
@@ -885,11 +956,22 @@ impl Core {
                 },
             ));
         }
-        tracing::info!(%date, ?kind, switched, "fresh coordinator");
-        self.notice(&id, fresh_notice(kind, old_transcript.as_deref()));
-        let started = match seed {
-            Some(seed) => self.send_text(&id, seed, EntryKind::Notice, format!("Dovetail: {seed}")),
-            None => self.ensure_live(&id),
+        tracing::info!(%date, agent = %id.0, ?kind, switched, "fresh session");
+        self.notice(id, fresh_notice(kind, old_transcript.as_deref()));
+        let started = if let Some(seed) = seed {
+            if is_coordinator {
+                self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
+            } else {
+                let cwd = self.tracking.project.coordinator_folder(&self.paths);
+                self.launch(id, cwd, None).and_then(|()| {
+                    self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
+                })
+            }
+        } else if is_coordinator {
+            self.ensure_live(id)
+        } else {
+            let cwd = self.tracking.project.coordinator_folder(&self.paths);
+            self.launch(id, cwd, None)
         };
         if let Err(e) = started {
             self.fail(e);
@@ -910,10 +992,34 @@ impl Core {
                 return;
             }
         }
-        if let Some(PendingFresh { kind, seed, switch }) = self.agents.pending_fresh.take()
+        if self
+            .agents
+            .pending_fresh
+            .as_ref()
+            .is_some_and(|p| p.agent.0 == COORDINATOR)
+            && let Some(PendingFresh {
+                agent,
+                kind,
+                seed,
+                switch,
+            }) = self.agents.pending_fresh.take()
             && self.quitting.is_none()
         {
-            self.fresh_coordinator(&kind, seed.as_deref(), switch);
+            self.fresh_agent(&agent, &kind, seed.as_deref(), switch);
+        }
+    }
+
+    /// An effort lead stopped for `:handoff` / `:fresh`: start its replacement session now.
+    pub(crate) fn fresh_agent_exited(&mut self) {
+        if let Some(PendingFresh {
+            agent,
+            kind,
+            seed,
+            switch,
+        }) = self.agents.pending_fresh.take()
+            && self.quitting.is_none()
+        {
+            self.fresh_agent(&agent, &kind, seed.as_deref(), switch);
         }
     }
 }

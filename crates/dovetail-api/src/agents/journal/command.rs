@@ -1,5 +1,6 @@
 //! Coordinator handoff and fresh-session commands.
 
+use crate::agent::AgentId;
 use serde::{Deserialize, Serialize};
 
 /// Coordinator handoff and fresh-session commands: what the UI asks the core to do.
@@ -14,4 +15,14 @@ pub enum JournalCommand {
     /// `:fresh`: a new coordinator session with no handoff and no seed message. Refused while a
     /// turn runs. The previous session stays resumable through the same Needs-you item.
     FreshSession,
+    /// `:handoff` on a specific session (used for opt-in effort leads, ADR 0035).
+    HandoffAgent {
+        /// The session to hand off (coordinator or effort lead).
+        agent: AgentId,
+    },
+    /// `:fresh` on a specific session (used for opt-in effort leads, ADR 0035).
+    FreshAgent {
+        /// The session to restart fresh (coordinator or effort lead).
+        agent: AgentId,
+    },
 }

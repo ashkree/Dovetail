@@ -63,6 +63,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("effort move", Action::EffortMoveTask),
     ("effort focus", Action::EffortFocus),
     ("effort strip", Action::ToggleEffortStrip),
+    ("effort chat", Action::StartEffortLead),
     ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
     ("worktree-path", Action::CopySliceWorktreePath),
@@ -123,6 +124,7 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
             ("move", Action::EffortMoveTask),
             ("focus", Action::EffortFocus),
             ("strip", Action::ToggleEffortStrip),
+            ("chat", Action::StartEffortLead),
         ] {
             if let Some(rest) = arg.strip_prefix(sub)
                 && (rest.is_empty() || rest.starts_with(char::is_whitespace))

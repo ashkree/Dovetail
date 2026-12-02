@@ -28,13 +28,13 @@ impl CoordinationTool {
     pub(crate) fn validate(&self, role: Role) -> Result<(), ToolError> {
         match self {
             CoordinationTool::Report(r) => {
-                if role != Role::Slice {
+                if !matches!(role, Role::Slice | Role::EffortLead) {
                     return Err(ToolError::ReportFromNonSlice);
                 }
                 text("summary", &r.summary)
             }
             CoordinationTool::ClaimCriterion(c) => {
-                if !matches!(role, Role::Slice | Role::Coordinator) {
+                if !matches!(role, Role::Slice | Role::Coordinator | Role::EffortLead) {
                     return Err(ToolError::ClaimFromOtherRole);
                 }
                 if c.criterion.0 <= 0 {

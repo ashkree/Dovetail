@@ -7,6 +7,7 @@ pub(crate) use apply::apply;
 pub use command::AgentCommand;
 pub use event::AgentEvent;
 
+use crate::effort::EffortId;
 use crate::model::{DriverKind, ReasoningEffort};
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,9 @@ pub struct Agent {
     pub parent: Option<AgentId>,
     /// The task it works on.
     pub task: Option<TaskId>,
+    /// The effort it leads (effort leads only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort_id: Option<EffortId>,
     /// Its worktree (slices only; subagents share their parent's).
     pub worktree: Option<WorktreeRef>,
     /// What it is doing.
@@ -106,6 +110,8 @@ pub struct RunningTool {
 pub enum AgentKind {
     /// The session the user works with directly, in the main checkout.
     Coordinator,
+    /// An opt-in coordination session dedicated to one effort (ADR 0035).
+    EffortLead,
     /// A long-lived session with its own worktree.
     Slice,
     /// A read-only session the user opens for a question or research: no worktree, no task

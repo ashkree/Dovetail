@@ -561,6 +561,34 @@ impl MockCore {
                 );
                 self.update_agent(&coordinator, |a| a.context_pct = Some(0));
             }
+            Command::Journal(JournalCommand::HandoffAgent { agent }) => {
+                if self
+                    .agent(&agent)
+                    .is_some_and(|a| a.status == AgentStatus::Working)
+                {
+                    return self.fail("turn running; try again when it finishes".into());
+                }
+                self.append(
+                    &agent,
+                    EntryKind::Notice,
+                    "Fresh start: a new effort lead session, seeded with the handoff.".into(),
+                );
+                self.update_agent(&agent, |a| a.context_pct = Some(3));
+            }
+            Command::Journal(JournalCommand::FreshAgent { agent }) => {
+                if self
+                    .agent(&agent)
+                    .is_some_and(|a| a.status == AgentStatus::Working)
+                {
+                    return self.fail("turn running; try again when it finishes".into());
+                }
+                self.append(
+                    &agent,
+                    EntryKind::Notice,
+                    "Fresh session: a new effort lead session with no handoff.".into(),
+                );
+                self.update_agent(&agent, |a| a.context_pct = Some(0));
+            }
             Command::Agent(AgentCommand::NewSideChat { question }) => {
                 let n = (1..)
                     .find(|n| self.agent(&agent_id(&format!("side-{n}"))).is_none())
@@ -572,6 +600,43 @@ impl MockCore {
                 self.append(&id, EntryKind::User, question);
                 self.refresh_totals();
                 self.schedule_reply(id, true);
+            }
+            Command::Agent(AgentCommand::StartEffortLead { effort, brief }) => {
+                if effort == dovetail_api::effort::UNSORTED_EFFORT {
+                    return self.fail("cannot start an effort lead for Unsorted".into());
+                }
+                let Some(e) = self.state.efforts.iter().find(|e| e.id == effort).cloned() else {
+                    return self.fail(format!("no effort {}", effort.0));
+                };
+                if e.status != dovetail_api::effort::EffortStatus::Open {
+                    return self.fail(format!("effort {} is closed", e.name));
+                }
+                if self.state.agents.iter().any(|a| {
+                    a.kind == AgentKind::EffortLead
+                        && a.effort_id == Some(effort)
+                        && a.status != AgentStatus::Done
+                }) {
+                    return self.fail(format!(
+                        "effort {} already has an active effort lead",
+                        e.name
+                    ));
+                }
+                let name = format!("effort-{}", e.name);
+                let mut lead = world::session(
+                    &name,
+                    AgentKind::EffortLead,
+                    AgentStatus::Idle,
+                    self.state.now_ms,
+                );
+                lead.effort_id = Some(effort);
+                let id = lead.id.clone();
+                self.emit(Event::Agent(AgentEvent::Upserted(lead)));
+                let intro = match brief.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+                    Some(b) => format!("Effort lead started for {}: {b}", e.name),
+                    None => format!("Effort lead started for {}.", e.name),
+                };
+                self.append(&id, EntryKind::Notice, intro);
+                self.refresh_totals();
             }
             Command::Agent(AgentCommand::CloseSlice { agent }) => {
                 let Some(found) = self.agent(&agent) else {

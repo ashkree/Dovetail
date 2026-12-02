@@ -1,6 +1,7 @@
 //! The `agent` feature's commands.
 
 use crate::agent::AgentId;
+use crate::effort::EffortId;
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
 
@@ -30,14 +31,22 @@ pub enum AgentCommand {
         #[serde(default)]
         repo: Option<String>,
     },
-    /// End a slice session, or a side chat.
+    /// End a slice session, effort lead, or side chat.
     CloseSlice {
-        /// The slice or side chat.
+        /// The slice, effort lead, or side chat.
         agent: AgentId,
     },
     /// Open a side chat with `question` as its first prompt (ADR 0011).
     NewSideChat {
         /// The first prompt.
         question: String,
+    },
+    /// Start an opt-in effort lead session for an open effort (ADR 0035).
+    StartEffortLead {
+        /// The effort to lead (cannot be `Unsorted`).
+        effort: EffortId,
+        /// Optional opening brief from the user.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        brief: Option<String>,
     },
 }

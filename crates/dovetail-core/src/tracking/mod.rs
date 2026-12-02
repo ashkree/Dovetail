@@ -202,6 +202,7 @@ impl Core {
     ) {
         let answer = match tool {
             TaskTool::Create(task) => {
+                let effort = self.agents.rows.get(agent).and_then(|r| r.agent.effort_id);
                 let new = NewTask {
                     title: task.title,
                     p_level: task.p_level,
@@ -210,7 +211,7 @@ impl Core {
                     follow_up_of: task.follow_up_of,
                     pr: None,
                     related: task.related,
-                    effort: Default::default(),
+                    effort,
                     criterion: None,
                 };
                 let bucket = match new.bucket {

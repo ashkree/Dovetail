@@ -254,6 +254,8 @@ pub enum Action {
     EffortEditGoal,
     /// Show or hide the compact effort-switch strip above the conversation (`<leader>ew`, `:effort strip`).
     ToggleEffortStrip,
+    /// Start an opt-in effort lead session for the selected effort (`L` in Tree/Efforts/EffortDetail, `:effort chat`).
+    StartEffortLead,
     // --- efforts tree ---
     /// Fold the selected node, or move to its parent when it is folded or has nothing to fold.
     /// Where there is no parent, it focuses the region to the left, as `h` does elsewhere.
@@ -486,6 +488,7 @@ registry! {
     EffortAddCriterion: Tasks, "add an acceptance criterion";
     EffortEditGoal: Tasks, "edit the effort's goal";
     ToggleEffortStrip: Views, "show or hide the effort summary strip";
+    StartEffortLead: Tasks, "start an effort lead session (:effort chat)";
     TreeCollapse: Tasks, "fold, or go to the parent";
     TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";

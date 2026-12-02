@@ -12,6 +12,7 @@ use dovetail_api::agents::{
     conversation::{Attachment, ConversationEntry, EntryId},
     model::{DriverKind, ReasoningEffort},
 };
+use dovetail_api::tracking::effort::EffortId;
 use dovetail_api::tracking::task::TaskId;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -60,6 +61,7 @@ pub struct ModelChoice {
 fn kind_to_text(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Coordinator => "coordinator",
+        AgentKind::EffortLead => "effort_lead",
         AgentKind::Slice => "slice",
         AgentKind::SideChat => "side_chat",
         AgentKind::Ask => "ask",
@@ -72,6 +74,7 @@ fn kind_to_text(kind: AgentKind) -> &'static str {
 fn kind_from_text(text: &str) -> Result<AgentKind, DbError> {
     Ok(match text {
         "coordinator" => AgentKind::Coordinator,
+        "effort_lead" => AgentKind::EffortLead,
         "slice" => AgentKind::Slice,
         "side_chat" => AgentKind::SideChat,
         "ask" => AgentKind::Ask,
@@ -136,15 +139,15 @@ pub(super) fn upsert_agent(conn: &mut Connection, row: &AgentRow) -> Result<(), 
         "INSERT INTO agents (id, kind, name, parent_id, task_id, session_id, transcript_path, \
          task_list_id, worktree_path, branch, status, status_line, permission_mode, cost_usd, \
          created_ms, last_activity_ms, tool_use_id, output_file, progress, subagent_tokens, \
-         claude_home, takeover, chosen_model, chosen_effort, repo_id, driver) \
+         claude_home, takeover, chosen_model, chosen_effort, repo_id, driver, effort_id) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26) \
+         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27) \
          ON CONFLICT(id) DO UPDATE SET kind = ?2, name = ?3, parent_id = ?4, task_id = ?5, \
          session_id = ?6, transcript_path = ?7, task_list_id = ?8, worktree_path = ?9, \
          branch = ?10, status = ?11, status_line = ?12, permission_mode = ?13, cost_usd = ?14, \
          last_activity_ms = ?16, tool_use_id = ?17, output_file = ?18, progress = ?19, \
          subagent_tokens = ?20, claude_home = ?21, takeover = ?22, chosen_model = ?23, \
-         chosen_effort = ?24, repo_id = ?25, driver = ?26, closed_ms = NULL",
+         chosen_effort = ?24, repo_id = ?25, driver = ?26, effort_id = ?27, closed_ms = NULL",
         params![
             a.id.0,
             kind_to_text(a.kind),
@@ -180,6 +183,7 @@ pub(super) fn upsert_agent(conn: &mut Connection, row: &AgentRow) -> Result<(), 
                 .map(ReasoningEffort::as_str),
             row.repo.map(|r| r.0),
             a.driver.as_str(),
+            a.effort_id.map(|e| e.0),
         ],
     )?;
     Ok(())
@@ -190,7 +194,7 @@ pub(super) fn load_agents(conn: &mut Connection) -> Result<Vec<AgentRow>, DbErro
         "SELECT id, kind, name, parent_id, task_id, session_id, transcript_path, task_list_id, \
          worktree_path, branch, status, status_line, permission_mode, cost_usd, created_ms, \
          last_activity_ms, tool_use_id, progress, subagent_tokens, claude_home, takeover, \
-         chosen_model, chosen_effort, repo_id, driver FROM agents \
+         chosen_model, chosen_effort, repo_id, driver, effort_id FROM agents \
          WHERE closed_ms IS NULL \
          ORDER BY created_ms, id",
     )?;
@@ -226,6 +230,7 @@ pub(super) fn load_agents(conn: &mut Connection) -> Result<Vec<AgentRow>, DbErro
                 r.get::<_, Option<String>>(22)?,
                 r.get::<_, Option<i64>>(23)?,
                 r.get::<_, String>(24)?,
+                r.get::<_, Option<i64>>(25)?,
             ),
         ))
     })?;
@@ -248,7 +253,7 @@ pub(super) fn load_agents(conn: &mut Connection) -> Result<Vec<AgentRow>, DbErro
             created,
             last,
             (tool_use_id, progress, subagent_tokens, claude_home, takeover),
-            (chosen_model, chosen_effort, repo, driver),
+            (chosen_model, chosen_effort, repo, driver, effort_id),
         ) = row?;
         let driver = DriverKind::parse(&driver)
             .ok_or_else(|| DbError::Corrupt(format!("driver {driver:?}")))?;
@@ -287,6 +292,7 @@ pub(super) fn load_agents(conn: &mut Connection) -> Result<Vec<AgentRow>, DbErro
                 kind: kind_from_text(&kind)?,
                 parent: parent.map(AgentId),
                 task: task.map(TaskId),
+                effort_id: effort_id.map(EffortId),
                 worktree,
                 status: from_text("agent status", &status)?,
                 status_line,

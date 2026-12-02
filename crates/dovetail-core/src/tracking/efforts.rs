@@ -45,6 +45,12 @@ impl Core {
                 self.tracking.effort_tags.insert(agent.clone(), effort);
             }
         }
+        // An effort lead always stays bound to its own effort.
+        for (id, row) in &self.agents.rows {
+            if let Some(effort) = row.agent.effort_id {
+                self.tracking.effort_tags.insert(id.clone(), effort);
+            }
+        }
         Ok(())
     }
 
@@ -73,7 +79,11 @@ impl Core {
                 true
             }
             None => {
-                self.tracking.effort_tags.remove(agent);
+                if let Some(own) = self.agents.rows.get(agent).and_then(|r| r.agent.effort_id) {
+                    self.tracking.effort_tags.insert(agent.clone(), own);
+                } else {
+                    self.tracking.effort_tags.remove(agent);
+                }
                 true
             }
         }

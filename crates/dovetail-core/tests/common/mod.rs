@@ -652,6 +652,7 @@ pub fn session_row(
             kind,
             parent: None,
             task: None,
+            effort_id: None,
             worktree: worktree.map(|path| dovetail_api::agent::WorktreeRef {
                 path,
                 branch: "dovetail/s4".into(),
@@ -882,6 +883,7 @@ pub fn repo_with_slices(names: &[&str]) -> (TempDir, PathBuf, Paths) {
             kind: AgentKind::Slice,
             parent: None,
             task: None,
+            effort_id: None,
             worktree: Some(dovetail_api::agent::WorktreeRef { path: wt, branch }),
             status: dovetail_api::agent::AgentStatus::Idle,
             status_line: String::new(),

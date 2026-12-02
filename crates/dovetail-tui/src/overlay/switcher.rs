@@ -522,6 +522,7 @@ fn agent_preview(
     ])];
     let kind = match agent.kind {
         AgentKind::Coordinator => "coordinator",
+        AgentKind::EffortLead => "effort lead",
         AgentKind::Slice => "slice",
         AgentKind::SideChat => "side chat",
         AgentKind::Ask => "ask",
@@ -859,6 +860,7 @@ mod tests {
             },
             parent: parent.map(|p| AgentId(p.into())),
             task: None,
+            effort_id: None,
             worktree: None,
             status,
             status_line: String::new(),

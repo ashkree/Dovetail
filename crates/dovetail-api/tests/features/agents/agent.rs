@@ -19,6 +19,7 @@ fn sample_agent(name: &str) -> Agent {
         kind: AgentKind::Slice,
         parent: None,
         task: Some(TaskId(1)),
+        effort_id: None,
         worktree: None,
         status: AgentStatus::Working,
         status_line: String::new(),

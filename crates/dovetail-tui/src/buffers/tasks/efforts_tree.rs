@@ -20,7 +20,7 @@ use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 
 use super::super::{Buffer, Effect, ViewCx, footer, pane, title};
-use super::efforts::{EffortGroup, effort_groups, kind_word, running_slices};
+use super::efforts::{EffortGroup, effort_groups, effort_lead, kind_word, running_slices};
 use super::task_research;
 use super::tree::{
     Detail, Row, RowKey, TreeView, agents_waiting, p_label, task_glyph, task_sessions, task_title,
@@ -79,9 +79,14 @@ impl EffortsTreeBuffer {
             }
             let key = RowKey::Effort(group.id);
             let open = self.view.is_expanded(&key, !group.closed());
-            rows.push(effort_row(cx, group, open));
+            let lead = effort_lead(snap, group.id);
+            rows.push(effort_row(cx, group, lead.is_some(), open));
             if !open {
                 continue;
+            }
+            if let Some(lead) = lead {
+                self.view
+                    .agent_rows(cx, lead, TASK_DEPTH, Detail::Wide, &mut rows);
             }
             for task in &group.tasks {
                 self.task_rows(cx, group, task, &waiting, &mut rows);
@@ -250,7 +255,7 @@ impl Buffer for EffortsTreeBuffer {
 
 /// An effort's row: name, kind and status, then its goal (dim, the first thing a narrow pane
 /// drops), and on the right its criteria met and its running slices.
-fn effort_row(cx: &ViewCx, group: &EffortGroup, open: bool) -> Row {
+fn effort_row(cx: &ViewCx, group: &EffortGroup, has_lead: bool, open: bool) -> Row {
     let theme = cx.theme;
     let closed = group.closed();
     let mut left = Vec::new();
@@ -337,7 +342,7 @@ fn effort_row(cx: &ViewCx, group: &EffortGroup, open: bool) -> Row {
         }
         versions
     };
-    let fold = (!group.tasks.is_empty()).then_some(open);
+    let fold = (!group.tasks.is_empty() || has_lead).then_some(open);
     Row {
         fold,
         right,

@@ -30,7 +30,7 @@ expression: "render(&mut app, 140, 40)"
 │                                                                                     ││         ⎇ dovetail/slice-4                        │
 │ Effort lead                                                                         ││         ✓ write route tests                       │
 │                                                                                     ││         ◐ wire handler to registry                │
-│ (no effort lead active)                                                             ││         ○ update OpenAPI spec ⊘ blocked           │
+│ (no effort lead active · L to start)                                                ││         ○ update OpenAPI spec ⊘ blocked           │
 │                                                                                     ││       ✓ ◇ rebase                             done │
 │ Tasks                                                                               ││       ◐ ◇ explore callers         12 tools · Grep │
 │                                                                                     ││ ▸ eval-keys                                       │

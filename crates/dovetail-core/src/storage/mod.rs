@@ -101,6 +101,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0021_blocks.sql"),
     migration!("state", "0022_slice_queue_model.sql"),
     migration!("state", "0023_agent_driver.sql"),
+    migration!("state", "0024_agent_effort.sql"),
 ];
 
 /// Errors from the database layer.
@@ -2215,5 +2216,66 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn migration_0024_preserves_existing_agents_and_roundtrips_effort_lead() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("state.db");
+        let mut conn = Connection::open(&db_path).unwrap();
+        // Run migrations 0001..=0023 first, insert a legacy agent row, then run 0024.
+        let before_24 = STATE_MIGRATIONS.len() - 1;
+        migrate(&mut conn, &db_path, &STATE_MIGRATIONS[..before_24]).unwrap();
+        conn.execute(
+            "INSERT INTO agents (id, kind, name, status, status_line, permission_mode, cost_usd, \
+             created_ms, last_activity_ms, subagent_tokens, driver) \
+             VALUES ('coordinator', 'coordinator', 'coordinator', 'idle', '', 'auto', 0.0, 1, 1, 0, 'claude')",
+            [],
+        )
+        .unwrap();
+        migrate(&mut conn, &db_path, STATE_MIGRATIONS).unwrap();
+
+        let loaded = sessions::load_agents(&mut conn).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].agent.id, AgentId("coordinator".into()));
+        assert_eq!(loaded[0].agent.effort_id, None);
+
+        let effort = efforts::create_effort(
+            &mut conn,
+            NewEffort {
+                name: "efforts-tui".into(),
+                kind: dovetail_api::effort::EffortKind::Feature,
+                question_or_goal: "Ship effort leads".into(),
+            },
+            10,
+        )
+        .unwrap();
+        let mut lead = crate::engine::new_agent(
+            AgentId("effort-efforts-tui".into()),
+            "effort-efforts-tui".into(),
+            dovetail_api::agent::AgentKind::EffortLead,
+            None,
+        );
+        lead.effort_id = Some(effort.id);
+        let row = AgentRow {
+            agent: lead,
+            session_id: Some("sess-lead".into()),
+            transcript_path: None,
+            task_list_id: None,
+            created_ms: 20,
+            tool_use_id: None,
+            claude_home: None,
+            takeover: None,
+            model_choice: None,
+            repo: None,
+        };
+        sessions::upsert_agent(&mut conn, &row).unwrap();
+        let loaded = sessions::load_agents(&mut conn).unwrap();
+        let found = loaded
+            .iter()
+            .find(|r| r.agent.id == AgentId("effort-efforts-tui".into()))
+            .expect("effort lead loaded");
+        assert_eq!(found.agent.kind, dovetail_api::agent::AgentKind::EffortLead);
+        assert_eq!(found.agent.effort_id, Some(effort.id));
     }
 }

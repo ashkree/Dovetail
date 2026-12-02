@@ -65,6 +65,8 @@ pub struct Config {
 pub struct RoleSuites {
     /// The coordinator's suites.
     pub coordinator: Vec<Suite>,
+    /// Each effort lead's suites (ADR 0035).
+    pub effort_lead: Vec<Suite>,
     /// Each slice's suites.
     pub slice: Vec<Suite>,
     /// Each side chat's suites. Read, then ignored: a side chat gets the core suite whatever
@@ -76,6 +78,7 @@ impl Default for RoleSuites {
     fn default() -> Self {
         Self {
             coordinator: Role::Coordinator.default_suites().to_vec(),
+            effort_lead: Role::EffortLead.default_suites().to_vec(),
             slice: Role::Slice.default_suites().to_vec(),
             side_chat: Role::SideChat.default_suites().to_vec(),
         }
@@ -87,6 +90,7 @@ impl RoleSuites {
     pub fn for_role(&self, role: Role) -> &[Suite] {
         match role {
             Role::Coordinator => &self.coordinator,
+            Role::EffortLead => &self.effort_lead,
             Role::Slice => &self.slice,
             // Side chats and Ask read and change nothing in Dovetail (ADR 0011, 0018): whatever
             // `[suites]` says, they keep their defaults (decided 2026-11-11).

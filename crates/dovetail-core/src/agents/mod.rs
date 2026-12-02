@@ -4,6 +4,7 @@
 pub(crate) mod agy_models;
 pub(crate) mod attachments;
 pub(crate) mod completion;
+pub(crate) mod effort_lead;
 pub(crate) mod journal;
 pub(crate) mod report;
 pub(crate) mod side_chat;
@@ -126,6 +127,7 @@ pub(crate) fn new_agent(id: AgentId, name: String, kind: AgentKind, task: Option
         kind,
         parent: None,
         task,
+        effort_id: None,
         worktree: None,
         status: AgentStatus::Idle,
         status_line: String::new(),
@@ -170,6 +172,9 @@ impl Core {
                 }
             }
             AgentCommand::CloseSlice { agent } => self.close_slice(&agent, false),
+            AgentCommand::StartEffortLead { effort, brief } => {
+                self.start_effort_lead(effort, brief).await;
+            }
         }
     }
 
@@ -226,6 +231,8 @@ impl Core {
         match command {
             JournalCommand::Handoff => self.handoff_start(),
             JournalCommand::FreshSession => self.fresh_session(),
+            JournalCommand::HandoffAgent { agent } => self.handoff_start_for(agent),
+            JournalCommand::FreshAgent { agent } => self.fresh_session_for(agent),
         }
     }
 

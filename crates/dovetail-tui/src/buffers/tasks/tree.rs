@@ -24,7 +24,7 @@ use super::super::{
     scroll_to, spans_width, spread_fit, status_glyph, status_word, step, title,
 };
 use super::efforts::{
-    EffortGroup, default_focused_effort, effort_groups, resolve_effort, running_slices,
+    EffortGroup, default_focused_effort, effort_groups, effort_lead, resolve_effort, running_slices,
 };
 use crate::chrome::activity;
 use crate::chrome::usage;
@@ -288,7 +288,11 @@ impl TreeView {
             RowKey::Effort(id) | RowKey::Gap(id) => Some(id),
             RowKey::Task(id) => effort_of(id),
             RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
-                let task = snap.agents.iter().find(|a| a.id == id)?.task?;
+                let agent = snap.agents.iter().find(|a| a.id == id)?;
+                if let Some(effort) = agent.effort_id {
+                    return Some(effort);
+                }
+                let task = agent.task?;
                 effort_of(task)
             }
         }
@@ -390,7 +394,11 @@ impl TreeView {
                         .agents
                         .iter()
                         .find(|a| {
-                            a.id == id && matches!(a.kind, AgentKind::Slice | AgentKind::SideChat)
+                            a.id == id
+                                && matches!(
+                                    a.kind,
+                                    AgentKind::Slice | AgentKind::SideChat | AgentKind::EffortLead
+                                )
                         })
                         .map(|a| a.id.clone()),
                     _ => None,
@@ -591,7 +599,13 @@ impl TreeBuffer {
             .agents
             .iter()
             // A tangent belongs to Tangents, not this project: it shows in the side panel.
-            .filter(|a| a.task.is_none() && a.parent.is_none() && a.kind != AgentKind::Tangent)
+            // Effort leads show directly under their effort row.
+            .filter(|a| {
+                a.task.is_none()
+                    && a.effort_id.is_none()
+                    && a.parent.is_none()
+                    && a.kind != AgentKind::Tangent
+            })
         {
             self.view
                 .agent_rows(cx, agent, 0, Detail::Compact, &mut rows);
@@ -607,9 +621,14 @@ impl TreeBuffer {
             let key = RowKey::Effort(group.id);
             let is_focused = active_effort == Some(group.id);
             let open = self.view.is_expanded(&key, is_focused);
-            rows.push(compact_effort_row(cx, &group, open, is_focused));
+            let lead = effort_lead(snap, group.id);
+            rows.push(compact_effort_row(cx, &group, lead, open, is_focused));
             if !open {
                 continue;
+            }
+            if let Some(lead) = lead {
+                self.view
+                    .agent_rows(cx, lead, 1, Detail::Compact, &mut rows);
             }
             for task in &group.tasks {
                 self.task_rows(cx, task, &waiting, &mut rows);
@@ -669,7 +688,13 @@ impl TreeBuffer {
 
 /// A compact effort header row for the sidebar tree: accent marker when focused, effort name,
 /// short criteria count (`2/4`) or task count for Unsorted, and running slice indicator when > 0.
-fn compact_effort_row(cx: &ViewCx, group: &EffortGroup, open: bool, focused: bool) -> Row {
+fn compact_effort_row(
+    cx: &ViewCx,
+    group: &EffortGroup,
+    lead: Option<&Agent>,
+    open: bool,
+    focused: bool,
+) -> Row {
     let theme = cx.theme;
     let closed = group.closed();
     let mut left = Vec::new();
@@ -688,6 +713,18 @@ fn compact_effort_row(cx: &ViewCx, group: &EffortGroup, open: bool, focused: boo
         theme.body().add_modifier(Modifier::BOLD)
     };
     left.push(Span::styled(name, name_style));
+    // When folded, surface an active effort lead's attention/working state on the effort row.
+    if !open && let Some(lead) = lead {
+        match lead.status {
+            AgentStatus::NeedsYou => {
+                left.push(Span::styled(" ●", theme.fg(theme.needs_you)));
+            }
+            AgentStatus::Working => {
+                left.push(Span::styled(" ◐", theme.fg(theme.working)));
+            }
+            _ => {}
+        }
+    }
 
     let running = running_slices(cx.snap, &group.tasks);
     let running_full = (running > 0)
@@ -748,7 +785,7 @@ fn compact_effort_row(cx: &ViewCx, group: &EffortGroup, open: bool, focused: boo
         versions
     };
 
-    let fold = (!group.tasks.is_empty()).then_some(open);
+    let fold = (!group.tasks.is_empty() || lead.is_some()).then_some(open);
     Row {
         fold,
         right,
@@ -782,6 +819,7 @@ fn kind_word(kind: AgentKind) -> &'static str {
         AgentKind::Subagent { .. } => "subagent",
         AgentKind::SideChat => "side chat",
         AgentKind::Coordinator => "coordinator",
+        AgentKind::EffortLead => "effort lead",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",
     }
@@ -1144,6 +1182,7 @@ mod tests {
             kind: AgentKind::Subagent { background: true },
             parent: Some(AgentId("coordinator".into())),
             task: None,
+            effort_id: None,
             worktree: None,
             status,
             status_line: String::new(),

@@ -626,7 +626,13 @@ impl Core {
         let kind = self.agents.rows.get(agent).map(|r| r.agent.kind);
         if !matches!(
             kind,
-            Some(AgentKind::Slice | AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent)
+            Some(
+                AgentKind::Slice
+                    | AgentKind::SideChat
+                    | AgentKind::Ask
+                    | AgentKind::Tangent
+                    | AgentKind::EffortLead
+            )
         ) {
             self.fail(format!("{} is not a slice", agent.0));
             return;

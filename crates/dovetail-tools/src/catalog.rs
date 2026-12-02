@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub enum Role {
     /// The coordinator: every suite.
     Coordinator,
+    /// An opt-in effort lead: coordination suites without Design (ADR 0035).
+    EffortLead,
     /// A slice: Core, Coordination and Design.
     Slice,
     /// A side chat: Core only (ADR 0011, ADR 0016).
@@ -21,6 +23,7 @@ impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Coordinator => "coordinator",
+            Role::EffortLead => "effort-lead",
             Role::Slice => "slice",
             Role::SideChat => "side-chat",
             Role::Ask => "ask",
@@ -31,6 +34,7 @@ impl Role {
     pub fn from_env_value(value: &str) -> Role {
         match value {
             "coordinator" => Role::Coordinator,
+            "effort-lead" => Role::EffortLead,
             "side-chat" => Role::SideChat,
             "ask" => Role::Ask,
             _ => Role::Slice,
@@ -41,6 +45,14 @@ impl Role {
     pub fn default_suites(self) -> &'static [Suite] {
         match self {
             Role::Coordinator => Suite::ALL,
+            Role::EffortLead => &[
+                Suite::Core,
+                Suite::Tasks,
+                Suite::Project,
+                Suite::Coordination,
+                Suite::Research,
+                Suite::Canvas,
+            ],
             Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Design],
             Role::SideChat => &[Suite::Core],
             Role::Ask => &[],

@@ -368,6 +368,10 @@ impl App {
             Action::EffortReopen => self.effort_set_status(EffortStatus::Open),
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(arg),
+            Action::StartEffortLead => {
+                let brief = (!arg.trim().is_empty()).then(|| arg.trim().to_string());
+                self.effort_start_lead(brief);
+            }
             other => self.run(other),
         }
     }
@@ -434,6 +438,32 @@ impl App {
             return;
         };
         self.open_move_effort_picker(task);
+    }
+
+    pub(super) fn effort_start_lead(&mut self, brief: Option<String>) {
+        let Some(id) = self.selected_effort() else {
+            self.note = Some("no effort selected".into());
+            return;
+        };
+        if id == UNSORTED_EFFORT {
+            self.note = Some("Unsorted cannot have an effort lead".into());
+            return;
+        }
+        if self
+            .snapshot()
+            .efforts
+            .iter()
+            .find(|e| e.id == id)
+            .is_some_and(|e| e.status == EffortStatus::Closed)
+        {
+            self.note = Some("cannot start an effort lead on a closed effort".into());
+            return;
+        }
+        self.outbox
+            .push(Command::Agent(AgentCommand::StartEffortLead {
+                effort: id,
+                brief,
+            }));
     }
 
     pub(super) fn effort_focus(&mut self, arg: &str) {

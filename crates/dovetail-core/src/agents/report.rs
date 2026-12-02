@@ -7,7 +7,7 @@
 
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::agents::{
-    agent::AgentId,
+    agent::{AgentId, AgentKind},
     conversation::{EntryKind, agent_message_text},
 };
 use dovetail_api::tracking::{
@@ -24,8 +24,8 @@ use crate::engine::{COORDINATOR, Core, EntryTag};
 use crate::tools::{error, ok};
 
 impl Core {
-    /// Handles `coordination_report` from `slice`. Validation already refused other roles and
-    /// an empty summary.
+    /// Handles `coordination_report` from a slice or effort lead. Validation already refused
+    /// other roles and an empty summary.
     pub(crate) async fn slice_report(
         &mut self,
         slice: &AgentId,
@@ -34,8 +34,35 @@ impl Core {
         let Some(row) = self.agents.rows.get(slice) else {
             return error(format!("unknown agent `{}`", slice.0));
         };
+        let kind = row.agent.kind;
         let name = row.agent.name.clone();
-        let task = match row.agent.task {
+        let own_effort = row.agent.effort_id;
+        let task_id = row.agent.task;
+
+        let pr = report.pr.map(|n| format!(" (PR #{n})")).unwrap_or_default();
+        let body = format!("[{}] {}{pr}", report.state.as_str(), report.summary.trim());
+        let coordinator = AgentId(COORDINATOR.into());
+
+        if kind == AgentKind::EffortLead {
+            let effort_about = own_effort
+                .and_then(|e| self.tracking.efforts.get(&e))
+                .map(|e| format!(" on effort {}", e.name))
+                .unwrap_or_default();
+            self.report_to_coordinator(
+                format!("Report from effort lead {name}{effort_about}: {body}"),
+                agent_message_text(&name, false, &body),
+                own_effort,
+            );
+            self.activity(
+                ActivityKind::Message,
+                Some(slice),
+                format!("{name} → {COORDINATOR}"),
+            );
+            self.message(slice.clone(), coordinator, body, None);
+            return ok("Reported to the project coordinator.");
+        }
+
+        let task = match task_id {
             Some(id) => self.task(id).await,
             None => None,
         };
@@ -43,24 +70,44 @@ impl Core {
         if let Some(task) = &task {
             self.tracking.sent_back.remove(&task.id);
         }
-        let pr = report.pr.map(|n| format!(" (PR #{n})")).unwrap_or_default();
-        let body = format!("[{}] {}{pr}", report.state.as_str(), report.summary.trim());
         let about = task
             .as_ref()
             .map(|t| format!(" on task #{} {}", t.id.0, t.title))
             .unwrap_or_default();
-        self.report_to_coordinator(
-            format!("Report from slice {name}{about}: {body}"),
-            agent_message_text(&name, false, &body),
-            task.as_ref().map(|t| t.effort),
-        );
-        let coordinator = AgentId(COORDINATOR.into());
-        self.activity(
-            ActivityKind::Message,
-            Some(slice),
-            format!("{name} → {COORDINATOR}"),
-        );
-        self.message(slice.clone(), coordinator, body, None);
+        let effort_id = task.as_ref().map(|t| t.effort);
+        let text = format!("Report from slice {name}{about}: {body}");
+        let shown = agent_message_text(&name, false, &body);
+
+        let reply_target = if let Some(lead_id) = effort_id.and_then(|e| self.active_effort_lead(e))
+        {
+            let lead_name = self.name_of(&lead_id);
+            // D54 #3: wake only the active effort lead, and mirror a silent collapsed
+            // `[effort]` AgentMessage line into the project coordinator's chat without waking it.
+            self.report_to_agent(&lead_id, text, shown.clone(), effort_id);
+            self.add_entry_tagged(
+                &coordinator,
+                EntryKind::AgentMessage,
+                shown,
+                Vec::new(),
+                EntryTag::Effort(effort_id),
+            );
+            self.activity(
+                ActivityKind::Message,
+                Some(slice),
+                format!("{name} → {lead_name}"),
+            );
+            self.message(slice.clone(), lead_id, body, None);
+            format!("effort lead {lead_name}")
+        } else {
+            self.report_to_coordinator(text, shown, effort_id);
+            self.activity(
+                ActivityKind::Message,
+                Some(slice),
+                format!("{name} → {COORDINATOR}"),
+            );
+            self.message(slice.clone(), coordinator, body, None);
+            "the coordinator".into()
+        };
 
         // A report that names a pull request, or says the work is done, is a reason to look.
         if report.pr.is_some() || report.state == ReportState::Done {
@@ -78,7 +125,30 @@ impl Core {
                 .await;
             moved = format!(" Task #{} is now in review.", task.id.0);
         }
-        ok(format!("Reported to the coordinator.{moved}"))
+        ok(format!("Reported to {reply_target}.{moved}"))
+    }
+
+    /// Shows a report in `target`'s conversation and wakes its session with `text`.
+    fn report_to_agent(
+        &mut self,
+        target: &AgentId,
+        text: String,
+        shown: String,
+        effort: Option<EffortId>,
+    ) {
+        let tag = EntryTag::Effort(effort);
+        let sent = self.send_input_tagged(
+            target,
+            UserInput::text(text.as_str()),
+            EntryKind::AgentMessage,
+            shown.clone(),
+            Vec::new(),
+            tag,
+        );
+        if let Err(e) = sent {
+            tracing::warn!("could not send a report to {}: {e}", target.0);
+            self.add_entry_tagged(target, EntryKind::AgentMessage, shown, Vec::new(), tag);
+        }
     }
 
     /// Shows a report in the coordinator's conversation with `effort` as its tag, and sends

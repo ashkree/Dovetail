@@ -1642,3 +1642,406 @@ fn a_working_dir_set_mid_turn_restarts_the_coordinator_fresh_after_its_turn() {
     wait_sent_containing(&fake, "working directory changed from");
     h.quit();
 }
+
+#[test]
+fn effort_lead_starts_with_priming_prompt_guards_defaults_and_closes_cleanly() {
+    use dovetail_api::decision::{DecisionCommand, NewDecision};
+    use dovetail_api::effort::{
+        CriterionState, EffortChange, EffortStatus, UNSORTED_EFFORT, WhereWasI,
+    };
+    use dovetail_api::task::NewTask;
+    use dovetail_tools::{
+        Tool,
+        coordination::ClaimCriterion,
+        coordination::CoordinationTool,
+        design::{DeclareVariants, DesignTool},
+        report::{LogDecision, ReportTool},
+        task::{CreateTask, TaskTool},
+    };
+
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+
+    // Refuses Unsorted.
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort: UNSORTED_EFFORT,
+        brief: None,
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.failures.is_empty() && Instant::now() < deadline {
+        h.drain(Duration::from_millis(20));
+    }
+    assert!(
+        h.failures
+            .iter()
+            .any(|f| f.contains("cannot start an effort lead for Unsorted")),
+        "{:?}",
+        h.failures
+    );
+    h.failures.clear();
+
+    let effort = create_effort(&mut h, "providers", "providers");
+    h.send(Command::Effort(EffortCommand::Update {
+        id: effort,
+        patch: vec![EffortChange::QuestionOrGoal(
+            "Compare payment providers".into(),
+        )],
+    }));
+    h.send(Command::Effort(EffortCommand::AddCriterion {
+        effort,
+        text: "Fees compared".into(),
+    }));
+    h.send(Command::Effort(EffortCommand::SetWhereWasI {
+        id: effort,
+        where_was_i: WhereWasI {
+            last_done: "Listed candidates".into(),
+            waits_on_you: "Pick region".into(),
+            next_step: "Check Stripe fees".into(),
+        },
+    }));
+    h.send(Command::Task(TaskCommand::Create(NewTask {
+        title: "Audit fees".into(),
+        p_level: None,
+        bucket: None,
+        notes: String::new(),
+        follow_up_of: None,
+        pr: None,
+        related: Vec::new(),
+        effort: Some(effort),
+        criterion: None,
+    })));
+    h.wait_for("task and criterion", |s| {
+        !s.tasks.is_empty() && effort_named(s, "providers").is_some_and(|e| !e.criteria.is_empty())
+    });
+    let task_id = h.snap.tasks[0].id;
+    let criterion_id = effort_named(&h.snap, "providers").unwrap().criteria[0].id;
+    h.send(Command::Decision(DecisionCommand::Log(NewDecision {
+        task: task_id,
+        text: "Use EUR baseline".into(),
+        why: Some("Primary market".into()),
+        alternatives: Vec::new(),
+        supersedes: None,
+    })));
+    h.wait_for("decision logged", |s| !s.decisions.is_empty());
+
+    // Start the effort lead with a user brief.
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort,
+        brief: Some("Focus on EU SEPA first".into()),
+    }));
+    let lead_id = AgentId("effort-providers".into());
+    h.wait_for("effort lead started", |s| {
+        s.agents.iter().any(|a| {
+            a.id == lead_id && a.kind == AgentKind::EffortLead && a.effort_id == Some(effort)
+        })
+    });
+    wait_sent_containing(&fake, "Compare payment providers");
+    let sent_prompt = fake
+        .sent()
+        .into_iter()
+        .find_map(|s| match s {
+            Sent::User(t) if t.contains("Compare payment providers") => Some(t),
+            _ => None,
+        })
+        .expect("priming prompt sent");
+    for expected in [
+        "effort lead for `providers`",
+        "Compare payment providers",
+        "Fees compared",
+        "Listed candidates",
+        "Pick region",
+        "Check Stripe fees",
+        "Audit fees",
+        "Use EUR baseline",
+        "Focus on EU SEPA first",
+        ".coordinator",
+    ] {
+        assert!(
+            sent_prompt.contains(expected),
+            "priming prompt missing {expected:?}:\n{sent_prompt}"
+        );
+    }
+
+    // Duplicate effort lead is refused.
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort,
+        brief: None,
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.failures.is_empty() && Instant::now() < deadline {
+        h.drain(Duration::from_millis(20));
+    }
+    assert!(
+        h.failures
+            .iter()
+            .any(|f| f.contains("already has an active effort lead")),
+        "{:?}",
+        h.failures
+    );
+    h.failures.clear();
+
+    // MCP tool checks for Role::EffortLead.
+    let socket = h.socket();
+    // tasks_create defaults to the effort lead's effort_id.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Task(TaskTool::Create(CreateTask {
+                title: "Check Wise fees".into(),
+                p_level: None,
+                bucket: None,
+                notes: String::new(),
+                follow_up_of: None,
+                related: Vec::new(),
+            })),
+        ),
+    ));
+    assert!(!is_error, "{text}");
+    h.wait_for("created task", |s| {
+        s.tasks.iter().any(|t| t.title == "Check Wise fees")
+    });
+    let created = h
+        .snap
+        .tasks
+        .iter()
+        .find(|t| t.title == "Check Wise fees")
+        .unwrap();
+    assert_eq!(created.effort, effort);
+
+    // coordination_claim_criterion is allowed.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+                criterion: criterion_id,
+                evidence: "fee table".into(),
+            })),
+        ),
+    ));
+    assert!(!is_error, "{text}");
+    h.wait_for("criterion claimed", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.criteria[0].state == CriterionState::Claimed)
+    });
+
+    // core_log_decision without task is refused (same as Coordinator); with task succeeds.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Report(ReportTool::LogDecision(LogDecision {
+                task: None,
+                decision: "No task".into(),
+                why: None,
+                alternatives: Vec::new(),
+                supersedes: None,
+            })),
+        ),
+    ));
+    assert!(is_error, "expected error without task, got: {text}");
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Report(ReportTool::LogDecision(LogDecision {
+                task: Some(task_id),
+                decision: "Pick SEPA instant".into(),
+                why: None,
+                alternatives: Vec::new(),
+                supersedes: None,
+            })),
+        ),
+    ));
+    assert!(!is_error, "{text}");
+
+    // design_declare_variants is NOT in EffortLead's suites.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Design(DesignTool::DeclareVariants(DeclareVariants {
+                slots: Vec::new(),
+            })),
+        ),
+    ));
+    assert!(
+        is_error && text.contains("not in this session's tool suites"),
+        "{text}"
+    );
+
+    // Close effort lead cleanly without affecting the effort's tasks.
+    let task_count = h.snap.tasks.len();
+    h.send(Command::Agent(AgentCommand::CloseSlice {
+        agent: lead_id.clone(),
+    }));
+    h.wait_for("effort lead closed", |s| {
+        !s.agents.iter().any(|a| a.id == lead_id)
+    });
+    assert_eq!(h.snap.tasks.len(), task_count);
+
+    // Closed effort refuses StartEffortLead.
+    h.send(Command::Effort(EffortCommand::Update {
+        id: effort,
+        patch: vec![EffortChange::Status(EffortStatus::Closed)],
+    }));
+    h.wait_for("effort closed", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.status == EffortStatus::Closed)
+    });
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort,
+        brief: None,
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.failures.is_empty() && Instant::now() < deadline {
+        h.drain(Duration::from_millis(20));
+    }
+    assert!(
+        h.failures.iter().any(|f| f.contains("is closed")),
+        "{:?}",
+        h.failures
+    );
+    h.quit();
+}
+
+#[test]
+fn slice_report_wakes_active_effort_lead_and_mirrors_silently_to_coordinator() {
+    use dovetail_api::task::NewTask;
+    use dovetail_tools::{
+        Tool,
+        coordination::{CoordinationTool, Report, ReportState},
+    };
+
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+    let effort = create_effort(&mut h, "providers", "providers");
+    h.send(Command::Task(TaskCommand::Create(NewTask {
+        title: "Audit fees".into(),
+        p_level: None,
+        bucket: None,
+        notes: String::new(),
+        follow_up_of: None,
+        pr: None,
+        related: Vec::new(),
+        effort: Some(effort),
+        criterion: None,
+    })));
+    h.wait_for("task", |s| !s.tasks.is_empty());
+    let task_id = h.snap.tasks[0].id;
+
+    // Start an effort lead and a slice on that effort's task.
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort,
+        brief: None,
+    }));
+    let lead_id = AgentId("effort-providers".into());
+    h.wait_for("effort lead", |s| s.agents.iter().any(|a| a.id == lead_id));
+
+    h.send(Command::Agent(AgentCommand::NewSlice {
+        task: Some(task_id),
+        name: "fees".into(),
+        brief: "check fees".into(),
+        repo: None,
+    }));
+    h.wait_for("slice ready", |s| s.agents.iter().any(|a| a.name == "fees"));
+    let slice_id = h
+        .snap
+        .agents
+        .iter()
+        .find(|a| a.name == "fees")
+        .unwrap()
+        .id
+        .clone();
+
+    // Wait for initial priming/brief turns to settle, then record coordinator conversation & specs.
+    h.drain(Duration::from_millis(150));
+    let coord_id = AgentId(COORDINATOR.into());
+    let coord_specs_before = fake
+        .started_specs()
+        .iter()
+        .filter(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|n| n.ends_with(".coordinator"))
+        })
+        .count();
+
+    // Slice reports progress -> wakes ONLY the effort lead, mirrors silent [effort] line to coordinator.
+    let socket = h.socket();
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            &slice_id.0,
+            Tool::Coordination(CoordinationTool::Report(Report {
+                state: ReportState::Progress,
+                summary: "Stripe fees verified".into(),
+                pr: None,
+            })),
+        ),
+    ));
+    assert!(!is_error, "{text}");
+    assert!(text.contains("effort-providers"), "{text}");
+
+    wait_sent_containing(&fake, "Stripe fees verified");
+    h.wait_for("mirrored to coordinator", |s| {
+        s.conversations.get(&coord_id).is_some_and(|c| {
+            c.entries.iter().any(|e| {
+                e.kind == EntryKind::AgentMessage
+                    && e.effort == Some(effort)
+                    && e.text.contains("Stripe fees verified")
+            })
+        })
+    });
+    // Coordinator was NOT woken (still no coordinator session started).
+    let coord_specs_after = fake
+        .started_specs()
+        .iter()
+        .filter(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|n| n.ends_with(".coordinator"))
+        })
+        .count();
+    assert_eq!(
+        coord_specs_before, coord_specs_after,
+        "project coordinator must not be woken when an effort lead is active"
+    );
+
+    // Effort lead reports milestone to project coordinator -> DOES wake coordinator with effort tag.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(
+            "effort-providers",
+            Tool::Coordination(CoordinationTool::Report(Report {
+                state: ReportState::Progress,
+                summary: "Milestone 1 complete".into(),
+                pr: None,
+            })),
+        ),
+    ));
+    assert!(!is_error, "{text}");
+    wait_sent_containing(&fake, "Report from effort lead effort-providers");
+    h.wait_for("coordinator woken with effort lead report", |s| {
+        s.conversations.get(&coord_id).is_some_and(|c| {
+            c.entries.iter().any(|e| {
+                e.kind == EntryKind::AgentMessage
+                    && e.effort == Some(effort)
+                    && e.text.contains("Milestone 1 complete")
+            })
+        })
+    });
+    let coord_specs_after_lead = fake
+        .started_specs()
+        .iter()
+        .filter(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|n| n.ends_with(".coordinator"))
+        })
+        .count();
+    assert!(
+        coord_specs_after_lead > coord_specs_before,
+        "effort lead report must wake the project coordinator"
+    );
+    h.quit();
+}
