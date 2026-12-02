@@ -14,7 +14,7 @@ use dovetail_api::{
     Command, Snapshot,
     activity::inbox::InboxId,
     agents::agent::{AgentId, AgentStatus},
-    tracking::effort::EffortId,
+    tracking::effort::{CriterionId, EffortId},
     tracking::task::{Bucket, PLevel, TaskId, TaskStatus},
 };
 use jiff::tz::TimeZone;
@@ -38,6 +38,7 @@ pub use reading::ask::{AskBuffer, ask_agent};
 pub use reading::library::{self, LibraryBuffer};
 pub use reading::reader::{self, ReadTarget, ReaderBuffer};
 pub use reading::tangents::TangentsBuffer;
+pub use tasks::effort_detail::EffortDetailBuffer;
 pub use tasks::efforts_tree::EffortsTreeBuffer;
 pub use tasks::task_detail::{self, TaskDetailBuffer};
 pub use tasks::tree::{TreeBuffer, p_label};
@@ -87,6 +88,12 @@ pub enum InputTarget {
     Search,
     /// A decision for this task's log.
     Decision(TaskId),
+    /// A new goal for an effort.
+    EffortGoal(EffortId),
+    /// Text for a new acceptance criterion on an effort.
+    CriterionText(EffortId),
+    /// Optional reason for sending an acceptance criterion back.
+    CriterionReturnReason(CriterionId),
 }
 
 /// Something a buffer asks the app to do.
@@ -98,6 +105,8 @@ pub enum Effect {
     OpenAgent(AgentId),
     /// Show a task's detail.
     OpenTask(TaskId),
+    /// Show an effort's detail.
+    OpenEffort(EffortId),
     /// Focus an effort (expands it in the sidebar tree and tracks it on the app).
     FocusEffort(EffortId),
     /// Show an inbox item in full.
@@ -222,6 +231,8 @@ pub struct Buffers {
     pub messages: MessagesBuffer,
     /// The efforts tree (ADR 0032 §3).
     pub efforts: EffortsTreeBuffer,
+    /// One effort's detail (ADR 0035).
+    pub effort_detail: EffortDetailBuffer,
     /// The side panel: side chats beside the conversation.
     pub panel: SidePanelBuffer,
     /// Reading mode's library.
@@ -248,6 +259,7 @@ impl Buffers {
             activity: ActivityBuffer::default(),
             messages: MessagesBuffer::default(),
             efforts: EffortsTreeBuffer::default(),
+            effort_detail: EffortDetailBuffer::default(),
             panel: SidePanelBuffer::default(),
             library: LibraryBuffer::default(),
             reader: ReaderBuffer::default(),
@@ -268,6 +280,7 @@ impl Buffers {
             BufferKind::Activity => &mut self.activity,
             BufferKind::Messages => &mut self.messages,
             BufferKind::Efforts => &mut self.efforts,
+            BufferKind::EffortDetail => &mut self.effort_detail,
             BufferKind::SidePanel => &mut self.panel,
             BufferKind::Library => &mut self.library,
             BufferKind::Reader => &mut self.reader,

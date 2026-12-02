@@ -1,0 +1,44 @@
+---
+source: crates/dovetail-tui/tests/efforts_tree.rs
+expression: "render(&mut app, 140, 40)"
+---
+┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ effort · business-surface ──────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────────────┐
+│ business-surface                                                                    ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUAL_KEY=de… 10:15 │
+│ feature · open · 2 running slices                                                   ││   ? slice-4  Which route prefix should the… 10:12 │
+│                                                                                     ││   ✓ slice-4  Handler wired; tests next.     10:09 │
+│ Goal                                                                                ││                                                   │
+│                                                                                     ││                                                   │
+│ Businesses manage their own decisions                                               ││                                                   │
+│                                                                                     ││                                                   │
+│ Where was I                                                                         ││                                                   │
+│                                                                                     ││                                                   │
+│ ─────────────────────────────────────────────────────────────────────────────────── ││                                                   │
+│ │ last done     Merged route tests in PR #41                                        ││                                                   │
+│ │ waits on you  Approve OpenAPI spec criterion                                      ││ y allow · A always · d deny · D reason · ⏎ open   │
+│ │ next step     Fix get_decision 500 on empty payload                               │└───────────────────────────────────────────────────┘
+│ ─────────────────────────────────────────────────────────────────────────────────── │┌ tasks 4 · agents 3 ───────────────────────────────┐
+│                                                                                     ││ ◐ ◆ coordinator                           working │
+│ Acceptance criteria  1/3 met                                                        ││ ▾ ● business-surface              1/3 · 2 running │
+│                                                                                     ││ ▾ ⚠ #2 get_decision 500 P0                        │
+│ ✓ Routes are covered by tests                                                       ││   ▾ ⚠ ◆ slice-7  manual             needs you 85% │
+│ ⚠ OpenAPI spec matches                                                              ││         ⎇ dovetail/slice-7                        │
+│   evidence: PR #42 · schema diff green                                              ││ ▾ ⚠ #1 business surface P1               PR #1231 │
+│ ○ No 500 on get_decision                                                            ││   ▾ ◐ ◆ slice-4  edits      ⠋ Dovetailing… 0s 71% │
+│                                                                                     ││         ⎇ dovetail/slice-4                        │
+│ Effort lead                                                                         ││         ✓ write route tests                       │
+│                                                                                     ││         ◐ wire handler to registry                │
+│ (no effort lead active)                                                             ││         ○ update OpenAPI spec ⊘ blocked           │
+│                                                                                     ││       ✓ ◇ rebase                             done │
+│ Tasks                                                                               ││       ◐ ◇ explore callers         12 tools · Grep │
+│                                                                                     ││ ▸ eval-keys                                       │
+│ ⚠ #2 get_decision 500  in progress · P0  ⚑ no criterion                             ││ ▸ legacy-api                                      │
+│     ⚠ slice-7  needs you  ⎇ dovetail/slice-7                                        ││ ▸ unsorted                                 1 task │
+│ ⚠ #1 business surface  in progress · P1                                             ││                                                   │
+│     ◐ slice-4  working  ⎇ dovetail/slice-4                                          ││                                                   │
+│                                                                                     ││                                                   │
+│ j k move · ⏎/y approve · r return · c add · e goal · esc back                       ││ ⏎ open · o fold · s p m A · dd archive            │
+└─────────────────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────────────┘
+ NORMAL   business                                                                                                                  ctx 62%

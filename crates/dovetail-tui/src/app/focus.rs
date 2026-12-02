@@ -155,6 +155,7 @@ impl App {
                 .current(&self.snap)
                 .and_then(|item| task_of(&item.agent)),
             BufferKind::Efforts => self.buffers.efforts.selected_task(&cx!(self)),
+            BufferKind::EffortDetail => self.buffers.effort_detail.selected_task(&cx!(self)),
             BufferKind::Library => self.buffers.library.selected_task(),
             BufferKind::Reader | BufferKind::Ask => self.buffers.reader.task(),
             // Side chats have no task.
@@ -172,40 +173,65 @@ impl App {
         let from_focus = match self.regions.focused_buffer() {
             BufferKind::Tree => self.buffers.tree.selected_effort(&cx!(self)),
             BufferKind::Efforts => self.buffers.efforts.selected_effort(&cx!(self)),
+            BufferKind::EffortDetail => self.buffers.effort_detail.effort(),
             _ => self
                 .focused_task()
                 .and_then(|id| self.snap.tasks.iter().find(|t| t.id == id))
-                .map(|t| {
-                    if self.snap.efforts.iter().any(|e| e.id == t.effort) {
-                        t.effort
-                    } else {
-                        UNSORTED_EFFORT
-                    }
-                }),
+                .map(|t| crate::buffers::tasks::efforts::resolve_effort(&self.snap, t.effort)),
         };
         from_focus.or(self.focused_effort)
     }
 
     /// Shows a task's detail in the main region.
-    /// `from_efforts`: opened from the efforts tree, so `Esc` goes back to it. Every other way in
-    /// (the side column's tree, picker, quick capture) goes back to the conversation.
-    pub(super) fn open_task(&mut self, id: TaskId, from_efforts: bool) {
+    /// `return_to`: where `Esc` returns (`Efforts`, `EffortDetail`, or `Conversation`).
+    pub(super) fn open_task(&mut self, id: TaskId, return_to: BufferKind) {
         if self.reading_mode() {
             self.leave_reading_mode();
         }
         if let Some(task) = self.snap.tasks.iter().find(|t| t.id == id) {
-            let effort = if self.snap.efforts.iter().any(|e| e.id == task.effort) {
-                task.effort
-            } else {
-                UNSORTED_EFFORT
-            };
-            self.focused_effort = Some(effort);
+            let effort = crate::buffers::tasks::efforts::resolve_effort(&self.snap, task.effort);
+            self.set_focused_effort(effort);
         }
-        self.detail_from_efforts = from_efforts;
+        self.task_detail_return = return_to;
         self.buffers.task_detail.show(id);
         self.regions.show(RegionId::Main, BufferKind::TaskDetail);
         self.regions.set_focus(RegionId::Main);
         self.request_research_listing(id);
+    }
+
+    /// Shows an effort's detail in the main region.
+    /// `from_efforts`: opened from the efforts tree, so `Esc` goes back to it; otherwise back to
+    /// the conversation.
+    pub(super) fn open_effort(&mut self, id: EffortId, from_efforts: bool) {
+        if self.reading_mode() {
+            self.leave_reading_mode();
+        }
+        self.set_focused_effort(id);
+        self.effort_detail_return = if from_efforts {
+            BufferKind::Efforts
+        } else {
+            BufferKind::Conversation
+        };
+        self.buffers.effort_detail.show(id);
+        self.regions.show(RegionId::Main, BufferKind::EffortDetail);
+        self.regions.set_focus(RegionId::Main);
+    }
+
+    /// Toggles the compact effort-switch strip above the conversation.
+    pub(super) fn toggle_effort_strip(&mut self) {
+        if self.show_effort_strip {
+            self.show_effort_strip = false;
+            return;
+        }
+        let has_effort = self
+            .focused_effort
+            .filter(|id| *id != UNSORTED_EFFORT)
+            .is_some_and(|id| self.snap.efforts.iter().any(|e| e.id == id));
+        if has_effort {
+            self.show_effort_strip = true;
+        } else {
+            self.note = Some("no effort in focus".into());
+        }
     }
 
     /// Asks the core for a task's findings and sources, if the task has research.
@@ -413,7 +439,7 @@ impl App {
     pub(super) fn effort_focus(&mut self, arg: &str) {
         if arg.is_empty() {
             match self.selected_effort() {
-                Some(id) => self.focused_effort = Some(id),
+                Some(id) => self.set_focused_effort(id),
                 None => self.note = Some("no effort to focus".into()),
             }
             return;
@@ -426,7 +452,7 @@ impl App {
             .find(|e| e.name == arg || (!slug.is_empty() && e.name == slug))
             .map(|e| e.id);
         match found {
-            Some(id) => self.focused_effort = Some(id),
+            Some(id) => self.set_focused_effort(id),
             None => self.note = Some(format!("no effort named {arg}")),
         }
     }

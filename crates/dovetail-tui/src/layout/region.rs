@@ -26,6 +26,8 @@ pub enum BufferKind {
     Messages,
     /// The efforts tree: efforts, their tasks and their agents, full width (ADR 0032 §3).
     Efforts,
+    /// One effort's detail: goal, "where was I", acceptance criteria and tasks (ADR 0035).
+    EffortDetail,
     /// The side panel: side chats, one at a time, with a chat bar.
     SidePanel,
     /// Reading mode's library: projects, research, decisions and docs (ADR 0018).

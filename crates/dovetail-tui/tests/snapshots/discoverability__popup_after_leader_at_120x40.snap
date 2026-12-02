@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 116
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -28,7 +27,7 @@ expression: screen
 │   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ z   focus mode: hide the side column      │
 │                                                                         ││ a   activity feed                         │
 │   It needs a key. slice-7 can only reach the eval path with             ││ m   message timeline                      │
-│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ e   efforts tree                          │
+│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ e   efforts tree …                        │
 │                                                                         ││ h   home: recent projects and actions     │
 │                                                                         ││ R   list tasks that have research         │
 │                                                                         ││ ?   show or hide the side chats           │

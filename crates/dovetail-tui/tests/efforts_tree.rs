@@ -138,6 +138,9 @@ fn leader(app: &mut App, keys: &str) {
     for (i, c) in keys.chars().enumerate() {
         app.on_key(key(c), 1 + i as u64);
     }
+    while let Some(d) = app.next_deadline_ms() {
+        app.on_timeout(d);
+    }
 }
 
 /// The efforts world with the efforts tree open and focused.
@@ -354,12 +357,12 @@ fn l_on_a_leaf_keeps_its_region_focus() {
 }
 
 #[test]
-fn o_and_enter_toggle_an_effort() {
+fn o_toggles_an_effort() {
     let mut app = efforts();
     to_row(&mut app, "business-surface");
     type_keys(&mut app, "o");
     assert!(!main_text(&mut app).contains("get_decision 500"));
-    app.on_key(enter(), 50);
+    type_keys(&mut app, "o");
     assert!(main_text(&mut app).contains("get_decision 500"));
 }
 
@@ -669,4 +672,230 @@ fn mock_core_sidebar_starts_with_focused_effort_expanded() {
         assert!(!screen.contains(old_bucket), "{screen}");
     }
     assert!(screen.contains("● "), "{screen}");
+}
+
+// --- Stage 2: EffortDetailBuffer & compact effort-switch strip ---
+
+/// Efforts world enriched with criterion evidence and a populated "Where was I" card.
+fn effort_detail_world() -> Snapshot {
+    let mut snap = efforts_world();
+    let business = snap
+        .efforts
+        .iter_mut()
+        .find(|e| e.id == BUSINESS)
+        .expect("business effort");
+    business.where_was_i = WhereWasI {
+        last_done: "Merged route tests in PR #41".into(),
+        waits_on_you: "Approve OpenAPI spec criterion".into(),
+        next_step: "Fix get_decision 500 on empty payload".into(),
+    };
+    business.criteria[1].evidence = Some("PR #42 · schema diff green".into());
+    snap
+}
+
+#[test]
+fn enter_on_effort_in_efforts_tree_opens_detail_and_esc_returns() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 50);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("effort · business-surface"), "{screen}");
+    assert!(screen.contains("Where was I"), "{screen}");
+    assert!(screen.contains("Merged route tests in PR #41"), "{screen}");
+    assert!(
+        screen.contains("Approve OpenAPI spec criterion"),
+        "{screen}"
+    );
+    assert!(screen.contains("Acceptance criteria"), "{screen}");
+    assert!(screen.contains("PR #42 · schema diff green"), "{screen}");
+    assert!(screen.contains("Effort lead"), "{screen}");
+    assert!(screen.contains("⚑ no criterion"), "{screen}");
+
+    // Esc returns to EffortsTreeBuffer.
+    app.on_key(esc(), 60);
+    assert!(render(&mut app, 140, 40).contains("efforts · business"));
+}
+
+#[test]
+fn enter_on_effort_in_sidebar_opens_detail_and_esc_returns_to_conversation() {
+    let mut app = app_with(effort_detail_world());
+    press(&mut app, "lj");
+    select(&mut app, "eval-keys");
+    app.on_key(enter(), 50);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("effort · eval-keys"), "{screen}");
+    assert!(
+        screen.contains("Which key flow lets evals run without a real key?"),
+        "{screen}"
+    );
+    // Esc returns to Conversation (and shows the effort-switch strip because we switched efforts).
+    app.on_key(esc(), 60);
+    let back = render(&mut app, 140, 40);
+    assert!(!back.contains("effort · eval-keys"), "{back}");
+    assert!(back.contains("eval-keys (research)"), "{back}");
+}
+
+#[test]
+fn effort_detail_criteria_actions_and_edit_goal_emit_commands() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 50);
+    let _ = render(&mut app, 140, 40);
+    app.take_commands();
+
+    // First criterion (#1) is Met: y reports a note and sends nothing.
+    type_keys(&mut app, "y");
+    assert!(app.take_commands().is_empty());
+    assert_eq!(app.note(), Some("criterion is already met"));
+
+    // Move down to criterion #2 (Claimed): y emits ApproveCriterion.
+    type_keys(&mut app, "j");
+    type_keys(&mut app, "y");
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::ApproveCriterion {
+            id: CriterionId(2),
+        })]
+    );
+
+    // r on criterion #2 prompts for optional reason and emits ReturnCriterion.
+    type_keys(&mut app, "r");
+    type_keys(&mut app, "missing edge cases");
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::ReturnCriterion {
+            id: CriterionId(2),
+            reason: Some("missing edge cases".into()),
+        })]
+    );
+
+    // Move down to criterion #3 (Open): Enter also approves it.
+    type_keys(&mut app, "j");
+    app.on_key(enter(), 110);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::ApproveCriterion {
+            id: CriterionId(3),
+        })]
+    );
+
+    // c prompts for new criterion text and emits AddCriterion.
+    type_keys(&mut app, "c");
+    type_keys(&mut app, "Audit log entries recorded");
+    app.on_key(enter(), 120);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::AddCriterion {
+            effort: BUSINESS,
+            text: "Audit log entries recorded".into(),
+        })]
+    );
+
+    // e opens goal prompt prefilled with existing goal; append and submit.
+    type_keys(&mut app, "e");
+    type_keys(&mut app, " end-to-end");
+    app.on_key(enter(), 130);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::QuestionOrGoal(
+                "Businesses manage their own decisions end-to-end".into(),
+            )],
+        })]
+    );
+}
+
+#[test]
+fn effort_detail_enter_on_task_opens_task_detail_and_esc_returns_to_effort_detail() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 50);
+    let _ = render(&mut app, 140, 40);
+
+    // 3 criteria (indices 0, 1, 2), then tasks (index 3 is first task).
+    type_keys(&mut app, "jjj");
+    app.on_key(enter(), 60);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("task · #"), "{screen}");
+    assert!(!screen.contains("effort · business-surface"), "{screen}");
+
+    // First Esc returns cleanly to EffortDetailBuffer.
+    app.on_key(esc(), 70);
+    let back = render(&mut app, 140, 40);
+    assert!(back.contains("effort · business-surface"), "{back}");
+
+    // Second Esc returns to EffortsTreeBuffer.
+    app.on_key(esc(), 80);
+    assert!(render(&mut app, 140, 40).contains("efforts · business"));
+}
+
+#[test]
+fn effort_switch_strip_auto_shows_on_switch_and_toggles_with_leader_ew_and_command() {
+    let mut app = app_with(effort_detail_world());
+    assert!(!app.show_effort_strip());
+    let initial = render(&mut app, 140, 40);
+    assert!(!initial.contains("business-surface (feature)"), "{initial}");
+
+    // `<leader>ew` toggles the strip on for the currently focused effort.
+    leader(&mut app, "ew");
+    assert!(app.show_effort_strip());
+    let with_strip = render(&mut app, 140, 40);
+    assert!(
+        with_strip.contains("business-surface (feature) · Businesses manage"),
+        "{with_strip}"
+    );
+    assert!(with_strip.contains("[criteria 1/3]"), "{with_strip}");
+    assert!(
+        with_strip.contains("waits on you: Approve OpenAPI spec criterion"),
+        "{with_strip}"
+    );
+
+    // `:effort strip` toggles it off.
+    type_keys(&mut app, ":effort strip");
+    app.on_key(enter(), 100);
+    assert!(!app.show_effort_strip());
+    assert!(!render(&mut app, 140, 40).contains("business-surface (feature)"));
+
+    // Switching efforts auto-shows the strip again.
+    type_keys(&mut app, ":effort focus eval-keys");
+    app.on_key(enter(), 110);
+    assert!(app.show_effort_strip());
+    let switched = render(&mut app, 140, 40);
+    assert!(switched.contains("eval-keys (research)"), "{switched}");
+}
+
+#[test]
+fn mock_core_effort_detail_and_strip_flow() {
+    let core = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+    let mut app = app_with(core.state().clone());
+    leader(&mut app, "e");
+    app.on_key(enter(), 50);
+    let screen = render(&mut app, 140, 40);
+    assert!(screen.contains("effort · "), "{screen}");
+    assert!(screen.contains("Acceptance criteria"), "{screen}");
+    app.on_key(esc(), 60);
+    app.on_key(esc(), 70);
+    leader(&mut app, "ew");
+    assert!(app.show_effort_strip());
+}
+
+#[test]
+fn snapshot_effort_detail() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+    to_row(&mut app, "business-surface");
+    app.on_key(enter(), 50);
+    insta::assert_snapshot!(render(&mut app, 140, 40));
+}
+
+#[test]
+fn snapshot_conversation_with_effort_strip() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "ew");
+    insta::assert_snapshot!(render(&mut app, 140, 40));
 }

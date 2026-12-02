@@ -23,7 +23,9 @@ use super::super::{
     Buffer, Effect, InputTarget, ViewCx, footer, next_p_level, next_status, pane, pick_right,
     scroll_to, spans_width, spread_fit, status_glyph, status_word, step, title,
 };
-use super::efforts::{EffortGroup, default_focused_effort, effort_groups, running_slices};
+use super::efforts::{
+    EffortGroup, default_focused_effort, effort_groups, resolve_effort, running_slices,
+};
 use crate::chrome::activity;
 use crate::chrome::usage;
 use crate::fmt;
@@ -195,12 +197,7 @@ impl TreeView {
         if let RowKey::Task(id) = rows[index].key
             && let Some(task) = cx.snap.tasks.iter().find(|t| t.id == id)
         {
-            let effort = if cx.snap.efforts.iter().any(|e| e.id == task.effort) {
-                task.effort
-            } else {
-                UNSORTED_EFFORT
-            };
-            effects.push(Effect::FocusEffort(effort));
+            effects.push(Effect::FocusEffort(resolve_effort(cx.snap, task.effort)));
             if task.coordinator_created {
                 effects.push(Effect::Command(Command::Task(TaskCommand::Update {
                     id,
@@ -285,11 +282,7 @@ impl TreeView {
     pub(super) fn selected_effort(&self, rows: &[Row], snap: &Snapshot) -> Option<EffortId> {
         let effort_of = |task_id: TaskId| {
             let task = snap.tasks.iter().find(|t| t.id == task_id)?;
-            Some(if snap.efforts.iter().any(|e| e.id == task.effort) {
-                task.effort
-            } else {
-                UNSORTED_EFFORT
-            })
+            Some(resolve_effort(snap, task.effort))
         };
         match self.selected_key(rows)? {
             RowKey::Effort(id) | RowKey::Gap(id) => Some(id),
@@ -367,12 +360,7 @@ impl TreeView {
                 match &rows[i].key {
                     RowKey::Agent(id) => effects.push(Effect::OpenAgent(id.clone())),
                     RowKey::Task(id) => effects.push(Effect::OpenTask(*id)),
-                    RowKey::Effort(id) => {
-                        effects.push(Effect::FocusEffort(*id));
-                        if let Some(open) = rows[i].fold {
-                            self.set_fold(rows, i, !open);
-                        }
-                    }
+                    RowKey::Effort(id) => effects.push(Effect::OpenEffort(*id)),
                     RowKey::Gap(_) | RowKey::Branch(_) | RowKey::Todo(..) => {}
                 }
             }
@@ -1111,17 +1099,8 @@ impl Buffer for TreeBuffer {
             && let Some(i) = self.view.resolve(&rows)
             && let RowKey::Effort(id) = rows[i].key
         {
-            effects.push(Effect::FocusEffort(id));
-            let active = cx
-                .focused_effort
-                .or_else(|| default_focused_effort(cx.snap));
-            if active == Some(id) {
-                if let Some(open) = rows[i].fold {
-                    self.view.set_fold(&rows, i, !open);
-                }
-            } else {
-                self.view.clear_fold(&rows[i].key);
-            }
+            self.view.clear_fold(&rows[i].key);
+            effects.push(Effect::OpenEffort(id));
             return true;
         }
         self.view.on_action(&rows, action, cx, effects)

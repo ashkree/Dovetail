@@ -193,6 +193,7 @@ const DETAIL: Scope = Scope::Buffer(BufferKind::TaskDetail);
 const INBOX_DETAIL: Scope = Scope::Buffer(BufferKind::InboxDetail);
 const CONVERSATION: Scope = Scope::Buffer(BufferKind::Conversation);
 const EFFORTS: Scope = Scope::Buffer(BufferKind::Efforts);
+const EFFORT_DETAIL: Scope = Scope::Buffer(BufferKind::EffortDetail);
 const SIDE_PANEL: Scope = Scope::Buffer(BufferKind::SidePanel);
 const LIBRARY: Scope = Scope::Buffer(BufferKind::Library);
 const READER: Scope = Scope::Buffer(BufferKind::Reader);
@@ -236,6 +237,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader>a", Action::ShowActivity),
     bind(N, G, "<leader>m", Action::ShowMessages),
     bind(N, G, "<leader>e", Action::ShowEfforts),
+    bind(N, G, "<leader>ew", Action::ToggleEffortStrip),
     bind(N, G, "<leader>h", Action::ShowHome),
     bind(N, G, "<leader>R", Action::ListResearch),
     bind(N, G, "<leader>sn", Action::NewSlice),
@@ -375,6 +377,13 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, EFFORTS, "s", Action::TaskCycleStatus),
     bind(N, EFFORTS, "p", Action::TaskCyclePLevel),
     bind(N, EFFORTS, "dd", Action::TaskArchive),
+    // Effort detail (ADR 0035): approve/return/add criteria, edit goal, open tasks.
+    bind(N, EFFORT_DETAIL, "<Esc>", Action::BackToConversation),
+    bind(N, EFFORT_DETAIL, "<CR>", Action::TreeOpen),
+    bind(N, EFFORT_DETAIL, "y", Action::EffortApproveCriterion),
+    bind(N, EFFORT_DETAIL, "r", Action::EffortReturnCriterion),
+    bind(N, EFFORT_DETAIL, "c", Action::EffortAddCriterion),
+    bind(N, EFFORT_DETAIL, "e", Action::EffortEditGoal),
     // The home screen: `Enter` runs the row, `1`-`9` open a recent project, and its one-key
     // actions are in `HOME_ACTIONS`.
     bind(N, HOME, "<Esc>", Action::BackToConversation),

@@ -40,7 +40,7 @@ use dovetail_api::{
     apply,
     research::{ResearchCommand, ResearchEvent},
     tracking::decision::DecisionCommand,
-    tracking::effort::{EffortId, EffortStatus, UNSORTED_EFFORT},
+    tracking::effort::{EffortChange, EffortCommand, EffortId, EffortStatus, UNSORTED_EFFORT},
     tracking::project::{ProjectCommand, ProjectEvent},
     tracking::task::{TaskChange, TaskCommand, TaskEvent},
 };
@@ -156,10 +156,14 @@ pub struct App {
     overlay_chat: Option<overlay::ChatMark>,
     /// The last in-buffer search term, for `n` and `N`.
     search: Option<String>,
-    /// The task detail was opened from the efforts tree, so `Esc` goes back to it.
-    detail_from_efforts: bool,
+    /// Where `Esc` from `TaskDetail` returns (`Conversation`, `Efforts`, or `EffortDetail`).
+    task_detail_return: BufferKind,
+    /// Where `Esc` from `EffortDetail` returns (`Conversation` or `Efforts`).
+    effort_detail_return: BufferKind,
     /// The effort currently in focus (expanded by default in `SideBottom`).
     focused_effort: Option<EffortId>,
+    /// Whether to show the compact 1–2 line effort-switch strip above the conversation.
+    show_effort_strip: bool,
     note: Option<String>,
     outbox: Vec<Command>,
     /// Pending handshakes and in-flight requests.
@@ -200,8 +204,10 @@ impl App {
             overlay: None,
             overlay_chat: None,
             search: None,
-            detail_from_efforts: false,
+            task_detail_return: BufferKind::Conversation,
+            effort_detail_return: BufferKind::Conversation,
             focused_effort: None,
+            show_effort_strip: false,
             note: None,
             outbox: Vec::new(),
             pending: Pending::default(),
@@ -244,6 +250,21 @@ impl App {
     /// The effort currently in focus.
     pub fn focused_effort(&self) -> Option<EffortId> {
         self.focused_effort
+    }
+
+    /// Whether the compact effort-switch strip above the conversation is enabled.
+    pub fn show_effort_strip(&self) -> bool {
+        self.show_effort_strip
+    }
+
+    /// Updates `focused_effort`; switching to a different non-`Unsorted` effort auto-shows
+    /// the compact effort-switch strip.
+    pub(super) fn set_focused_effort(&mut self, id: EffortId) {
+        let switched = self.focused_effort != Some(id);
+        self.focused_effort = Some(id);
+        if switched && id != UNSORTED_EFFORT {
+            self.show_effort_strip = true;
+        }
     }
 
     /// Whether the user asked to quit.
@@ -620,7 +641,7 @@ impl App {
                         }
                         if let Some(id) = created {
                             self.pending.open_after_create = None;
-                            self.open_task(id, false);
+                            self.open_task(id, BufferKind::Conversation);
                         }
                         if let Some(id) = side_chat {
                             self.pending.open_side_chat = false;
@@ -1038,6 +1059,27 @@ impl App {
             InputTarget::TangentQuestion if !text.is_empty() => self.new_tangent(text),
             InputTarget::Search => self.start_search(text),
             InputTarget::Decision(task) if !text.is_empty() => self.log_decision(task, text),
+            InputTarget::EffortGoal(id) => {
+                self.outbox.push(Command::Effort(EffortCommand::Update {
+                    id,
+                    patch: vec![EffortChange::QuestionOrGoal(text)],
+                }));
+            }
+            InputTarget::CriterionText(effort) if !text.is_empty() => {
+                self.outbox
+                    .push(Command::Effort(EffortCommand::AddCriterion {
+                        effort,
+                        text,
+                    }));
+            }
+            InputTarget::CriterionReturnReason(id) => {
+                let reason = (!text.is_empty()).then_some(text);
+                self.outbox
+                    .push(Command::Effort(EffortCommand::ReturnCriterion {
+                        id,
+                        reason,
+                    }));
+            }
             _ => {}
         }
     }
@@ -1197,6 +1239,7 @@ impl App {
             Action::EffortReopen => self.effort_set_status(EffortStatus::Open),
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(""),
+            Action::ToggleEffortStrip => self.toggle_effort_strip(),
             Action::ShowHome => self.toggle_main(BufferKind::Home),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
                 match self.focused_slice_worktree() {
@@ -1225,11 +1268,11 @@ impl App {
                 if main == BufferKind::InboxDetail {
                     self.focus_inbox();
                 }
-                // A task opened from the efforts tree goes back to it.
-                let back = if main == BufferKind::TaskDetail && self.detail_from_efforts {
-                    BufferKind::Efforts
-                } else {
-                    BufferKind::Conversation
+                // Task detail and effort detail unwind back to where they were opened from.
+                let back = match main {
+                    BufferKind::TaskDetail => self.task_detail_return,
+                    BufferKind::EffortDetail => self.effort_detail_return,
+                    _ => BufferKind::Conversation,
                 };
                 self.regions.show(RegionId::Main, back);
             }
@@ -1315,11 +1358,19 @@ impl App {
             Effect::OpenAgent(id) => self.open_agent_in_main(id),
             Effect::OpenTask(id) => {
                 // Effects come from the focused buffer.
+                let return_to = match self.regions.focused_buffer() {
+                    BufferKind::Efforts => BufferKind::Efforts,
+                    BufferKind::EffortDetail => BufferKind::EffortDetail,
+                    _ => BufferKind::Conversation,
+                };
+                self.open_task(id, return_to);
+            }
+            Effect::OpenEffort(id) => {
                 let from_efforts = self.regions.focused_buffer() == BufferKind::Efforts;
-                self.open_task(id, from_efforts);
+                self.open_effort(id, from_efforts);
             }
             Effect::FocusEffort(id) => {
-                self.focused_effort = Some(id);
+                self.set_focused_effort(id);
             }
             Effect::OpenInboxItem(id) => self.open_inbox_item(id),
             Effect::OpenResearch { task, what, title } => {
@@ -1391,12 +1442,8 @@ impl App {
             .and_then(|a| a.task)
             && let Some(task) = self.snap.tasks.iter().find(|t| t.id == task_id)
         {
-            let effort = if self.snap.efforts.iter().any(|e| e.id == task.effort) {
-                task.effort
-            } else {
-                UNSORTED_EFFORT
-            };
-            self.focused_effort = Some(effort);
+            let effort = crate::buffers::tasks::efforts::resolve_effort(&self.snap, task.effort);
+            self.set_focused_effort(effort);
         }
         self.show_agent(id);
         self.regions.set_focus(RegionId::Main);

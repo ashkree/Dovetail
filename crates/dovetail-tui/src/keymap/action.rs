@@ -244,6 +244,16 @@ pub enum Action {
     EffortMoveTask,
     /// Focus an effort (`:effort focus [name]`).
     EffortFocus,
+    /// Approve the selected acceptance criterion (`y` in EffortDetail).
+    EffortApproveCriterion,
+    /// Send the selected acceptance criterion back (`r` in EffortDetail).
+    EffortReturnCriterion,
+    /// Add an acceptance criterion to the open effort (`c` in EffortDetail).
+    EffortAddCriterion,
+    /// Edit the open effort's goal (`e` in EffortDetail).
+    EffortEditGoal,
+    /// Show or hide the compact effort-switch strip above the conversation (`<leader>ew`, `:effort strip`).
+    ToggleEffortStrip,
     // --- efforts tree ---
     /// Fold the selected node, or move to its parent when it is folded or has nothing to fold.
     /// Where there is no parent, it focuses the region to the left, as `h` does elsewhere.
@@ -471,6 +481,11 @@ registry! {
     EffortReopen: Tasks, "reopen a closed effort";
     EffortMoveTask: Tasks, "move the selected task to another effort";
     EffortFocus: Tasks, "focus an effort";
+    EffortApproveCriterion: Tasks, "approve the selected acceptance criterion";
+    EffortReturnCriterion: Tasks, "send the selected acceptance criterion back";
+    EffortAddCriterion: Tasks, "add an acceptance criterion";
+    EffortEditGoal: Tasks, "edit the effort's goal";
+    ToggleEffortStrip: Views, "show or hide the effort summary strip";
     TreeCollapse: Tasks, "fold, or go to the parent";
     TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";

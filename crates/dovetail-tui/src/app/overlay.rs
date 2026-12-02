@@ -579,7 +579,9 @@ impl App {
     fn choose(&mut self, key: SwitchKey) {
         match key {
             SwitchKey::Agent(id) => self.open_agent_in_main(id),
-            SwitchKey::Task(id) => self.open_task(id, false),
+            SwitchKey::Task(id) => {
+                self.open_task(id, crate::layout::region::BufferKind::Conversation)
+            }
             SwitchKey::Project(id) => self.pick_project(id),
             SwitchKey::Inbox(id) => {
                 self.focus_inbox();
@@ -592,7 +594,7 @@ impl App {
                 }
             }
             SwitchKey::Effort(id) => {
-                self.focused_effort = Some(id);
+                self.set_focused_effort(id);
             }
         }
     }

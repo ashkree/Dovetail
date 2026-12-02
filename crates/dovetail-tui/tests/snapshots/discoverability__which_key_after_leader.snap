@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 30
 expression: "popup_text(&CONVERSATION, \"<leader>\")"
 ---
 [Move] n    focus the inbox
@@ -8,7 +7,7 @@ expression: "popup_text(&CONVERSATION, \"<leader>\")"
 [Views] z    focus mode: hide the side column
 [Views] a    activity feed
 [Views] m    message timeline
-[Views] e    efforts tree
+[Views] e    efforts tree …
 [Views] h    home: recent projects and actions
 [Views] R    list tasks that have research
 [Views] ?    show or hide the side chats

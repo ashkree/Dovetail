@@ -13,6 +13,9 @@ fn leader(app: &mut App, keys: &str) {
     for (i, c) in keys.chars().enumerate() {
         app.on_key(key(c), 1 + i as u64);
     }
+    while let Some(d) = app.next_deadline_ms() {
+        app.on_timeout(d);
+    }
 }
 
 fn world_with_research() -> dovetail_api::Snapshot {

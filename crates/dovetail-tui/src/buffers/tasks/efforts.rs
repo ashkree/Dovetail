@@ -33,6 +33,16 @@ impl EffortGroup<'_> {
     }
 }
 
+/// Resolves a task's effort id against the snapshot, falling back to [`UNSORTED_EFFORT`] when
+/// the snapshot does not list it.
+pub(crate) fn resolve_effort(snap: &Snapshot, id: EffortId) -> EffortId {
+    if snap.efforts.iter().any(|e| e.id == id) {
+        id
+    } else {
+        UNSORTED_EFFORT
+    }
+}
+
 /// The first open non-`Unsorted` effort in id order, used as the default focused effort when
 /// none has been chosen yet.
 pub(crate) fn default_focused_effort(snap: &Snapshot) -> Option<EffortId> {
@@ -43,35 +53,38 @@ pub(crate) fn default_focused_effort(snap: &Snapshot) -> Option<EffortId> {
         .map(|e| e.id)
 }
 
+/// Non-archived tasks belonging to `id` in display order. Tasks whose effort the snapshot does
+/// not list belong to [`UNSORTED_EFFORT`].
+pub(super) fn effort_tasks(snap: &Snapshot, id: EffortId) -> Vec<&Task> {
+    let listed: HashSet<EffortId> = snap.efforts.iter().map(|e| e.id).collect();
+    let mut tasks: Vec<&Task> = snap
+        .tasks
+        .iter()
+        .filter(|t| t.status != TaskStatus::Archived)
+        .filter(|t| {
+            if listed.contains(&t.effort) && t.effort != UNSORTED_EFFORT {
+                t.effort == id
+            } else {
+                id == UNSORTED_EFFORT
+            }
+        })
+        .collect();
+    tasks.sort_by_key(|t| {
+        (
+            status_rank(t.status),
+            t.p_level.is_none(),
+            t.p_level,
+            t.order,
+            t.id,
+        )
+    });
+    tasks
+}
+
 /// The efforts in display order: open ones, then closed ones, each in id order, then Unsorted
 /// when it holds a task. A task whose effort the snapshot does not list shows under Unsorted, so
 /// none is ever hidden. Archived tasks never show.
 pub(super) fn effort_groups(snap: &Snapshot) -> Vec<EffortGroup<'_>> {
-    let listed: HashSet<EffortId> = snap.efforts.iter().map(|e| e.id).collect();
-    let tasks_of = |id: EffortId| {
-        let mut tasks: Vec<&Task> = snap
-            .tasks
-            .iter()
-            .filter(|t| t.status != TaskStatus::Archived)
-            .filter(|t| {
-                if listed.contains(&t.effort) && t.effort != UNSORTED_EFFORT {
-                    t.effort == id
-                } else {
-                    id == UNSORTED_EFFORT
-                }
-            })
-            .collect();
-        tasks.sort_by_key(|t| {
-            (
-                status_rank(t.status),
-                t.p_level.is_none(),
-                t.p_level,
-                t.order,
-                t.id,
-            )
-        });
-        tasks
-    };
     let mut efforts: Vec<&Effort> = snap
         .efforts
         .iter()
@@ -83,10 +96,10 @@ pub(super) fn effort_groups(snap: &Snapshot) -> Vec<EffortGroup<'_>> {
         .map(|e| EffortGroup {
             id: e.id,
             effort: Some(e),
-            tasks: tasks_of(e.id),
+            tasks: effort_tasks(snap, e.id),
         })
         .collect();
-    let unsorted = tasks_of(UNSORTED_EFFORT);
+    let unsorted = effort_tasks(snap, UNSORTED_EFFORT);
     if !unsorted.is_empty() {
         groups.push(EffortGroup {
             id: UNSORTED_EFFORT,

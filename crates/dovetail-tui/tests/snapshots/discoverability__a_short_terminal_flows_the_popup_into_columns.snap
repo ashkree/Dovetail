@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 127
 expression: "render(&mut app, 100, 18)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
@@ -12,7 +11,7 @@ expression: "render(&mut app, 100, 18)"
 │   ── coordinator · 10│ z   focus mode: hide the side column       Projects                       │
 │                      │ a   activity feed                          p…  +projects                  │
 │   It needs a key. sli│ m   message timeline                                                      │
-│   with FS_EVAL_VIRTUA│ e   efforts tree                                                          │
+│   with FS_EVAL_VIRTUA│ e   efforts tree …                                                        │
 │                      │ h   home: recent projects and actions                                     │
 │   ⠋ Mortising… 0s    │ R   list tasks that have research                                         │
 │                      │ ?   show or hide the side chats                                           │
