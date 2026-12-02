@@ -207,7 +207,7 @@ impl Regions {
             };
             return;
         }
-        if self.focus == RegionId::Main {
+        if self.focus == RegionId::Main && self.main != BufferKind::Home {
             self.focus = self.last_side;
         }
     }
@@ -352,6 +352,28 @@ pub fn layout(screen: Rect, with_prompt: bool, with_tabs: bool) -> Areas {
     }
 }
 
+/// Full-screen layout (for Home): no tabs, no side panes, no status bar; only the main region
+/// and, while prompting, the 1-line prompt row at the bottom.
+pub fn full_screen(screen: Rect, with_prompt: bool) -> Areas {
+    let rows = RatLayout::vertical([
+        Constraint::Min(1),
+        Constraint::Length(u16::from(with_prompt)),
+    ])
+    .split(screen);
+    let none = Rect::new(screen.x, screen.y, 0, 0);
+    // Zero-height anchor at the bottom of the main area (above the prompt if any) so which-key
+    // still docks at the bottom-right without drawing a status bar.
+    let status = Rect::new(screen.x, rows[0].bottom(), screen.width, 0);
+    Areas {
+        tabs: none,
+        side_top: none,
+        side_bottom: none,
+        main: rows[0],
+        status,
+        prompt: with_prompt.then_some(rows[1]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +454,36 @@ mod tests {
         // Hidden tabs give the rows back.
         let c = layout(screen, false, false);
         assert_eq!((c.tabs.height, c.main.y, c.main.height), (0, 0, 29));
+    }
+
+    #[test]
+    fn full_screen_gives_main_the_whole_screen_and_reserves_prompt_only_when_open() {
+        let screen = Rect::new(0, 0, 100, 30);
+        let a = full_screen(screen, false);
+        assert_eq!(a.main, screen);
+        assert_eq!(a.tabs.height, 0);
+        assert_eq!(a.side_top.width, 0);
+        assert_eq!(a.side_bottom.width, 0);
+        assert_eq!((a.status.y, a.status.height), (30, 0));
+        assert_eq!(a.prompt, None);
+
+        let b = full_screen(screen, true);
+        assert_eq!(b.main, Rect::new(0, 0, 100, 29));
+        assert_eq!((b.status.y, b.status.height), (29, 0));
+        assert_eq!(b.prompt, Some(Rect::new(0, 29, 100, 1)));
+    }
+
+    #[test]
+    fn focus_right_stays_on_main_while_home_is_shown() {
+        let mut regions = Regions::default();
+        regions.show(RegionId::Main, BufferKind::Home);
+        regions.set_focus(RegionId::Main);
+        regions.focus_right();
+        assert_eq!(regions.focus(), RegionId::Main);
+        regions.focus_left();
+        assert_eq!(regions.focus(), RegionId::Main);
+        regions.show(RegionId::Main, BufferKind::Conversation);
+        regions.focus_right();
+        assert_eq!(regions.focus(), RegionId::SideBottom);
     }
 }

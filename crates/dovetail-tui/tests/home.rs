@@ -154,6 +154,31 @@ fn c_goes_to_the_coordinator() {
 }
 
 #[test]
+fn home_is_full_screen_and_keeps_focus_out_of_hidden_side_panes() {
+    let mut app = app_with(unregistered());
+    let screen = render(&mut app, 120, 40);
+    assert!(!screen.contains("screens"), "tabs bar should be hidden");
+    assert!(!screen.contains("inbox"), "side top pane should be hidden");
+    assert!(
+        !screen.contains("tree"),
+        "side bottom pane should be hidden"
+    );
+    assert!(!screen.contains("NORMAL"), "status bar should be hidden");
+
+    // `h` and `l` do not move focus into hidden side panes while Home is active.
+    app.on_key(key('l'), 0);
+    assert_eq!(app.focus(), RegionId::Main);
+    app.on_key(key('h'), 1);
+    assert_eq!(app.focus(), RegionId::Main);
+
+    // Prompt row still appears on `:` / `n`.
+    app.on_key(key('n'), 2);
+    let prompted = render(&mut app, 120, 40);
+    assert!(prompted.contains(":project new"), "{prompted}");
+    assert!(!prompted.contains("NORMAL"), "status bar stays hidden");
+}
+
+#[test]
 fn snapshot_home_at_120() {
     let mut app = app_with(unregistered());
     insta::assert_snapshot!(render(&mut app, 120, 40));

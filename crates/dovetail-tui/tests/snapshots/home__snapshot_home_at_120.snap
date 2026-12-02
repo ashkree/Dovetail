@@ -2,43 +2,43 @@
 source: crates/dovetail-tui/tests/home.rs
 expression: "render(&mut app, 120, 40)"
 ---
-┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
+┌ home ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                         ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓                                         │
+│                                         ░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░                                         │
+│                                         ░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░                                         │
+│                                         ░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░                                         │
+│                                         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░                                         │
+│                                                                                                                      │
+│                                                   d o v e t a i l                                                    │
+│                                                  Sunday 1 November                                                   │
+│                                                                                                                      │
+│                                       Recent projects                                                                │
+│                                       ▸ 1  · business    open · /src/business                                        │
+│                                         2  ◇ ssgit       /src/ssgit                                                  │
+│                                         3  · notes-site  /src/notes-site                                             │
+│                                                                                                                      │
+│                                       Actions                                                                        │
+│                                         a  Add this folder as a project                                              │
+│                                         n  New research project                                                      │
+│                                         p  All projects                                                              │
+│                                         c  Chat with the coordinator                                                 │
+│                                         ?  Keys                                                                      │
+│                                         q  Quit                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│ j/k move · ⏎ open · 1-9 project · Esc back                                                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ home ───────────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
-│                                                                         ││   ? slice-4  Which route prefix sh… 10:12 │
-│                                                                         ││   ✓ slice-4  Handler wired; tests … 10:09 │
-│                                                                         ││                                           │
-│                                                                         ││                                           │
-│                                                                         ││                                           │
-│                  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓                   ││                                           │
-│                  ░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░                   ││                                           │
-│                  ░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░                   ││                                           │
-│                  ░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░                   ││                                           │
-│                  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░                   ││                                           │
-│                                                                         ││ y allow · d deny · r reply · x dismiss    │
-│                             d o v e t a i l                             │└───────────────────────────────────────────┘
-│                            Sunday 1 November                            │┌ tasks 4 · agents 3 ───────────────────────┐
-│                                                                         ││ ◐ ◆ coordinator                   working │
-│                 Recent projects                                         ││ ▾ Now (2)                                 │
-│                 ▸ 1  · business    open · /src/business                 ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│                   2  ◇ ssgit       /src/ssgit                           ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│                   3  · notes-site  /src/notes-site                      ││         ⎇ dovetail/slice-4                │
-│                                                                         ││         ✓ write route tests               │
-│                 Actions                                                 ││         ◐ wire handler to registry        │
-│                   a  Add this folder as a project                       ││         ○ update OpenAPI spec ⊘ blocked   │
-│                   n  New research project                               ││       ✓ ◇ rebase                     done │
-│                   p  All projects                                       ││       ◐ ◇ explore callers 12 tools · Grep │
-│                   c  Chat with the coordinator                          ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                   ?  Keys                                               ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│                   q  Quit                                               ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ Next (1)                                │
-│                                                                         ││   ○ #3 idea: eval key flow P2             │
-│                                                                         ││ ▸ Later (1)                               │
-│                                                                         ││ ▸ Done (1)                                │
-│                                                                         ││                                           │
-│                                                                         ││                                           │
-│ j/k move · ⏎ open · 1-9 project · Esc back                              ││ ⏎ open · o fold · dd archive              │
-└─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
- NORMAL   business                                          ⚠ not a Dovetail project yet: :project add keeps it ctx 62%

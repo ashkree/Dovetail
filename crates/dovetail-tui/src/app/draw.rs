@@ -16,7 +16,7 @@ use crate::chrome::usage;
 use crate::keymap::Key;
 use crate::keymap::help;
 use crate::keymap::mode::Mode;
-use crate::layout::region::{RegionId, layout, reading_layout};
+use crate::layout::region::{BufferKind, RegionId, full_screen, layout, reading_layout};
 use crate::layout::tabs;
 use crate::overlay::switcher;
 
@@ -35,12 +35,18 @@ impl App {
             return;
         }
         let screen = frame.area();
-        // Focus mode gives the conversation the whole width and hides the tab row.
-        let full = self.focus_mode;
-        let mut areas = layout(screen, prompting, !full);
-        if full {
-            areas = areas.focused();
-        }
+        let home = self.regions.buffer(RegionId::Main) == BufferKind::Home;
+        let areas = if home {
+            full_screen(screen, prompting)
+        } else {
+            // Focus mode gives the conversation the whole width and hides the tab row.
+            let full = self.focus_mode;
+            let mut areas = layout(screen, prompting, !full);
+            if full {
+                areas = areas.focused();
+            }
+            areas
+        };
         self.draw_tabs(frame, areas.tabs);
         let cx = ViewCx {
             snap: &self.snap,
@@ -201,6 +207,9 @@ impl App {
     }
 
     fn draw_status(&self, frame: &mut Frame, area: Rect) {
+        if area.height == 0 {
+            return;
+        }
         let theme = &self.theme;
         let badge_color = match self.mode {
             Mode::Normal => theme.mode_normal,
