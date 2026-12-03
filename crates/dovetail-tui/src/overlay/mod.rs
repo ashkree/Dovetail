@@ -1,4 +1,4 @@
-//! Floating overlays: the generic fuzzy [`picker::Picker`], switcher/finder items, MCP/usage/model
+//! Floating overlays: the generic fuzzy [`picker::Picker`], switcher/finder items, usage/model
 //! menus, quick capture and the driver-switch confirm modal.
 
 use ratatui::layout::Rect;
@@ -6,7 +6,6 @@ use ratatui::layout::Rect;
 pub mod capture;
 pub mod command_palette;
 pub mod confirm;
-pub mod mcp_menu;
 pub mod model_select;
 pub mod picker;
 pub mod switcher;

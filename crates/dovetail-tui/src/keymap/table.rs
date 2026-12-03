@@ -200,6 +200,7 @@ const READER: Scope = Scope::Buffer(BufferKind::Reader);
 const ASK: Scope = Scope::Buffer(BufferKind::Ask);
 const TANGENTS: Scope = Scope::Buffer(BufferKind::Tangents);
 const HOME: Scope = Scope::Buffer(BufferKind::Home);
+const MCP: Scope = Scope::Buffer(BufferKind::Mcp);
 const CONFIRM: Scope = Scope::Confirm;
 
 /// The v1 keymap (Decisions 10, 17 and 24; plan B2).
@@ -236,6 +237,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader><leader>", Action::PickAny),
     bind(N, G, "<leader>a", Action::ShowActivity),
     bind(N, G, "<leader>m", Action::ShowMessages),
+    bind(N, G, "<leader>M", Action::ShowMcp),
     bind(N, G, "<leader>e", Action::ShowEfforts),
     bind(N, G, "<leader>ew", Action::ToggleEffortStrip),
     bind(N, G, "<leader>h", Action::ShowHome),
@@ -402,6 +404,15 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, HOME, "9", Action::HomeProject9),
     // An inbox item in full goes back with Esc; the answer keys are in `INBOX_ANSWERS`.
     bind(N, INBOX_DETAIL, "<Esc>", Action::BackToConversation),
+    // Dedicated MCP servers buffer (task #74).
+    bind(N, MCP, "<Esc>", Action::BackToConversation),
+    bind(N, MCP, "q", Action::BackToConversation),
+    bind(N, MCP, "r", Action::McpReconnect),
+    bind(N, MCP, "t", Action::McpToggle),
+    bind(N, MCP, "<Space>", Action::McpToggle),
+    bind(N, MCP, "l", Action::McpLogIn),
+    bind(N, MCP, "x", Action::McpLogOut),
+    bind(N, MCP, "R", Action::McpRefresh),
     // Modal confirm dialogs (driver switching).
     bind(N, CONFIRM, "<CR>", Action::ConfirmAccept),
     bind(N, CONFIRM, "<Esc>", Action::ConfirmCancel),

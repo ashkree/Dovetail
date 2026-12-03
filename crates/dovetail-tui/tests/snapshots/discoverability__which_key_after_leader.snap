@@ -15,5 +15,6 @@ expression: "popup_text(&CONVERSATION, \"<leader>\")"
 [Agents] c    show the coordinator
 [Agents] ⇥    back to the previous agent
 [Agents] s…   +agents
+[Agents] M    MCP servers of the session
 [Tasks] t    capture a task
 [Projects] p…   +projects

@@ -4,6 +4,8 @@ use dovetail_api::{
     Command,
     activity::inbox::InboxId,
     agents::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock},
+    agents::mcp::{McpCommand, McpOutcome, McpRequest},
+    agents::model::DriverKind,
     app::AppCommand,
     research::ResearchCommand,
     tracking::effort::{
@@ -14,6 +16,7 @@ use dovetail_api::{
 
 use super::{App, ChatSite, Confirm, Then};
 use crate::buffers::InputTarget;
+use crate::buffers::mcp::McpStep;
 use crate::keymap::action::Action;
 use crate::keymap::command::{self, RoundArg};
 use crate::keymap::mode::Mode;
@@ -163,7 +166,8 @@ impl App {
             | BufferKind::Messages
             | BufferKind::SidePanel
             | BufferKind::Tangents
-            | BufferKind::Home => None,
+            | BufferKind::Home
+            | BufferKind::Mcp => None,
         }
     }
 
@@ -263,6 +267,75 @@ impl App {
         } else {
             self.regions.show(RegionId::Main, kind);
             self.regions.set_focus(RegionId::Main);
+        }
+    }
+
+    /// `:mcp`, `/mcp`, `<leader>M`: opens the dedicated MCP servers buffer for `agent`'s session
+    /// (`None`: the focused one, toggling back to the conversation if already open).
+    pub(super) fn open_mcp(&mut self, agent: Option<AgentId>) {
+        if agent.is_none() && self.regions.buffer(RegionId::Main) == BufferKind::Mcp {
+            self.buffers.mcp.cancel_paste();
+            self.mode = Mode::Normal;
+            self.regions.show(RegionId::Main, BufferKind::Conversation);
+            return;
+        }
+        let Some(agent) = agent.or_else(|| self.focused_agent()) else {
+            self.note = Some("no session to show MCP servers for".into());
+            return;
+        };
+        let Some((session, _)) = self.session_of(&agent) else {
+            self.note = Some("no session to show MCP servers for".into());
+            return;
+        };
+        let (name, driver) = self
+            .snap
+            .agents
+            .iter()
+            .find(|a| a.id == session)
+            .map_or_else(
+                || (session.0.clone(), DriverKind::Claude),
+                |a| (a.name.clone(), a.driver),
+            );
+        if self.reading_mode() {
+            self.leave_reading_mode();
+        }
+        self.buffers.mcp.open(session.clone(), name, driver);
+        if driver == DriverKind::Claude {
+            self.outbox.push(Command::Mcp(McpCommand::Request {
+                agent: session,
+                request: McpRequest::Status,
+            }));
+        }
+        self.mode = Mode::Normal;
+        self.regions.show(RegionId::Main, BufferKind::Mcp);
+        self.regions.set_focus(RegionId::Main);
+    }
+
+    /// Applies an MCP reply from the core to the MCP buffer when it matches the displayed session.
+    pub(super) fn mcp_reply(&mut self, agent: &AgentId, request: &McpRequest, outcome: McpOutcome) {
+        if self.buffers.mcp.session() != Some(agent) {
+            return;
+        }
+        let steps = self.buffers.mcp.reply(request, outcome);
+        if self.buffers.mcp.is_pasting() && self.regions.focused_buffer() == BufferKind::Mcp {
+            self.mode = Mode::Insert;
+        }
+        self.mcp_steps(steps);
+    }
+
+    /// Executes follow-up steps from the MCP buffer (requests or opening an auth URL).
+    pub(super) fn mcp_steps(&mut self, steps: Vec<McpStep>) {
+        for step in steps {
+            match step {
+                McpStep::Ask(request) => {
+                    let Some(agent) = self.buffers.mcp.session().cloned() else {
+                        continue;
+                    };
+                    self.outbox
+                        .push(Command::Mcp(McpCommand::Request { agent, request }));
+                }
+                McpStep::Open(url) => self.open_external(url),
+            }
         }
     }
 

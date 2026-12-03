@@ -6,11 +6,11 @@ expression: "render(&mut app, 100, 18)"
 │ ␣c session · ␣e effor┌ ␣ ────────────────────────────────────────────────────────────────────────┐
 └──────────────────────│ Move                                       ⇥   back to the previous agent │
 ┌ coordinator ─────────│ n   focus the inbox                        s…  +agents                    │
-│                      │ ␣   find any task, agent or inbox item     Tasks                          │
-│                      │ Views                                      t   capture a task             │
-│   ── coordinator · 10│ z   focus mode: hide the side column       Projects                       │
-│                      │ a   activity feed                          p…  +projects                  │
-│   It needs a key. sli│ m   message timeline                                                      │
+│                      │ ␣   find any task, agent or inbox item     M   MCP servers of the session │
+│                      │ Views                                      Tasks                          │
+│   ── coordinator · 10│ z   focus mode: hide the side column       t   capture a task             │
+│                      │ a   activity feed                          Projects                       │
+│   It needs a key. sli│ m   message timeline                       p…  +projects                  │
 │   with FS_EVAL_VIRTUA│ e   efforts tree …                                                        │
 │                      │ h   home: recent projects and actions                                     │
 │   ⠋ Mortising… 0s    │ R   list tasks that have research                                         │

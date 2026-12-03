@@ -9,7 +9,6 @@ use dovetail_api::{
     activity::inbox::InboxId,
     activity::status::{DriverUsage, StatusCommand},
     agents::agent::AgentId,
-    agents::mcp::McpCommand,
     agents::model::ModelCommand,
     agents::tangent::TangentCommand,
     research::ResearchCommand,
@@ -27,7 +26,6 @@ use crate::layout::region::RegionId;
 use crate::overlay::capture::{Capture, CaptureOutcome, LinkTarget};
 use crate::overlay::command_palette::{CommandPalette, PaletteOutcome};
 use crate::overlay::confirm::{ConfirmOutcome, SwitchConfirm};
-use crate::overlay::mcp_menu::{McpMenu, Step};
 use crate::overlay::model_select::{ModelOutcome, ModelPicker};
 use crate::overlay::picker::{Picker, PickerOutcome};
 use crate::overlay::switcher::{self, SwitchKey};
@@ -86,8 +84,6 @@ pub(super) enum Overlay {
     },
     /// Quick capture.
     Capture(Capture),
-    /// The MCP server menu of a session (task #44).
-    Mcp(McpMenu),
     /// Account usage limits of Claude Code and agy (task #46).
     Usage(UsageMenu),
     /// The model picker (tasks #39, #46).
@@ -190,66 +186,6 @@ impl App {
         }
         let picker = ModelPicker::new(agent, self.snap.models.clone(), preselect, &self.theme);
         self.open_overlay(Overlay::Model(picker));
-    }
-
-    /// `:mcp`, `/mcp`: the MCP servers of `agent`'s session (`None`: the focused one), asked for
-    /// at once.
-    pub(super) fn open_mcp_menu(&mut self, agent: Option<AgentId>) {
-        let Some(agent) = agent.or_else(|| self.focused_agent()) else {
-            self.note = Some("no session to show MCP servers for".into());
-            return;
-        };
-        let Some((session, _)) = self.session_of(&agent) else {
-            self.note = Some("no session to show MCP servers for".into());
-            return;
-        };
-        let name = self
-            .snap
-            .agents
-            .iter()
-            .find(|a| a.id == session)
-            .map_or_else(|| session.0.clone(), |a| a.name.clone());
-        self.outbox.push(Command::Mcp(McpCommand::Request {
-            agent: session.clone(),
-            request: dovetail_api::agents::mcp::McpRequest::Status,
-        }));
-        self.open_overlay(Overlay::Mcp(McpMenu::new(session, name)));
-    }
-
-    /// The session's answer to a menu request: into the open menu, if it is that session's.
-    pub(super) fn mcp_reply(
-        &mut self,
-        agent: &AgentId,
-        request: &dovetail_api::agents::mcp::McpRequest,
-        outcome: dovetail_api::agents::mcp::McpOutcome,
-    ) {
-        let Some(Overlay::Mcp(menu)) = &mut self.overlay else {
-            return;
-        };
-        if menu.session() != agent {
-            return;
-        }
-        let steps = menu.reply(request, outcome, &self.theme);
-        self.mcp_steps(steps);
-    }
-
-    /// What the menu asked for: the session, the browser, or to close.
-    fn mcp_steps(&mut self, steps: Vec<Step>) {
-        for step in steps {
-            match step {
-                Step::Ask(request) => {
-                    let Some(Overlay::Mcp(menu)) = &self.overlay else {
-                        continue;
-                    };
-                    self.outbox.push(Command::Mcp(McpCommand::Request {
-                        agent: menu.session().clone(),
-                        request,
-                    }));
-                }
-                Step::Open(url) => self.open_external(url),
-                Step::Close => self.close_overlay_restoring_chat(),
-            }
-        }
     }
 
     /// `:usage`, `/usage`: account usage limits of Claude Code and agy (task #46).
@@ -498,11 +434,6 @@ impl App {
                         }
                     }
                 }
-            }
-            Overlay::Mcp(mut menu) => {
-                let steps = menu.key(event);
-                self.overlay = Some(Overlay::Mcp(menu));
-                self.mcp_steps(steps);
             }
             Overlay::Usage(mut menu) => match menu.key(event) {
                 UsageStep::Pending => self.overlay = Some(Overlay::Usage(menu)),

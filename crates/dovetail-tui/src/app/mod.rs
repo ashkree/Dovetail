@@ -824,6 +824,7 @@ impl App {
         }
         if self.overlay.is_none()
             && self.input.is_none()
+            && !self.buffers.mcp.is_pasting()
             && self.chat_view().is_chatting()
             && let Some(agent) = self.chat_view().agent().cloned()
         {
@@ -872,6 +873,14 @@ impl App {
 
     fn input_key(&mut self, event: KeyEvent) {
         if self.input.is_none() {
+            if self.regions.focused_buffer() == BufferKind::Mcp && self.buffers.mcp.is_pasting() {
+                let steps = self.buffers.mcp.paste_key(event);
+                if !self.buffers.mcp.is_pasting() {
+                    self.mode = Mode::Normal;
+                }
+                self.mcp_steps(steps);
+                return;
+            }
             if !self.chat_view().is_chatting() {
                 self.mode = Mode::Normal;
                 return;
@@ -921,8 +930,8 @@ impl App {
                         "/model opens the model selector"
                     }
                     slash::Intercept::Mcp => {
-                        self.open_mcp_menu(Some(agent));
-                        "/mcp opens the MCP menu"
+                        self.open_mcp(Some(agent));
+                        "/mcp opens the MCP servers view"
                     }
                     slash::Intercept::Usage => {
                         self.open_usage_menu();
@@ -1287,6 +1296,9 @@ impl App {
                     self.settle();
                     return;
                 }
+                if main == BufferKind::Mcp {
+                    self.buffers.mcp.cancel_paste();
+                }
                 // Leaving an inbox item goes back to the inbox, for the next one.
                 if main == BufferKind::InboxDetail {
                     self.focus_inbox();
@@ -1307,7 +1319,7 @@ impl App {
             Action::Interrupt => self.run_with_arg(Action::Interrupt, ""),
             Action::CyclePermissionMode => self.cycle_permission_mode(),
             Action::PickModel => self.open_model_selector(None),
-            Action::ShowMcp => self.open_mcp_menu(None),
+            Action::ShowMcp => self.open_mcp(None),
             Action::ShowUsage => self.open_usage_menu(),
             Action::TakeOver => self.take_over(),
             Action::RegisterProject => {
@@ -1484,6 +1496,7 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::ShowActivity
             | Action::ShowMessages
             | Action::ShowEfforts
+            | Action::ShowMcp
             | Action::ShowHome
             | Action::ToggleSidePanel
             | Action::NewSideChat

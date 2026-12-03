@@ -177,9 +177,19 @@ pub enum Action {
     Interrupt,
     /// Cycle the focused session's permission mode: auto, acceptEdits, manual.
     CyclePermissionMode,
-    /// Open the focused session's MCP server menu (task #44): `:mcp`, and `/mcp` in the chat
-    /// bar. No key.
+    /// Open the focused session's MCP servers buffer (task #74): `:mcp`, `/mcp` in the chat bar,
+    /// or `<leader>M`.
     ShowMcp,
+    /// Reconnect the selected MCP server (`r` in MCP buffer).
+    McpReconnect,
+    /// Enable or disable the selected MCP server (`t` / `Space` in MCP buffer).
+    McpToggle,
+    /// Start OAuth login for the selected MCP server (`l` in MCP buffer).
+    McpLogIn,
+    /// Log out / clear auth for the selected MCP server (`x` in MCP buffer).
+    McpLogOut,
+    /// Refresh the MCP servers list (`R` in MCP buffer).
+    McpRefresh,
     /// Open the usage limits menu of Claude Code and agy (task #46): `:usage`, and `/usage` in
     /// the chat bar. No key.
     ShowUsage,
@@ -455,7 +465,12 @@ registry! {
     Interrupt: Agents, "interrupt the agent's turn";
     CyclePermissionMode: Agents, "cycle permission mode: auto, acceptEdits, manual";
     PickModel: Agents, "pick the session's model and effort";
-    ShowMcp: Agents, "MCP servers of the session (⏎ first action · ^r reconnect · ^t disable/enable · ^l log in · ^o log out · ⇥ refresh)";
+    ShowMcp: Agents, "MCP servers of the session";
+    McpReconnect: Agents, "reconnect the selected MCP server";
+    McpToggle: Agents, "enable or disable the selected MCP server";
+    McpLogIn: Agents, "log in to the selected MCP server";
+    McpLogOut: Agents, "log out of the selected MCP server";
+    McpRefresh: Agents, "refresh MCP servers";
     ShowUsage: Agents, "usage limits of Claude Code and agy (⇥ refresh)";
     TakeOver: Agents, "take the session over in this terminal";
     SwitchProject: Projects, "switch project";

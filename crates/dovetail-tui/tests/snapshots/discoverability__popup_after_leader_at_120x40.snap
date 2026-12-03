@@ -18,24 +18,24 @@ expression: screen
 │   Told slice-4 to stay out of src/decision.rs until slice-7 hands it    ││                                           │
 │   back.                                                                 ││                                           │
 │                                                                         ││ y allow · d deny · r reply · x dismiss    │
-│                                                                         │└───────────────────────────────────────────┘
-│   ── You · 10:14 ────────────────────────────────────────────────────   │┌ ␣ ────────────────────────────────────────┐
-│                                                                         ││ Move                                      │
-│   What's blocking slice-7?                                              ││ n   focus the inbox                       │
-│                                                                         ││ ␣   find any task, agent or inbox item    │
+│                                                                         │┌ ␣ ────────────────────────────────────────┐
+│   ── You · 10:14 ────────────────────────────────────────────────────   ││ Move                                      │
+│                                                                         ││ n   focus the inbox                       │
+│   What's blocking slice-7?                                              ││ ␣   find any task, agent or inbox item    │
 │                                                                         ││ Views                                     │
-│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ z   focus mode: hide the side column      │
-│                                                                         ││ a   activity feed                         │
-│   It needs a key. slice-7 can only reach the eval path with             ││ m   message timeline                      │
-│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ e   efforts tree …                        │
-│                                                                         ││ h   home: recent projects and actions     │
+│                                                                         ││ z   focus mode: hide the side column      │
+│   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ a   activity feed                         │
+│                                                                         ││ m   message timeline                      │
+│   It needs a key. slice-7 can only reach the eval path with             ││ e   efforts tree …                        │
+│   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ h   home: recent projects and actions     │
 │                                                                         ││ R   list tasks that have research         │
 │                                                                         ││ ?   show or hide the side chats           │
 │                                                                         ││ r   reading mode: library, reader and Ask │
 │                                                                         ││ Agents                                    │
 │                                                                         ││ c   show the coordinator                  │
 │                                                                         ││ ⇥   back to the previous agent            │
-│   ⠋ Mortising… 0s                                                       ││ s…  +agents                               │
+│                                                                         ││ s…  +agents                               │
+│   ⠋ Mortising… 0s                                                       ││ M   MCP servers of the session            │
 │                                                                         ││ Tasks                                     │
 └─────────────────────────────────────────────────────────────────────────┘│ t   capture a task                        │
 ┌ chat › coordinator ─────────────────────────────────────────────────────┐│ Projects                                  │

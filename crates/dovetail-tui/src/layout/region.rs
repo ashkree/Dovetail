@@ -40,6 +40,8 @@ pub enum BufferKind {
     Tangents,
     /// The home screen: recent projects and one-key actions, shown on launch outside a project.
     Home,
+    /// Dedicated MCP servers buffer (task #74): server list, status, tools and actions.
+    Mcp,
 }
 
 /// A slot in the layout.

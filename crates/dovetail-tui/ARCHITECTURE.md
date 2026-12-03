@@ -39,7 +39,6 @@ src/
     mod.rs            centered_rect() and overlay submodules
     picker.rs         generic fuzzy Picker<K>, PickerItem<K>, PickerOutcome<K>
     switcher.rs       SwitchKey (Agent, Task, Inbox, Command, Project), item builders & previews
-    mcp_menu.rs       MCP server menu over Picker<String> (status, actions, OAuth paste)
     usage_menu.rs     account usage limits menu over Picker<usize>
     model_select.rs   model/effort picker over Picker<ModelKey>
     capture.rs        quick-capture task parser and overlay (Capture::render)
@@ -55,6 +54,7 @@ src/
   buffers/          views shown inside regions (Buffer trait, ViewCx, Effect, Buffers)
     mod.rs            Buffer trait, Effect, Buffers container, pane/title/footer/body_height helpers
     list.rs           shared ListCursor<K> for ID-keyed list selection and viewport scroll
+    mcp.rs            dedicated MCP servers buffer (server list, details, tools, OAuth paste)
     tasks/            tree (and the TreeView both trees share), efforts_tree, task_detail, task_research
     chat/             conversation, side_panel, feed (ActivityBuffer, MessagesBuffer)
     inbox/            list (InboxBuffer), inbox_detail
@@ -109,7 +109,7 @@ Every keybinding and every `:` command resolves to one [`keymap::Action`] enum t
 - Switcher / finder / relate / project / tangent pickers use `Picker<SwitchKey>` (`Agent`, `Task`, `Inbox`, `Command`, `Project`).
 - `:keys` uses `Picker<Action>`.
 - `:project add` profile selection uses `Picker<Option<String>>`.
-- `McpMenu` uses `Picker<String>`, `UsageMenu` uses `Picker<usize>`, and `ModelPicker` uses `Picker<ModelKey>`.
+- `UsageMenu` uses `Picker<usize>`, and `ModelPicker` uses `Picker<ModelKey>`.
 
 All modal overlays share `overlay::centered_rect` for positioning. `App` records a `ChatMark` when an overlay opens from an active chat bar and restores Insert mode on close only if focus, chat site and agent still match.
 

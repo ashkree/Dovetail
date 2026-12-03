@@ -177,18 +177,6 @@ impl App {
                 picker.render(frame, screen, &self.theme, "Profile", &lines);
             }
             Some(Overlay::Capture(capture)) => capture.render(frame, screen, &self.theme),
-            Some(Overlay::Mcp(menu)) => {
-                let width = picker_preview_width(screen);
-                let (lines, cursor) = menu.preview_with_cursor(width, &self.theme);
-                menu.picker().render_with_cursor(
-                    frame,
-                    screen,
-                    &self.theme,
-                    "Server",
-                    &lines,
-                    cursor,
-                );
-            }
             Some(Overlay::Usage(menu)) => {
                 let width = picker_preview_width(screen);
                 let lines = menu.preview(width, self.now_ms, &self.tz, &self.theme);

@@ -5,6 +5,7 @@ pub mod chat;
 pub mod home;
 pub mod inbox;
 mod list;
+pub mod mcp;
 pub mod reading;
 pub mod tasks;
 
@@ -34,6 +35,7 @@ pub use inbox::inbox_detail::InboxDetailBuffer;
 pub use inbox::list::{InboxBuffer, ordered as inbox_order};
 pub(crate) use inbox::list::{input_summary, tangents_title, unfiled_title};
 pub(crate) use list::ListCursor;
+pub use mcp::McpBuffer;
 pub use reading::ask::{AskBuffer, ask_agent};
 pub use reading::library::{self, LibraryBuffer};
 pub use reading::reader::{self, ReadTarget, ReaderBuffer};
@@ -252,6 +254,8 @@ pub struct Buffers {
     pub tangents: TangentsBuffer,
     /// The home screen.
     pub home: HomeBuffer,
+    /// The dedicated MCP server buffer (task #74).
+    pub mcp: McpBuffer,
 }
 
 impl Buffers {
@@ -273,6 +277,7 @@ impl Buffers {
             ask: AskBuffer::default(),
             tangents: TangentsBuffer::default(),
             home: HomeBuffer::default(),
+            mcp: McpBuffer::default(),
         }
     }
 
@@ -294,6 +299,7 @@ impl Buffers {
             BufferKind::Ask => &mut self.ask,
             BufferKind::Tangents => &mut self.tangents,
             BufferKind::Home => &mut self.home,
+            BufferKind::Mcp => &mut self.mcp,
         }
     }
 }
