@@ -72,10 +72,10 @@ fn colon_q_bang_quits_without_asking() {
 #[test]
 fn an_unknown_command_shows_a_note_and_leaves_command_mode() {
     let mut app = app_with(world());
-    type_keys(&mut app, ":nope");
+    type_keys(&mut app, ":xyzzy");
     app.on_key(enter(), 5);
     assert_eq!(app.mode(), Mode::Normal);
-    assert_eq!(app.note(), Some("unknown command :nope"));
+    assert_eq!(app.note(), Some("unknown command :xyzzy"));
 }
 
 // --- focus (plan B2) ---

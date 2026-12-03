@@ -90,6 +90,151 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("panic", Action::DebugPanic),
 ];
 
+/// Argument metadata for a `:` command: syntax hint, whether an argument is required, and the
+/// 1-line prompt label shown when chosen from the command palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandArgs {
+    /// Syntax shown in the palette preview (e.g. `<name> [--kind <kind>] [goal]`).
+    pub syntax: &'static str,
+    /// Prompt label shown when selected from the palette without arguments.
+    /// `Some(label)` opens a labelled 1-line argument prompt (`InputTarget::CommandArg`).
+    /// `None` means the command either runs immediately with no arguments or opens its own
+    /// dedicated prompt flow (`spawn`, `ask`, `tangent`, `decide`).
+    pub prompt: Option<&'static str>,
+    /// Whether the command prompts for arguments when chosen without them.
+    pub required: bool,
+}
+
+/// Argument metadata for `action`, or `None` when it takes no arguments.
+pub const fn args_of(action: Action) -> Option<CommandArgs> {
+    match action {
+        Action::EffortNew => Some(CommandArgs {
+            syntax: "<name> [--kind <kind>] [goal]",
+            prompt: Some("New effort (<name> [--kind <kind>] [goal]) › "),
+            required: true,
+        }),
+        Action::EffortRename => Some(CommandArgs {
+            syntax: "<name>",
+            prompt: Some("Rename effort › "),
+            required: true,
+        }),
+        Action::EffortGoal => Some(CommandArgs {
+            syntax: "<text>",
+            prompt: Some("Effort goal › "),
+            required: true,
+        }),
+        Action::NewProject => Some(CommandArgs {
+            syntax: "<name> --research",
+            prompt: Some("New project (<name> --research) › "),
+            required: true,
+        }),
+        Action::MoveRepo => Some(CommandArgs {
+            syntax: "[<repo>] <path>",
+            prompt: Some("Move repo ([<repo>] <path>) › "),
+            required: true,
+        }),
+        Action::StartRound => Some(CommandArgs {
+            syntax: "<task> <brief> | close | drop <task> [n]",
+            prompt: Some("Research round (<task> <brief> | close) › "),
+            required: true,
+        }),
+        Action::NewSlice => Some(CommandArgs {
+            syntax: "<name> [brief]",
+            prompt: None,
+            required: true,
+        }),
+        Action::NewSideChat => Some(CommandArgs {
+            syntax: "<question>",
+            prompt: None,
+            required: true,
+        }),
+        Action::NewTangent => Some(CommandArgs {
+            syntax: "<question>",
+            prompt: None,
+            required: true,
+        }),
+        Action::TaskAddDecision => Some(CommandArgs {
+            syntax: "<decision>",
+            prompt: None,
+            required: true,
+        }),
+        Action::Upgrade => Some(CommandArgs {
+            syntax: "[--local]",
+            prompt: None,
+            required: false,
+        }),
+        Action::ListResearch => Some(CommandArgs {
+            syntax: "[kind <decision|question>]",
+            prompt: None,
+            required: false,
+        }),
+        Action::Interrupt => Some(CommandArgs {
+            syntax: "[agent]",
+            prompt: None,
+            required: false,
+        }),
+        Action::EffortFocus => Some(CommandArgs {
+            syntax: "[name]",
+            prompt: None,
+            required: false,
+        }),
+        Action::StartEffortLead => Some(CommandArgs {
+            syntax: "[brief]",
+            prompt: None,
+            required: false,
+        }),
+        Action::PickModel => Some(CommandArgs {
+            syntax: "[name]",
+            prompt: None,
+            required: false,
+        }),
+        Action::SetWorkingDir => Some(CommandArgs {
+            syntax: "[<path> | --clear]",
+            prompt: None,
+            required: false,
+        }),
+        _ => None,
+    }
+}
+
+/// One unique command derived from [`COMMANDS`]: its canonical name, any aliases, and its action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandEntry {
+    /// Canonical command name (e.g. `"quit"`, `"effort new"`).
+    pub name: &'static str,
+    /// Other names in [`COMMANDS`] that resolve to the same action (e.g. `["q"]`).
+    pub aliases: Vec<&'static str>,
+    /// The action the command runs.
+    pub action: Action,
+}
+
+/// Unique user-facing commands derived from [`COMMANDS`] (deduplicated by [`Action`], excluding
+/// debug-only commands).
+pub fn unique_commands() -> Vec<CommandEntry> {
+    let mut entries: Vec<CommandEntry> = Vec::new();
+    for &(name, action) in COMMANDS {
+        #[cfg(debug_assertions)]
+        if action == Action::DebugPanic {
+            continue;
+        }
+        if let Some(entry) = entries.iter_mut().find(|e| e.action == action) {
+            if entry.name.len() <= 2 && name.len() > 2 {
+                let old = std::mem::replace(&mut entry.name, name);
+                entry.aliases.push(old);
+            } else {
+                entry.aliases.push(name);
+            }
+        } else {
+            entries.push(CommandEntry {
+                name,
+                aliases: Vec::new(),
+                action,
+            });
+        }
+    }
+    entries
+}
+
 /// Parses a command line (without the leading `:`).
 pub fn parse(line: &str) -> Result<Parsed, CommandError> {
     let line = line.trim();

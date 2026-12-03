@@ -159,6 +159,13 @@ impl App {
                     .unwrap_or_default();
                 picker.render(frame, screen, &self.theme, "Keys", &lines);
             }
+            Some(Overlay::CommandPalette(palette)) => {
+                let width = picker_preview_width(screen);
+                let lines = palette.preview(&self.keymap, &self.scopes(), width, &self.theme);
+                palette
+                    .picker()
+                    .render(frame, screen, &self.theme, "Command", &lines);
+            }
             Some(Overlay::Profile { picker, path, .. }) => {
                 let width = picker_preview_width(screen);
                 let lines = picker
@@ -393,6 +400,7 @@ impl App {
         let Some(input) = &self.input else { return };
         let label = match &input.target {
             InputTarget::Command => ":".to_string(),
+            InputTarget::CommandArg { label, .. } => (*label).to_string(),
             InputTarget::Prompt(agent) => format!("message to {} › ", self.agent_name(agent)),
             InputTarget::Reason(_) => "deny reason › ".into(),
             InputTarget::Reply(_) => "reply › ".into(),

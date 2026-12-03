@@ -68,6 +68,13 @@ pub struct ViewCx<'a> {
 pub enum InputTarget {
     /// A `:` command.
     Command,
+    /// Arguments for a command chosen from the command palette (task #75).
+    CommandArg {
+        /// The action to execute with the typed arguments.
+        action: Action,
+        /// The 1-line prompt label shown before the cursor.
+        label: &'static str,
+    },
     /// A prompt to an agent.
     Prompt(AgentId),
     /// The reason for denying a permission request.

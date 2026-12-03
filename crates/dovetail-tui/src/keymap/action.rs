@@ -390,7 +390,7 @@ registry! {
     FocusDown: Move, "focus the region below";
     FocusUp: Move, "focus the region above";
     FocusInbox: Move, "focus the inbox";
-    EnterCommand: App, "type a : command";
+    EnterCommand: App, "open the command palette";
     Quit: App, "quit (asks first while a turn runs)";
     ForceQuit: App, "quit without asking";
     QuitOnRepeat: App, "quit: press twice";

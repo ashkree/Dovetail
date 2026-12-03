@@ -25,6 +25,7 @@ use crate::keymap::mode::Mode;
 use crate::keymap::{Key, Scope};
 use crate::layout::region::RegionId;
 use crate::overlay::capture::{Capture, CaptureOutcome, LinkTarget};
+use crate::overlay::command_palette::{CommandPalette, PaletteOutcome};
 use crate::overlay::confirm::{ConfirmOutcome, SwitchConfirm};
 use crate::overlay::mcp_menu::{McpMenu, Step};
 use crate::overlay::model_select::{ModelOutcome, ModelPicker};
@@ -75,6 +76,8 @@ pub(super) enum Overlay {
     Picker(Picker<SwitchKey>, Purpose),
     /// `:keys`: every action with its keys here.
     Keys(Picker<Action>),
+    /// `:`: Obsidian-style fuzzy command palette (task #75).
+    CommandPalette(CommandPalette),
     /// Profile picker after `:project add` (task #31).
     Profile {
         picker: Picker<Option<String>>,
@@ -279,6 +282,13 @@ impl App {
         self.open_overlay(Overlay::Keys(Picker::new("Keys", items)));
     }
 
+    /// `:`: Obsidian-style fuzzy command palette over all Dovetail commands (task #75).
+    pub(super) fn open_command_palette(&mut self) {
+        let palette = CommandPalette::new(&self.keymap, &self.scopes(), &self.theme);
+        self.open_overlay(Overlay::CommandPalette(palette));
+        self.mode = Mode::Command;
+    }
+
     /// `:research`: the tasks that have research; choosing one opens its detail.
     pub(super) fn open_research_list(&mut self) {
         let items = switcher::research_items(&self.snap, &self.theme);
@@ -422,6 +432,38 @@ impl App {
                     } else {
                         self.note = Some(format!("{}: works in another view", action.describe()));
                     }
+                    self.restore_chat(from);
+                }
+            },
+            Overlay::CommandPalette(mut palette) => match palette.key(event) {
+                PaletteOutcome::Pending => {
+                    self.overlay = Some(Overlay::CommandPalette(palette));
+                }
+                PaletteOutcome::Closed => self.close_overlay_restoring_chat(),
+                PaletteOutcome::Run(action) => {
+                    let from = self.close_overlay();
+                    self.run(action);
+                    if self.input.is_none() && self.overlay.is_none() {
+                        self.restore_chat(from);
+                    }
+                }
+                PaletteOutcome::PromptArg { action, label } => {
+                    self.close_overlay();
+                    self.start_input(
+                        crate::buffers::InputTarget::CommandArg { action, label },
+                        "",
+                    );
+                }
+                PaletteOutcome::Direct { action, arg } => {
+                    let from = self.close_overlay();
+                    self.run_with_arg(action, &arg);
+                    if self.input.is_none() && self.overlay.is_none() {
+                        self.restore_chat(from);
+                    }
+                }
+                PaletteOutcome::Unknown(msg) => {
+                    let from = self.close_overlay();
+                    self.note = Some(msg);
                     self.restore_chat(from);
                 }
             },

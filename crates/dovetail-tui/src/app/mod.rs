@@ -1031,6 +1031,9 @@ impl App {
                 Ok(parsed) => self.run_with_arg(parsed.action, &parsed.arg),
                 Err(e) => self.note = Some(e.to_string()),
             },
+            InputTarget::CommandArg { action, .. } if !text.is_empty() => {
+                self.run_with_arg(action, &text);
+            }
             // Chat never comes through the prompt row.
             InputTarget::Prompt(_) => {}
             InputTarget::Reason(item) => {
@@ -1217,7 +1220,7 @@ impl App {
             Action::FocusDown => self.regions.focus_down(),
             Action::FocusUp => self.regions.focus_up(),
             Action::FocusInbox => self.focus_inbox(),
-            Action::EnterCommand => self.start_input(InputTarget::Command, ""),
+            Action::EnterCommand => self.open_command_palette(),
             Action::EnterInsert => {
                 if let Some(agent) = self.chat_target() {
                     self.start_chat(agent);

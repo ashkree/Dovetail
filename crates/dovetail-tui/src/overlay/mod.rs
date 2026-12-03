@@ -4,6 +4,7 @@
 use ratatui::layout::Rect;
 
 pub mod capture;
+pub mod command_palette;
 pub mod confirm;
 pub mod mcp_menu;
 pub mod model_select;
