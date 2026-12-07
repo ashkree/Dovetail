@@ -1,19 +1,27 @@
 //! Markdown to styled lines, tuned for reading (Decision 16): a blank row between paragraphs,
 //! list items, headings and code blocks; bold, italic and code each keep their style and get
-//! their own colour; off-white body text. Code blocks are not wrapped, so they may use the full
-//! pane; a table too wide for the width narrows its widest columns and wraps text inside cells.
+//! their own colour; off-white body text. Long code lines wrap to the available width with a dim
+//! continuation mark; a table too wide for the width narrows its widest columns and wraps text
+//! inside cells.
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
-use super::wrap::{BREAK, line_width, wrap_spans};
+use super::wrap::{BREAK, line_width, wrap_spans, wrap_verbatim};
 use crate::theme::Theme;
 
 /// Narrowest width a paragraph is wrapped to, however deep it is nested.
 const MIN_TEXT_WIDTH: usize = 12;
 
-/// Renders `text` to lines at most `width` cells wide (code blocks excepted).
+/// Leading indent of a code block line.
+const CODE_INDENT: &str = "  ";
+
+/// Dim continuation mark prefixed to wrapped rows inside a code block, aligned with [`CODE_INDENT`].
+const CODE_CONTINUATION: &str = "  ↳ ";
+
+/// Renders `text` to lines at most `width` cells wide.
 pub fn render(text: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
@@ -286,11 +294,26 @@ impl<'t> Renderer<'t> {
             TagEnd::CodeBlock => {
                 let code = self.code.take().unwrap_or_default();
                 let style = self.theme.fg(self.theme.code);
-                let lines: Vec<Vec<Span<'static>>> = code
-                    .trim_end_matches('\n')
-                    .split('\n')
-                    .map(|l| vec![Span::styled(format!("  {l}"), style)])
-                    .collect();
+                let dim = self.theme.dim();
+                let avail = self.width.saturating_sub(self.indent());
+                let first_room = avail.saturating_sub(CODE_INDENT.width());
+                let cont_room = avail.saturating_sub(CODE_CONTINUATION.width());
+                let mut lines = Vec::new();
+                for raw in code.trim_end_matches('\n').split('\n') {
+                    for (i, part) in wrap_verbatim(raw, first_room, cont_room)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        if i == 0 {
+                            lines.push(vec![Span::styled(format!("{CODE_INDENT}{part}"), style)]);
+                        } else {
+                            lines.push(vec![
+                                Span::styled(CODE_CONTINUATION, dim),
+                                Span::styled(part.to_string(), style),
+                            ]);
+                        }
+                    }
+                }
                 self.emit(lines);
                 self.blank();
             }
@@ -577,10 +600,119 @@ mod tests {
     }
 
     #[test]
-    fn code_blocks_are_not_wrapped() {
+    fn short_code_lines_do_not_wrap() {
+        let exact = "x".repeat(38);
+        let md = format!("```\nlet a = 1;\n\n{exact}\n```");
+        let lines = render(&md, 40, &theme());
+        let t = texts(&lines);
+        assert_eq!(
+            t,
+            vec![
+                "  let a = 1;".to_string(),
+                "  ".into(),
+                format!("  {exact}")
+            ]
+        );
+        assert!(t.iter().all(|l| !l.contains('↳')));
+    }
+
+    #[test]
+    fn code_blocks_wrap_long_ascii_lines_with_continuation_mark() {
+        let t = theme();
         let long = "x".repeat(150);
-        let lines = render(&format!("```\n{long}\n```"), 40, &theme());
-        assert!(texts(&lines).iter().any(|l| l.chars().count() > 100));
+        let lines = render(&format!("```\n{long}\n```"), 40, &t);
+        assert!(lines.len() > 1);
+        assert!(lines.iter().all(|l| l.width() <= 40), "{:?}", texts(&lines));
+
+        let rendered = texts(&lines);
+        assert!(rendered[0].starts_with("  ") && !rendered[0].starts_with(CODE_CONTINUATION));
+        for line in &lines[1..] {
+            assert_eq!(line.spans[0].content, CODE_CONTINUATION);
+            assert_eq!(line.spans[0].style.fg, Some(t.dim));
+            assert_eq!(line.spans[1].style.fg, Some(t.code));
+        }
+
+        let joined: String = rendered
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                if i == 0 {
+                    l.strip_prefix(CODE_INDENT).expect("code indent")
+                } else {
+                    l.strip_prefix(CODE_CONTINUATION)
+                        .expect("continuation mark")
+                }
+            })
+            .collect();
+        assert_eq!(joined, long);
+    }
+
+    #[test]
+    fn code_blocks_wrap_wide_unicode_characters_by_display_width() {
+        let wide = "日本語テスト文字列漢字";
+        for width in [13, 14, 16] {
+            let lines = render(&format!("```\n{wide}\n```"), width, &theme());
+            let rendered = texts(&lines);
+            assert!(lines.len() > 1, "width {width}: {rendered:?}");
+            assert!(
+                lines.iter().all(|l| l.width() <= width),
+                "width {width}: {rendered:?}"
+            );
+            assert!(
+                rendered[1..]
+                    .iter()
+                    .all(|l| l.starts_with(CODE_CONTINUATION))
+            );
+            let joined: String = rendered
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    if i == 0 {
+                        l.strip_prefix(CODE_INDENT).expect("code indent")
+                    } else {
+                        l.strip_prefix(CODE_CONTINUATION)
+                            .expect("continuation mark")
+                    }
+                })
+                .collect();
+            assert_eq!(joined, wide);
+        }
+    }
+
+    #[test]
+    fn code_blocks_inside_blockquotes_and_lists_account_for_container_prefixes() {
+        let long = "cargo test -p dovetail-tui --no-fail-fast";
+        let quote_md = format!("> ```\n> {long}\n> ```");
+        let quote_lines = render(&quote_md, 24, &theme());
+        let qt = texts(&quote_lines);
+        assert!(quote_lines.len() > 1, "{qt:?}");
+        assert!(quote_lines.iter().all(|l| l.width() <= 24), "{qt:?}");
+        assert!(qt[0].starts_with("│   "));
+        assert!(qt[1..].iter().all(|l| l.starts_with("│   ↳ ")), "{qt:?}");
+
+        let list_md = format!("1. item\n\n   ```\n   {long}\n   ```");
+        let list_lines = render(&list_md, 24, &theme());
+        let lt = texts(&list_lines);
+        let code_rows: Vec<&Line<'static>> = list_lines.iter().skip(2).collect();
+        assert!(code_rows.len() > 1, "{lt:?}");
+        assert!(code_rows.iter().all(|l| l.width() <= 24), "{lt:?}");
+        assert!(lt[2].starts_with("     "));
+        assert!(lt[3..].iter().all(|l| l.starts_with("     ↳ ")), "{lt:?}");
+    }
+
+    #[test]
+    fn code_blocks_handle_very_narrow_widths_without_panicking() {
+        let samples = [
+            "```\nabcdef\n```",
+            "```\n日本語\n```",
+            "> - ```\n>   abcdef\n>   ```",
+        ];
+        for md in samples {
+            for width in 0..=6 {
+                let lines = render(md, width, &theme());
+                assert!(!lines.is_empty(), "md={md:?} width={width}");
+            }
+        }
     }
 
     #[test]

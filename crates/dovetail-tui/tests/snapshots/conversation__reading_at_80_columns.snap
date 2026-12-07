@@ -1,5 +1,6 @@
 ---
 source: crates/dovetail-tui/tests/conversation.rs
+assertion_line: 41
 expression: "render(&mut reading_app(), 80, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
@@ -7,9 +8,8 @@ expression: "render(&mut reading_app(), 80, 40)"
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ─────────────────────────┐┌ inbox ───────────────────────────────┐
 │                                      ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│                                      ││   ? slice-4  Which route pref… 10:12 │
-│  ▎It needs a key. slice-7 can only   ││   ✓ slice-4  Handler wired; t… 10:09 │
-│  ▎reach the eval path with           ││                                      │
+│  ▎It needs a key. slice-7 can only   ││   ? slice-4  Which route pref… 10:12 │
+│  ▎reach the eval path with           ││   ✓ slice-4  Handler wired; t… 10:09 │
 │  ▎FS_EVAL_VIRTUAL_KEY set, and the   ││                                      │
 │  ▎file src/decision.rs reads it      ││                                      │
 │  ▎once at start-up.                  ││                                      │
@@ -17,15 +17,16 @@ expression: "render(&mut reading_app(), 80, 40)"
 │  ▎What I checked                     ││                                      │
 │                                      ││                                      │
 │  ▎• the handler in                   ││                                      │
-│  ▎  crates/api/src/routes.rs         ││ y allow · d deny · r reply · x dism… │
-│                                      │└──────────────────────────────────────┘
-│  ▎• the eval path, which fails       │┌ tasks 4 · agents 3 ──────────────────┐
-│  ▎  before it logs                   ││ ○ ◆ coordinator                 idle │
-│                                      ││ ▾ ● business-surface       2 running │
-│  ▎• the CI config                    ││ ▾ ⚠ #2 get_decision 500 P0           │
-│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│  ▎rust                               ││         ⎇ dovetail/slice-7           │
-│  ▎  let key = std::env::var("FS_EV   ││ ▾ ⚠ #1 business surface P1  PR #1231 │
+│  ▎  crates/api/src/routes.rs         ││                                      │
+│                                      ││ y allow · d deny · r reply · x dism… │
+│  ▎• the eval path, which fails       │└──────────────────────────────────────┘
+│  ▎  before it logs                   │┌ tasks 4 · agents 3 ──────────────────┐
+│                                      ││ ○ ◆ coordinator                 idle │
+│  ▎• the CI config                    ││ ▾ ● business-surface       2 running │
+│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
+│  ▎rust                               ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│  ▎  let key = std::env::var("FS_EV   ││         ⎇ dovetail/slice-7           │
+│  ▎  ↳ AL_VIRTUAL_KEY")?;             ││ ▾ ⚠ #1 business surface P1  PR #1231 │
 │                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
 │  ▎Slice   │ State                    ││         ⎇ dovetail/slice-4           │
 │  ▎────────┼────────                  ││         ✓ write route tests          │
