@@ -10,6 +10,8 @@ pub struct ClaudeOptions {
     pub settings_path: Option<PathBuf>,
     /// `--mcp-config` file.
     pub mcp_config_path: Option<PathBuf>,
+    /// `--plugin-dir` directories (Dovetail-managed skills plugin, task #41).
+    pub plugin_dirs: Vec<PathBuf>,
     /// `--allowedTools` entries.
     pub allowed_tools: Vec<String>,
     /// `--worktree <name>` (slice sessions; the WorktreeCreate hook creates it).
@@ -25,6 +27,7 @@ impl Default for ClaudeOptions {
         Self {
             settings_path: None,
             mcp_config_path: None,
+            plugin_dirs: Vec::new(),
             allowed_tools: Vec::new(),
             worktree: None,
             replay_user_messages: true,
@@ -111,11 +114,43 @@ impl SessionSpec {
             a.push("--add-dir".into());
             a.push(lossy(dir));
         }
+        for dir in &claude.plugin_dirs {
+            a.push("--plugin-dir".into());
+            a.push(lossy(dir));
+        }
         if !claude.allowed_tools.is_empty() {
             a.push("--allowedTools".into());
             a.push(claude.allowed_tools.join(","));
         }
         a.extend(claude.extra_args.iter().cloned());
         a
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_dirs_are_passed_to_both_headless_and_native_runs() {
+        let mut spec = SessionSpec::new("s1", "/work");
+        spec.claude.plugin_dirs = vec![
+            PathBuf::from("/run/p/a/claude-plugin"),
+            PathBuf::from("/run/p/a/extra-plugin"),
+        ];
+        for args in [spec.claude_args(), spec.native_args()] {
+            let pairs: Vec<(&str, &str)> = args
+                .windows(2)
+                .filter(|w| w[0] == "--plugin-dir")
+                .map(|w| (w[0].as_str(), w[1].as_str()))
+                .collect();
+            assert_eq!(
+                pairs,
+                [
+                    ("--plugin-dir", "/run/p/a/claude-plugin"),
+                    ("--plugin-dir", "/run/p/a/extra-plugin"),
+                ]
+            );
+        }
     }
 }

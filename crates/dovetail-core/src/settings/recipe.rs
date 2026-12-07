@@ -48,6 +48,18 @@ pub struct Recipe {
     /// Environment for setup commands and the slice session.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// MCP servers (from `config.toml` `[mcp.<name>]`) enabled for this project.
+    #[serde(default)]
+    pub mcps: Vec<String>,
+    /// MCP servers (from `default_mcps` or project `mcps`) disabled for this project.
+    #[serde(default)]
+    pub disable_mcps: Vec<String>,
+    /// Skills (from `<config>/skills/<name>`) enabled for this project.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// Skills (from `default_skills` or project `skills`) disabled for this project.
+    #[serde(default)]
+    pub disable_skills: Vec<String>,
     /// Per-repo overrides, by repo name (ADR 0021 point 6).
     #[serde(default)]
     pub repos: BTreeMap<String, RepoRecipe>,
@@ -66,6 +78,18 @@ pub struct RepoRecipe {
     /// Merged over `[env]`; these keys win.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Extra MCP servers enabled for this repo's slices.
+    #[serde(default)]
+    pub mcps: Vec<String>,
+    /// MCP servers disabled for this repo's slices.
+    #[serde(default)]
+    pub disable_mcps: Vec<String>,
+    /// Extra skills enabled for this repo's slices.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// Skills disabled for this repo's slices.
+    #[serde(default)]
+    pub disable_skills: Vec<String>,
 }
 
 /// The `[worktree]` table.
@@ -115,22 +139,21 @@ impl Recipe {
             }
             out.env
                 .extend(over.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+            out.mcps.extend(over.mcps.iter().cloned());
+            out.disable_mcps.extend(over.disable_mcps.iter().cloned());
+            out.skills.extend(over.skills.iter().cloned());
+            out.disable_skills
+                .extend(over.disable_skills.iter().cloned());
         }
         out
     }
 
     /// `[env]` with the placeholders filled in for one worktree.
     pub fn env_for(&self, worktree: &Path) -> BTreeMap<String, String> {
-        let path = worktree.to_string_lossy();
-        let hash = format!("{:08x}", fnv1a(path.as_bytes()) as u32);
+        let hash = worktree_hash(worktree);
         self.env
             .iter()
-            .map(|(k, v)| {
-                let v = v
-                    .replace("{worktree_hash}", &hash)
-                    .replace("{worktree}", &path);
-                (k.clone(), v)
-            })
+            .map(|(k, v)| (k.clone(), expand_worktree_placeholders(v, worktree, &hash)))
             .collect()
     }
 
@@ -182,6 +205,12 @@ pub fn starter(name: &str, profiles: &[&str]) -> String {
          # The command that serves a slice's web preview in the viewer (ADR 0026); {{port}} is filled in.\n\
          # A [repos.<name>] table can set its own preview line.\n\
          # preview = \"npm run dev -- --port {{port}}\"\n\
+         \n\
+         # Portable MCP servers (from config.toml [mcp.<name>]) and skills (from skills/<name>/).\n\
+         # mcps = [\"context7\"]\n\
+         # disable_mcps = []\n\
+         # skills = [\"code-review\"]\n\
+         # disable_skills = []\n\
          \n\
          # How slice worktrees are prepared.\n\
          # [worktree]\n\
@@ -491,6 +520,20 @@ fn rewrite_strings(value: &str, paths: &PathRewrite, command: bool) -> (String, 
     (out, depth, changed)
 }
 
+/// Eight-hex-digit FNV-1a hash of `worktree`, used for `{worktree_hash}`.
+pub fn worktree_hash(worktree: &Path) -> String {
+    let path = worktree.to_string_lossy();
+    format!("{:08x}", fnv1a(path.as_bytes()) as u32)
+}
+
+/// Replaces `{worktree}` and `{worktree_hash}` placeholders in `value`.
+pub fn expand_worktree_placeholders(value: &str, worktree: &Path, hash: &str) -> String {
+    let path = worktree.to_string_lossy();
+    value
+        .replace("{worktree_hash}", hash)
+        .replace("{worktree}", &path)
+}
+
 /// FNV-1a: a stable, dependency-free hash for `{worktree_hash}`.
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
@@ -737,5 +780,27 @@ mod tests {
             Some("maveron")
         );
         assert_eq!(set_profile_text("name = \"app\"\n", "maveron"), None);
+    }
+
+    #[test]
+    fn repo_tables_append_mcps_skills_and_disables() {
+        let recipe = Recipe::parse(
+            "mcps = [\"sentry\"]\n\
+             disable_mcps = [\"context7\"]\n\
+             skills = [\"rust-review\"]\n\
+             disable_skills = [\"code-review\"]\n\
+             [repos.web]\n\
+             mcps = [\"playwright\"]\n\
+             disable_mcps = [\"sentry\"]\n\
+             skills = [\"frontend\"]\n\
+             disable_skills = [\"rust-review\"]\n",
+        )
+        .unwrap();
+        let web = recipe.for_repo("web");
+        assert_eq!(web.mcps, ["sentry", "playwright"]);
+        assert_eq!(web.disable_mcps, ["context7", "sentry"]);
+        assert_eq!(web.skills, ["rust-review", "frontend"]);
+        assert_eq!(web.disable_skills, ["code-review", "rust-review"]);
+        assert_eq!(recipe.for_repo("other"), recipe);
     }
 }
