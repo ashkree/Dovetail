@@ -8,7 +8,7 @@ use dovetail_api::{
     Command,
     agents::agent::{AgentId, AgentStatus},
     agents::conversation::{Attachment, ConversationCommand, EntryId, EntryKind, MAX_ATTACHMENTS},
-    app::Paste,
+    app::{AppCommand, Paste},
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -20,8 +20,10 @@ use crate::fmt;
 use crate::input::chat::{self, ChatInput, ChatKeyOutcome};
 use crate::keymap::action::Action;
 use crate::layout::region::BufferKind;
+use crate::render::markdown;
 use crate::render::reading_column::{self, DEFAULT_WIDTH};
-use crate::render::transcript::{self, Turn};
+use crate::render::transcript::{self, TranscriptCodeBlock, Turn};
+use crate::theme::Theme;
 
 /// The bar in the margin beside the entry under the cursor.
 const CURSOR_BAR: &str = "▎";
@@ -51,6 +53,9 @@ struct AgentView {
     /// Oldest entry and line count at the last draw, to keep the view in place when older
     /// history arrives above it.
     drawn: Option<(EntryId, usize)>,
+    /// Index into `Layout::code_blocks` of the selected code block, cleared on manual scroll
+    /// or agent switch.
+    selected_block: Option<usize>,
 }
 
 impl Default for AgentView {
@@ -69,6 +74,7 @@ impl Default for AgentView {
             draft_images: Vec::new(),
             loading: None,
             drawn: None,
+            selected_block: None,
         }
     }
 }
@@ -79,6 +85,8 @@ struct Layout {
     /// The lines of the last draw, for search.
     lines: Vec<Line<'static>>,
     turns: Vec<Turn>,
+    /// Code blocks in the last draw, with line indices shifted for any top banner.
+    code_blocks: Vec<TranscriptCodeBlock>,
     /// The entry under the cursor.
     cursor: Option<EntryId>,
     max_top: usize,
@@ -157,6 +165,9 @@ impl ConversationBuffer {
     /// Shows no agent (the side panel when its last side chat closes).
     pub fn clear(&mut self) {
         self.park_chat();
+        if let Some(prev) = self.agent.as_ref().and_then(|id| self.views.get_mut(id)) {
+            prev.selected_block = None;
+        }
         self.previous = self.agent.take();
         self.layout = Layout::default();
     }
@@ -174,6 +185,12 @@ impl ConversationBuffer {
     /// Shows another agent, remembering the one it replaces.
     pub fn show(&mut self, agent: AgentId) {
         if self.agent.as_ref() != Some(&agent) {
+            if let Some(prev) = self.agent.as_ref().and_then(|id| self.views.get_mut(id)) {
+                prev.selected_block = None;
+            }
+            if let Some(next) = self.views.get_mut(&agent) {
+                next.selected_block = None;
+            }
             self.previous = self.agent.replace(agent);
             self.layout = Layout::default();
         }
@@ -376,6 +393,110 @@ impl ConversationBuffer {
             .iter()
             .find(|t| t.entries.contains(&entry))
     }
+
+    /// Steps through `self.layout.code_blocks` and scrolls so the selected block is in view.
+    fn select_code_block(&mut self, forward: bool, top: usize, effects: &mut Vec<Effect>) {
+        let total = self.layout.code_blocks.len();
+        if total == 0 {
+            effects.push(Effect::Note("no code blocks in this conversation".into()));
+            return;
+        }
+        let page = self.layout.page.max(1);
+        let current = self
+            .agent
+            .as_ref()
+            .and_then(|a| self.views.get(a))
+            .and_then(|v| v.selected_block)
+            .filter(|&i| i < total);
+        let next = match current {
+            Some(i) if forward => (i + 1) % total,
+            Some(i) => (i + total - 1) % total,
+            None if forward => self
+                .layout
+                .code_blocks
+                .iter()
+                .position(|b| b.header_line >= top)
+                .unwrap_or(0),
+            None => self
+                .layout
+                .code_blocks
+                .iter()
+                .rposition(|b| b.header_line < top + page)
+                .unwrap_or(total - 1),
+        };
+        let (first, last, lang) = {
+            let block = &self.layout.code_blocks[next];
+            let first = block.header_line;
+            let last = block.end_line.saturating_sub(1).max(first);
+            (first, last, block.lang.clone())
+        };
+        let new_top = super::super::scroll_to(top, first, last, page);
+        self.scroll_to(new_top);
+        if let Some(view) = self.view() {
+            view.selected_block = Some(next);
+            view.pinned = None;
+        }
+        let note = match lang {
+            Some(lang) => format!("code block {}/{total} ({lang}) · y to copy", next + 1),
+            None => format!("code block {}/{total} · y to copy", next + 1),
+        };
+        effects.push(Effect::Note(note));
+    }
+
+    /// Copies the selected code block, or the last one visible in the viewport, or the last in
+    /// the transcript.
+    fn copy_code_block(&mut self, top: usize, effects: &mut Vec<Effect>) {
+        let blocks = &self.layout.code_blocks;
+        if blocks.is_empty() {
+            effects.push(Effect::Note("no code blocks to copy".into()));
+            return;
+        }
+        let selected = self
+            .agent
+            .as_ref()
+            .and_then(|a| self.views.get(a))
+            .and_then(|v| v.selected_block)
+            .and_then(|i| blocks.get(i));
+        let block = selected
+            .or_else(|| {
+                let bottom = top + self.layout.page.max(1);
+                blocks.iter().rfind(|b| {
+                    let block_end = b.end_line.max(b.header_line + 1);
+                    block_end > top && b.header_line < bottom
+                })
+            })
+            .or_else(|| blocks.last());
+        let Some(block) = block else {
+            effects.push(Effect::Note("no code blocks to copy".into()));
+            return;
+        };
+        let text = block.raw.clone();
+        let count = if text.is_empty() {
+            0
+        } else {
+            text.split('\n').count()
+        };
+        let noun = if count == 1 { "line" } else { "lines" };
+        effects.push(Effect::Command(Command::App(AppCommand::Copy { text })));
+        effects.push(Effect::Note(format!("copied {count} {noun}")));
+    }
+}
+
+/// Highlights the `[copy]` badge on a selected code block's header line.
+fn highlight_copy_badge(line: &Line<'static>, theme: &Theme) -> Line<'static> {
+    let badge_style = theme.accent().patch(theme.selected());
+    let spans: Vec<Span<'static>> = line
+        .spans
+        .iter()
+        .map(|s| {
+            if s.content.as_ref() == markdown::COPY_BADGE {
+                Span::styled(s.content.clone(), badge_style)
+            } else {
+                s.clone()
+            }
+        })
+        .collect();
+    Line::from(spans)
 }
 
 impl Buffer for ConversationBuffer {
@@ -530,6 +651,11 @@ impl Buffer for ConversationBuffer {
             for turn in &mut built.turns {
                 turn.start_line += 1;
             }
+            for block in &mut built.code_blocks {
+                block.header_line += 1;
+                block.start_line += 1;
+                block.end_line += 1;
+            }
         }
 
         // Older history landed above the view: move down by what it added so the lines being
@@ -542,8 +668,19 @@ impl Buffer for ConversationBuffer {
         {
             let grown = built.lines.len() as isize - lines as isize;
             view.top = view.top.saturating_add_signed(grown);
+            view.selected_block = None;
         }
         view.drawn = oldest.map(|id| (id, built.lines.len()));
+        if view
+            .selected_block
+            .is_some_and(|i| i >= built.code_blocks.len())
+        {
+            view.selected_block = None;
+        }
+        let selected_header = view
+            .selected_block
+            .and_then(|i| built.code_blocks.get(i))
+            .map(|b| b.header_line);
 
         let height = usize::from(body.height);
         let max_top = built.lines.len().saturating_sub(height);
@@ -564,10 +701,15 @@ impl Buffer for ConversationBuffer {
                 width: body.x + body.width - column.x,
                 height: 1,
             };
-            frame.render_widget(Paragraph::new(line.clone()), rect);
+            let at = top + row;
+            let rendered = if selected_header == Some(at) {
+                highlight_copy_badge(line, theme)
+            } else {
+                line.clone()
+            };
+            frame.render_widget(Paragraph::new(rendered), rect);
             // A bar in the padding left of the column marks the entry under the cursor, on
             // its text rows only (blank rows would make a bar the eye cannot attach to).
-            let at = top + row;
             if reading
                 && column.x > inner.x
                 && span.is_some_and(|s| at >= s.start && at < s.end)
@@ -605,6 +747,7 @@ impl Buffer for ConversationBuffer {
         self.layout = Layout {
             lines: built.lines,
             turns: built.turns,
+            code_blocks: built.code_blocks,
             cursor,
             max_top,
             page: height,
@@ -630,6 +773,7 @@ impl Buffer for ConversationBuffer {
         );
         if moves && let Some(view) = self.view() {
             view.pinned = None;
+            view.selected_block = None;
         }
         match action {
             Action::MoveDown => self.scroll_to(top + 1),
@@ -667,6 +811,9 @@ impl Buffer for ConversationBuffer {
                 self.scroll_to(prev.unwrap_or(0));
                 self.maybe_load_older(effects);
             }
+            Action::NextCodeBlock => self.select_code_block(true, top, effects),
+            Action::PrevCodeBlock => self.select_code_block(false, top, effects),
+            Action::CopyCodeBlock => self.copy_code_block(top, effects),
             Action::FoldEntry | Action::UnfoldEntry => {
                 let Some(id) = self.layout.cursor else {
                     return true;
@@ -674,6 +821,7 @@ impl Buffer for ConversationBuffer {
                 let folded_turn = self.turn_of(id).map(|t| t.key);
                 if let Some(view) = self.view() {
                     view.pinned = Some(id);
+                    view.selected_block = None;
                     if let Some(key) = folded_turn.filter(|k| view.folded.contains(k)) {
                         // The entry is hidden in a folded turn: `zo` opens the turn.
                         if action == Action::UnfoldEntry {
@@ -697,6 +845,7 @@ impl Buffer for ConversationBuffer {
                 };
                 if let Some(view) = self.view() {
                     view.pinned = Some(turn.key);
+                    view.selected_block = None;
                     if action == Action::FoldTurn {
                         view.folded.insert(turn.key);
                         // Stay on the folded turn rather than drifting below it.
@@ -729,6 +878,9 @@ impl Buffer for ConversationBuffer {
     }
 
     fn goto_row(&mut self, row: usize, _cx: &ViewCx, _effects: &mut Vec<Effect>) {
+        if let Some(view) = self.view() {
+            view.selected_block = None;
+        }
         // Leave a line of context above the match.
         self.scroll_to(row.saturating_sub(1));
     }

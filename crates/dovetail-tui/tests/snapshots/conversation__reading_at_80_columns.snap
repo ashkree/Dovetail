@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/conversation.rs
-assertion_line: 41
 expression: "render(&mut reading_app(), 80, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
@@ -24,7 +23,7 @@ expression: "render(&mut reading_app(), 80, 40)"
 │                                      ││ ○ ◆ coordinator                 idle │
 │  ▎• the CI config                    ││ ▾ ● business-surface       2 running │
 │                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
-│  ▎rust                               ││   ▾ ⚠ ◆ slice-7  manual    needs you │
+│  ▎rust  [copy]                       ││   ▾ ⚠ ◆ slice-7  manual    needs you │
 │  ▎  let key = std::env::var("FS_EV   ││         ⎇ dovetail/slice-7           │
 │  ▎  ↳ AL_VIRTUAL_KEY")?;             ││ ▾ ⚠ #1 business surface P1  PR #1231 │
 │                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │

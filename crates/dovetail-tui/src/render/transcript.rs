@@ -60,6 +60,23 @@ pub fn newest_reply(entries: &[ConversationEntry]) -> Option<EntryId> {
         .map(|e| e.id)
 }
 
+/// A code block in a rendered [`Transcript`], with line indices in [`Transcript::lines`] space.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptCodeBlock {
+    /// The entry that owns this code block.
+    pub entry: EntryId,
+    /// Language label from a fenced block, if any.
+    pub lang: Option<String>,
+    /// Exact raw code text without fences, leading indent, or wrap marks.
+    pub raw: String,
+    /// Line index of the header line in [`Transcript::lines`].
+    pub header_line: usize,
+    /// First body line index in [`Transcript::lines`] (inclusive).
+    pub start_line: usize,
+    /// One past the last body line index in [`Transcript::lines`] (exclusive).
+    pub end_line: usize,
+}
+
 /// A rendered conversation.
 #[derive(Debug, Default)]
 pub struct Transcript {
@@ -69,6 +86,8 @@ pub struct Transcript {
     pub turns: Vec<Turn>,
     /// Which lines belong to which entry, oldest first.
     pub spans: Vec<EntrySpan>,
+    /// Visible code blocks, oldest first.
+    pub code_blocks: Vec<TranscriptCodeBlock>,
 }
 
 struct Cached {
@@ -76,7 +95,7 @@ struct Cached {
     used: u64,
     text_len: usize,
     width: usize,
-    lines: Vec<Line<'static>>,
+    rendered: markdown::Rendered,
 }
 
 /// Rendered markdown per entry, so a finished reply is parsed once, not on every frame. One
@@ -94,27 +113,21 @@ impl Cache {
         entry: &ConversationEntry,
         width: usize,
         theme: &Theme,
-    ) -> &[Line<'static>] {
-        let stale = self
-            .entries
-            .get(&entry.id)
-            .is_none_or(|c| c.text_len != entry.text.len() || c.width != width);
-        if stale {
-            let lines = markdown::render(&entry.text, width, theme);
-            self.entries.insert(
-                entry.id,
-                Cached {
-                    used: self.build,
-                    text_len: entry.text.len(),
-                    width,
-                    lines,
-                },
-            );
+    ) -> &markdown::Rendered {
+        let build = self.build;
+        let cached = self.entries.entry(entry.id).or_insert_with(|| Cached {
+            used: build,
+            text_len: entry.text.len(),
+            width,
+            rendered: markdown::render_with_blocks(&entry.text, width, theme),
+        });
+        if cached.text_len != entry.text.len() || cached.width != width {
+            cached.text_len = entry.text.len();
+            cached.width = width;
+            cached.rendered = markdown::render_with_blocks(&entry.text, width, theme);
         }
-        self.entries.get_mut(&entry.id).map_or(&[][..], |c| {
-            c.used = self.build;
-            c.lines.as_slice()
-        })
+        cached.used = build;
+        &cached.rendered
     }
 
     /// Drops what the build that just ran did not use.
@@ -226,11 +239,23 @@ pub fn build(entries: &[ConversationEntry], p: &Params, cache: &mut Cache) -> Tr
                 // A blank row parts the header from the text under it.
                 lines.push(Line::default());
             }
-            lines.append(&mut entry_lines(entry, p, cache));
+            let body_offset = out.lines.len() + lines.len();
+            let (mut body_lines, entry_blocks) = entry_lines(entry, p, cache);
+            lines.append(&mut body_lines);
             if older {
                 dim(&mut lines, p.theme);
             }
             out.lines.append(&mut lines);
+            for block in entry_blocks {
+                out.code_blocks.push(TranscriptCodeBlock {
+                    entry: entry.id,
+                    lang: block.lang,
+                    raw: block.raw,
+                    header_line: body_offset + block.header_line,
+                    start_line: body_offset + block.start_line,
+                    end_line: body_offset + block.end_line,
+                });
+            }
             out.lines.push(Line::default());
             out.spans.push(EntrySpan {
                 id: entry.id,
@@ -312,7 +337,11 @@ pub fn chip_lines(chips: Vec<Span<'static>>, width: usize) -> Vec<Line<'static>>
     rows.into_iter().map(Line::from).collect()
 }
 
-fn entry_lines(entry: &ConversationEntry, p: &Params, cache: &mut Cache) -> Vec<Line<'static>> {
+fn entry_lines(
+    entry: &ConversationEntry,
+    p: &Params,
+    cache: &mut Cache,
+) -> (Vec<Line<'static>>, Vec<markdown::CodeBlock>) {
     let theme = p.theme;
     let width = p.width;
     match entry.kind {
@@ -336,13 +365,22 @@ fn entry_lines(entry: &ConversationEntry, p: &Params, cache: &mut Cache) -> Vec<
                     }
                 }
             }
-            lines
+            (lines, Vec::new())
         }
         EntryKind::Assistant => {
             let streaming = p.streaming == Some(entry.id);
-            let mut body: Vec<Line<'static>> = cache.markdown(entry, width, theme).to_vec();
-            if !streaming {
-                fold_long(&mut body, entry.id, p);
+            let rendered = cache.markdown(entry, width, theme);
+            let mut body = rendered.lines.clone();
+            let mut blocks = rendered.code_blocks.clone();
+            if !streaming && let Some(kept) = fold_long(&mut body, entry.id, p) {
+                blocks.retain_mut(|b| {
+                    if b.header_line >= kept {
+                        return false;
+                    }
+                    b.end_line = b.end_line.min(kept);
+                    b.start_line = b.start_line.min(b.end_line);
+                    true
+                });
             }
             if streaming {
                 let cursor = Span::styled("▌", theme.fg(theme.working));
@@ -351,24 +389,26 @@ fn entry_lines(entry: &ConversationEntry, p: &Params, cache: &mut Cache) -> Vec<
                     None => body.push(Line::from(cursor)),
                 }
             }
-            body
+            (body, blocks)
         }
         EntryKind::ToolSummary => {
             let spans = [Span::styled(format!("▸ {}", entry.text), theme.dim())];
-            wrap_spans(&spans, width)
+            let lines = wrap_spans(&spans, width)
                 .into_iter()
                 .map(Line::from)
-                .collect()
+                .collect();
+            (lines, Vec::new())
         }
-        EntryKind::AgentMessage => agent_message_lines(entry, width, p),
-        EntryKind::Shell => shell_lines(entry, width, p),
+        EntryKind::AgentMessage => (agent_message_lines(entry, width, p), Vec::new()),
+        EntryKind::Shell => (shell_lines(entry, width, p), Vec::new()),
         EntryKind::Notice => {
             let style = theme.dim().add_modifier(Modifier::ITALIC);
             let spans = [Span::styled(format!("· {}", entry.text), style)];
-            wrap_spans(&spans, width)
+            let lines = wrap_spans(&spans, width)
                 .into_iter()
                 .map(Line::from)
-                .collect()
+                .collect();
+            (lines, Vec::new())
         }
     }
 }
@@ -376,11 +416,12 @@ fn entry_lines(entry: &ConversationEntry, p: &Params, cache: &mut Cache) -> Vec<
 /// The shared fold rule: a body longer than [`MAX_ENTRY_LINES`] is cut to [`KEEP_LINES`] plus a
 /// dim "show more" line, unless the entry is in `p.expanded` (keyed by entry id) or is the newest
 /// reply (`p.newest`). An entry in `p.collapsed` is cut from [`KEEP_LINES`] on, newest or not.
-fn fold_long(body: &mut Vec<Line<'static>>, id: EntryId, p: &Params) {
+/// Returns `Some(kept)` when truncated so callers can drop or clamp metadata past `kept`.
+fn fold_long(body: &mut Vec<Line<'static>>, id: EntryId, p: &Params) -> Option<usize> {
     let forced = p.collapsed.contains(&id);
     let limit = if forced { KEEP_LINES } else { MAX_ENTRY_LINES };
     if body.len() <= limit || p.expanded.contains(&id) || (!forced && p.newest == Some(id)) {
-        return;
+        return None;
     }
     let more = body.len() - KEEP_LINES;
     body.truncate(KEEP_LINES);
@@ -388,6 +429,7 @@ fn fold_long(body: &mut Vec<Line<'static>>, id: EntryId, p: &Params) {
         format!("… {more} more lines · zo to show"),
         p.theme.dim(),
     )));
+    Some(KEEP_LINES)
 }
 
 /// A message from another agent: always one dim line until the entry is in `p.expanded`
@@ -884,9 +926,82 @@ mod tests {
         let theme = Theme::dusk();
         let mut cache = Cache::default();
         let mut e = entry(1, EntryKind::Assistant, "one");
-        assert_eq!(cache.markdown(&e, 40, &theme).len(), 1);
+        assert_eq!(cache.markdown(&e, 40, &theme).lines.len(), 1);
         e.text.push_str("\n\ntwo");
-        assert_eq!(cache.markdown(&e, 40, &theme).len(), 3);
+        assert_eq!(cache.markdown(&e, 40, &theme).lines.len(), 3);
+    }
+
+    #[test]
+    fn code_blocks_are_offset_into_transcript_lines_and_dropped_or_clamped_when_folded() {
+        let entries = [
+            entry(1, EntryKind::User, "first"),
+            entry(2, EntryKind::Assistant, "```rust\nlet a = 1;\n```"),
+            entry(3, EntryKind::User, "second"),
+            entry(4, EntryKind::Assistant, "```sh\necho hi\n```"),
+        ];
+        let full = run(&entries, |_| {});
+        let rendered = texts(&full);
+        assert_eq!(full.code_blocks.len(), 2);
+        assert_eq!(full.code_blocks[0].entry, EntryId(2));
+        assert_eq!(full.code_blocks[0].raw, "let a = 1;");
+        assert_eq!(rendered[full.code_blocks[0].header_line], "rust  [copy]");
+        assert_eq!(rendered[full.code_blocks[0].start_line], "  let a = 1;");
+        assert_eq!(full.code_blocks[1].entry, EntryId(4));
+        assert_eq!(full.code_blocks[1].raw, "echo hi");
+        assert_eq!(rendered[full.code_blocks[1].header_line], "sh  [copy]");
+        assert_eq!(rendered[full.code_blocks[1].start_line], "  echo hi");
+
+        // Folding the first turn drops its code block and keeps the second turn's block aligned.
+        let theme = Theme::dusk();
+        let folded = HashSet::from([EntryId(1)]);
+        let expanded = HashSet::new();
+        let collapsed = HashSet::new();
+        let with_fold = build(
+            &entries,
+            &Params {
+                width: 60,
+                theme: &theme,
+                tz: &TimeZone::UTC,
+                agent: "coordinator",
+                streaming: None,
+                folded: &folded,
+                expanded: &expanded,
+                collapsed: &collapsed,
+                newest: None,
+            },
+            &mut Cache::default(),
+        );
+        let folded_lines = texts(&with_fold);
+        assert_eq!(with_fold.code_blocks.len(), 1);
+        assert_eq!(with_fold.code_blocks[0].entry, EntryId(4));
+        assert_eq!(
+            folded_lines[with_fold.code_blocks[0].header_line],
+            "sh  [copy]"
+        );
+
+        // `fold_long` clamps a block straddling KEEP_LINES and drops blocks after KEEP_LINES.
+        let before: String = (0..18)
+            .map(|i| format!("para {i}"))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let straddle: String = (0..25)
+            .map(|i| format!("let line_{i} = {i};"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let md = format!("{before}\n\n```rust\n{straddle}\n```\n\n```sh\nhidden_cmd\n```");
+        let long_entries = [entry(10, EntryKind::Assistant, &md)];
+        let cut = run(&long_entries, |_| {});
+        assert_eq!(
+            cut.code_blocks.len(),
+            1,
+            "second block past KEEP_LINES should be dropped: {:?}",
+            cut.code_blocks
+        );
+        let b = &cut.code_blocks[0];
+        assert_eq!(b.raw, straddle, "raw stays full even when clamped");
+        // Body starts at transcript line 3 (blank, header, blank), so KEEP_LINES ends at 3 + KEEP_LINES.
+        assert_eq!(b.end_line, 3 + KEEP_LINES);
+        assert_eq!(texts(&cut)[b.header_line], "rust  [copy]");
     }
 
     #[test]

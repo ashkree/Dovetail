@@ -50,8 +50,40 @@ pub(super) fn wrap_code_lines(
     lines
 }
 
+/// The badge rendered on every code block's header line.
+pub const COPY_BADGE: &str = "[copy]";
+
+/// One rendered code block and where it sits in [`Rendered::lines`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeBlock {
+    /// Language label from a fenced block, or `None` for unlabelled/indented blocks.
+    pub lang: Option<String>,
+    /// Exact code text without fences, leading indent, or continuation wrap marks.
+    pub raw: String,
+    /// Line index of the code block's header line (`rust  [copy]` or `[copy]`).
+    pub header_line: usize,
+    /// First line index of the code block body (inclusive).
+    pub start_line: usize,
+    /// One past the last line index of the code block body (exclusive).
+    pub end_line: usize,
+}
+
+/// Output of [`render_with_blocks`]: styled lines and the code blocks rendered inside them.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    /// Styled lines, at most `width` cells wide.
+    pub lines: Vec<Line<'static>>,
+    /// Code blocks in document order.
+    pub code_blocks: Vec<CodeBlock>,
+}
+
 /// Renders `text` to lines at most `width` cells wide.
 pub fn render(text: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
+    render_with_blocks(text, width, theme).lines
+}
+
+/// Renders `text` to lines at most `width` cells wide, also capturing each rendered code block.
+pub fn render_with_blocks(text: &str, width: usize, theme: &Theme) -> Rendered {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut r = Renderer::new(width, theme);
@@ -73,16 +105,23 @@ struct Table {
     row: Vec<Vec<Span<'static>>>,
 }
 
+struct OpenCodeBlock {
+    lang: Option<String>,
+    header_line: usize,
+    raw: String,
+}
+
 struct Renderer<'t> {
     theme: &'t Theme,
     width: usize,
     out: Vec<Line<'static>>,
+    code_blocks: Vec<CodeBlock>,
     spans: Vec<Span<'static>>,
     styles: Vec<Style>,
     containers: Vec<Container>,
     /// Next number of each open list; `None` for a bullet list.
     lists: Vec<Option<u64>>,
-    code: Option<String>,
+    code: Option<OpenCodeBlock>,
     link: Option<String>,
     table: Option<Table>,
     in_head: bool,
@@ -94,6 +133,7 @@ impl<'t> Renderer<'t> {
             theme,
             width,
             out: Vec::new(),
+            code_blocks: Vec::new(),
             spans: Vec::new(),
             styles: Vec::new(),
             containers: Vec::new(),
@@ -105,12 +145,20 @@ impl<'t> Renderer<'t> {
         }
     }
 
-    fn finish(mut self) -> Vec<Line<'static>> {
+    fn finish(mut self) -> Rendered {
         self.flush();
         while self.out.last().is_some_and(is_blank) {
             self.out.pop();
         }
-        self.out
+        let len = self.out.len();
+        for block in &mut self.code_blocks {
+            block.end_line = block.end_line.min(len);
+            block.start_line = block.start_line.min(block.end_line);
+        }
+        Rendered {
+            lines: self.out,
+            code_blocks: self.code_blocks,
+        }
     }
 
     fn style(&self) -> Style {
@@ -187,7 +235,7 @@ impl<'t> Renderer<'t> {
             Event::End(tag) => self.end(tag),
             Event::Text(text) => {
                 if let Some(code) = self.code.as_mut() {
-                    code.push_str(&text);
+                    code.raw.push_str(&text);
                 } else {
                     let style = self.style();
                     self.spans.push(Span::styled(text.to_string(), style));
@@ -247,12 +295,22 @@ impl<'t> Renderer<'t> {
             Tag::CodeBlock(kind) => {
                 self.flush();
                 self.blank();
-                self.code = Some(String::new());
-                if let CodeBlockKind::Fenced(lang) = kind
-                    && !lang.is_empty()
-                {
-                    self.emit(vec![vec![Span::styled(lang.to_string(), theme.dim())]]);
-                }
+                let lang = match kind {
+                    CodeBlockKind::Fenced(info) => {
+                        let info = info.trim();
+                        (!info.is_empty()).then(|| info.to_string())
+                    }
+                    CodeBlockKind::Indented => None,
+                };
+                let header_line = self.out.len();
+                let avail = self.width.saturating_sub(self.indent());
+                let header = code_block_header(lang.as_deref(), avail, theme);
+                self.emit(vec![header]);
+                self.code = Some(OpenCodeBlock {
+                    lang,
+                    header_line,
+                    raw: String::new(),
+                });
             }
             Tag::List(start) => {
                 self.flush();
@@ -321,12 +379,26 @@ impl<'t> Renderer<'t> {
                 self.pop_style();
             }
             TagEnd::CodeBlock => {
-                let code = self.code.take().unwrap_or_default();
+                let block = self.code.take().unwrap_or(OpenCodeBlock {
+                    lang: None,
+                    header_line: self.out.len(),
+                    raw: String::new(),
+                });
+                let raw = block.raw.trim_end_matches('\n').to_string();
                 let style = self.theme.fg(self.theme.code);
                 let dim = self.theme.dim();
                 let avail = self.width.saturating_sub(self.indent());
-                let lines = wrap_code_lines(&code, avail, style, dim);
+                let lines = wrap_code_lines(&raw, avail, style, dim);
+                let start_line = self.out.len();
                 self.emit(lines);
+                let end_line = self.out.len();
+                self.code_blocks.push(CodeBlock {
+                    lang: block.lang,
+                    raw,
+                    header_line: block.header_line,
+                    start_line,
+                    end_line,
+                });
                 self.blank();
             }
             TagEnd::List(_) => {
@@ -497,6 +569,35 @@ fn fit_columns(natural: &[usize], room: usize) -> Vec<usize> {
         .collect()
 }
 
+/// Builds the subtle top header line for a code block (`rust  [copy]` or `[copy]`), keeping
+/// `[copy]` as its own span so callers can highlight it when selected.
+fn code_block_header(lang: Option<&str>, avail: usize, theme: &Theme) -> Vec<Span<'static>> {
+    let dim = theme.dim();
+    let badge = Span::styled(COPY_BADGE, dim);
+    let Some(lang) = lang else {
+        return vec![badge];
+    };
+    const SEP: &str = "  ";
+    let badge_w = COPY_BADGE.width();
+    let sep_w = SEP.width();
+    if lang.width() + sep_w + badge_w <= avail {
+        vec![
+            Span::styled(lang.to_string(), dim),
+            Span::styled(SEP, dim),
+            badge,
+        ]
+    } else if avail > sep_w + badge_w {
+        let room = avail - sep_w - badge_w;
+        vec![
+            Span::styled(crate::fmt::truncate(lang, room), dim),
+            Span::styled(SEP, dim),
+            badge,
+        ]
+    } else {
+        vec![badge]
+    }
+}
+
 fn is_blank(line: &Line) -> bool {
     line.spans.iter().all(|s| s.content.trim().is_empty())
 }
@@ -582,7 +683,7 @@ mod tests {
                 "",
                 "text",
                 "",
-                "rust",
+                "rust  [copy]",
                 "  let x = 1;",
                 "",
                 "after"
@@ -620,7 +721,8 @@ mod tests {
         assert_eq!(
             t,
             vec![
-                "  let a = 1;".to_string(),
+                "[copy]".to_string(),
+                "  let a = 1;".into(),
                 "  ".into(),
                 format!("  {exact}")
             ]
@@ -633,18 +735,19 @@ mod tests {
         let t = theme();
         let long = "x".repeat(150);
         let lines = render(&format!("```\n{long}\n```"), 40, &t);
-        assert!(lines.len() > 1);
+        assert!(lines.len() > 2);
         assert!(lines.iter().all(|l| l.width() <= 40), "{:?}", texts(&lines));
 
         let rendered = texts(&lines);
-        assert!(rendered[0].starts_with("  ") && !rendered[0].starts_with(CODE_CONTINUATION));
-        for line in &lines[1..] {
+        assert_eq!(rendered[0], "[copy]");
+        assert!(rendered[1].starts_with("  ") && !rendered[1].starts_with(CODE_CONTINUATION));
+        for line in &lines[2..] {
             assert_eq!(line.spans[0].content, CODE_CONTINUATION);
             assert_eq!(line.spans[0].style.fg, Some(t.dim));
             assert_eq!(line.spans[1].style.fg, Some(t.code));
         }
 
-        let joined: String = rendered
+        let joined: String = rendered[1..]
             .iter()
             .enumerate()
             .map(|(i, l)| {
@@ -665,17 +768,18 @@ mod tests {
         for width in [13, 14, 16] {
             let lines = render(&format!("```\n{wide}\n```"), width, &theme());
             let rendered = texts(&lines);
-            assert!(lines.len() > 1, "width {width}: {rendered:?}");
+            assert!(lines.len() > 2, "width {width}: {rendered:?}");
             assert!(
                 lines.iter().all(|l| l.width() <= width),
                 "width {width}: {rendered:?}"
             );
+            assert_eq!(rendered[0], "[copy]");
             assert!(
-                rendered[1..]
+                rendered[2..]
                     .iter()
                     .all(|l| l.starts_with(CODE_CONTINUATION))
             );
-            let joined: String = rendered
+            let joined: String = rendered[1..]
                 .iter()
                 .enumerate()
                 .map(|(i, l)| {
@@ -697,19 +801,21 @@ mod tests {
         let quote_md = format!("> ```\n> {long}\n> ```");
         let quote_lines = render(&quote_md, 24, &theme());
         let qt = texts(&quote_lines);
-        assert!(quote_lines.len() > 1, "{qt:?}");
+        assert!(quote_lines.len() > 2, "{qt:?}");
         assert!(quote_lines.iter().all(|l| l.width() <= 24), "{qt:?}");
-        assert!(qt[0].starts_with("│   "));
-        assert!(qt[1..].iter().all(|l| l.starts_with("│   ↳ ")), "{qt:?}");
+        assert_eq!(qt[0], "│ [copy]");
+        assert!(qt[1].starts_with("│   "));
+        assert!(qt[2..].iter().all(|l| l.starts_with("│   ↳ ")), "{qt:?}");
 
         let list_md = format!("1. item\n\n   ```\n   {long}\n   ```");
         let list_lines = render(&list_md, 24, &theme());
         let lt = texts(&list_lines);
         let code_rows: Vec<&Line<'static>> = list_lines.iter().skip(2).collect();
-        assert!(code_rows.len() > 1, "{lt:?}");
+        assert!(code_rows.len() > 2, "{lt:?}");
         assert!(code_rows.iter().all(|l| l.width() <= 24), "{lt:?}");
-        assert!(lt[2].starts_with("     "));
-        assert!(lt[3..].iter().all(|l| l.starts_with("     ↳ ")), "{lt:?}");
+        assert_eq!(lt[2], "   [copy]");
+        assert!(lt[3].starts_with("     "));
+        assert!(lt[4..].iter().all(|l| l.starts_with("     ↳ ")), "{lt:?}");
     }
 
     #[test]
@@ -786,5 +892,80 @@ mod tests {
     fn a_hard_break_starts_a_new_line_without_a_blank_row() {
         let lines = render("one  \ntwo", 80, &theme());
         assert_eq!(texts(&lines), vec!["one", "two"]);
+    }
+
+    #[test]
+    fn render_with_blocks_extracts_exact_raw_without_fences_indent_or_wrap_marks() {
+        let long_cmd =
+            "FS_EVAL_VIRTUAL_KEY=dev cargo test -p dovetail-tui --no-fail-fast -- --nocapture";
+        let md = format!(
+            "Intro.\n\n```bash\n{long_cmd}\necho done\n```\n\nMiddle.\n\n```\nplain line\n```\n\n    indented()\n"
+        );
+        let rendered = render_with_blocks(&md, 30, &theme());
+        let t = texts(&rendered.lines);
+        assert_eq!(rendered.code_blocks.len(), 3);
+
+        // First block: fenced with language and wrapped across multiple rows.
+        let b0 = &rendered.code_blocks[0];
+        assert_eq!(b0.lang.as_deref(), Some("bash"));
+        assert_eq!(b0.raw, format!("{long_cmd}\necho done"));
+        assert!(!b0.raw.contains("```"));
+        assert!(!b0.raw.contains('↳'));
+        assert_eq!(t[b0.header_line], "bash  [copy]");
+        assert_eq!(b0.start_line, b0.header_line + 1);
+        assert!(
+            t[b0.start_line..b0.end_line]
+                .iter()
+                .any(|l| l.starts_with(CODE_CONTINUATION)),
+            "rendered body should wrap: {t:?}"
+        );
+
+        // Second block: unlabelled fenced block.
+        let b1 = &rendered.code_blocks[1];
+        assert_eq!(b1.lang, None);
+        assert_eq!(b1.raw, "plain line");
+        assert_eq!(t[b1.header_line], "[copy]");
+        assert_eq!(t[b1.start_line], "  plain line");
+        assert_eq!(b1.end_line, b1.start_line + 1);
+
+        // Third block: indented code block.
+        let b2 = &rendered.code_blocks[2];
+        assert_eq!(b2.lang, None);
+        assert_eq!(b2.raw, "indented()");
+        assert_eq!(t[b2.header_line], "[copy]");
+        assert_eq!(t[b2.start_line], "  indented()");
+        assert_eq!(b2.end_line, b2.start_line + 1);
+    }
+
+    #[test]
+    fn render_with_blocks_handles_empty_code_block_at_end_and_long_lang_label() {
+        let empty = render_with_blocks("```\n```", 40, &theme());
+        assert_eq!(empty.code_blocks.len(), 1);
+        let b = &empty.code_blocks[0];
+        assert_eq!(b.raw, "");
+        assert!(b.header_line < empty.lines.len());
+        assert!(b.start_line <= b.end_line);
+        assert!(b.end_line <= empty.lines.len());
+
+        let long_lang = render_with_blocks(
+            "```rust,ignore,should_panic,extra\nlet a = 1;\n```",
+            20,
+            &theme(),
+        );
+        assert!(
+            long_lang.lines.iter().all(|l| l.width() <= 20),
+            "{:?}",
+            texts(&long_lang.lines)
+        );
+        assert_eq!(
+            long_lang.code_blocks[0].lang.as_deref(),
+            Some("rust,ignore,should_panic,extra")
+        );
+        assert!(
+            long_lang.lines[0]
+                .spans
+                .iter()
+                .any(|s| s.content == COPY_BADGE)
+        );
     }
 }

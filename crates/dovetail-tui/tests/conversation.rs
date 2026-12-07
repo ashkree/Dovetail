@@ -9,6 +9,7 @@ use dovetail_api::{
     agents::conversation::{
         ConversationCommand, ConversationEvent, ConversationTail, EntryId, EntryKind,
     },
+    app::AppCommand,
 };
 use dovetail_tui::Mode;
 use dovetail_tui::layout::region::RegionId;
@@ -709,4 +710,264 @@ fn bang_prefix_intercepts_as_run_shell_and_refuses_bare_bang() {
         screen.contains("$ !"),
         "bare `!` should keep the draft in the input: {screen}"
     );
+}
+
+// --- code block navigation and copy ---
+
+#[test]
+fn code_block_navigation_and_copy_emits_exact_raw_text() {
+    let long_cmd =
+        "FS_EVAL_VIRTUAL_KEY=dev cargo test -p dovetail-tui --no-fail-fast -- --nocapture";
+    let mut snap = world();
+    snap.agents[0].status = AgentStatus::Idle;
+    snap.conversations.insert(
+        agent_id("coordinator"),
+        ConversationTail {
+            entries: vec![
+                entry(1, NOW_MS - 30_000, EntryKind::User, "show me commands"),
+                entry(
+                    2,
+                    NOW_MS - 20_000,
+                    EntryKind::Assistant,
+                    &format!(
+                        "First:\n\n```bash\n{long_cmd}\necho done\n```\n\nSecond:\n\n```\nplain_value\n```\n\nThird:\n\n```rust\nlet x = 42;\n```"
+                    ),
+                ),
+            ],
+            has_more: false,
+        },
+    );
+    let mut app = app_with(snap);
+    app.on_key(key('h'), 0);
+    assert_eq!(app.focus(), RegionId::Main);
+
+    // Narrow render so the long bash command wraps with `  ↳ `.
+    let screen = render(&mut app, 80, 40);
+    assert!(screen.contains("bash  [copy]"), "{screen}");
+    assert!(
+        screen.contains("  ↳ "),
+        "long command should wrap: {screen}"
+    );
+
+    // Without prior selection, `y` copies the last visible code block.
+    assert_eq!(
+        press(&mut app, "y"),
+        vec![Command::App(AppCommand::Copy {
+            text: "let x = 42;".into(),
+        })]
+    );
+    let screen = render(&mut app, 80, 40);
+    assert!(screen.contains("copied 1 line"), "{screen}");
+
+    // `]c` selects the first block (wrapped bash) and highlights its `[copy]` badge.
+    press(&mut app, "]c");
+    let mut terminal = Terminal::new(TestBackend::new(80, 40)).expect("terminal");
+    terminal.draw(|f| app.draw(f)).expect("draw");
+    let theme = dovetail_tui::Theme::default();
+    let buffer = terminal.backend().buffer();
+    let mut found_highlighted_badge = false;
+    let mut screen_text = String::new();
+    for y in 0..buffer.area.height {
+        let row: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        if let Some(at) = row.find("bash  [copy]") {
+            let badge_x = row[..at].chars().count() as u16 + 6;
+            let cell = &buffer[(badge_x, y)];
+            assert_eq!(cell.fg, theme.accent().fg.unwrap());
+            assert_eq!(cell.bg, theme.selected().bg.unwrap());
+            found_highlighted_badge = true;
+        }
+        screen_text.push_str(&row);
+        screen_text.push('\n');
+    }
+    assert!(
+        found_highlighted_badge,
+        "selected block's [copy] badge should be highlighted:\n{screen_text}"
+    );
+    assert!(
+        screen_text.contains("code block 1/3 (bash) · y to copy"),
+        "{screen_text}"
+    );
+
+    // `y` copies the selected block verbatim: no fences, no indent, no `  ↳ ` wrap marks.
+    assert_eq!(
+        press(&mut app, "y"),
+        vec![Command::App(AppCommand::Copy {
+            text: format!("{long_cmd}\necho done"),
+        })]
+    );
+    let screen = render(&mut app, 80, 40);
+    assert!(screen.contains("copied 2 lines"), "{screen}");
+
+    // `]c` advances to block 2 (unlabelled), then `[c` steps back to block 1.
+    press(&mut app, "]c");
+    let screen = render(&mut app, 80, 40);
+    assert!(screen.contains("code block 2/3 · y to copy"), "{screen}");
+    assert_eq!(
+        press(&mut app, "y"),
+        vec![Command::App(AppCommand::Copy {
+            text: "plain_value".into(),
+        })]
+    );
+
+    press(&mut app, "[c");
+    let screen = render(&mut app, 80, 40);
+    assert!(
+        screen.contains("code block 1/3 (bash) · y to copy"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn code_block_selection_and_copy_respects_older_history_banner_offset() {
+    let mut snap = world();
+    snap.agents[0].status = AgentStatus::Idle;
+    snap.conversations.insert(
+        agent_id("coordinator"),
+        ConversationTail {
+            entries: vec![
+                entry(1, NOW_MS - 30_000, EntryKind::User, "snippet"),
+                entry(
+                    2,
+                    NOW_MS - 20_000,
+                    EntryKind::Assistant,
+                    "```rust\nfn banner_ok() {}\n```",
+                ),
+            ],
+            has_more: true,
+        },
+    );
+    let mut app = app_with(snap);
+    app.on_key(key('h'), 0);
+    let screen = render(&mut app, 100, 30);
+    assert!(
+        screen.contains("↑ older history"),
+        "older-history banner should be rendered: {screen}"
+    );
+
+    press(&mut app, "]c");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).expect("terminal");
+    terminal.draw(|f| app.draw(f)).expect("draw");
+    let theme = dovetail_tui::Theme::default();
+    let buffer = terminal.backend().buffer();
+    let mut highlighted = false;
+    for y in 0..buffer.area.height {
+        let row: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        if let Some(at) = row.find("rust  [copy]") {
+            let badge_x = row[..at].chars().count() as u16 + 6;
+            assert_eq!(buffer[(badge_x, y)].bg, theme.selected().bg.unwrap());
+            highlighted = true;
+        }
+    }
+    assert!(
+        highlighted,
+        "header_line +1 banner offset should highlight the exact [copy] row"
+    );
+
+    assert_eq!(
+        press(&mut app, "y"),
+        vec![Command::App(AppCommand::Copy {
+            text: "fn banner_ok() {}".into(),
+        })]
+    );
+}
+
+#[test]
+fn folded_turn_drops_its_code_blocks_from_navigation_and_copy() {
+    let mut snap = world();
+    snap.agents[0].status = AgentStatus::Idle;
+    snap.conversations.insert(
+        agent_id("coordinator"),
+        ConversationTail {
+            entries: vec![
+                entry(1, NOW_MS - 40_000, EntryKind::User, "first turn"),
+                entry(
+                    2,
+                    NOW_MS - 30_000,
+                    EntryKind::Assistant,
+                    "```rust\nlet hidden = 1;\n```",
+                ),
+                entry(3, NOW_MS - 20_000, EntryKind::User, "second turn"),
+                entry(
+                    4,
+                    NOW_MS - 10_000,
+                    EntryKind::Assistant,
+                    "```sh\necho visible\n```",
+                ),
+            ],
+            has_more: false,
+        },
+    );
+    let mut app = app_with(snap);
+    app.on_key(key('h'), 0);
+    // Use a short viewport and jump to the top so the cursor is on turn 1.
+    render(&mut app, 100, 14);
+    press(&mut app, "gg");
+    render(&mut app, 100, 14);
+    press(&mut app, "zC");
+    let screen = render(&mut app, 100, 24);
+    assert!(screen.contains("entries folded"), "{screen}");
+
+    // Only turn 2's code block remains selectable and copyable.
+    press(&mut app, "]c");
+    let screen = render(&mut app, 100, 24);
+    assert!(
+        screen.contains("code block 1/1 (sh) · y to copy"),
+        "{screen}"
+    );
+    assert_eq!(
+        press(&mut app, "y"),
+        vec![Command::App(AppCommand::Copy {
+            text: "echo visible".into(),
+        })]
+    );
+}
+
+#[test]
+fn code_block_keys_show_note_when_no_code_blocks_exist() {
+    let mut snap = world();
+    snap.agents[0].status = AgentStatus::Idle;
+    snap.conversations.insert(
+        agent_id("coordinator"),
+        ConversationTail {
+            entries: vec![
+                entry(1, NOW_MS - 20_000, EntryKind::User, "hello"),
+                entry(2, NOW_MS - 10_000, EntryKind::Assistant, "just plain prose"),
+            ],
+            has_more: false,
+        },
+    );
+    let mut app = app_with(snap);
+    app.on_key(key('h'), 0);
+    render(&mut app, 100, 30);
+
+    assert!(press(&mut app, "]c").is_empty());
+    let screen = render(&mut app, 100, 30);
+    assert!(
+        screen.contains("no code blocks in this conversation"),
+        "{screen}"
+    );
+
+    assert!(press(&mut app, "[c").is_empty());
+    let screen = render(&mut app, 100, 30);
+    assert!(
+        screen.contains("no code blocks in this conversation"),
+        "{screen}"
+    );
+
+    assert!(press(&mut app, "y").is_empty());
+    let screen = render(&mut app, 100, 30);
+    assert!(screen.contains("no code blocks to copy"), "{screen}");
+
+    // Running `:copy-code` in a non-conversation buffer (tree) shows a note and emits nothing.
+    app.on_key(key('l'), 10);
+    assert_ne!(app.focus(), RegionId::Main);
+    type_keys(&mut app, ":copy-code");
+    app.on_key(enter(), 20);
+    assert!(app.take_commands().is_empty());
+    let screen = render(&mut app, 100, 30);
+    assert!(screen.contains("no code blocks in this view"), "{screen}");
 }
