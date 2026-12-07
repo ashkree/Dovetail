@@ -221,23 +221,6 @@ impl App {
         self.regions.set_focus(RegionId::Main);
     }
 
-    /// Toggles the compact effort-switch strip above the conversation.
-    pub(super) fn toggle_effort_strip(&mut self) {
-        if self.show_effort_strip {
-            self.show_effort_strip = false;
-            return;
-        }
-        let has_effort = self
-            .focused_effort
-            .filter(|id| *id != UNSORTED_EFFORT)
-            .is_some_and(|id| self.snap.efforts.iter().any(|e| e.id == id));
-        if has_effort {
-            self.show_effort_strip = true;
-        } else {
-            self.note = Some("no effort in focus".into());
-        }
-    }
-
     /// Asks the core for a task's findings and sources, if the task has research.
     pub(super) fn request_research_listing(&mut self, task: TaskId) {
         if self.snap.research.iter().any(|r| r.task == task) {

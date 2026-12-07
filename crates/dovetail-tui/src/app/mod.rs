@@ -162,8 +162,6 @@ pub struct App {
     effort_detail_return: BufferKind,
     /// The effort currently in focus (expanded by default in `SideBottom`).
     focused_effort: Option<EffortId>,
-    /// Whether to show the compact 1–2 line effort-switch strip above the conversation.
-    show_effort_strip: bool,
     note: Option<String>,
     outbox: Vec<Command>,
     /// Pending handshakes and in-flight requests.
@@ -207,7 +205,6 @@ impl App {
             task_detail_return: BufferKind::Conversation,
             effort_detail_return: BufferKind::Conversation,
             focused_effort: None,
-            show_effort_strip: false,
             note: None,
             outbox: Vec::new(),
             pending: Pending::default(),
@@ -252,19 +249,9 @@ impl App {
         self.focused_effort
     }
 
-    /// Whether the compact effort-switch strip above the conversation is enabled.
-    pub fn show_effort_strip(&self) -> bool {
-        self.show_effort_strip
-    }
-
-    /// Updates `focused_effort`; switching to a different non-`Unsorted` effort auto-shows
-    /// the compact effort-switch strip.
+    /// Updates `focused_effort`.
     pub(super) fn set_focused_effort(&mut self, id: EffortId) {
-        let switched = self.focused_effort != Some(id);
         self.focused_effort = Some(id);
-        if switched && id != UNSORTED_EFFORT {
-            self.show_effort_strip = true;
-        }
     }
 
     /// Whether the user asked to quit.
@@ -1270,7 +1257,6 @@ impl App {
             Action::EffortReopen => self.effort_set_status(EffortStatus::Open),
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(""),
-            Action::ToggleEffortStrip => self.toggle_effort_strip(),
             Action::StartEffortLead => self.effort_start_lead(None),
             Action::ShowHome => self.toggle_main(BufferKind::Home),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {

@@ -675,7 +675,7 @@ fn mock_core_sidebar_starts_with_focused_effort_expanded() {
     assert!(screen.contains("● "), "{screen}");
 }
 
-// --- Stage 2: EffortDetailBuffer & compact effort-switch strip ---
+// --- Stage 2: EffortDetailBuffer ---
 
 /// Efforts world enriched with criterion evidence and a populated "Where was I" card.
 fn effort_detail_world() -> Snapshot {
@@ -730,11 +730,12 @@ fn enter_on_effort_in_sidebar_opens_detail_and_esc_returns_to_conversation() {
         screen.contains("Which key flow lets evals run without a real key?"),
         "{screen}"
     );
-    // Esc returns to Conversation (and shows the effort-switch strip because we switched efforts).
+    // Esc returns to Conversation without rendering an effort strip above it.
     app.on_key(esc(), 60);
+    assert_eq!(app.focused_effort(), Some(EVAL_KEYS));
     let back = render(&mut app, 140, 40);
     assert!(!back.contains("effort · eval-keys"), "{back}");
-    assert!(back.contains("eval-keys (research)"), "{back}");
+    assert!(!back.contains("eval-keys (research)"), "{back}");
 }
 
 #[test]
@@ -836,42 +837,99 @@ fn effort_detail_enter_on_task_opens_task_detail_and_esc_returns_to_effort_detai
 }
 
 #[test]
-fn effort_switch_strip_auto_shows_on_switch_and_toggles_with_leader_ew_and_command() {
+fn conversation_never_draws_effort_strip_on_focus_switch_and_strip_command_is_gone() {
     let mut app = app_with(effort_detail_world());
-    assert!(!app.show_effort_strip());
     let initial = render(&mut app, 140, 40);
     assert!(!initial.contains("business-surface (feature)"), "{initial}");
-
-    // `<leader>ew` toggles the strip on for the currently focused effort.
-    leader(&mut app, "ew");
-    assert!(app.show_effort_strip());
-    let with_strip = render(&mut app, 140, 40);
+    assert!(!initial.contains("[criteria 1/3]"), "{initial}");
     assert!(
-        with_strip.contains("business-surface (feature) · Businesses manage"),
-        "{with_strip}"
-    );
-    assert!(with_strip.contains("[criteria 1/3]"), "{with_strip}");
-    assert!(
-        with_strip.contains("waits on you: Approve OpenAPI spec criterion"),
-        "{with_strip}"
+        !initial.contains("waits on you: Approve OpenAPI spec criterion"),
+        "{initial}"
     );
 
-    // `:effort strip` toggles it off.
-    type_keys(&mut app, ":effort strip");
-    app.on_key(enter(), 100);
-    assert!(!app.show_effort_strip());
-    assert!(!render(&mut app, 140, 40).contains("business-surface (feature)"));
-
-    // Switching efforts auto-shows the strip again.
+    // Switching focused effort updates focused_effort without drawing any strip above the chat.
     type_keys(&mut app, ":effort focus eval-keys");
-    app.on_key(enter(), 110);
-    assert!(app.show_effort_strip());
+    app.on_key(enter(), 100);
+    assert_eq!(app.focused_effort(), Some(EVAL_KEYS));
     let switched = render(&mut app, 140, 40);
-    assert!(switched.contains("eval-keys (research)"), "{switched}");
+    assert!(!switched.contains("eval-keys (research)"), "{switched}");
+    assert!(!switched.contains("[criteria "), "{switched}");
+
+    // `:effort strip` is no longer a known command or in the command palette list.
+    assert!(dovetail_tui::keymap::command::parse("effort strip").is_err());
+    assert!(
+        dovetail_tui::keymap::command::unique_commands()
+            .iter()
+            .all(|c| c.name != "effort strip")
+    );
 }
 
 #[test]
-fn mock_core_effort_detail_and_strip_flow() {
+fn efforts_tree_renders_goal_criteria_and_waits_on_you_and_truncates_when_narrow() {
+    let mut app = app_with(effort_detail_world());
+    leader(&mut app, "e");
+
+    let screen = main_text(&mut app);
+    let effort_line = line_with(&screen, "business-surface");
+    assert!(effort_line.contains("Businesses manage"), "{effort_line}");
+    assert!(effort_line.contains("criteria 1/3 met"), "{effort_line}");
+    assert!(
+        screen.contains("waits on you: Approve OpenAPI spec criterion"),
+        "{screen}"
+    );
+    // The waits-on-you sub-line sits between the effort row and its first task.
+    let effort_pos = screen.find("business-surface").expect("effort row");
+    let waits_pos = screen
+        .find("waits on you: Approve OpenAPI spec criterion")
+        .expect("waits sub-line");
+    let task_pos = screen.find("get_decision 500").expect("first task row");
+    assert!(effort_pos < waits_pos && waits_pos < task_pos, "{screen}");
+    // An effort with an empty waits_on_you renders no waits sub-line.
+    assert_eq!(screen.matches("waits on you:").count(), 1, "{screen}");
+
+    // Navigation (`j`, `l`, `h`) skips the non-selectable waits-on-you sub-line.
+    to_row(&mut app, "business-surface");
+    type_keys(&mut app, "l");
+    assert!(
+        cursor_row(&mut app).contains("get_decision 500"),
+        "l on open effort should jump past waits-on-you to first task: {}",
+        cursor_row(&mut app)
+    );
+    type_keys(&mut app, "h");
+    assert!(
+        cursor_row(&mut app).contains("get_decision 500"),
+        "first h folds task"
+    );
+    type_keys(&mut app, "h");
+    assert!(
+        cursor_row(&mut app).contains("business-surface"),
+        "second h should jump past waits-on-you to parent effort: {}",
+        cursor_row(&mut app)
+    );
+    // Folding the effort hides the waits-on-you sub-line; unfolding restores it.
+    type_keys(&mut app, "h");
+    assert!(!main_text(&mut app).contains("waits on you:"));
+    type_keys(&mut app, "l");
+    assert!(main_text(&mut app).contains("waits on you: Approve OpenAPI spec criterion"));
+
+    // A long waits-on-you text truncates cleanly to the pane width with `…`.
+    let mut snap = effort_detail_world();
+    snap.efforts
+        .iter_mut()
+        .find(|e| e.id == BUSINESS)
+        .expect("business")
+        .where_was_i
+        .waits_on_you =
+        "Approve the full OpenAPI v2 specification and sign off on every error code".into();
+    let mut narrow_app = app_with(snap);
+    leader(&mut narrow_app, "e");
+    let narrow = render(&mut narrow_app, 80, 34);
+    let waits_line = line_with(&narrow, "waits on you:");
+    assert!(waits_line.contains('…'), "{waits_line}");
+}
+
+#[test]
+fn mock_core_effort_detail_flow() {
     let core = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
     let mut app = app_with(core.state().clone());
     leader(&mut app, "e");
@@ -881,8 +939,8 @@ fn mock_core_effort_detail_and_strip_flow() {
     assert!(screen.contains("Acceptance criteria"), "{screen}");
     app.on_key(esc(), 60);
     app.on_key(esc(), 70);
-    leader(&mut app, "ew");
-    assert!(app.show_effort_strip());
+    let back = render(&mut app, 140, 40);
+    assert!(!back.contains("effort · "), "{back}");
 }
 
 #[test]
@@ -891,13 +949,6 @@ fn snapshot_effort_detail() {
     leader(&mut app, "e");
     to_row(&mut app, "business-surface");
     app.on_key(enter(), 50);
-    insta::assert_snapshot!(render(&mut app, 140, 40));
-}
-
-#[test]
-fn snapshot_conversation_with_effort_strip() {
-    let mut app = app_with(effort_detail_world());
-    leader(&mut app, "ew");
     insta::assert_snapshot!(render(&mut app, 140, 40));
 }
 

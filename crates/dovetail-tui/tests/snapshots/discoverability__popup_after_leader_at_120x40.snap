@@ -26,7 +26,7 @@ expression: screen
 │                                                                         ││ z   focus mode: hide the side column      │
 │   ── coordinator · 10:14 ◐ ──────────────────────────────────────────   ││ a   activity feed                         │
 │                                                                         ││ m   message timeline                      │
-│   It needs a key. slice-7 can only reach the eval path with             ││ e   efforts tree …                        │
+│   It needs a key. slice-7 can only reach the eval path with             ││ e   efforts tree                          │
 │   FS_EVAL_VIRTUAL_KEY set.▌                                             ││ h   home: recent projects and actions     │
 │                                                                         ││ R   list tasks that have research         │
 │                                                                         ││ ?   show or hide the side chats           │

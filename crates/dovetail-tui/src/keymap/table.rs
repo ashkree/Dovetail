@@ -239,7 +239,6 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<leader>m", Action::ShowMessages),
     bind(N, G, "<leader>M", Action::ShowMcp),
     bind(N, G, "<leader>e", Action::ShowEfforts),
-    bind(N, G, "<leader>ew", Action::ToggleEffortStrip),
     bind(N, G, "<leader>h", Action::ShowHome),
     bind(N, G, "<leader>R", Action::ListResearch),
     bind(N, G, "<leader>sn", Action::NewSlice),
