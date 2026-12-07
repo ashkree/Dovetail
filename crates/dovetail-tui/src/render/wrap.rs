@@ -170,6 +170,34 @@ pub fn line_width(spans: &[Span]) -> usize {
     spans.iter().map(|s| s.content.width()).sum()
 }
 
+/// Splits one logical line verbatim into slices that fit `first_width` cells on the first row and
+/// `cont_width` cells on every continuation row, preserving all whitespace. Each non-empty row
+/// takes at least one character so widths narrower than a wide character still terminate. An empty
+/// line yields a single empty slice.
+pub fn wrap_verbatim(line: &str, first_width: usize, cont_width: usize) -> Vec<&str> {
+    let first_width = first_width.max(1);
+    let cont_width = cont_width.max(1);
+    if line.is_empty() {
+        return vec![""];
+    }
+    let mut rows = Vec::new();
+    let mut start = 0;
+    let mut used = 0;
+    let mut limit = first_width;
+    for (i, c) in line.char_indices() {
+        let cw = c.width().unwrap_or(0);
+        if used > 0 && used + cw > limit {
+            rows.push(&line[start..i]);
+            start = i;
+            used = 0;
+            limit = cont_width;
+        }
+        used += cw;
+    }
+    rows.push(&line[start..]);
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +313,29 @@ mod tests {
     fn no_line_exceeds_the_width() {
         let lines = wrap_spans(&plain("a bb ccc dddd eeeee ffffff ggggggg"), 9);
         assert!(lines.iter().all(|l| line_width(l) <= 9));
+    }
+
+    #[test]
+    fn wrap_verbatim_preserves_whitespace_and_uses_continuation_width() {
+        assert_eq!(wrap_verbatim("", 10, 8), vec![""]);
+        assert_eq!(
+            wrap_verbatim("  let  x = 1;", 20, 18),
+            vec!["  let  x = 1;"]
+        );
+        assert_eq!(
+            wrap_verbatim("  abcdefghijkl", 6, 4),
+            vec!["  abcd", "efgh", "ijkl"]
+        );
+    }
+
+    #[test]
+    fn wrap_verbatim_respects_wide_characters_and_narrow_widths() {
+        assert_eq!(
+            wrap_verbatim("日本語テスト", 7, 5),
+            vec!["日本語", "テス", "ト"]
+        );
+        // Narrower than a wide character still makes forward progress without empty chunks.
+        assert_eq!(wrap_verbatim("日本語", 0, 0), vec!["日", "本", "語"]);
+        assert_eq!(wrap_verbatim("a日b", 1, 1), vec!["a", "日", "b"]);
     }
 }

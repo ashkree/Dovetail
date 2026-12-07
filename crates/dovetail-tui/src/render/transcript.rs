@@ -754,4 +754,30 @@ mod tests {
         e.text.push_str("\n\ntwo");
         assert_eq!(cache.markdown(&e, 40, &theme).len(), 3);
     }
+
+    #[test]
+    fn code_blocks_and_tool_summaries_never_exceed_column_width() {
+        let entries = [
+            entry(
+                1,
+                EntryKind::Assistant,
+                "```bash\nFS_EVAL_VIRTUAL_KEY=dev cargo test -p dovetail-tui --no-fail-fast -- --nocapture\n```",
+            ),
+            entry(
+                2,
+                EntryKind::ToolSummary,
+                "Bash ×3 · Read ×4 · Edit ×2 · Grep ×5 · mcp_tool_with_a_long_name",
+            ),
+        ];
+        let t = run(&entries, |p| p.width = 32);
+        let rendered = texts(&t);
+        assert!(
+            t.lines.iter().all(|l| l.width() <= 32),
+            "every transcript line must fit within width: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|l| l.starts_with("  ↳ ")),
+            "long command in code block should wrap with continuation mark: {rendered:?}"
+        );
+    }
 }
