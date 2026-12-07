@@ -388,6 +388,12 @@ pub(crate) enum Input {
         run: u64,
         report: crate::preview::PreviewReport,
     },
+    /// A `!` shell command finished running (task #44).
+    ShellFinished {
+        agent: AgentId,
+        entry: dovetail_api::agents::conversation::EntryId,
+        result: crate::agents::shell::ShellResult,
+    },
 }
 
 /// Hands socket requests to the loop.
@@ -697,6 +703,11 @@ impl Core {
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
                 Input::NativeExited { agent, end } => self.native_exited(&agent, end),
                 Input::MoveSessionsStopped { token } => self.finish_move(token).await,
+                Input::ShellFinished {
+                    agent,
+                    entry,
+                    result,
+                } => self.on_shell_finished(agent, entry, result),
             }
             if self.quitting.is_none() {
                 self.start_queued().await;

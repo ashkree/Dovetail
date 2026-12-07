@@ -41,4 +41,13 @@ pub enum ConversationCommand {
         /// Fetch entries before this one; `None` means before the tail.
         before: Option<EntryId>,
     },
+    /// Run a local shell command (`!<command>` in the chat bar) in the agent's working directory.
+    /// The output is recorded in the conversation without waking the agent, and prepended to the
+    /// agent's next prompt.
+    RunShell {
+        /// Whose conversation receives the command and its output.
+        agent: AgentId,
+        /// The command line to run with `sh -c` (without the leading `!`).
+        command: String,
+    },
 }

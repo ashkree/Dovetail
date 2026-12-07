@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use dovetail_api::agents::conversation::{Attachment, MAX_ATTACHMENTS};
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 
@@ -246,14 +247,24 @@ impl ChatInput {
             .enumerate()
             .map(|(i, a)| marker(i, a))
             .collect();
+        let shell_mode = self.text.text().trim_start().starts_with('!');
+        let prefix_style = if shell_mode {
+            theme.fg(theme.needs_you).add_modifier(Modifier::BOLD)
+        } else {
+            theme.accent()
+        };
         for (n, range) in rows
             .iter()
             .skip(first)
             .take(usize::from(area.height))
             .enumerate()
         {
-            let prefix = if first + n == 0 { "› " } else { "  " };
-            let mut spans = vec![Span::styled(prefix, theme.accent())];
+            let prefix = if first + n == 0 {
+                if shell_mode { "$ " } else { "› " }
+            } else {
+                "  "
+            };
+            let mut spans = vec![Span::styled(prefix, prefix_style)];
             spans.extend(input_spans(
                 &self.text.text()[range.clone()],
                 &markers,

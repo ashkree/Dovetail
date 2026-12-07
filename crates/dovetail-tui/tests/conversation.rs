@@ -667,3 +667,46 @@ fn a_side_chat_asked_for_opens_when_it_appears() {
     let screen = render(&mut app, 100, 30);
     assert!(screen.contains("┌ side-1 "), "{screen}");
 }
+
+#[test]
+fn bang_prefix_intercepts_as_run_shell_and_refuses_bare_bang() {
+    let mut app = app_with(world());
+    press(&mut app, "i");
+    assert_eq!(app.mode(), Mode::Insert);
+
+    // Typing `!git status` switches the chat input prefix to `$ ` and emits RunShell on Enter.
+    type_keys(&mut app, "!git status");
+    let screen = render(&mut app, 100, 30);
+    assert!(
+        screen.contains("$ !git status"),
+        "shell mode should render `$ ` prefix: {screen}"
+    );
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Conversation(ConversationCommand::RunShell {
+            agent: agent_id("coordinator"),
+            command: "git status".into(),
+        })]
+    );
+    assert_eq!(app.mode(), Mode::Normal);
+
+    // Bare `!` (or `!   `) refuses without sending, keeps the draft, and stays in Insert mode.
+    press(&mut app, "i");
+    type_keys(&mut app, "!   ");
+    app.on_key(enter(), 101);
+    assert!(
+        app.take_commands().is_empty(),
+        "bare `!` must not emit a command"
+    );
+    assert_eq!(app.mode(), Mode::Insert);
+    let screen = render(&mut app, 100, 30);
+    assert!(
+        screen.contains("`!` needs a command to run; nothing was sent"),
+        "bare `!` should show refusal note: {screen}"
+    );
+    assert!(
+        screen.contains("$ !"),
+        "bare `!` should keep the draft in the input: {screen}"
+    );
+}

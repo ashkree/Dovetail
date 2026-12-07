@@ -7,6 +7,7 @@ pub(crate) mod completion;
 pub(crate) mod effort_lead;
 pub(crate) mod journal;
 pub(crate) mod report;
+pub(crate) mod shell;
 pub(crate) mod side_chat;
 pub(crate) mod slice;
 pub(crate) mod tangents;
@@ -93,6 +94,8 @@ pub(crate) struct AgentState {
     pub(crate) tangents: Result<Db, tangents::TangentError>,
     /// The models sessions last listed (`list_models` / ACP config options), per driver.
     pub(crate) model_catalog: BTreeMap<DriverKind, Vec<dovetail_driver::ModelInfo>>,
+    /// Completed `!` shell results waiting to be prepended to each agent's next prompt (task #44).
+    pub(crate) pending_shell: HashMap<AgentId, Vec<shell::ShellResult>>,
 }
 
 impl Default for AgentState {
@@ -115,6 +118,7 @@ impl Default for AgentState {
             pending_fresh: None,
             tangents: Err(tangents::TangentError::Off("not opened".into())),
             model_catalog: BTreeMap::new(),
+            pending_shell: HashMap::new(),
         }
     }
 }
@@ -209,6 +213,7 @@ impl Core {
                     Err(e) => self.fail(e.to_string()),
                 }
             }
+            ConversationCommand::RunShell { agent, command } => self.run_shell(agent, command),
         }
     }
 
@@ -429,6 +434,90 @@ impl Core {
             };
             let _ = inputs.send(Input::PathsListed { agent, dir, paths });
         });
+    }
+
+    /// Resolves the working directory for a `!` shell command (Decision #82):
+    /// - slices run in their worktree (`Core::session_cwd`);
+    /// - coordinator, effort lead, and side chat run in the project's sole git repo when there is
+    ///   exactly one, otherwise fall back to `Core::session_cwd` (the coordinator folder).
+    pub(crate) fn shell_cwd(&self, agent: &Agent) -> std::path::PathBuf {
+        match agent.kind {
+            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::SideChat => {
+                let repos: Vec<_> = self
+                    .tracking
+                    .project
+                    .repos()
+                    .into_iter()
+                    .filter(|r| !r.is_folder())
+                    .collect();
+                if repos.len() == 1 {
+                    repos[0].path.clone()
+                } else {
+                    self.session_cwd(agent)
+                }
+            }
+            _ => self.session_cwd(agent),
+        }
+    }
+
+    /// Runs a `!` shell command asynchronously and records a placeholder entry immediately.
+    fn run_shell(&mut self, agent: AgentId, command: String) {
+        let Some(row) = self.agents.rows.get(&agent) else {
+            self.fail(format!("no agent {}", agent.0));
+            return;
+        };
+        if command.trim().is_empty() {
+            self.fail("empty shell command");
+            return;
+        }
+        let cwd = self.shell_cwd(&row.agent);
+        // Ensure internal coordinator `home/` exists before a brand-new project's first shell run.
+        let custom = self
+            .tracking
+            .project
+            .registered()
+            .is_some_and(|p| p.working_dir.is_some());
+        if !custom && cwd == self.tracking.project.coordinator_folder(&self.paths) {
+            let _ = std::fs::create_dir_all(&cwd);
+        }
+        let entry = self.add_entry(
+            &agent,
+            EntryKind::Shell,
+            shell::running_entry_text(&command),
+        );
+        let inputs = self.inputs.clone();
+        tokio::spawn(async move {
+            let result = shell::run(
+                command,
+                cwd,
+                shell::SHELL_TIMEOUT,
+                shell::SHELL_MAX_OUTPUT_BYTES,
+            )
+            .await;
+            let _ = inputs.send(Input::ShellFinished {
+                agent,
+                entry,
+                result,
+            });
+        });
+    }
+
+    /// Records a finished `!` shell command's output in the conversation and queues it for the
+    /// agent's next prompt.
+    pub(crate) fn on_shell_finished(
+        &mut self,
+        agent: AgentId,
+        entry: EntryId,
+        result: shell::ShellResult,
+    ) {
+        self.set_entry_text(&agent, entry, result.entry_text());
+        if self.agents.rows.contains_key(&agent) {
+            self.agents
+                .pending_shell
+                .entry(agent)
+                .or_default()
+                .push(result);
+        }
     }
 
     // --- streaming text ---

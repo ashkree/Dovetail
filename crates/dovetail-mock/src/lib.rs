@@ -752,6 +752,19 @@ impl MockCore {
                     has_more: false,
                 }));
             }
+            Command::Conversation(ConversationCommand::RunShell { agent, command }) => {
+                if self.agent(&agent).is_none() {
+                    return self.fail(format!("no agent {}", agent.0));
+                }
+                if command.trim().is_empty() {
+                    return self.fail("empty shell command".into());
+                }
+                self.append(
+                    &agent,
+                    EntryKind::Shell,
+                    format!("$ {command}\n(mock shell output)"),
+                );
+            }
             Command::Worktree(WorktreeCommand::Refresh) => {
                 let now_ms = self.state.now_ms;
                 let infos: Vec<WorktreeInfo> = self
