@@ -39,6 +39,8 @@ use crate::theme::Theme;
 pub enum RowKey {
     /// An effort.
     Effort(EffortId),
+    /// The "waits on you" sub-line under an open effort; the cursor never rests on it.
+    EffortWaits(EffortId),
     /// The blank row above an effort (the efforts tree); the cursor never rests on it.
     Gap(EffortId),
     /// A task.
@@ -83,8 +85,11 @@ impl Row {
         }
     }
 
-    fn selectable(&self) -> bool {
-        !matches!(self.key, RowKey::Branch(_) | RowKey::Gap(_))
+    pub(super) fn selectable(&self) -> bool {
+        !matches!(
+            self.key,
+            RowKey::Branch(_) | RowKey::Gap(_) | RowKey::EffortWaits(_)
+        )
     }
 }
 
@@ -285,7 +290,7 @@ impl TreeView {
             Some(resolve_effort(snap, task.effort))
         };
         match self.selected_key(rows)? {
-            RowKey::Effort(id) | RowKey::Gap(id) => Some(id),
+            RowKey::Effort(id) | RowKey::Gap(id) | RowKey::EffortWaits(id) => Some(id),
             RowKey::Task(id) => effort_of(id),
             RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
                 let agent = snap.agents.iter().find(|a| a.id == id)?;
@@ -305,7 +310,7 @@ impl TreeView {
             RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
                 snap.agents.iter().find(|a| a.id == id)?.task
             }
-            RowKey::Effort(_) | RowKey::Gap(_) => None,
+            RowKey::Effort(_) | RowKey::Gap(_) | RowKey::EffortWaits(_) => None,
         }
     }
 
@@ -365,7 +370,10 @@ impl TreeView {
                     RowKey::Agent(id) => effects.push(Effect::OpenAgent(id.clone())),
                     RowKey::Task(id) => effects.push(Effect::OpenTask(*id)),
                     RowKey::Effort(id) => effects.push(Effect::OpenEffort(*id)),
-                    RowKey::Gap(_) | RowKey::Branch(_) | RowKey::Todo(..) => {}
+                    RowKey::Gap(_)
+                    | RowKey::EffortWaits(_)
+                    | RowKey::Branch(_)
+                    | RowKey::Todo(..) => {}
                 }
             }
             // On a slice's row the same key opens its worktree in the editor.

@@ -1,14 +1,10 @@
 //! Drawing: the screens bar, the regions, the status bar, the prompt row and the overlays.
 
 use dovetail_api::{
-    activity::status::UNREGISTERED_WARNING,
-    agents::agent::AgentId,
-    agents::model::DriverKind,
-    tracking::effort::{CriterionState, Effort, UNSORTED_EFFORT},
+    activity::status::UNREGISTERED_WARNING, agents::agent::AgentId, agents::model::DriverKind,
 };
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
@@ -70,14 +66,7 @@ impl App {
             }
             let focused = self.regions.focus() == region;
             let kind = self.regions.buffer(region);
-            let render_area = if region == RegionId::Main && kind == BufferKind::Conversation {
-                self.draw_effort_strip(frame, area)
-            } else {
-                area
-            };
-            self.buffers
-                .get_mut(kind)
-                .render(&cx, frame, render_area, focused);
+            self.buffers.get_mut(kind).render(&cx, frame, area, focused);
         }
         self.draw_status(frame, areas.status);
         if let Some(area) = areas.prompt {
@@ -106,14 +95,7 @@ impl App {
             }
             let focused = self.regions.focus() == region;
             let kind = self.regions.buffer(region);
-            let render_area = if region == RegionId::Main && kind == BufferKind::Conversation {
-                self.draw_effort_strip(frame, area)
-            } else {
-                area
-            };
-            self.buffers
-                .get_mut(kind)
-                .render(&cx, frame, render_area, focused);
+            self.buffers.get_mut(kind).render(&cx, frame, area, focused);
         }
         self.draw_status(frame, areas.status);
         if let Some(area) = areas.prompt {
@@ -416,39 +398,6 @@ impl App {
         ));
     }
 
-    /// Draws the compact 1–2 line effort-switch strip at the top of `RegionId::Main` above the
-    /// conversation when enabled for a non-`Unsorted` focused effort, returning the remaining area.
-    fn draw_effort_strip(&self, frame: &mut Frame, area: Rect) -> Rect {
-        if !self.show_effort_strip || area.height < 8 || area.width < 8 {
-            return area;
-        }
-        let Some(effort) = self
-            .focused_effort
-            .filter(|id| *id != UNSORTED_EFFORT)
-            .and_then(|id| self.snap.efforts.iter().find(|e| e.id == id))
-        else {
-            return area;
-        };
-        let pad_x = area.x.saturating_add(1);
-        let pad_w = area.width.saturating_sub(2);
-        let lines = effort_strip_lines(effort, usize::from(pad_w), &self.theme);
-        let strip_h = (lines.len() as u16).min(area.height.saturating_sub(6));
-        for (i, line) in lines.into_iter().take(usize::from(strip_h)).enumerate() {
-            let row = Rect {
-                x: pad_x,
-                y: area.y + i as u16,
-                width: pad_w,
-                height: 1,
-            };
-            frame.render_widget(Paragraph::new(line), row);
-        }
-        Rect {
-            y: area.y + strip_h,
-            height: area.height - strip_h,
-            ..area
-        }
-    }
-
     fn agent_name(&self, id: &AgentId) -> String {
         self.snap
             .agents
@@ -461,71 +410,6 @@ impl App {
 /// The preview pane is the right 55 % of a picker box at most 130 wide, less its border.
 fn picker_preview_width(screen: Rect) -> usize {
     (usize::from(screen.width.saturating_sub(4).min(130)) * 55 / 100).saturating_sub(4)
-}
-
-/// Builds the 1–2 lines of the compact effort-switch strip:
-/// - Line 1: `<effort-name> (<kind>) · <goal>   [criteria m/n]`
-/// - Line 2 (only when `where_was_i` has content): `waits on you: …` (highlighted) or `next: …` (dim).
-fn effort_strip_lines(
-    effort: &Effort,
-    width: usize,
-    theme: &crate::theme::Theme,
-) -> Vec<Line<'static>> {
-    let kind = crate::buffers::tasks::efforts::kind_word(effort.kind);
-    let mut left = vec![
-        Span::styled(
-            effort.name.clone(),
-            theme.accent().add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(format!(" ({kind})"), theme.fg(theme.italic)),
-    ];
-    let goal = effort.question_or_goal.trim();
-    if !goal.is_empty() {
-        left.push(Span::styled(" · ", theme.dim()));
-        left.push(Span::styled(goal.to_string(), theme.body()));
-    }
-    let right = if effort.criteria.is_empty() {
-        Vec::new()
-    } else {
-        let met = effort
-            .criteria
-            .iter()
-            .filter(|c| c.state == CriterionState::Met)
-            .count();
-        let total = effort.criteria.len();
-        let style = if met == total {
-            theme.fg(theme.ok)
-        } else {
-            theme.dim()
-        };
-        vec![vec![Span::styled(
-            format!("[criteria {met}/{total}]"),
-            style,
-        )]]
-    };
-    let mut lines = vec![spread_fit(left, &right, width)];
-
-    let waits = effort.where_was_i.waits_on_you.trim();
-    let next = effort.where_was_i.next_step.trim();
-    let last = effort.where_was_i.last_done.trim();
-    if !waits.is_empty() {
-        let label = "waits on you: ";
-        let rest = crate::fmt::truncate(waits, width.saturating_sub(label.len()));
-        lines.push(Line::from(vec![
-            Span::styled(
-                label,
-                theme.fg(theme.needs_you).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(rest, theme.fg(theme.needs_you)),
-        ]));
-    } else if !next.is_empty() {
-        let text = crate::fmt::truncate(&format!("next: {next}"), width);
-        lines.push(Line::from(Span::styled(text, theme.dim())));
-    } else if !last.is_empty() {
-        let text = crate::fmt::truncate(&format!("last: {last}"), width);
-        lines.push(Line::from(Span::styled(text, theme.dim())));
-    }
-    lines
 }
 
 /// Keys of an unfinished sequence, for the status bar.

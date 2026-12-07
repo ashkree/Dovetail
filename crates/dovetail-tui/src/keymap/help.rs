@@ -360,10 +360,7 @@ mod tests {
         let s = rows.iter().find(|r| r.keys == "s…").expect("an s group");
         assert_eq!(s.text, "+agents");
         let efforts = rows.iter().find(|r| r.keys == "e").expect("efforts");
-        assert_eq!(
-            efforts.text,
-            format!("{} …", Action::ShowEfforts.describe())
-        );
+        assert_eq!(efforts.text, Action::ShowEfforts.describe());
     }
 
     #[test]

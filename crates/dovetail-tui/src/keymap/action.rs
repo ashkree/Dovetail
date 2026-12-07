@@ -262,8 +262,6 @@ pub enum Action {
     EffortAddCriterion,
     /// Edit the open effort's goal (`e` in EffortDetail).
     EffortEditGoal,
-    /// Show or hide the compact effort-switch strip above the conversation (`<leader>ew`, `:effort strip`).
-    ToggleEffortStrip,
     /// Start an opt-in effort lead session for the selected effort (`L` in Tree/Efforts/EffortDetail, `:effort chat`).
     StartEffortLead,
     // --- efforts tree ---
@@ -502,7 +500,6 @@ registry! {
     EffortReturnCriterion: Tasks, "send the selected acceptance criterion back";
     EffortAddCriterion: Tasks, "add an acceptance criterion";
     EffortEditGoal: Tasks, "edit the effort's goal";
-    ToggleEffortStrip: Views, "show or hide the effort summary strip";
     StartEffortLead: Tasks, "start an effort lead session (:effort chat)";
     TreeCollapse: Tasks, "fold, or go to the parent";
     TreeExpand: Tasks, "unfold, or go to the first child";

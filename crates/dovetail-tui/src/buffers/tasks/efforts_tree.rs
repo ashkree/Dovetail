@@ -84,6 +84,9 @@ impl EffortsTreeBuffer {
             if !open {
                 continue;
             }
+            if let Some(waits) = effort_waits_row(cx, group) {
+                rows.push(waits);
+            }
             if let Some(lead) = lead {
                 self.view
                     .agent_rows(cx, lead, TASK_DEPTH, Detail::Wide, &mut rows);
@@ -157,7 +160,10 @@ impl EffortsTreeBuffer {
             return true;
         }
         let depth = rows[i].depth;
-        match rows[..i].iter().rposition(|r| r.depth < depth) {
+        match rows[..i]
+            .iter()
+            .rposition(|r| r.depth < depth && r.selectable())
+        {
             Some(parent) => {
                 self.view.select(&rows, parent, cx, effects);
                 true
@@ -178,10 +184,15 @@ impl EffortsTreeBuffer {
                 self.view.set_fold(&rows, i, true);
                 true
             }
-            Some(true) if rows.get(i + 1).is_some_and(|r| r.depth > rows[i].depth) => {
-                self.view.select(&rows, i + 1, cx, effects);
-                true
-            }
+            Some(true) => rows[i + 1..]
+                .iter()
+                .enumerate()
+                .take_while(|(_, r)| r.depth > rows[i].depth)
+                .find(|(_, r)| r.selectable())
+                .is_some_and(|(offset, _)| {
+                    self.view.select(&rows, i + 1 + offset, cx, effects);
+                    true
+                }),
             _ => false,
         }
     }
@@ -349,6 +360,35 @@ fn effort_row(cx: &ViewCx, group: &EffortGroup, has_lead: bool, open: bool) -> R
         status: goal,
         ..Row::plain(RowKey::Effort(group.id), 0, left)
     }
+}
+
+/// A compact non-selectable sub-line under an open effort when its "Where was I" card names
+/// something waiting on the user; [`TreeView::draw`] truncates it cleanly to the pane width.
+fn effort_waits_row(cx: &ViewCx, group: &EffortGroup) -> Option<Row> {
+    if group.id == UNSORTED_EFFORT {
+        return None;
+    }
+    let waits = group
+        .effort
+        .map(|e| {
+            e.where_was_i
+                .waits_on_you
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|s| !s.is_empty())?;
+    let theme = cx.theme;
+    let left = vec![
+        Span::styled(
+            "waits on you: ",
+            theme.fg(theme.needs_you).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(waits, theme.fg(theme.needs_you)),
+    ];
+    Some(Row::plain(RowKey::EffortWaits(group.id), 1, left))
 }
 
 /// A task row's right side, fullest first: needs you, the drift flag, its research and its PR.

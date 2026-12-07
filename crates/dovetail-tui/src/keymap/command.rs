@@ -62,7 +62,6 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("effort reopen", Action::EffortReopen),
     ("effort move", Action::EffortMoveTask),
     ("effort focus", Action::EffortFocus),
-    ("effort strip", Action::ToggleEffortStrip),
     ("effort chat", Action::StartEffortLead),
     ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
@@ -268,7 +267,6 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
             ("reopen", Action::EffortReopen),
             ("move", Action::EffortMoveTask),
             ("focus", Action::EffortFocus),
-            ("strip", Action::ToggleEffortStrip),
             ("chat", Action::StartEffortLead),
         ] {
             if let Some(rest) = arg.strip_prefix(sub)
@@ -685,9 +683,6 @@ mod tests {
                 arg: "auth".into(),
             })
         );
-        assert_eq!(
-            parse("effort strip").map(|p| p.action),
-            Ok(Action::ToggleEffortStrip)
-        );
+        assert!(parse("effort strip").is_err());
     }
 }
