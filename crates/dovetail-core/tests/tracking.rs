@@ -294,7 +294,7 @@ fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_o
         .collect();
     assert_eq!(ids, ["#3", "#4", "#2", "#1"], "{text}");
     assert!(
-        text.contains("#3 [in_progress · now · P2] next one (slice work)"),
+        text.contains("#3 [in_progress · now · P2 · effort:unsorted] next one (slice work)"),
         "{text}"
     );
 
@@ -395,7 +395,7 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
             ..update(1)
         },
     );
-    assert_eq!(text, "#1 [todo · later · P2] one");
+    assert_eq!(text, "#1 [todo · later · P2 · effort:unsorted] one");
     let (text, _) = call(
         COORDINATOR,
         UpdateTask {
@@ -403,7 +403,7 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
             ..update(1)
         },
     );
-    assert_eq!(text, "#1 [todo · later · P0] one");
+    assert_eq!(text, "#1 [todo · later · P0 · effort:unsorted] one");
     let (text, _) = call(
         COORDINATOR,
         UpdateTask {
@@ -412,7 +412,7 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
             ..update(1)
         },
     );
-    assert_eq!(text, "#1 [todo · unsorted] one");
+    assert_eq!(text, "#1 [todo · unsorted · effort:unsorted] one");
     let (text, _) = call(
         COORDINATOR,
         UpdateTask {
@@ -421,7 +421,7 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
             ..update(1)
         },
     );
-    assert_eq!(text, "#1 [todo · unsorted] renamed");
+    assert_eq!(text, "#1 [todo · unsorted · effort:unsorted] renamed");
     // The TUI sees each change live.
     h.wait_for("the edits in the snapshot", |s| {
         s.tasks.iter().any(|t| {
@@ -452,7 +452,10 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
         },
     );
     assert!(!is_error, "{text}");
-    assert!(text.starts_with("#1 [todo · now]"), "{text}");
+    assert!(
+        text.starts_with("#1 [todo · now · effort:unsorted]"),
+        "{text}"
+    );
     h.wait_for("task 1 unseen in Now", |s| {
         s.tasks
             .iter()
@@ -495,7 +498,10 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
         },
     );
     assert!(!is_error, "{text}");
-    assert_eq!(text, "#2 [in_progress · next · P2] two (slice work)");
+    assert_eq!(
+        text,
+        "#2 [in_progress · next · P2 · effort:unsorted] two (slice work)"
+    );
 
     let (text, is_error) = call(
         "slice-work",
@@ -1262,6 +1268,8 @@ fn update(id: i64) -> UpdateTask {
         p_level: None,
         title: None,
         notes: None,
+        effort: None,
+        criterion: None,
     }
 }
 
@@ -1794,6 +1802,8 @@ fn effort_lead_starts_with_priming_prompt_guards_defaults_and_closes_cleanly() {
                 notes: String::new(),
                 follow_up_of: None,
                 related: Vec::new(),
+                effort: None,
+                criterion: None,
             })),
         ),
     ));
@@ -2043,5 +2053,466 @@ fn slice_report_wakes_active_effort_lead_and_mirrors_silently_to_coordinator() {
         coord_specs_after_lead > coord_specs_before,
         "effort lead report must wake the project coordinator"
     );
+    h.quit();
+}
+
+#[test]
+fn efforts_mcp_tools_manage_efforts_criteria_where_was_i_and_tasks() {
+    use dovetail_api::effort::{
+        CriterionId, CriterionState, EffortChange, EffortId, EffortKind, EffortStatus,
+        UNSORTED_EFFORT,
+    };
+    use dovetail_tools::coordination::ClaimCriterion;
+    use dovetail_tools::effort::{
+        AddCriterion, CreateEffort, EffortTool, ListEfforts, RemoveCriterion, SetWhereWasI,
+        UpdateCriterion, UpdateEffort,
+    };
+    use dovetail_tools::task::CreateTask;
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let socket = h.socket();
+    let call = |agent: &str, t: Tool| result_text(socket_call(&socket, tool(agent, t)));
+
+    // Create two efforts over MCP.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::Create(CreateEffort {
+            name: "Guest Checkout!".into(),
+            kind: EffortKind::Feature,
+            question_or_goal: "A buyer can pay without an account".into(),
+        })),
+    );
+    assert!(
+        !is_error && text.contains("effort 2 (guest-checkout)"),
+        "{text}"
+    );
+    h.wait_for("guest-checkout effort", |s| {
+        effort_named(s, "guest-checkout").is_some()
+    });
+    let effort_a = effort_named(&h.snap, "guest-checkout").unwrap().id;
+
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::Create(CreateEffort {
+            name: "Billing Cleanup".into(),
+            kind: EffortKind::Cleanup,
+            question_or_goal: "Remove old webhooks".into(),
+        })),
+    );
+    assert!(
+        !is_error && text.contains("effort 3 (billing-cleanup)"),
+        "{text}"
+    );
+    h.wait_for("billing-cleanup effort", |s| {
+        effort_named(s, "billing-cleanup").is_some()
+    });
+    let effort_b = effort_named(&h.snap, "billing-cleanup").unwrap().id;
+
+    // Duplicate effort name is refused.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::Create(CreateEffort {
+            name: "guest_checkout".into(),
+            kind: EffortKind::Fix,
+            question_or_goal: String::new(),
+        })),
+    );
+    assert!(is_error && text.contains("already an effort"), "{text}");
+
+    // Update name, kind, and question_or_goal.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::Update(UpdateEffort {
+            id: effort_a,
+            name: Some("Guest Pay".into()),
+            kind: Some(EffortKind::Experiment),
+            question_or_goal: Some("Try frictionless guest checkout".into()),
+        })),
+    );
+    assert!(!is_error && text.contains("effort 2 (guest-pay)"), "{text}");
+    h.wait_for("updated effort", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| {
+            e.kind == EffortKind::Experiment
+                && e.question_or_goal == "Try frictionless guest checkout"
+        })
+    });
+
+    // Renaming Unsorted is refused.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::Update(UpdateEffort {
+            id: UNSORTED_EFFORT,
+            name: Some("misc".into()),
+            kind: None,
+            question_or_goal: None,
+        })),
+    );
+    assert!(
+        is_error && text.contains("Unsorted cannot be renamed"),
+        "{text}"
+    );
+
+    // Partial update & clearing of "where was I".
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::SetWhereWasI(SetWhereWasI {
+            effort: effort_a,
+            last_done: Some("API merged".into()),
+            waits_on_you: Some("Review PR #42".into()),
+            next_step: Some("Receipt email".into()),
+        })),
+    );
+    assert!(!is_error && text.contains("effort 2 (guest-pay)"), "{text}");
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::SetWhereWasI(SetWhereWasI {
+            effort: effort_a,
+            last_done: None,
+            waits_on_you: Some(String::new()),
+            next_step: Some("Ship to staging".into()),
+        })),
+    );
+    assert!(!is_error, "{text}");
+    h.wait_for("partial where_was_i", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| {
+            e.where_was_i.last_done == "API merged"
+                && e.where_was_i.waits_on_you.is_empty()
+                && e.where_was_i.next_step == "Ship to staging"
+        })
+    });
+
+    // Add criteria: c1 will become Met, c2 will stay Open/Claimed and be removed.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::AddCriterion(AddCriterion {
+            effort: effort_a,
+            text: "pay as guest".into(),
+        })),
+    );
+    assert!(
+        !is_error && text.contains("criterion 1") && text.contains("effort 2 (guest-pay)"),
+        "{text}"
+    );
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::AddCriterion(AddCriterion {
+            effort: effort_a,
+            text: "receipt email sent".into(),
+        })),
+    );
+    assert!(!is_error && text.contains("criterion 2"), "{text}");
+    h.wait_for("two criteria", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| e.criteria.len() == 2)
+    });
+    let c1 = CriterionId(1);
+    let c2 = CriterionId(2);
+
+    // Claim c1, user approves it -> Met.
+    let (_, is_error) = call(
+        COORDINATOR,
+        Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+            criterion: c1,
+            evidence: "PR #41".into(),
+        })),
+    );
+    assert!(!is_error);
+    h.send(Command::Effort(EffortCommand::ApproveCriterion { id: c1 }));
+    h.wait_for("c1 met", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| e.criteria[0].state == CriterionState::Met)
+    });
+
+    // Rewording a Met criterion is allowed and preserves state & evidence.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::UpdateCriterion(UpdateCriterion {
+            id: c1,
+            text: "pay as guest end to end".into(),
+        })),
+    );
+    assert!(!is_error && text.contains("effort 2 (guest-pay)"), "{text}");
+    h.wait_for("c1 reworded", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| {
+            e.criteria[0].text == "pay as guest end to end"
+                && e.criteria[0].state == CriterionState::Met
+                && e.criteria[0].evidence.as_deref() == Some("PR #41")
+        })
+    });
+
+    // Removing a Met criterion is refused.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::RemoveCriterion(RemoveCriterion { id: c1 })),
+    );
+    assert!(
+        is_error && text.contains("met") && text.contains("return it to open"),
+        "{text}"
+    );
+
+    // Create a task tied to effort_a and c2 via tasks_create.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Create(CreateTask {
+            title: "Build receipt mailer".into(),
+            notes: "Use Postmark".into(),
+            p_level: Some(PLevel::P1),
+            bucket: Some(Bucket::Next),
+            follow_up_of: None,
+            related: vec![],
+            effort: Some(effort_a),
+            criterion: Some(c2),
+        })),
+    );
+    assert!(!is_error && text.contains("effort 2 (guest-pay)"), "{text}");
+    h.wait_for("task created in effort_a", |s| {
+        s.tasks.iter().any(|t| {
+            t.title == "Build receipt mailer" && t.effort == effort_a && t.criterion == Some(c2)
+        })
+    });
+    let task_id = h
+        .snap
+        .tasks
+        .iter()
+        .find(|t| t.title == "Build receipt mailer")
+        .unwrap()
+        .id;
+
+    // Mismatched criterion on tasks_create is refused.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Create(CreateTask {
+            title: "Wrong effort".into(),
+            notes: String::new(),
+            p_level: None,
+            bucket: None,
+            follow_up_of: None,
+            related: vec![],
+            effort: Some(effort_b),
+            criterion: Some(c2),
+        })),
+    );
+    assert!(is_error && text.contains("belongs to effort 2"), "{text}");
+
+    // tasks_list and tasks_get show effort & criterion.
+    let (list_text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::List(ListTasks::default())),
+    );
+    assert!(!is_error, "{list_text}");
+    assert!(
+        list_text.contains("effort:guest-pay · criterion:2"),
+        "{list_text}"
+    );
+    let (get_text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Get(GetTask { id: task_id })),
+    );
+    assert!(!is_error, "{get_text}");
+    assert!(get_text.contains("Effort: 2 (guest-pay)"), "{get_text}");
+    assert!(
+        get_text.contains("Criterion: 2 — receipt email sent"),
+        "{get_text}"
+    );
+
+    // efforts_list shows open efforts, criteria + evidence, where_was_i, and tasks; omits closed.
+    h.send(Command::Effort(EffortCommand::Update {
+        id: effort_b,
+        patch: vec![EffortChange::Status(EffortStatus::Closed)],
+    }));
+    h.wait_for("effort_b closed", |s| {
+        effort_named(s, "billing-cleanup").is_some_and(|e| e.status == EffortStatus::Closed)
+    });
+    let (open_efforts, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::List(ListEfforts {
+            include_closed: false,
+        })),
+    );
+    assert!(!is_error, "{open_efforts}");
+    for want in [
+        "## Effort 2: guest-pay [experiment · open]",
+        "Goal: Try frictionless guest checkout",
+        "- Last done: API merged",
+        "- Next step: Ship to staging",
+        "- [1] [met] pay as guest end to end — evidence: PR #41",
+        "- [2] [open] receipt email sent",
+        "Build receipt mailer",
+    ] {
+        assert!(
+            open_efforts.contains(want),
+            "missing {want:?} in:\n{open_efforts}"
+        );
+    }
+    assert!(!open_efforts.contains("billing-cleanup"), "{open_efforts}");
+    let (all_efforts, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::List(ListEfforts {
+            include_closed: true,
+        })),
+    );
+    assert!(!is_error, "{all_efforts}");
+    assert!(
+        all_efforts.contains("## Effort 3: billing-cleanup [cleanup · closed]"),
+        "{all_efforts}"
+    );
+
+    // Removing an open criterion clears criterion_id on tasks serving it and emits TaskEvent::Upserted.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::RemoveCriterion(RemoveCriterion { id: c2 })),
+    );
+    assert!(
+        !is_error
+            && text.contains("effort 2 (guest-pay)")
+            && text.contains("cleared criterion on 1 task"),
+        "{text}"
+    );
+    h.wait_for("criterion removed and task cleared", |s| {
+        effort_named(s, "guest-pay").is_some_and(|e| e.criteria.len() == 1)
+            && s.tasks
+                .iter()
+                .any(|t| t.id == task_id && t.criterion.is_none())
+    });
+
+    // tasks_update: set criterion, clear criterion with null, move effort, refuse closed effort.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Update(UpdateTask {
+            criterion: Some(Some(c1)),
+            ..update(task_id.0)
+        })),
+    );
+    assert!(!is_error && text.contains("criterion:1"), "{text}");
+
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Update(UpdateTask {
+            criterion: Some(None),
+            ..update(task_id.0)
+        })),
+    );
+    assert!(!is_error && !text.contains("criterion:"), "{text}");
+
+    // Re-attach c1 then move to Unsorted without specifying criterion -> clears criterion cleanly.
+    let (_, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Update(UpdateTask {
+            criterion: Some(Some(c1)),
+            ..update(task_id.0)
+        })),
+    );
+    assert!(!is_error);
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Update(UpdateTask {
+            effort: Some(UNSORTED_EFFORT),
+            ..update(task_id.0)
+        })),
+    );
+    assert!(
+        !is_error && text.contains("effort:unsorted") && !text.contains("criterion:"),
+        "{text}"
+    );
+
+    // Moving a task to a closed effort fails without applying title changes.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Task(TaskTool::Update(UpdateTask {
+            effort: Some(effort_b),
+            title: Some("Should not change".into()),
+            ..update(task_id.0)
+        })),
+    );
+    assert!(is_error && text.contains("is closed"), "{text}");
+    assert!(
+        h.snap
+            .tasks
+            .iter()
+            .any(|t| t.id == task_id && t.title == "Build receipt mailer")
+    );
+
+    // Slice role is denied all efforts_* tools.
+    h.send(Command::Agent(AgentCommand::NewSlice {
+        repo: None,
+        task: Some(task_id),
+        name: "work".into(),
+        brief: "go".into(),
+    }));
+    h.wait_for("slice started", |s| {
+        s.agents.iter().any(|a| a.name == "work")
+    });
+    for denied in [
+        Tool::Effort(EffortTool::List(ListEfforts::default())),
+        Tool::Effort(EffortTool::Create(CreateEffort {
+            name: "nope".into(),
+            kind: EffortKind::Fix,
+            question_or_goal: String::new(),
+        })),
+        Tool::Effort(EffortTool::Update(UpdateEffort {
+            id: effort_a,
+            name: None,
+            kind: Some(EffortKind::Fix),
+            question_or_goal: None,
+        })),
+        Tool::Effort(EffortTool::AddCriterion(AddCriterion {
+            effort: effort_a,
+            text: "nope".into(),
+        })),
+        Tool::Effort(EffortTool::UpdateCriterion(UpdateCriterion {
+            id: c1,
+            text: "nope".into(),
+        })),
+        Tool::Effort(EffortTool::RemoveCriterion(RemoveCriterion { id: c1 })),
+        Tool::Effort(EffortTool::SetWhereWasI(SetWhereWasI {
+            effort: effort_a,
+            last_done: Some("nope".into()),
+            waits_on_you: None,
+            next_step: None,
+        })),
+    ] {
+        let name = denied.name();
+        let (text, is_error) = call("slice-work", denied);
+        assert!(
+            is_error && text.contains("not in this session's tool suites"),
+            "{name}: {text}"
+        );
+    }
+
+    // EffortLead IS allowed efforts_* tools.
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort: effort_a,
+        brief: None,
+    }));
+    h.wait_for("effort lead started", |s| {
+        s.agents
+            .iter()
+            .any(|a| a.kind == AgentKind::EffortLead && a.effort_id == Some(effort_a))
+    });
+    let lead_id = h
+        .snap
+        .agents
+        .iter()
+        .find(|a| a.kind == AgentKind::EffortLead && a.effort_id == Some(effort_a))
+        .unwrap()
+        .id
+        .0
+        .clone();
+    let (text, is_error) = call(
+        &lead_id,
+        Tool::Effort(EffortTool::List(ListEfforts::default())),
+    );
+    assert!(!is_error && text.contains("guest-pay"), "{text}");
+
+    // Unknown effort id on SetWhereWasI fails cleanly.
+    let (text, is_error) = call(
+        COORDINATOR,
+        Tool::Effort(EffortTool::SetWhereWasI(SetWhereWasI {
+            effort: EffortId(999),
+            last_done: Some("x".into()),
+            waits_on_you: None,
+            next_step: None,
+        })),
+    );
+    assert!(is_error && text.contains("no effort 999"), "{text}");
+
     h.quit();
 }

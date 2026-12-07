@@ -1,5 +1,6 @@
 //! Validation and argument-parsing errors for MCP tool calls.
 
+use dovetail_api::effort::{CriterionId, EffortId};
 use dovetail_api::task::TaskId;
 
 /// Why a tool call is refused before it reaches a handler. `Display` is the message for the
@@ -19,6 +20,10 @@ pub enum ToolError {
     Empty(&'static str),
     /// A task id is not positive.
     NotATaskId(&'static str),
+    /// An effort id is not positive.
+    NotAnEffortId(&'static str),
+    /// A block id is not positive.
+    NotABlockId(&'static str),
     /// `tasks_create` asked for Now (ADR 0002).
     BucketNow,
     /// The coordinator logged a decision without naming its task.
@@ -36,6 +41,10 @@ pub enum ToolError {
     NotACriterionId,
     /// `tasks_update` named no field to change.
     NothingToUpdate,
+    /// `efforts_update` named no field to change.
+    NothingToUpdateEffort,
+    /// `efforts_set_where_was_i` named no field to set.
+    NothingToUpdateWhereWasI,
     /// `research_propose` of a decision with no evidence (ADR 0015).
     DecisionNeedsEvidence,
     /// An `evidence` entry is not `F<id>` or `S<id>`.
@@ -64,6 +73,12 @@ impl std::fmt::Display for ToolError {
             ToolError::NotATaskId(field) => {
                 write!(f, "`{field}` must be a task id (a positive integer)")
             }
+            ToolError::NotAnEffortId(field) => {
+                write!(f, "`{field}` must be an effort id (a positive integer)")
+            }
+            ToolError::NotABlockId(field) => {
+                write!(f, "`{field}` must be a block id (a positive integer)")
+            }
             ToolError::BucketNow => f.write_str(
                 "`bucket` must be `next` or `later`: the user decides what is current (ADR 0002)",
             ),
@@ -89,7 +104,14 @@ impl std::fmt::Display for ToolError {
                 f.write_str("`criterion` must be a criterion id (a positive integer)")
             }
             ToolError::NothingToUpdate => f.write_str(
-                "give at least one field to change: `bucket`, `p_level`, `title` or `notes`",
+                "give at least one field to change: `bucket`, `p_level`, `title`, `notes`, \
+                 `effort` or `criterion`",
+            ),
+            ToolError::NothingToUpdateEffort => f.write_str(
+                "give at least one field to change: `name`, `kind` or `question_or_goal`",
+            ),
+            ToolError::NothingToUpdateWhereWasI => f.write_str(
+                "give at least one field to set: `last_done`, `waits_on_you` or `next_step`",
             ),
             ToolError::DecisionNeedsEvidence => f.write_str(
                 "a decision needs `evidence`: the finding and source ids it rests on, like \
@@ -130,5 +152,21 @@ pub(crate) fn task_id(field: &'static str, value: TaskId) -> Result<(), ToolErro
         Ok(())
     } else {
         Err(ToolError::NotATaskId(field))
+    }
+}
+
+pub(crate) fn effort_id(field: &'static str, value: EffortId) -> Result<(), ToolError> {
+    if value.0 > 0 {
+        Ok(())
+    } else {
+        Err(ToolError::NotAnEffortId(field))
+    }
+}
+
+pub(crate) fn criterion_id(value: CriterionId) -> Result<(), ToolError> {
+    if value.0 > 0 {
+        Ok(())
+    } else {
+        Err(ToolError::NotACriterionId)
     }
 }

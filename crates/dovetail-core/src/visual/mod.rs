@@ -67,6 +67,8 @@ impl Core {
             CanvasTool::AddBlock(add) => self.canvas_add_block_tool(agent, add).await,
             CanvasTool::AddCard(add) => self.canvas_add_card_tool(agent, add).await,
             CanvasTool::LinkCards(link) => self.canvas_link_cards_tool(link).await,
+            CanvasTool::RemoveCard(remove) => self.canvas_remove_card_tool(agent, remove).await,
+            CanvasTool::MoveCard(move_card) => self.canvas_move_card_tool(agent, move_card).await,
         }
     }
 

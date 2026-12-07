@@ -148,6 +148,7 @@ impl Core {
             Tool::Canvas(tool) => self.handle_canvas_tool(&agent, tool).await,
             Tool::Design(tool) => self.handle_design_tool(&agent, tool).await,
             Tool::Research(tool) => self.handle_research_tool(&agent, tool).await,
+            Tool::Effort(tool) => self.handle_effort_tool(&agent, tool).await,
             Tool::Project(ProjectTool::StartSlice(start)) => {
                 self.handle_start_slice_tool(&agent, start).await
             }

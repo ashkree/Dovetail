@@ -534,6 +534,17 @@ impl Db {
         self.run(move |c, now| efforts::add_criterion(c.state()?, effort, text, now))
     }
 
+    /// Rewords a criterion while keeping its state and evidence. Resolves to its effort.
+    pub fn update_criterion(&self, id: CriterionId, text: String) -> Pending<Effort> {
+        self.run(move |c, _| efforts::update_criterion(c.state()?, id, text))
+    }
+
+    /// Removes an open or claimed criterion and clears `criterion_id` on tasks serving it.
+    /// Refused for a `Met` criterion. Resolves to its effort and the affected tasks.
+    pub fn remove_criterion(&self, id: CriterionId) -> Pending<(Effort, Vec<Task>)> {
+        self.run(move |c, now| efforts::remove_criterion(c.state()?, id, now))
+    }
+
     /// Claims, approves or sends back a criterion. Resolves to its effort.
     pub fn step_criterion(&self, id: CriterionId, step: CriterionStep) -> Pending<Effort> {
         self.run(move |c, _| efforts::step_criterion(c.state()?, id, step))

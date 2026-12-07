@@ -1,11 +1,13 @@
 //! The text of `tasks_list` and `tasks_get` (task #20): compact lines and markdown a model reads
 //! without parsing JSON. Pure functions, so the wording is tested without a core.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use dovetail_api::agents::agent::Agent;
 use dovetail_api::tracking::{
     decision::{Decision, DecisionAuthor},
+    effort::{Effort, EffortId, EffortStatus},
     task::{Bucket, PLevel, Task, TaskId, TaskStatus},
 };
 use dovetail_tools::task::{BucketFilter, ListTasks};
@@ -61,6 +63,7 @@ fn slices_note(slices: &[&Agent]) -> String {
 /// priority (none last) and id. `slices` gives a task's live slices.
 pub(crate) fn task_list<'a>(
     tasks: &[Task],
+    efforts: &BTreeMap<EffortId, Effort>,
     filter: &ListTasks,
     slices: impl Fn(TaskId) -> Vec<&'a Agent>,
 ) -> String {
@@ -88,17 +91,29 @@ pub(crate) fn task_list<'a>(
     });
     shown
         .into_iter()
-        .map(|task| task_line(task, &slices(task.id)))
+        .map(|task| task_line(task, &slices(task.id), efforts))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 /// One task as a line of `tasks_list` (also `tasks_update`'s answer):
-/// `#3 [in_progress · now · P2] title (slice work)`.
-pub(crate) fn task_line(task: &Task, slices: &[&Agent]) -> String {
+/// `#3 [in_progress · now · P2 · effort:providers · criterion:1] title (slice work)`.
+pub(crate) fn task_line(
+    task: &Task,
+    slices: &[&Agent],
+    efforts: &BTreeMap<EffortId, Effort>,
+) -> String {
     let mut tags = vec![word(task.status), bucket_word(task.bucket)];
     if let Some(p) = task.p_level {
         tags.push(word(p));
+    }
+    let effort_tag = match efforts.get(&task.effort) {
+        Some(e) => format!("effort:{}", e.name),
+        None => format!("effort:{}", task.effort.0),
+    };
+    tags.push(effort_tag);
+    if let Some(criterion) = task.criterion {
+        tags.push(format!("criterion:{}", criterion.0));
     }
     let title: String = if task.title.chars().count() > TITLE_MAX {
         let cut: String = task.title.chars().take(TITLE_MAX).collect();
@@ -122,9 +137,14 @@ fn author(by: &DecisionAuthor) -> String {
     }
 }
 
-/// `tasks_get`'s answer: the task in compact markdown, its live slices, and its decision log
-/// oldest first, each entry marked with what superseded it.
-pub(crate) fn task_detail(task: &Task, slices: &[&Agent], decisions: &[Decision]) -> String {
+/// `tasks_get`'s answer: the task in compact markdown, its effort and criterion, its live slices,
+/// and its decision log oldest first, each entry marked with what superseded it.
+pub(crate) fn task_detail(
+    task: &Task,
+    efforts: &BTreeMap<EffortId, Effort>,
+    slices: &[&Agent],
+    decisions: &[Decision],
+) -> String {
     let mut out = format!("# #{} {}\n\n", task.id.0, task.title);
     let priority = task
         .p_level
@@ -136,6 +156,28 @@ pub(crate) fn task_detail(task: &Task, slices: &[&Agent], decisions: &[Decision]
         bucket_word(task.bucket),
         priority
     );
+    let effort = efforts.get(&task.effort);
+    match effort {
+        Some(e) => {
+            let _ = writeln!(out, "Effort: {} ({})", e.id.0, e.name);
+        }
+        None => {
+            let _ = writeln!(out, "Effort: {}", task.effort.0);
+        }
+    }
+    if let Some(cid) = task.criterion {
+        let text = effort
+            .and_then(|e| e.criteria.iter().find(|c| c.id == cid))
+            .map(|c| c.text.as_str());
+        match text {
+            Some(text) => {
+                let _ = writeln!(out, "Criterion: {} — {text}", cid.0);
+            }
+            None => {
+                let _ = writeln!(out, "Criterion: {}", cid.0);
+            }
+        }
+    }
     if let Some(of) = task.follow_up_of {
         let _ = writeln!(out, "Follow-up of: #{}", of.0);
     }
@@ -206,11 +248,126 @@ pub(crate) fn task_detail(task: &Task, slices: &[&Agent], decisions: &[Decision]
     out
 }
 
+/// `efforts_list`'s answer: each matching effort with its id, name, kind, status, goal/question,
+/// non-empty "where was I" fields, criteria (`[id] [state] text` + evidence if any), and
+/// non-archived tasks.
+pub(crate) fn effort_list(
+    efforts: &BTreeMap<EffortId, Effort>,
+    tasks: &[Task],
+    include_closed: bool,
+) -> String {
+    let shown: Vec<&Effort> = efforts
+        .values()
+        .filter(|e| include_closed || e.status != EffortStatus::Closed)
+        .collect();
+    if shown.is_empty() {
+        return "No efforts match.".into();
+    }
+    let mut out = String::new();
+    for (idx, effort) in shown.into_iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        let _ = writeln!(
+            out,
+            "## Effort {}: {} [{} · {}]",
+            effort.id.0,
+            effort.name,
+            word(effort.kind),
+            word(effort.status)
+        );
+        if !effort.question_or_goal.trim().is_empty() {
+            let _ = writeln!(out, "Goal: {}", effort.question_or_goal.trim());
+        }
+        let w = &effort.where_was_i;
+        let has_wwi = !w.last_done.trim().is_empty()
+            || !w.waits_on_you.trim().is_empty()
+            || !w.next_step.trim().is_empty();
+        if has_wwi {
+            out.push_str("Where was I:\n");
+            if !w.last_done.trim().is_empty() {
+                let _ = writeln!(out, "- Last done: {}", w.last_done.trim());
+            }
+            if !w.waits_on_you.trim().is_empty() {
+                let _ = writeln!(out, "- Waits on you: {}", w.waits_on_you.trim());
+            }
+            if !w.next_step.trim().is_empty() {
+                let _ = writeln!(out, "- Next step: {}", w.next_step.trim());
+            }
+        }
+        if !effort.criteria.is_empty() {
+            out.push_str("Criteria:\n");
+            for c in &effort.criteria {
+                let evidence = c
+                    .evidence
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| format!(" — evidence: {}", s.trim()))
+                    .unwrap_or_default();
+                let _ = writeln!(
+                    out,
+                    "- [{}] [{}] {}{evidence}",
+                    c.id.0,
+                    word(c.state),
+                    c.text
+                );
+            }
+        }
+        let mut effort_tasks: Vec<&Task> = tasks
+            .iter()
+            .filter(|t| t.effort == effort.id && t.status != TaskStatus::Archived)
+            .collect();
+        effort_tasks.sort_by_key(|t| {
+            (
+                bucket_rank(t.bucket),
+                t.p_level.map_or(u8::MAX, |p| p as u8),
+                t.id,
+            )
+        });
+        if !effort_tasks.is_empty() {
+            out.push_str("Tasks:\n");
+            for t in effort_tasks {
+                let mut tags = vec![word(t.status), bucket_word(t.bucket)];
+                if let Some(p) = t.p_level {
+                    tags.push(word(p));
+                }
+                if let Some(c) = t.criterion {
+                    tags.push(format!("criterion:{}", c.0));
+                }
+                let _ = writeln!(out, "- #{} [{}] {}", t.id.0, tags.join(" · "), t.title);
+            }
+        }
+    }
+    out.truncate(out.trim_end().len());
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use dovetail_api::agents::agent::AgentId;
     use dovetail_api::tracking::decision::{Alternative, DecisionId};
+    use dovetail_api::tracking::effort::{
+        Criterion, CriterionId, CriterionState, EffortKind, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME,
+        WhereWasI,
+    };
+
+    fn default_efforts() -> BTreeMap<EffortId, Effort> {
+        let mut map = BTreeMap::new();
+        map.insert(
+            UNSORTED_EFFORT,
+            Effort {
+                id: UNSORTED_EFFORT,
+                name: UNSORTED_EFFORT_NAME.into(),
+                kind: EffortKind::Cleanup,
+                question_or_goal: "Tasks not sorted into an effort yet".into(),
+                status: EffortStatus::Open,
+                where_was_i: WhereWasI::default(),
+                criteria: Vec::new(),
+            },
+        );
+        map
+    }
 
     fn task(id: i64, bucket: Option<Bucket>, p: Option<PLevel>, status: TaskStatus) -> Task {
         Task {
@@ -254,16 +411,24 @@ mod tests {
 
     #[test]
     fn list_orders_by_bucket_then_priority_then_id_and_hides_archived() {
-        let text = task_list(&sample(), &ListTasks::default(), |_| vec![]);
+        let efforts = default_efforts();
+        let text = task_list(&sample(), &efforts, &ListTasks::default(), |_| vec![]);
         assert_eq!(order(&text), ["#4", "#3", "#5", "#7", "#2", "#1"]);
-        assert!(text.contains("#4 [todo · now · P1] task 4"), "{text}");
-        assert!(text.contains("#2 [todo · unsorted] task 2"), "{text}");
+        assert!(
+            text.contains("#4 [todo · now · P1 · effort:unsorted] task 4"),
+            "{text}"
+        );
+        assert!(
+            text.contains("#2 [todo · unsorted · effort:unsorted] task 2"),
+            "{text}"
+        );
     }
 
     #[test]
     fn list_filters_by_bucket_status_and_archived() {
         let tasks = sample();
-        let list = |f: ListTasks| task_list(&tasks, &f, |_| vec![]);
+        let efforts = default_efforts();
+        let list = |f: ListTasks| task_list(&tasks, &efforts, &f, |_| vec![]);
         let unsorted = list(ListTasks {
             bucket: Some(BucketFilter::Unsorted),
             ..ListTasks::default()
@@ -294,7 +459,26 @@ mod tests {
     }
 
     #[test]
-    fn detail_shows_the_decision_log_with_supersession() {
+    fn detail_shows_effort_criterion_and_decision_log_with_supersession() {
+        let mut efforts = default_efforts();
+        efforts.insert(
+            EffortId(2),
+            Effort {
+                id: EffortId(2),
+                name: "guest-checkout".into(),
+                kind: EffortKind::Feature,
+                question_or_goal: "A buyer pays without an account".into(),
+                status: EffortStatus::Open,
+                where_was_i: WhereWasI::default(),
+                criteria: vec![Criterion {
+                    id: CriterionId(5),
+                    effort: EffortId(2),
+                    text: "pay as guest end to end".into(),
+                    state: CriterionState::Open,
+                    evidence: None,
+                }],
+            },
+        );
         let mut t = task(
             12,
             Some(Bucket::Now),
@@ -304,6 +488,8 @@ mod tests {
         t.notes = "Do the thing.".into();
         t.follow_up_of = Some(TaskId(9));
         t.related = vec![TaskId(3), TaskId(4)];
+        t.effort = EffortId(2);
+        t.criterion = Some(CriterionId(5));
         let decisions = vec![
             Decision {
                 id: DecisionId(1),
@@ -331,10 +517,17 @@ mod tests {
                 evidence: Vec::new(),
             },
         ];
-        let text = task_detail(&t, &[], &decisions);
+        let line = task_line(&t, &[], &efforts);
+        assert_eq!(
+            line,
+            "#12 [in_progress · now · P1 · effort:guest-checkout · criterion:5] task 12"
+        );
+        let text = task_detail(&t, &efforts, &[], &decisions);
         for want in [
             "# #12 task 12",
             "Status: in_progress · Bucket: now · Priority: P1",
+            "Effort: 2 (guest-checkout)",
+            "Criterion: 5 — pay as guest end to end",
             "Follow-up of: #9",
             "Related: #3, #4",
             "Do the thing.",
@@ -348,5 +541,83 @@ mod tests {
             assert!(text.contains(want), "missing {want:?} in:\n{text}");
         }
         assert!(text.find("D1 (").unwrap() < text.find("D2 (").unwrap());
+    }
+
+    #[test]
+    fn effort_list_shows_metadata_where_was_i_criteria_and_non_archived_tasks() {
+        let mut efforts = default_efforts();
+        efforts.insert(
+            EffortId(2),
+            Effort {
+                id: EffortId(2),
+                name: "guest-checkout".into(),
+                kind: EffortKind::Feature,
+                question_or_goal: "Pay without an account".into(),
+                status: EffortStatus::Open,
+                where_was_i: WhereWasI {
+                    last_done: "Merged API".into(),
+                    waits_on_you: String::new(),
+                    next_step: "Send receipt email".into(),
+                },
+                criteria: vec![
+                    Criterion {
+                        id: CriterionId(1),
+                        effort: EffortId(2),
+                        text: "pay as guest".into(),
+                        state: CriterionState::Claimed,
+                        evidence: Some("PR #41".into()),
+                    },
+                    Criterion {
+                        id: CriterionId(2),
+                        effort: EffortId(2),
+                        text: "receipt sent".into(),
+                        state: CriterionState::Open,
+                        evidence: None,
+                    },
+                ],
+            },
+        );
+        efforts.insert(
+            EffortId(3),
+            Effort {
+                id: EffortId(3),
+                name: "old-cleanup".into(),
+                kind: EffortKind::Cleanup,
+                question_or_goal: "Done".into(),
+                status: EffortStatus::Closed,
+                where_was_i: WhereWasI::default(),
+                criteria: Vec::new(),
+            },
+        );
+        let mut t1 = task(10, Some(Bucket::Now), Some(PLevel::P1), TaskStatus::Todo);
+        t1.effort = EffortId(2);
+        t1.criterion = Some(CriterionId(1));
+        let mut t2 = task(11, Some(Bucket::Next), None, TaskStatus::Archived);
+        t2.effort = EffortId(2);
+        let tasks = vec![t1, t2];
+
+        let open = effort_list(&efforts, &tasks, false);
+        for want in [
+            "## Effort 1: unsorted [cleanup · open]",
+            "## Effort 2: guest-checkout [feature · open]",
+            "Goal: Pay without an account",
+            "Where was I:",
+            "- Last done: Merged API",
+            "- Next step: Send receipt email",
+            "- [1] [claimed] pay as guest — evidence: PR #41",
+            "- [2] [open] receipt sent",
+            "- #10 [todo · now · P1 · criterion:1] task 10",
+        ] {
+            assert!(open.contains(want), "missing {want:?} in:\n{open}");
+        }
+        assert!(!open.contains("Waits on you:"), "{open}");
+        assert!(!open.contains("old-cleanup"), "{open}");
+        assert!(!open.contains("#11"), "archived task hidden:\n{open}");
+
+        let all = effort_list(&efforts, &tasks, true);
+        assert!(
+            all.contains("## Effort 3: old-cleanup [cleanup · closed]"),
+            "{all}"
+        );
     }
 }
