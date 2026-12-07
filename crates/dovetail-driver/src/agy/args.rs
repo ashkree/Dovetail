@@ -5,17 +5,34 @@ use crate::{PermissionMode, SessionSpec};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+/// How `agy` reaches an MCP server passed in `session/new`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgyMcpTransport {
+    /// Local subprocess over stdio.
+    Stdio {
+        /// The executable.
+        command: PathBuf,
+        /// Its arguments.
+        args: Vec<String>,
+        /// Its environment.
+        env: Vec<(String, String)>,
+    },
+    /// Streamable HTTP server.
+    Http {
+        /// Endpoint URL.
+        url: String,
+        /// HTTP headers sent with each request.
+        headers: Vec<(String, String)>,
+    },
+}
+
 /// One MCP server for agy, passed inline in `session/new` (agy takes no config file).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpServerSpec {
     /// The server's name; agy shows its tools as `mcp_<name>_<tool>`.
     pub name: String,
-    /// The executable.
-    pub command: PathBuf,
-    /// Its arguments.
-    pub args: Vec<String>,
-    /// Its environment.
-    pub env: Vec<(String, String)>,
+    /// Transport and connection settings.
+    pub transport: AgyMcpTransport,
 }
 
 /// What only agy takes.
@@ -49,13 +66,19 @@ impl SessionSpec {
             .agy
             .mcp_servers
             .iter()
-            .map(|s| {
-                json!({
+            .map(|s| match &s.transport {
+                AgyMcpTransport::Stdio { command, args, env } => json!({
                     "name": s.name,
-                    "command": s.command.to_string_lossy(),
-                    "args": s.args,
-                    "env": s.env.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>(),
-                })
+                    "command": command.to_string_lossy(),
+                    "args": args,
+                    "env": env.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>(),
+                }),
+                AgyMcpTransport::Http { url, headers } => json!({
+                    "name": s.name,
+                    "type": "http",
+                    "url": url,
+                    "headers": headers.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>(),
+                }),
             })
             .collect();
         let mut params = json!({
@@ -108,12 +131,23 @@ mod tests {
         let mut spec = SessionSpec::new("dovetail-id", "/work/repo");
         spec.add_dirs = vec!["/work/other".into()];
         spec.agy.settings_dir = Some("/run/dovetail/p/a/agy".into());
-        spec.agy.mcp_servers = vec![McpServerSpec {
-            name: "dovetail".into(),
-            command: "/bin/dovetail".into(),
-            args: vec!["mcp".into()],
-            env: vec![("DOVETAIL_ROLE".into(), "slice".into())],
-        }];
+        spec.agy.mcp_servers = vec![
+            McpServerSpec {
+                name: "dovetail".into(),
+                transport: AgyMcpTransport::Stdio {
+                    command: "/bin/dovetail".into(),
+                    args: vec!["mcp".into()],
+                    env: vec![("DOVETAIL_ROLE".into(), "slice".into())],
+                },
+            },
+            McpServerSpec {
+                name: "sentry".into(),
+                transport: AgyMcpTransport::Http {
+                    url: "https://mcp.sentry.dev/mcp".into(),
+                    headers: vec![("Authorization".into(), "Bearer tok".into())],
+                },
+            },
+        ];
         assert_eq!(
             spec.agy_args(),
             ["acp", "--cli_dir_name", "/run/dovetail/p/a/agy"]
@@ -123,12 +157,20 @@ mod tests {
             params,
             json!({
                 "cwd": "/work/repo",
-                "mcpServers": [{
-                    "name": "dovetail",
-                    "command": "/bin/dovetail",
-                    "args": ["mcp"],
-                    "env": [{"name": "DOVETAIL_ROLE", "value": "slice"}],
-                }],
+                "mcpServers": [
+                    {
+                        "name": "dovetail",
+                        "command": "/bin/dovetail",
+                        "args": ["mcp"],
+                        "env": [{"name": "DOVETAIL_ROLE", "value": "slice"}],
+                    },
+                    {
+                        "name": "sentry",
+                        "type": "http",
+                        "url": "https://mcp.sentry.dev/mcp",
+                        "headers": [{"name": "Authorization", "value": "Bearer tok"}],
+                    },
+                ],
                 "additionalDirectories": ["/work/other"],
                 "_meta": {"antigravity": {"systemPrompt": {"append": "be brief"}}},
             })

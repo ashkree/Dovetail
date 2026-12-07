@@ -18,6 +18,11 @@
 //! coordinator = ["core", "tasks", "project", "coordination", "research", "canvas", "design"]
 //! slice = ["core", "coordination", "design"]
 //! side_chat = ["core"]       # ignored: side chats and Ask always get the core suite
+//! default_mcps = ["context7"] # portable MCP servers enabled by default (task #41)
+//! default_skills = ["code-review"] # shared skills from <config>/skills/ enabled by default
+//! [mcp.context7]             # reusable MCP server definitions (stdio, http, or sse)
+//! command = "npx"
+//! args = ["-y", "@upstash/context7-mcp"]
 //! ```
 //!
 //! Every field is optional.
@@ -56,6 +61,12 @@ pub struct Config {
     pub profiles: BTreeMap<String, String>,
     /// The tool suites each role gets.
     pub suites: RoleSuites,
+    /// Portable MCP servers (from `[mcp.<name>]`) enabled by default for every project (task #41).
+    pub default_mcps: Vec<String>,
+    /// Shared skills (from `<config>/skills/<name>`) enabled by default for every project (task #41).
+    pub default_skills: Vec<String>,
+    /// Reusable MCP server definitions (`[mcp.<name>]`, task #41).
+    pub mcp: BTreeMap<String, crate::portable::McpServerConfig>,
 }
 
 /// The `[suites]` table: the tool suites each role gets (ADR 0016). `--allowedTools`, the
@@ -128,6 +139,9 @@ impl Default for Config {
             memory: MemoryCaps::default(),
             profiles: BTreeMap::new(),
             suites: RoleSuites::default(),
+            default_mcps: Vec::new(),
+            default_skills: Vec::new(),
+            mcp: BTreeMap::new(),
         }
     }
 }
@@ -293,5 +307,25 @@ mod tests {
             .memory;
         assert_eq!((both.coordinator_gb, both.slice_gb), (6, 5));
         assert!(Config::parse("[memory]\nslice_gb = \"3G\"\n").is_err());
+    }
+
+    #[test]
+    fn portable_mcps_and_skills_default_empty_and_parse() {
+        let empty = Config::parse("").unwrap();
+        assert!(empty.default_mcps.is_empty());
+        assert!(empty.default_skills.is_empty());
+        assert!(empty.mcp.is_empty());
+
+        let config = Config::parse(
+            "default_mcps = [\"context7\"]\n\
+             default_skills = [\"code-review\"]\n\
+             [mcp.context7]\n\
+             command = \"npx\"\n\
+             args = [\"-y\", \"@upstash/context7-mcp\"]\n",
+        )
+        .unwrap();
+        assert_eq!(config.default_mcps, ["context7"]);
+        assert_eq!(config.default_skills, ["code-review"]);
+        assert!(config.mcp.contains_key("context7"));
     }
 }

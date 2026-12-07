@@ -2,5 +2,6 @@
 
 pub mod config;
 pub mod paths;
+pub mod portable;
 pub mod profile;
 pub mod recipe;

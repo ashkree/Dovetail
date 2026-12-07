@@ -83,12 +83,13 @@ fn agy_coordinator_launches_with_settings_mcp_and_broken_claude_profile() {
     );
     assert_eq!(spec.agy.mcp_servers.len(), 1);
     assert_eq!(spec.agy.mcp_servers[0].name, "dovetail");
-    assert_eq!(spec.agy.mcp_servers[0].args, vec!["mcp"]);
-    assert!(
-        spec.agy.mcp_servers[0]
-            .env
-            .contains(&(dovetail_tools::env::AGENT_ID.into(), COORDINATOR.into()))
-    );
+    match &spec.agy.mcp_servers[0].transport {
+        dovetail_driver::AgyMcpTransport::Stdio { args, env, .. } => {
+            assert_eq!(args, &vec!["mcp".to_string()]);
+            assert!(env.contains(&(dovetail_tools::env::AGENT_ID.into(), COORDINATOR.into())));
+        }
+        other => panic!("expected stdio transport, got {other:?}"),
+    }
     assert!(
         spec.agy
             .allowed_tools
@@ -1122,6 +1123,87 @@ fn agy_invoke_subagent_lifecycle_in_tui_tree() {
                 && a.name == "Line Counter"
                 && a.status == AgentStatus::Done
         })
+    });
+
+    h.quit();
+}
+
+/// Task #41: agy sessions receive stdio/http MCPs and materialized skills in `add_dirs`,
+/// keep `allowed_tools` restricted to `mcp_dovetail_*`, and surface SSE skip warnings as notices.
+#[test]
+fn agy_portable_mcps_and_skills_wire_and_warn_on_sse() {
+    use dovetail_api::{conversation::EntryKind, model::DriverKind};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = test_paths(&dir);
+    let skill_dir = paths.skill("code-review");
+    std::fs::create_dir_all(&skill_dir).expect("skill dir");
+    std::fs::write(skill_dir.join("SKILL.md"), "---\nname: code-review\n---\n").expect("skill");
+
+    let mut row = session_row(
+        COORDINATOR,
+        AgentKind::Coordinator,
+        None,
+        &paths.data.join("unused"),
+        PathBuf::new(),
+        None,
+    );
+    row.agent.driver = DriverKind::Agy;
+    row.session_id = None;
+    row.transcript_path = None;
+    seed(&paths, row);
+
+    let config = Config::parse(
+        r#"
+        default_mcps = ["context7", "sentry", "legacy"]
+        default_skills = ["code-review"]
+
+        [mcp.context7]
+        command = "npx"
+        args = ["-y", "@upstash/context7-mcp"]
+
+        [mcp.sentry]
+        url = "https://mcp.sentry.dev/mcp"
+
+        [mcp.legacy]
+        transport = "sse"
+        url = "https://example.com/sse"
+        "#,
+    )
+    .expect("config");
+
+    let claude_fake = fixture("plain_turn");
+    let agy_fake = agy_fixture("plain_turn");
+    let mut h = Harness::start_both(claude_fake, agy_fake.clone(), paths.clone(), None, config);
+    prompt(&h, "hi");
+    wait_started(&agy_fake, 1);
+
+    let spec = &agy_fake.started_specs()[0];
+    let names: Vec<&str> = spec
+        .agy
+        .mcp_servers
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(names, ["dovetail", "context7", "sentry"]);
+    assert!(
+        spec.agy
+            .allowed_tools
+            .iter()
+            .all(|t| t.starts_with("mcp_dovetail_"))
+    );
+    let skills_root = paths.run_dir("p", COORDINATOR).join("agy-skills");
+    assert!(spec.add_dirs.contains(&skills_root));
+    assert!(skills_root.join(".agents/skills/code-review").exists());
+
+    h.wait_for("SSE skip notice on agy coordinator", |s| {
+        s.conversations
+            .get(&AgentId(COORDINATOR.into()))
+            .is_some_and(|c| {
+                c.entries
+                    .iter()
+                    .any(|e| e.kind == EntryKind::Notice && e.text.contains("legacy"))
+            })
     });
 
     h.quit();

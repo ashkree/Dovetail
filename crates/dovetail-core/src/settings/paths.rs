@@ -123,6 +123,16 @@ impl Paths {
         self.config.join("roles").join(format!("{role}.md"))
     }
 
+    /// Shared skill library (`<config>/skills/`): each skill is `<name>/SKILL.md`.
+    pub fn skills_dir(&self) -> PathBuf {
+        self.config.join("skills")
+    }
+
+    /// One skill folder in the shared skill library (`<config>/skills/<name>`).
+    pub fn skill(&self, name: &str) -> PathBuf {
+        self.skills_dir().join(name)
+    }
+
     /// The app's socket for a project (mode 0600).
     pub fn socket(&self, project: &str) -> PathBuf {
         self.runtime.join(format!("{project}.sock"))
