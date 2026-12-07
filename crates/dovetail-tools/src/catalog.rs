@@ -48,6 +48,7 @@ impl Role {
             Role::EffortLead => &[
                 Suite::Core,
                 Suite::Tasks,
+                Suite::Efforts,
                 Suite::Project,
                 Suite::Coordination,
                 Suite::Research,
@@ -69,6 +70,8 @@ pub enum Suite {
     Core,
     /// The user's task list.
     Tasks,
+    /// Efforts, their acceptance criteria and "where was I" cards.
+    Efforts,
     /// Slice lifecycle and project registration.
     Project,
     /// What sessions tell each other through Dovetail: a slice's reports (ADR 0022). Claims
@@ -76,8 +79,7 @@ pub enum Suite {
     Coordination,
     /// Research rounds, reports and proposals (ADR 0015).
     Research,
-    /// The effort canvas: add a block, add a card (into a block or incoming), link two cards
-    /// (ADR 0025, ADR 0027). Coordinator only for now.
+    /// The effort canvas: add blocks and cards, link, move and remove cards (ADR 0025, ADR 0027).
     Canvas,
     /// What a slice's previewed page can switch: `design_declare_variants` (ADR 0026).
     Design,
@@ -88,6 +90,7 @@ impl Suite {
     pub const ALL: &'static [Suite] = &[
         Suite::Core,
         Suite::Tasks,
+        Suite::Efforts,
         Suite::Project,
         Suite::Coordination,
         Suite::Research,
@@ -100,6 +103,7 @@ impl Suite {
         match self {
             Suite::Core => "core",
             Suite::Tasks => "tasks",
+            Suite::Efforts => "efforts",
             Suite::Project => "project",
             Suite::Coordination => "coordination",
             Suite::Research => "research",
@@ -185,6 +189,41 @@ pub const TOOLS: &[ToolSpec] = &[
         old_name: Some("archive_task"),
     },
     ToolSpec {
+        name: "efforts_list",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_create",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_update",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_add_criterion",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_update_criterion",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_remove_criterion",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_set_where_was_i",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
         name: "project_start_slice",
         suite: Suite::Project,
         old_name: Some("start_slice"),
@@ -241,6 +280,16 @@ pub const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "canvas_link_cards",
+        suite: Suite::Canvas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "canvas_remove_card",
+        suite: Suite::Canvas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "canvas_move_card",
         suite: Suite::Canvas,
         old_name: None,
     },

@@ -240,6 +240,77 @@ pub(crate) fn add_criterion(
     load_effort(conn, effort)
 }
 
+/// Rewords a criterion while keeping its state and evidence (allowed even when `Met`).
+pub(crate) fn update_criterion(
+    conn: &mut Connection,
+    id: CriterionId,
+    text: String,
+) -> Result<Effort, DbError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(DbError::Refused("a criterion needs some text".into()));
+    }
+    let effort: Option<i64> = conn
+        .query_row(
+            "SELECT effort_id FROM criteria WHERE id = ?1",
+            [id.0],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(effort) = effort else {
+        return Err(no_criterion(id));
+    };
+    conn.execute(
+        "UPDATE criteria SET text = ?2 WHERE id = ?1",
+        params![id.0, trimmed],
+    )?;
+    load_effort(conn, EffortId(effort))
+}
+
+/// Removes an open or claimed criterion, clearing `criterion_id` on any tasks serving it.
+/// Refuses removing a `Met` criterion: the user must return it to open first.
+pub(crate) fn remove_criterion(
+    conn: &mut Connection,
+    id: CriterionId,
+    now_ms: i64,
+) -> Result<(Effort, Vec<Task>), DbError> {
+    let tx = conn.transaction()?;
+    let found: Option<(i64, String)> = tx
+        .query_row(
+            "SELECT effort_id, state FROM criteria WHERE id = ?1",
+            [id.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((effort, state)) = found else {
+        return Err(no_criterion(id));
+    };
+    if from_text::<CriterionState>("criterion state", &state)? == CriterionState::Met {
+        return Err(DbError::Refused(format!(
+            "criterion {} is met: the user must return it to open before it can be removed",
+            id.0
+        )));
+    }
+    let affected: Vec<TaskId> = {
+        let mut stmt = tx.prepare("SELECT id FROM tasks WHERE criterion_id = ?1 ORDER BY id")?;
+        stmt.query_map([id.0], |r| Ok(TaskId(r.get(0)?)))?
+            .collect::<Result<_, _>>()?
+    };
+    tx.execute(
+        "UPDATE tasks SET criterion_id = NULL, updated_ms = ?2 WHERE criterion_id = ?1",
+        params![id.0, now_ms],
+    )?;
+    tx.execute("DELETE FROM criteria WHERE id = ?1", [id.0])?;
+    tx.commit()?;
+    let effort = load_effort(conn, EffortId(effort))?;
+    let tasks = if affected.is_empty() {
+        Vec::new()
+    } else {
+        super::tasks::tasks_by_ids(conn, &affected)?
+    };
+    Ok((effort, tasks))
+}
+
 /// What to do to a criterion's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CriterionStep {

@@ -108,6 +108,18 @@ impl Db {
         self.run(move |c, _| delete_card(c.state()?, id, incoming_only))
     }
 
+    /// Moves a card to `effort`'s incoming strip (`block: None`) or a block belonging to `effort`,
+    /// deleting any links that now connect cards of different efforts. Resolves to the updated
+    /// card and the `(from, to)` pairs of any dropped links.
+    pub fn reassign_card(
+        &self,
+        id: CardId,
+        effort: EffortId,
+        block: Option<BlockId>,
+    ) -> Pending<(Card, Vec<(CardId, CardId)>)> {
+        self.run(move |c, _| reassign_card(c.state()?, id, effort, block))
+    }
+
     /// Links two cards of one effort; linking them again changes the label.
     pub fn link_cards(&self, from: CardId, to: CardId, label: String) -> Pending<CardLink> {
         self.run(move |c, _| link_cards(c.state()?, from, to, &label))
@@ -775,6 +787,60 @@ fn delete_card(conn: &mut Connection, id: CardId, incoming_only: bool) -> Result
     tx.execute("DELETE FROM cards WHERE id = ?1", [id.0])?;
     tx.commit()?;
     Ok(())
+}
+
+fn reassign_card(
+    conn: &mut Connection,
+    id: CardId,
+    effort: EffortId,
+    block: Option<BlockId>,
+) -> Result<(Card, Vec<(CardId, CardId)>), DbError> {
+    let tx = conn.transaction()?;
+    let existing = load_card(&tx, id)?;
+    effort_name(&tx, effort)?;
+    let (x, y, seen) = match block {
+        Some(block_id) => {
+            let target = load_block(&tx, block_id)?;
+            if target.effort != effort {
+                return Err(DbError::Refused(format!(
+                    "block {} belongs to another effort",
+                    target.id.0
+                )));
+            }
+            if existing.effort == effort && existing.block == Some(block_id) {
+                (existing.x, existing.y, existing.seen)
+            } else {
+                let (nx, ny) = Board::read(&tx, effort)?.card_spot(&target, None);
+                (nx, ny, false)
+            }
+        }
+        None => (0, 0, true),
+    };
+    tx.execute(
+        "UPDATE cards SET effort_id = ?2, block_id = ?3, x = ?4, y = ?5, seen = ?6 WHERE id = ?1",
+        params![id.0, effort.0, block.map(|b| b.0), x, y, seen],
+    )?;
+    let removed_links: Vec<(CardId, CardId)> = {
+        let mut stmt = tx.prepare(
+            "SELECT l.from_card, l.to_card \
+             FROM card_links l \
+             JOIN cards f ON f.id = l.from_card \
+             JOIN cards t ON t.id = l.to_card \
+             WHERE (l.from_card = ?1 OR l.to_card = ?1) AND f.effort_id != t.effort_id \
+             ORDER BY l.from_card, l.to_card",
+        )?;
+        stmt.query_map([id.0], |r| Ok((CardId(r.get(0)?), CardId(r.get(1)?))))?
+            .collect::<Result<_, _>>()?
+    };
+    for &(from, to) in &removed_links {
+        tx.execute(
+            "DELETE FROM card_links WHERE from_card = ?1 AND to_card = ?2",
+            params![from.0, to.0],
+        )?;
+    }
+    let card = load_card(&tx, id)?;
+    tx.commit()?;
+    Ok((card, removed_links))
 }
 
 fn link_cards(

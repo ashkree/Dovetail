@@ -3,8 +3,8 @@
 //!
 //! The database is the only copy (the snapshot reads it, as it reads tasks), so every handler
 //! writes through the DB thread first and then announces the stored row. The DB layer chooses
-//! every position a new block or card gets; only the user's commands move or delete a card. The
-//! agents' tools add blocks, cards and links.
+//! every position a new block or card gets; agents add blocks and cards, link, move and remove
+//! cards.
 
 use dovetail_api::Event;
 use dovetail_api::activity::ActivityKind;
@@ -18,7 +18,7 @@ use dovetail_api::visual::canvas::{
 };
 use dovetail_tools::{
     SocketResponseBody,
-    canvas::{CanvasAddBlock, CanvasAddCard, CanvasLinkCards},
+    canvas::{CanvasAddBlock, CanvasAddCard, CanvasLinkCards, CanvasMoveCard, CanvasRemoveCard},
 };
 
 use crate::engine::Core;
@@ -194,10 +194,11 @@ impl Core {
                     Some(agent),
                     format!("canvas: added block {} \"{}\"", block.id.0, block.title),
                 );
+                let effort_label = self.effort_label(block.effort);
                 let text = format!(
-                    "Added block {} to the canvas of effort {}. Put cards in it with \
+                    "Added block {} to the canvas of {effort_label}. Put cards in it with \
                      canvas_add_card and `block`: {}.",
-                    block.id.0, block.effort.0, block.id.0
+                    block.id.0, block.id.0
                 );
                 self.emit(Event::Canvas(CanvasEvent::BlockUpserted(block)));
                 ok(text)
@@ -243,16 +244,20 @@ impl Core {
         };
         match self.add_card_as(new, call.under, &agent.0).await {
             Ok(card) => {
+                let effort_label = self.effort_label(card.effort);
                 let (to, said) = match card.block {
                     Some(b) => (
                         format!("block {}", b.0),
-                        format!("Added card {} to block {}.", card.id.0, b.0),
+                        format!(
+                            "Added card {} to block {} on {effort_label}.",
+                            card.id.0, b.0
+                        ),
                     ),
                     None => (
                         "incoming".to_owned(),
                         format!(
-                            "Added card {} to the incoming strip of effort {}; the user places it.",
-                            card.id.0, card.effort.0
+                            "Added card {} to the incoming strip of {effort_label}; the user places it.",
+                            card.id.0
                         ),
                     ),
                 };
@@ -282,6 +287,67 @@ impl Core {
                 ok(text)
             }
             Err(e) => error(format!("could not link the cards: {e}")),
+        }
+    }
+
+    /// `canvas_remove_card`: remove a card and its links.
+    pub(crate) async fn canvas_remove_card_tool(
+        &mut self,
+        agent: &AgentId,
+        call: CanvasRemoveCard,
+    ) -> SocketResponseBody {
+        match self.db.delete_card(call.id, false).await {
+            Ok(()) => {
+                self.activity(
+                    ActivityKind::Task,
+                    Some(agent),
+                    format!("canvas: removed card {}", call.id.0),
+                );
+                self.emit(Event::Canvas(CanvasEvent::CardRemoved(call.id)));
+                ok(format!("Removed card {}.", call.id.0))
+            }
+            Err(e) => error(format!("could not remove card {}: {e}", call.id.0)),
+        }
+    }
+
+    /// `canvas_move_card`: move a card to an effort's incoming strip or a block of that effort,
+    /// dropping any links that would span different efforts.
+    pub(crate) async fn canvas_move_card_tool(
+        &mut self,
+        agent: &AgentId,
+        call: CanvasMoveCard,
+    ) -> SocketResponseBody {
+        match self
+            .db
+            .reassign_card(call.id, call.effort, call.block)
+            .await
+        {
+            Ok((card, removed_links)) => {
+                let effort_label = self.effort_label(card.effort);
+                let dest = match card.block {
+                    Some(b) => format!("block {} on {effort_label}", b.0),
+                    None => format!("the incoming strip of {effort_label}"),
+                };
+                self.activity(
+                    ActivityKind::Task,
+                    Some(agent),
+                    format!("canvas: moved card {} to {dest}", card.id.0),
+                );
+                for (from, to) in &removed_links {
+                    self.emit(Event::Canvas(CanvasEvent::CardUnlinked {
+                        from: *from,
+                        to: *to,
+                    }));
+                }
+                self.emit(Event::Canvas(CanvasEvent::CardUpserted(card.clone())));
+                let unlinked = match removed_links.len() {
+                    0 => String::new(),
+                    1 => " Dropped 1 cross-effort link.".into(),
+                    n => format!(" Dropped {n} cross-effort links."),
+                };
+                ok(format!("Moved card {} to {dest}.{unlinked}", card.id.0))
+            }
+            Err(e) => error(format!("could not move card {}: {e}", call.id.0)),
         }
     }
 }

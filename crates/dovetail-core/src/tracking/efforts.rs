@@ -18,11 +18,12 @@ use dovetail_api::tracking::{
     task::TaskId,
 };
 
-use dovetail_tools::{SocketResponseBody, coordination::ClaimCriterion};
+use dovetail_tools::{SocketResponseBody, coordination::ClaimCriterion, effort::EffortTool};
 
 use crate::engine::Core;
 use crate::storage::{CriterionStep, DbError};
 use crate::tools::{error, ok};
+use crate::tracking::read;
 
 impl Core {
     /// Reads every effort, and each agent's effort tag from its conversation: the tag of the
@@ -226,6 +227,178 @@ impl Core {
         match self.db.move_task(id, effort, criterion).await {
             Ok(tasks) => self.emit_tasks(tasks),
             Err(e) => self.fail(e),
+        }
+    }
+
+    /// `effort <id> (<name>)` when the effort is known, else `effort <id>`.
+    pub(crate) fn effort_label(&self, id: EffortId) -> String {
+        match self.tracking.efforts.get(&id) {
+            Some(effort) => format!("effort {} ({})", id.0, effort.name),
+            None => format!("effort {}", id.0),
+        }
+    }
+
+    /// Handles tools in the `efforts` suite. Closing/reopening efforts and approving criteria
+    /// remain user-only (reachable only via [`dovetail_api::tracking::effort::EffortCommand`]).
+    pub(crate) async fn handle_effort_tool(
+        &mut self,
+        agent: &AgentId,
+        tool: EffortTool,
+    ) -> SocketResponseBody {
+        match tool {
+            EffortTool::List(list) => match self.db.load_tasks().await {
+                Ok(tasks) => ok(read::effort_list(
+                    &self.tracking.efforts,
+                    &tasks,
+                    list.include_closed,
+                )),
+                Err(e) => error(format!("could not read the tasks: {e}")),
+            },
+            EffortTool::Create(create) => {
+                let new = NewEffort {
+                    name: effort_name(&create.name),
+                    kind: create.kind,
+                    question_or_goal: create.question_or_goal.trim().to_owned(),
+                };
+                match self.db.create_effort(new).await {
+                    Ok(effort) => {
+                        let reply = format!("Created effort {} ({}).", effort.id.0, effort.name);
+                        self.tracking.efforts.insert(effort.id, effort.clone());
+                        self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
+                        self.activity(
+                            ActivityKind::Task,
+                            Some(agent),
+                            format!("effort {}: created", effort.name),
+                        );
+                        ok(reply)
+                    }
+                    Err(e) => error(format!("could not create the effort: {e}")),
+                }
+            }
+            EffortTool::Update(update) => {
+                let id = update.id;
+                let mut latest = None;
+                if let Some(name) = update.name {
+                    match self.db.rename_effort(id, effort_name(&name)).await {
+                        Ok(effort) => latest = Some(effort),
+                        Err(e) => return error(format!("could not update effort {}: {e}", id.0)),
+                    }
+                }
+                let mut patch = Vec::new();
+                if let Some(kind) = update.kind {
+                    patch.push(EffortChange::Kind(kind));
+                }
+                if let Some(goal) = update.question_or_goal {
+                    patch.push(EffortChange::QuestionOrGoal(goal.trim().to_owned()));
+                }
+                if !patch.is_empty() {
+                    match self.db.update_effort(id, patch).await {
+                        Ok(effort) => latest = Some(effort),
+                        Err(e) => return error(format!("could not update effort {}: {e}", id.0)),
+                    }
+                }
+                let Some(effort) = latest else {
+                    return error(format!("nothing changed on effort {}", id.0));
+                };
+                let reply = format!("Updated effort {} ({}).", effort.id.0, effort.name);
+                self.tracking.efforts.insert(effort.id, effort.clone());
+                self.emit(Event::Effort(EffortEvent::Upserted(effort)));
+                ok(reply)
+            }
+            EffortTool::AddCriterion(add) => {
+                match self.db.add_criterion(add.effort, add.text).await {
+                    Ok(effort) => {
+                        let added_id = effort.criteria.last().map(|c| c.id);
+                        self.tracking.efforts.insert(effort.id, effort.clone());
+                        self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
+                        if let Some(cid) = added_id {
+                            self.criterion_activity(&effort, cid, "added");
+                            ok(format!(
+                                "Added criterion {} to effort {} ({}).",
+                                cid.0, effort.id.0, effort.name
+                            ))
+                        } else {
+                            ok(format!(
+                                "Added criterion to effort {} ({}).",
+                                effort.id.0, effort.name
+                            ))
+                        }
+                    }
+                    Err(e) => error(format!(
+                        "could not add criterion to effort {}: {e}",
+                        add.effort.0
+                    )),
+                }
+            }
+            EffortTool::UpdateCriterion(update) => {
+                match self.db.update_criterion(update.id, update.text).await {
+                    Ok(effort) => {
+                        self.tracking.efforts.insert(effort.id, effort.clone());
+                        self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
+                        self.criterion_activity(&effort, update.id, "reworded");
+                        ok(format!(
+                            "Updated criterion {} on effort {} ({}).",
+                            update.id.0, effort.id.0, effort.name
+                        ))
+                    }
+                    Err(e) => error(format!("could not update criterion {}: {e}", update.id.0)),
+                }
+            }
+            EffortTool::RemoveCriterion(remove) => {
+                match self.db.remove_criterion(remove.id).await {
+                    Ok((effort, cleared_tasks)) => {
+                        let cleared = cleared_tasks.len();
+                        self.tracking.efforts.insert(effort.id, effort.clone());
+                        self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
+                        self.emit_tasks(cleared_tasks);
+                        self.activity(
+                            ActivityKind::Task,
+                            Some(agent),
+                            format!("effort {}: removed criterion {}", effort.name, remove.id.0),
+                        );
+                        let note = match cleared {
+                            0 => String::new(),
+                            1 => "; cleared criterion on 1 task".into(),
+                            n => format!("; cleared criterion on {n} tasks"),
+                        };
+                        ok(format!(
+                            "Removed criterion {} from effort {} ({}){note}.",
+                            remove.id.0, effort.id.0, effort.name
+                        ))
+                    }
+                    Err(e) => error(format!("could not remove criterion {}: {e}", remove.id.0)),
+                }
+            }
+            EffortTool::SetWhereWasI(set) => {
+                let Some(current) = self.tracking.efforts.get(&set.effort) else {
+                    return error(format!("no effort {}", set.effort.0));
+                };
+                let mut card = current.where_was_i.clone();
+                if let Some(last_done) = set.last_done {
+                    card.last_done = last_done.trim().to_owned();
+                }
+                if let Some(waits_on_you) = set.waits_on_you {
+                    card.waits_on_you = waits_on_you.trim().to_owned();
+                }
+                if let Some(next_step) = set.next_step {
+                    card.next_step = next_step.trim().to_owned();
+                }
+                match self.db.set_where_was_i(set.effort, card).await {
+                    Ok(effort) => {
+                        let reply = format!(
+                            "Updated \"where was I\" on effort {} ({}).",
+                            effort.id.0, effort.name
+                        );
+                        self.tracking.efforts.insert(effort.id, effort.clone());
+                        self.emit(Event::Effort(EffortEvent::Upserted(effort)));
+                        ok(reply)
+                    }
+                    Err(e) => error(format!(
+                        "could not update \"where was I\" on effort {}: {e}",
+                        set.effort.0
+                    )),
+                }
+            }
         }
     }
 

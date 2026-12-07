@@ -71,8 +71,9 @@ fn tool_defs() -> Vec<ToolDef> {
                 split out of the feature, or follow-ups you notice, instead of only mentioning \
                 them in chat. The task lands in Unsorted (or the bucket you give), flagged as \
                 coordinator-created until the user has seen it; it never goes straight into \
-                Now. Returns the new task's id; pass that id to `project_start_slice` or \
-                `core_log_decision`.",
+                Now. Optionally assign it to an `effort` (defaults to the session's effort or \
+                Unsorted) and a `criterion` of that effort. Returns the new task's id; pass that \
+                id to `project_start_slice` or `core_log_decision`.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "title": {"type": "string", "description": "Short title, 6 words at most."},
@@ -80,7 +81,9 @@ fn tool_defs() -> Vec<ToolDef> {
                     "p_level": {"type": "string", "enum": ["P0", "P1", "P2", "P3"], "description": "Priority, P0 highest. Omit if unsure."},
                     "bucket": {"type": "string", "enum": ["next", "later"], "description": "Omit to land in Unsorted. Never Now: the user decides what is current."},
                     "follow_up_of": {"type": "integer", "description": "Id of the task this follows up."},
-                    "related": {"type": "array", "items": {"type": "integer"}, "description": "Ids of related tasks."}
+                    "related": {"type": "array", "items": {"type": "integer"}, "description": "Ids of related tasks."},
+                    "effort": {"type": "integer", "description": "Effort id; omit to use the session's effort or Unsorted."},
+                    "criterion": {"type": "integer", "description": "Acceptance criterion id belonging to `effort`."}
                 }, "required": ["title"]})
             },
         },
@@ -171,10 +174,10 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "tasks_list",
-            description: "Find tasks: one line each with id, status, bucket, priority, title \
-                and live slice, ordered Now, Next, Unsorted, Later, then by priority. Archived \
-                tasks are left out unless asked for. Use `tasks_get` for one task's notes and \
-                decisions.",
+            description: "Find tasks: one line each with id, status, bucket, priority, effort, \
+                criterion id (if set), title and live slice, ordered Now, Next, Unsorted, Later, \
+                then by priority. Archived tasks are left out unless asked for. Use `tasks_get` \
+                for one task's notes, criterion text and decisions.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "bucket": {"type": "string", "enum": ["now", "next", "unsorted", "later"], "description": "Only tasks in this bucket."},
@@ -185,10 +188,11 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "tasks_get",
-            description: "Read one task in full: status, bucket, priority, notes, \
-                follow-up and related ids, its live slices, and its decision log oldest \
-                first (text, why, rejected alternatives, what superseded what, user or agent). \
-                Use it to brief a slice or hand a reviewer the decisions as spec.",
+            description: "Read one task in full: status, bucket, priority, effort, criterion \
+                (id and text), notes, follow-up and related ids, its live slices, and its \
+                decision log oldest first (text, why, rejected alternatives, what superseded \
+                what, user or agent). Use it to brief a slice or hand a reviewer the decisions \
+                as spec.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "id": {"type": "integer", "description": "The task's id."}
@@ -197,20 +201,110 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "tasks_update",
-            description: "Change a task's bucket, priority, title or notes; only the \
-                fields you give change. Use it to re-sort and re-prioritise the list. Status \
-                is not yours to set: Dovetail moves a task to in progress, review and done \
-                from what its slice and pull request do. Moving a task \
-                into Now is allowed; the user sees it flagged as new until they look at it. To archive a task use `tasks_archive`. Returns the task's new \
-                `tasks_list` line. Fails for an unknown or archived task.",
+            description: "Change a task's bucket, priority, title, notes, effort or criterion; \
+                only the fields you give change. Use it to re-sort, re-prioritise, or move a \
+                task to another effort or criterion. Status is not yours to set: Dovetail moves \
+                a task to in progress, review and done from what its slice and pull request do. \
+                Moving a task into Now is allowed; the user sees it flagged as new until they \
+                look at it. Moving to a different effort without `criterion` clears the previous \
+                criterion; pass `criterion: null` to clear it explicitly. To archive a task use \
+                `tasks_archive`. Returns the task's new `tasks_list` line. Fails for an unknown \
+                or archived task.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "id": {"type": "integer", "description": "The task's id."},
                     "bucket": {"type": "string", "enum": ["now", "next", "later", "unsorted"], "description": "New bucket; `unsorted` clears it."},
                     "p_level": {"type": ["string", "null"], "enum": ["P0", "P1", "P2", "P3", null], "description": "New priority, P0 highest; null clears it."},
                     "title": {"type": "string", "description": "New short imperative title."},
-                    "notes": {"type": "string", "description": "New notes; they replace the old ones, so include what should stay."}
+                    "notes": {"type": "string", "description": "New notes; they replace the old ones, so include what should stay."},
+                    "effort": {"type": "integer", "description": "Move the task to this open effort's id."},
+                    "criterion": {"type": ["integer", "null"], "description": "Acceptance criterion id belonging to the task's effort; null clears it."}
                 }, "required": ["id"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_list",
+            description: "List the project's efforts with their id, name, kind, status, goal or \
+                question, \"where was I\" card (if set), acceptance criteria (`[id] [state] text` \
+                and evidence), and non-archived tasks. Closed efforts are omitted unless \
+                `include_closed` is true.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "include_closed": {"type": "boolean", "default": false, "description": "Also include closed efforts."}
+                }})
+            },
+        },
+        ToolDef {
+            name: "efforts_create",
+            description: "Create a new effort in the project. The name is converted to lower \
+                kebab case and must be unique. Returns the new effort's id and name.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "name": {"type": "string", "description": "Effort name (converted to lower kebab case)."},
+                    "kind": {"type": "string", "enum": ["feature", "fix", "cleanup", "research", "experiment"], "description": "What sort of work this effort is."},
+                    "question_or_goal": {"type": "string", "description": "The question it answers or the goal it reaches, in one line."}
+                }, "required": ["name", "kind", "question_or_goal"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_update",
+            description: "Update an effort's name, kind, or question/goal; only the fields you \
+                give change. Closing or reopening an effort stays user-only and cannot be set \
+                here. Unsorted cannot be renamed.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "integer", "description": "The effort's id."},
+                    "name": {"type": "string", "description": "New name (converted to lower kebab case)."},
+                    "kind": {"type": "string", "enum": ["feature", "fix", "cleanup", "research", "experiment"], "description": "New effort kind."},
+                    "question_or_goal": {"type": "string", "description": "New question or goal."}
+                }, "required": ["id"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_add_criterion",
+            description: "Add an open acceptance criterion to an effort. Returns the new \
+                criterion's id and confirms the effort.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "effort": {"type": "integer", "description": "The effort's id."},
+                    "text": {"type": "string", "description": "What must be true for this criterion to be met."}
+                }, "required": ["effort", "text"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_update_criterion",
+            description: "Reword an acceptance criterion while keeping its state (`open`, \
+                `claimed`, or `met`) and any recorded evidence.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "integer", "description": "The criterion's id."},
+                    "text": {"type": "string", "description": "The updated wording."}
+                }, "required": ["id", "text"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_remove_criterion",
+            description: "Remove an `open` or `claimed` acceptance criterion, clearing \
+                `criterion_id` on any tasks serving it. Refused for a `met` criterion: the user \
+                must return it to open first.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "integer", "description": "The criterion's id."}
+                }, "required": ["id"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_set_where_was_i",
+            description: "Update an effort's \"where was I\" card so the user sees where things \
+                stand on return. Partial update: omitted fields keep their current value; an \
+                empty string clears that field.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "effort": {"type": "integer", "description": "The effort's id."},
+                    "last_done": {"type": "string", "description": "The last thing that got done. Omit to keep; \"\" clears."},
+                    "waits_on_you": {"type": "string", "description": "What is waiting on the user. Omit to keep; \"\" clears."},
+                    "next_step": {"type": "string", "description": "What comes next. Omit to keep; \"\" clears."}
+                }, "required": ["effort"]})
             },
         },
         ToolDef {
@@ -250,13 +344,14 @@ fn tool_defs() -> Vec<ToolDef> {
                 and the findings that answer them. `options_compare`: options side by side, \
                 each with its evidence below it. `free_area`: no structure. Dovetail puts the \
                 block in empty space; nothing on the canvas moves. Pick the layout that fits \
-                the question. `effort` defaults to the effort the user last tagged. Returns the \
-                block's id, for `canvas_add_card`.",
+                the question. Pass `effort` explicitly when working across efforts; otherwise it \
+                defaults to the session's effort or the effort the user last tagged. Returns the \
+                block's id and confirms the effort (id and name), for `canvas_add_card`.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "layout": {"type": "string", "enum": ["question_tree", "options_compare", "free_area"], "description": "How the block lays out its cards."},
                     "title": {"type": "string", "description": "What the block is about: the root question, the choice being compared."},
-                    "effort": {"type": "integer", "description": "The effort's id; defaults to the one the user last tagged."}
+                    "effort": {"type": "integer", "description": "The effort's id; pass explicitly when working across efforts (defaults to the session's or last tagged effort)."}
                 }, "required": ["layout", "title"]})
             },
         },
@@ -266,14 +361,15 @@ fn tool_defs() -> Vec<ToolDef> {
                 thought. With `block`, Dovetail puts it in that block where there is room: \
                 with `under`, below that card and linked from it (a question tree: the \
                 question it answers; an options compare: the option it is evidence for). \
-                Without `block` it goes to the incoming strip and the user places it. You \
-                cannot move or delete a card. An `idea` or `question` carries its own `text`. \
-                A `finding`, `source`, `decision` or `task` card points at something \
-                that already exists: give its id as `reference` (a finding's or source's \
-                number, a decision's number, a task's number); the card shows its \
-                title and nothing is copied. Fails for a reference that does not exist. \
-                `effort` defaults to the block's effort, else the one the user last tagged. \
-                Returns the card's id, for `under` and `canvas_link_cards`.",
+                Without `block` it goes to the incoming strip and the user places it. Use \
+                `canvas_move_card` or `canvas_remove_card` to move or remove a card later. An \
+                `idea` or `question` carries its own `text`. A `finding`, `source`, `decision` \
+                or `task` card points at something that already exists: give its id as \
+                `reference` (a finding's or source's number, a decision's number, a task's \
+                number); the card shows its title and nothing is copied. Fails for a reference \
+                that does not exist. Pass `effort` explicitly when working across efforts; \
+                otherwise it defaults to the block's effort, else the session's or last tagged \
+                effort. Returns the card's id and confirms the effort (id and name).",
             schema: || {
                 json!({"type": "object", "properties": {
                     "kind": {"type": "string", "enum": ["idea", "question", "finding", "source", "decision", "task"], "description": "What the card is."},
@@ -281,7 +377,7 @@ fn tool_defs() -> Vec<ToolDef> {
                     "reference": {"type": "string", "description": "The id of the finding, source, decision or task the card points at; leave out for an idea or question."},
                     "block": {"type": "integer", "description": "The block to put it in (from `canvas_add_block`); leave out for the incoming strip."},
                     "under": {"type": "integer", "description": "A card in that block to put it under and link it from."},
-                    "effort": {"type": "integer", "description": "The effort's id; defaults to the block's, else the one the user last tagged."}
+                    "effort": {"type": "integer", "description": "The effort's id; pass explicitly when working across efforts (defaults to the block's, else the session's or last tagged effort)."}
                 }, "required": ["kind"]})
             },
         },
@@ -296,6 +392,29 @@ fn tool_defs() -> Vec<ToolDef> {
                     "to": {"type": "integer", "description": "The card it leads to."},
                     "label": {"type": "string", "description": "What the link says, if anything."}
                 }, "required": ["from", "to"]})
+            },
+        },
+        ToolDef {
+            name: "canvas_remove_card",
+            description: "Remove a card from an effort's canvas or incoming strip, along with \
+                any links attached to it.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "integer", "description": "The card's id."}
+                }, "required": ["id"]})
+            },
+        },
+        ToolDef {
+            name: "canvas_move_card",
+            description: "Move a card to an effort's incoming strip (omit `block`) or into a \
+                specific `block` belonging to that effort. Any links connecting cards across \
+                different efforts are dropped.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "integer", "description": "The card's id."},
+                    "effort": {"type": "integer", "description": "The target effort's id."},
+                    "block": {"type": "integer", "description": "Optional block id in `effort`; omit to place in `effort`'s incoming strip."}
+                }, "required": ["id", "effort"]})
             },
         },
         ToolDef {
@@ -457,9 +576,9 @@ mod tests {
                 && slice.contains(&"design_declare_variants".to_owned())
         );
         assert!(
-            !slice
-                .iter()
-                .any(|n| n.contains("slice") || n.starts_with("tasks_"))
+            !slice.iter().any(|n| n.contains("slice")
+                || n.starts_with("tasks_")
+                || n.starts_with("efforts_"))
         );
         let coordinator = names(Role::Coordinator.default_suites());
         assert_eq!(coordinator.len(), TOOLS.len() + 11, "{coordinator:?}");

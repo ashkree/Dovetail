@@ -13,7 +13,7 @@ pub mod visual;
 // Short paths: every feature module is also reachable at the crate root, so callers write
 // `dovetail_tools::task::ListTasks` as well as `dovetail_tools::tracking::task::ListTasks`.
 pub use agents::report;
-pub use tracking::{coordination, project, task};
+pub use tracking::{coordination, effort, project, task};
 pub use visual::{canvas, design};
 
 pub use catalog::{
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use canvas::CanvasTool;
 use coordination::CoordinationTool;
 use design::DesignTool;
+use effort::EffortTool;
 use project::ProjectTool;
 use report::ReportTool;
 use research::ResearchTool;
@@ -44,6 +45,8 @@ pub enum Tool {
     Report(ReportTool),
     /// Tools in the `tasks` suite.
     Task(TaskTool),
+    /// Tools in the `efforts` suite.
+    Effort(EffortTool),
     /// Tools in the `project` suite.
     Project(ProjectTool),
     /// Tools in the `coordination` suite.
@@ -62,6 +65,7 @@ impl Tool {
         match self {
             Tool::Report(t) => t.name(),
             Tool::Task(t) => t.name(),
+            Tool::Effort(t) => t.name(),
             Tool::Project(t) => t.name(),
             Tool::Coordination(t) => t.name(),
             Tool::Research(t) => t.name(),
@@ -94,6 +98,21 @@ impl Tool {
             "tasks_get" => Tool::Task(TaskTool::Get(args(name, arguments)?)),
             "tasks_update" => Tool::Task(TaskTool::Update(args(name, arguments)?)),
             "tasks_archive" => Tool::Task(TaskTool::Archive(args(name, arguments)?)),
+            "efforts_list" => Tool::Effort(EffortTool::List(args(name, arguments)?)),
+            "efforts_create" => Tool::Effort(EffortTool::Create(args(name, arguments)?)),
+            "efforts_update" => Tool::Effort(EffortTool::Update(args(name, arguments)?)),
+            "efforts_add_criterion" => {
+                Tool::Effort(EffortTool::AddCriterion(args(name, arguments)?))
+            }
+            "efforts_update_criterion" => {
+                Tool::Effort(EffortTool::UpdateCriterion(args(name, arguments)?))
+            }
+            "efforts_remove_criterion" => {
+                Tool::Effort(EffortTool::RemoveCriterion(args(name, arguments)?))
+            }
+            "efforts_set_where_was_i" => {
+                Tool::Effort(EffortTool::SetWhereWasI(args(name, arguments)?))
+            }
             "project_start_slice" => Tool::Project(ProjectTool::StartSlice(args(name, arguments)?)),
             "project_archive_slice" => {
                 Tool::Project(ProjectTool::ArchiveSlice(args(name, arguments)?))
@@ -116,6 +135,8 @@ impl Tool {
             "canvas_add_block" => Tool::Canvas(CanvasTool::AddBlock(args(name, arguments)?)),
             "canvas_add_card" => Tool::Canvas(CanvasTool::AddCard(args(name, arguments)?)),
             "canvas_link_cards" => Tool::Canvas(CanvasTool::LinkCards(args(name, arguments)?)),
+            "canvas_remove_card" => Tool::Canvas(CanvasTool::RemoveCard(args(name, arguments)?)),
+            "canvas_move_card" => Tool::Canvas(CanvasTool::MoveCard(args(name, arguments)?)),
             "design_declare_variants" => {
                 Tool::Design(DesignTool::DeclareVariants(args(name, arguments)?))
             }
@@ -135,6 +156,7 @@ impl Tool {
         match self {
             Tool::Report(t) => t.validate(role),
             Tool::Task(t) => t.validate(role),
+            Tool::Effort(t) => t.validate(role),
             Tool::Project(t) => t.validate(role),
             Tool::Coordination(t) => t.validate(role),
             Tool::Research(t) => t.validate(role),

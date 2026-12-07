@@ -5,7 +5,7 @@ use dovetail_api::effort::EffortId;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Role;
-use crate::error::{ToolError, text};
+use crate::error::{ToolError, effort_id, text};
 
 /// Tools in the `canvas` suite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +17,10 @@ pub enum CanvasTool {
     AddCard(CanvasAddCard),
     /// `canvas_link_cards` (ADR 0025): link two cards.
     LinkCards(CanvasLinkCards),
+    /// `canvas_remove_card`: remove a card and its links.
+    RemoveCard(CanvasRemoveCard),
+    /// `canvas_move_card`: move a card to another effort or block (or incoming strip).
+    MoveCard(CanvasMoveCard),
 }
 
 impl CanvasTool {
@@ -25,6 +29,8 @@ impl CanvasTool {
             CanvasTool::AddBlock(_) => "canvas_add_block",
             CanvasTool::AddCard(_) => "canvas_add_card",
             CanvasTool::LinkCards(_) => "canvas_link_cards",
+            CanvasTool::RemoveCard(_) => "canvas_remove_card",
+            CanvasTool::MoveCard(_) => "canvas_move_card",
         }
     }
 
@@ -73,6 +79,24 @@ impl CanvasTool {
                 }
                 Ok(())
             }
+            CanvasTool::RemoveCard(r) => {
+                if r.id.0 <= 0 {
+                    return Err(ToolError::NotACardId("id"));
+                }
+                Ok(())
+            }
+            CanvasTool::MoveCard(m) => {
+                if m.id.0 <= 0 {
+                    return Err(ToolError::NotACardId("id"));
+                }
+                effort_id("effort", m.effort)?;
+                if let Some(block) = m.block
+                    && block.0 <= 0
+                {
+                    return Err(ToolError::NotABlockId("block"));
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -98,8 +122,7 @@ impl CanvasAddBlock {
 }
 
 /// `canvas_add_card` (ADR 0025, ADR 0027): put a card into a block, where the core finds room,
-/// or into the effort's incoming strip. Nothing already on the canvas moves; there is no tool to
-/// move or delete a card.
+/// or into the effort's incoming strip. Nothing already on the canvas moves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CanvasAddCard {
     /// The effort; `None` means the one the user last tagged (Unsorted when none), or the
@@ -135,4 +158,24 @@ pub struct CanvasLinkCards {
     /// What the link says, if anything.
     #[serde(default)]
     pub label: String,
+}
+
+/// `canvas_remove_card`: remove a card from a canvas or incoming strip, along with its links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CanvasRemoveCard {
+    /// The card to remove.
+    pub id: CardId,
+}
+
+/// `canvas_move_card`: move a card to an effort's incoming strip (`block: None`) or into a block
+/// of that effort. Links connecting cards across different efforts are dropped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CanvasMoveCard {
+    /// The card to move.
+    pub id: CardId,
+    /// The target effort.
+    pub effort: EffortId,
+    /// A block in `effort`; `None` puts the card in `effort`'s incoming strip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<BlockId>,
 }

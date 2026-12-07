@@ -26,7 +26,7 @@ use dovetail_api::agents::{
 };
 use dovetail_api::tracking::{
     decision::{DecisionAuthor, DecisionCommand, DecisionEvent, NewDecision},
-    effort::{Effort, EffortCommand, EffortId},
+    effort::{Effort, EffortCommand, EffortId, UNSORTED_EFFORT},
     project::{ProjectCommand, ProjectEvent, ProjectId},
     task::{Bucket, NewTask, Task, TaskChange, TaskCommand, TaskEvent, TaskId, TaskStatus},
 };
@@ -202,7 +202,10 @@ impl Core {
     ) {
         let answer = match tool {
             TaskTool::Create(task) => {
-                let effort = self.agents.rows.get(agent).and_then(|r| r.agent.effort_id);
+                let effort = task
+                    .effort
+                    .or_else(|| self.agents.rows.get(agent).and_then(|r| r.agent.effort_id));
+                let resolved_effort = effort.unwrap_or(UNSORTED_EFFORT);
                 let new = NewTask {
                     title: task.title,
                     p_level: task.p_level,
@@ -212,7 +215,7 @@ impl Core {
                     pr: None,
                     related: task.related,
                     effort,
-                    criterion: None,
+                    criterion: task.criterion,
                 };
                 let bucket = match new.bucket {
                     Some(b) => format!("{b:?}"),
@@ -220,7 +223,11 @@ impl Core {
                 };
                 // Coordinator-created, marked until the user has seen it (ADR 0002).
                 match self.create_task(new, true).await {
-                    Ok(id) => ok(format!("Created task #{} in {bucket}.", id.0)),
+                    Ok(id) => ok(format!(
+                        "Created task #{} in {bucket} ({}).",
+                        id.0,
+                        self.effort_label(resolved_effort)
+                    )),
                     Err(e) => error(format!("could not create the task: {e}")),
                 }
             }
@@ -258,7 +265,12 @@ impl Core {
                 }
             }
             TaskTool::List(filter) => match self.db.load_tasks().await {
-                Ok(tasks) => ok(read::task_list(&tasks, &filter, |id| self.live_slices(id))),
+                Ok(tasks) => ok(read::task_list(
+                    &tasks,
+                    &self.tracking.efforts,
+                    &filter,
+                    |id| self.live_slices(id),
+                )),
                 Err(e) => error(format!("could not read the tasks: {e}")),
             },
             TaskTool::Get(get) => match self.task(get.id).await {
@@ -266,6 +278,7 @@ impl Core {
                 Some(task) => match self.db.task_decisions(task.id).await {
                     Ok(decisions) => ok(read::task_detail(
                         &task,
+                        &self.tracking.efforts,
                         &self.live_slices(task.id),
                         &decisions,
                     )),
@@ -352,13 +365,29 @@ impl Core {
     /// `archived`. A task moved into Now is marked unseen, so the user notices it.
     async fn update_task_tool(&mut self, update: UpdateTask) -> SocketResponseBody {
         let id = update.id;
-        let was_in_now = match self.task(id).await {
+        let current = match self.task(id).await {
             None => return error(format!("there is no task #{}", id.0)),
             Some(t) if t.status == TaskStatus::Archived => {
                 return error(format!("task #{} is archived", id.0));
             }
-            Some(t) => t.bucket == Some(Bucket::Now),
+            Some(t) => t,
         };
+        let was_in_now = current.bucket == Some(Bucket::Now);
+        // Move effort/criterion first so a rejected move (closed effort, mismatched criterion)
+        // leaves the task completely unchanged.
+        let mut moved = None;
+        if update.effort.is_some() || update.criterion.is_some() {
+            let target_effort = update.effort.unwrap_or(current.effort);
+            let target_criterion = match update.criterion {
+                Some(c) => c,
+                None if target_effort == current.effort => current.criterion,
+                None => None,
+            };
+            match self.db.move_task(id, target_effort, target_criterion).await {
+                Ok(tasks) => moved = Some(tasks),
+                Err(e) => return error(format!("could not update task #{}: {e}", id.0)),
+            }
+        }
         // Validation refused a status: Dovetail sets it (ADR 0024).
         let mut patch = Vec::new();
         if let Some(bucket) = update.new_bucket() {
@@ -378,15 +407,21 @@ impl Core {
             patch.push(TaskChange::Notes(notes));
         }
         let described = patch.clone();
-        let changed = match self.db.update_task(id, patch).await {
-            Ok(changed) => changed,
-            Err(e) => return error(format!("could not update task #{}: {e}", id.0)),
+        let changed = if patch.is_empty() {
+            moved.unwrap_or_default()
+        } else {
+            match self.db.update_task(id, patch).await {
+                Ok(changed) => changed,
+                Err(e) => return error(format!("could not update task #{}: {e}", id.0)),
+            }
         };
         let line = changed
             .iter()
             .find(|t| t.id == id)
-            .map(|task| read::task_line(task, &self.live_slices(id)));
-        self.task_activity(id, &changed, &described);
+            .map(|task| read::task_line(task, &self.live_slices(id), &self.tracking.efforts));
+        if !described.is_empty() {
+            self.task_activity(id, &changed, &described);
+        }
         self.emit_tasks(changed);
         match line {
             Some(line) => ok(line),
