@@ -306,11 +306,13 @@ fn pasted_text_elsewhere_is_typed_on_one_line_or_ignored() {
     // Normal mode: nothing.
     app.on_paste("hello", 1);
     assert!(app.take_commands().is_empty());
-    // The `:` row takes the first line as keys and sends nothing to the core.
+    // The `:` command palette takes the first line as keys and sends nothing to the core.
     press(&mut app, ":");
     app.on_paste("tasks\nsecond line", 2);
     assert!(app.take_commands().is_empty());
-    assert!(render(&mut app, 100, 30).contains(":tasks"));
+    let screen = render(&mut app, 100, 30);
+    assert!(screen.contains("› tasks"), "{screen}");
+    assert!(!screen.contains("second line"), "{screen}");
 }
 
 /// Task #15: the marker lands in the text at the cursor, inside the chat bar, and what is typed

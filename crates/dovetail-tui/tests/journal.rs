@@ -54,9 +54,21 @@ fn quitting_during_a_running_handoff_turn_asks_only_about_the_running_turn() {
 
 #[test]
 fn colon_eod_is_an_unknown_command() {
+    use dovetail_tui::keymap::command::{COMMANDS, CommandError, parse};
+
+    assert!(COMMANDS.iter().all(|&(name, _)| name != "eod"));
+    assert_eq!(parse("eod"), Err(CommandError::Unknown("eod".into())));
+    assert_eq!(
+        parse("eod").unwrap_err().to_string(),
+        "unknown command :eod"
+    );
+
+    // In the fuzzy command palette, typing `:eod` never offers a retired `:eod` command
+    // (it only fuzzy-matches unrelated descriptions).
     let mut app = app_with(idle_world());
-    assert_eq!(run(&mut app, "eod"), vec![]);
-    assert_eq!(app.note(), Some("unknown command :eod"));
+    type_keys(&mut app, ":eod");
+    let screen = render(&mut app, 120, 30);
+    assert!(!screen.contains(":eod"), "{screen}");
 }
 
 #[test]

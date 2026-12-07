@@ -400,8 +400,23 @@ fn project_move_sends_the_repo_and_path() {
             force: false,
         })]
     );
+    // Bare `:project move` in the command palette opens the labelled argument prompt; submitting
+    // an empty line cancels without sending a command.
     type_keys(&mut app, ":project move");
     app.on_key(enter(), 700);
+    assert!(app.take_commands().is_empty());
+    assert_eq!(app.mode(), dovetail_tui::Mode::Insert);
+    let prompted = screen(&mut app);
+    assert!(
+        prompted.contains("Move repo ([<repo>] <path>) ›"),
+        "{prompted}"
+    );
+    app.on_key(enter(), 710);
+    assert!(app.take_commands().is_empty());
+    assert_eq!(app.mode(), dovetail_tui::Mode::Normal);
+
+    // Invoking the action directly without arguments (e.g. from `:keys`) still shows usage.
+    app.run(dovetail_tui::keymap::Action::MoveRepo);
     assert!(app.take_commands().is_empty());
     assert!(
         app.note()
