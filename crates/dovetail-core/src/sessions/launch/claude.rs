@@ -7,10 +7,11 @@ use dovetail_tools::{Role, env};
 use serde_json::{Map, Value, json};
 
 use crate::paths::Paths;
+use crate::portable::{McpTransport, RESERVED_MCP_NAME};
 
 use super::{
     Launch, allowed_tools, bridge_env, shell_quote, side_chat_allowed, side_chat_disallowed,
-    write_json,
+    sync_skill_symlinks, write_json, write_json_private,
 };
 
 pub(super) fn configure(
@@ -53,12 +54,74 @@ pub(super) fn configure(
         .into_iter()
         .map(|(k, v)| (k, Value::String(v)))
         .collect();
-    let mcp = json!({ "mcpServers": { "dovetail": {
-        "command": launch.exe,
-        "args": ["mcp"],
-        "env": Value::Object(bridge_env),
-    }}});
-    write_json(&mcp_path, &mcp)?;
+    let mut servers = Map::new();
+    servers.insert(
+        RESERVED_MCP_NAME.into(),
+        json!({
+            "command": launch.exe,
+            "args": ["mcp"],
+            "env": Value::Object(bridge_env),
+        }),
+    );
+    for server in &launch.mcps {
+        let entry = match &server.transport {
+            McpTransport::Stdio { command, args, env } => {
+                let env_map: Map<String, Value> = env
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                json!({
+                    "command": command,
+                    "args": args,
+                    "env": Value::Object(env_map),
+                })
+            }
+            McpTransport::Http { url, headers } => {
+                let headers_map: Map<String, Value> = headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                json!({
+                    "type": "http",
+                    "url": url,
+                    "headers": Value::Object(headers_map),
+                })
+            }
+            McpTransport::Sse { url, headers } => {
+                let headers_map: Map<String, Value> = headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                json!({
+                    "type": "sse",
+                    "url": url,
+                    "headers": Value::Object(headers_map),
+                })
+            }
+        };
+        servers.insert(server.name.clone(), entry);
+    }
+    let mcp = json!({ "mcpServers": Value::Object(servers) });
+    write_json_private(&mcp_path, &mcp)?;
+
+    let plugin_dir = dir.join("claude-plugin");
+    let plugin_skills = plugin_dir.join("skills");
+    if !launch.skills.is_empty() {
+        let manifest_dir = plugin_dir.join(".claude-plugin");
+        std::fs::create_dir_all(&manifest_dir)?;
+        write_json(
+            &manifest_dir.join("plugin.json"),
+            &json!({
+                "name": "dovetail-skills",
+                "version": "0.1.0",
+                "description": "Dovetail managed skills",
+            }),
+        )?;
+        sync_skill_symlinks(&plugin_skills, &launch.skills)?;
+        spec.claude.plugin_dirs.push(plugin_dir);
+    } else if plugin_skills.exists() {
+        sync_skill_symlinks(&plugin_skills, &[])?;
+    }
 
     spec.claude.settings_path = Some(settings_path);
     spec.claude.mcp_config_path = Some(mcp_path);

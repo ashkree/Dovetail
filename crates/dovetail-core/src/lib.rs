@@ -28,7 +28,7 @@ pub use sessions as session;
 pub(crate) use sessions::{foreground, oom};
 pub use sessions::{memory, takeover};
 pub(crate) use settings::profile;
-pub use settings::{config, paths, recipe};
+pub use settings::{config, paths, portable, recipe};
 pub use storage as db;
 pub(crate) use tracking::project_admin;
 pub use tracking::projects;

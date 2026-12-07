@@ -8,7 +8,7 @@ mod process;
 mod query;
 mod spec;
 
-pub use agy::{AgyDriver, AgyOptions, McpServerSpec};
+pub use agy::{AgyDriver, AgyMcpTransport, AgyOptions, McpServerSpec};
 pub use claude::{ClaudeDriver, ClaudeOptions, parse, transcript};
 pub use dovetail_api::activity::status::DriverUsage;
 pub use dovetail_api::agents::model::DriverKind;

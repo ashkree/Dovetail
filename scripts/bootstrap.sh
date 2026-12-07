@@ -20,7 +20,7 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 fail() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 
 echo "Directories"
-mkdir -p "$data/projects" "$config/roles" "$config/projects" "$state"
+mkdir -p "$data/projects" "$config/roles" "$config/projects" "$config/skills" "$state"
 ok "$data"
 ok "$config"
 ok "$state"

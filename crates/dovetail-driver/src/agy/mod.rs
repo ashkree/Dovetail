@@ -13,7 +13,7 @@ mod rpc;
 mod turn;
 mod usage;
 
-pub use args::{AgyOptions, McpServerSpec};
+pub use args::{AgyMcpTransport, AgyOptions, McpServerSpec};
 
 use crate::event::*;
 use crate::process::{self, Ctl, Log, WriterMsg};

@@ -1568,3 +1568,94 @@ impl dovetail_core::takeover::Processes for Blind {
         Err(std::io::Error::other("no /proc here"))
     }
 }
+
+/// Task #41: portable MCPs and skills resolve for the coordinator (with warnings surfaced as
+/// notices), while DontAsk read-only roles (SideChat) skip user MCPs.
+#[test]
+fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = test_paths(dir.path());
+    let skill_dir = paths.skill("code-review");
+    std::fs::create_dir_all(&skill_dir).expect("skill dir");
+    std::fs::write(skill_dir.join("SKILL.md"), "---\nname: code-review\n---\n").expect("skill");
+    std::fs::create_dir_all(paths.config.join("projects")).expect("projects dir");
+    std::fs::write(paths.recipe("p"), "mcps = [\"sentry\"]\n").expect("recipe");
+
+    let config = Config::parse(
+        r#"
+        default_mcps = ["context7", "missing_mcp"]
+        default_skills = ["code-review"]
+
+        [mcp.context7]
+        command = "npx"
+        args = ["-y", "@upstash/context7-mcp"]
+
+        [mcp.sentry]
+        url = "https://mcp.sentry.dev/mcp"
+        "#,
+    )
+    .expect("config");
+
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start_with(fake.clone(), paths, None, config);
+    prompt(&h, "hi");
+    wait_started(&fake, 1);
+
+    let coord_spec = fake
+        .started_specs()
+        .into_iter()
+        .find(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|n| n.ends_with(".coordinator"))
+        })
+        .expect("coordinator spec");
+    let coord_mcp: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(coord_spec.claude.mcp_config_path.as_ref().expect("mcp"))
+            .expect("read"),
+    )
+    .expect("json");
+    let servers = coord_mcp["mcpServers"].as_object().expect("mcpServers");
+    assert!(servers.contains_key("dovetail"));
+    assert!(servers.contains_key("context7"));
+    assert!(servers.contains_key("sentry"));
+    assert_eq!(coord_spec.claude.plugin_dirs.len(), 1);
+    assert!(
+        coord_spec.claude.plugin_dirs[0]
+            .join("skills/code-review")
+            .exists()
+    );
+
+    // The unknown MCP warning surfaces as a notice on the coordinator.
+    h.wait_for("portable config notice", |s| {
+        s.conversations
+            .get(&AgentId(COORDINATOR.into()))
+            .is_some_and(|c| {
+                c.entries
+                    .iter()
+                    .any(|e| e.kind == EntryKind::Notice && e.text.contains("missing_mcp"))
+            })
+    });
+
+    // SideChat (DontAsk) skips user MCPs, keeping only dovetail, while still receiving skills.
+    h.send(Command::Agent(AgentCommand::NewSideChat {
+        question: "check something".into(),
+    }));
+    wait_started(&fake, 2);
+    let side_spec = fake
+        .started_specs()
+        .into_iter()
+        .find(|s| s.name.as_deref().is_some_and(|n| n.ends_with(".side-1")))
+        .expect("side chat spec");
+    let side_mcp: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(side_spec.claude.mcp_config_path.as_ref().expect("mcp"))
+            .expect("read"),
+    )
+    .expect("json");
+    let side_servers = side_mcp["mcpServers"].as_object().expect("mcpServers");
+    assert_eq!(side_servers.len(), 1, "{side_servers:?}");
+    assert!(side_servers.contains_key("dovetail"));
+    assert_eq!(side_spec.claude.plugin_dirs.len(), 1);
+
+    h.quit();
+}

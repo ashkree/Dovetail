@@ -290,7 +290,7 @@ impl Core {
     /// tools, recipe and profile environment, and its capped scope. Headless starts and native
     /// take-over (M14) both use it, so native gets exactly what headless gets.
     pub(crate) fn session_spec(
-        &self,
+        &mut self,
         id: &AgentId,
         cwd: PathBuf,
         worktree: Option<String>,
@@ -312,15 +312,21 @@ impl Core {
         } else {
             None
         };
+        let recipe =
+            Recipe::load(&self.paths.recipe(self.tracking.project.key())).unwrap_or_default();
+        let repo = (row.agent.kind == AgentKind::Slice)
+            .then(|| self.repo_of(id))
+            .flatten();
+        let recipe = match &repo {
+            Some(repo) => recipe.for_repo(&repo.name),
+            None => recipe,
+        };
+        let place = if row.agent.kind == AgentKind::Slice {
+            self.session_cwd(&row.agent)
+        } else {
+            cwd.clone()
+        };
         let env = if row.agent.kind == AgentKind::Slice {
-            let place = self.session_cwd(&row.agent);
-            let repo = self.repo_of(id);
-            let recipe =
-                Recipe::load(&self.paths.recipe(self.tracking.project.key())).unwrap_or_default();
-            let recipe = match &repo {
-                Some(repo) => recipe.for_repo(&repo.name),
-                None => recipe,
-            };
             let mut env: Vec<(String, String)> = recipe.env_for(&place).into_iter().collect();
             // The worktree hook applies the same repo's overrides.
             if let Some(repo) = repo {
@@ -329,6 +335,15 @@ impl Core {
             env
         } else {
             Vec::new()
+        };
+        let portable =
+            crate::portable::resolve_portable(&self.config, &recipe, &self.paths, &place);
+        let mut warnings = portable.warnings;
+        // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
+        let mcps = if matches!(role, Role::SideChat | Role::Ask) {
+            Vec::new()
+        } else {
+            portable.mcps
         };
         // A session in the coordinator's folder sees every repo not equal to or inside it (ADR 0031).
         let add_dirs = if cwd == self.tracking.project.coordinator_folder(&self.paths) {
@@ -360,14 +375,20 @@ impl Core {
             effort,
             env,
             claude_config_dir,
+            mcps,
+            skills: portable.skills,
         };
-        let mut spec =
+        let (mut spec, launch_warnings) =
             launch::spec(&self.paths, &launch, driver).map_err(SessionError::LaunchFiles)?;
+        warnings.extend(launch_warnings);
         let unit = crate::memory::unit_name(self.tracking.project.key(), &id.0);
         spec.systemd_scope = self
             .sessions
             .scopes
             .scope(&unit, crate::memory::cap_bytes(self.cap_gb(id)));
+        for warning in warnings {
+            self.notice(id, warning);
+        }
         Ok(spec)
     }
 

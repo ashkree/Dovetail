@@ -14,6 +14,8 @@
 mod agy;
 mod claude;
 
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use dovetail_api::agents::model::DriverKind;
@@ -21,6 +23,7 @@ use dovetail_driver::{PermissionMode as CliMode, SessionSpec};
 use dovetail_tools::{Role, Suite, env, tools_in};
 
 use crate::paths::{Paths, home_dir};
+use crate::portable::{NamedMcpServer, ResolvedSkill};
 
 /// Records each session's stream in the fixture format next to its launch files, for capturing
 /// new fixtures in live checks. Off unless set to `1`.
@@ -125,11 +128,20 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// `CLAUDE_CONFIG_DIR`: the project's profile folder; `None` to inherit Dovetail's own.
     pub claude_config_dir: Option<PathBuf>,
+    /// Portable MCP servers resolved for this session (task #41).
+    pub mcps: Vec<NamedMcpServer>,
+    /// Portable skills resolved for this session (task #41).
+    pub skills: Vec<ResolvedSkill>,
 }
 
-/// Writes the launch files for `driver` and returns the spec. The role prompt is passed only if
-/// installed.
-pub fn spec(paths: &Paths, launch: &Launch, driver: DriverKind) -> std::io::Result<SessionSpec> {
+/// Writes the launch files for `driver` and returns the spec along with any driver-specific
+/// non-fatal warnings (such as an MCP server transport unsupported by `driver`). The role prompt
+/// is passed only if installed.
+pub fn spec(
+    paths: &Paths,
+    launch: &Launch,
+    driver: DriverKind,
+) -> std::io::Result<(SessionSpec, Vec<String>)> {
     let dir = paths.run_dir(&launch.project_key, &launch.agent_id);
     std::fs::create_dir_all(&dir)?;
 
@@ -152,11 +164,12 @@ pub fn spec(paths: &Paths, launch: &Launch, driver: DriverKind) -> std::io::Resu
         spec.log_path = Some(dir.join(format!("stream-{}.ndjson", crate::storage::now_ms())));
     }
 
+    let mut warnings = Vec::new();
     match driver {
         DriverKind::Claude => claude::configure(paths, launch, &dir, &mut spec)?,
-        DriverKind::Agy => agy::configure(paths, launch, &dir, &mut spec)?,
+        DriverKind::Agy => agy::configure(paths, launch, &dir, &mut spec, &mut warnings)?,
     }
-    Ok(spec)
+    Ok((spec, warnings))
 }
 
 /// Raw Dovetail MCP tool names in `suites`: new names first, then old aliases for one release
@@ -224,6 +237,23 @@ pub fn agy_transcript_path(session_id: &str) -> PathBuf {
         .join(format!("{session_id}.db"))
 }
 
+/// Synchronizes symlinks in `skills_dir` to match `skills`: removes any existing symlinks
+/// (including stale or broken ones from prior launches) and creates `<skills_dir>/<name> -> dir`
+/// for each skill.
+pub fn sync_skill_symlinks(skills_dir: &Path, skills: &[ResolvedSkill]) -> std::io::Result<()> {
+    std::fs::create_dir_all(skills_dir)?;
+    for entry in std::fs::read_dir(skills_dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    for skill in skills {
+        symlink(&skill.dir, skills_dir.join(&skill.name))?;
+    }
+    Ok(())
+}
+
 /// Single-quotes a word for `sh`.
 fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
@@ -232,6 +262,20 @@ fn shell_quote(word: &str) -> String {
 fn write_json(path: &Path, value: &serde_json::Value) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)?;
     std::fs::write(path, text)
+}
+
+/// Writes JSON with mode `0600` (for `mcp.json`, which may contain expanded API keys or headers).
+fn write_json_private(path: &Path, value: &serde_json::Value) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    // Ensure pre-existing files from earlier launches are also tightened to 0600.
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(text.as_bytes())
 }
 
 #[cfg(test)]
@@ -398,9 +442,12 @@ mod tests {
             effort: Some(dovetail_api::agents::model::ReasoningEffort::Low),
             env: vec![("CUSTOM".into(), "1".into())],
             claude_config_dir: Some(dir.path().join("claude-profile")),
+            mcps: Vec::new(),
+            skills: Vec::new(),
         };
 
-        let s = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        let (s, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
         let settings_dir = s.agy.settings_dir.as_ref().expect("settings_dir");
         assert_eq!(
             settings_dir,
@@ -416,16 +463,14 @@ mod tests {
         );
         assert_eq!(s.agy.mcp_servers.len(), 1);
         assert_eq!(s.agy.mcp_servers[0].name, "dovetail");
-        assert_eq!(
-            s.agy.mcp_servers[0].command,
-            PathBuf::from("/usr/bin/dovetail")
-        );
-        assert_eq!(s.agy.mcp_servers[0].args, vec!["mcp"]);
-        assert!(
-            s.agy.mcp_servers[0]
-                .env
-                .contains(&(env::AGENT_ID.into(), "coordinator".into()))
-        );
+        match &s.agy.mcp_servers[0].transport {
+            dovetail_driver::AgyMcpTransport::Stdio { command, args, env } => {
+                assert_eq!(command, &PathBuf::from("/usr/bin/dovetail"));
+                assert_eq!(args, &vec!["mcp".to_string()]);
+                assert!(env.contains(&(env::AGENT_ID.into(), "coordinator".into())));
+            }
+            other => panic!("expected stdio, got {other:?}"),
+        }
         assert!(
             s.agy
                 .allowed_tools
@@ -440,7 +485,209 @@ mod tests {
         // Side chats get DontAsk.
         let mut side = launch;
         side.role = Role::SideChat;
-        let side_spec = spec(&paths, &side, DriverKind::Agy).unwrap();
+        let (side_spec, _) = spec(&paths, &side, DriverKind::Agy).unwrap();
         assert_eq!(side_spec.permission_mode, CliMode::DontAsk);
+    }
+
+    fn base_launch(paths: &Paths, dir: &Path) -> Launch {
+        Launch {
+            project_key: "proj".into(),
+            agent_id: "coordinator".into(),
+            name: "proj.coordinator".into(),
+            role: Role::Coordinator,
+            prompt: None,
+            suites: Role::Coordinator.default_suites().to_vec(),
+            session_id: "s1".into(),
+            resume: false,
+            cwd: dir.join("home"),
+            worktree: None,
+            add_dirs: vec![dir.join("repo")],
+            mode: CliMode::Auto,
+            task_list_id: "tl".into(),
+            socket: paths.socket("proj"),
+            exe: PathBuf::from("/usr/bin/dovetail"),
+            model: None,
+            effort: None,
+            env: Vec::new(),
+            claude_config_dir: None,
+            mcps: Vec::new(),
+            skills: Vec::new(),
+        }
+    }
+
+    fn sample_mcps() -> Vec<NamedMcpServer> {
+        use crate::portable::McpTransport;
+        use std::collections::BTreeMap;
+        vec![
+            NamedMcpServer {
+                name: "context7".into(),
+                transport: McpTransport::Stdio {
+                    command: PathBuf::from("npx"),
+                    args: vec!["-y".into(), "@upstash/context7-mcp".into()],
+                    env: BTreeMap::from([("API_KEY".into(), "k1".into())]),
+                },
+            },
+            NamedMcpServer {
+                name: "sentry".into(),
+                transport: McpTransport::Http {
+                    url: "https://mcp.sentry.dev/mcp".into(),
+                    headers: BTreeMap::from([("Authorization".into(), "Bearer tok".into())]),
+                },
+            },
+            NamedMcpServer {
+                name: "legacy".into(),
+                transport: McpTransport::Sse {
+                    url: "https://example.com/sse".into(),
+                    headers: BTreeMap::from([("X-Key".into(), "k2".into())]),
+                },
+            },
+        ]
+    }
+
+    fn create_skill(paths: &Paths, name: &str) -> ResolvedSkill {
+        let dir = paths.skill(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "---\nname: x\n---\n").unwrap();
+        ResolvedSkill {
+            name: name.into(),
+            dir,
+        }
+    }
+
+    #[test]
+    fn claude_writes_private_mcp_json_and_plugin_dir_with_stale_cleanup() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let s1 = create_skill(&paths, "code-review");
+        let s2 = create_skill(&paths, "rust-review");
+
+        // Pre-create mcp.json with overly broad mode 0644 to verify it is tightened to 0600.
+        let run_dir = paths.run_dir("proj", "coordinator");
+        std::fs::create_dir_all(&run_dir).unwrap();
+        let mcp_path = run_dir.join("mcp.json");
+        std::fs::write(&mcp_path, "{}").unwrap();
+        std::fs::set_permissions(&mcp_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let mut launch = base_launch(&paths, dir.path());
+        launch.mcps = sample_mcps();
+        launch.skills = vec![s1.clone(), s2.clone()];
+
+        let (s, warnings) = spec(&paths, &launch, DriverKind::Claude).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // Mode 0600 on mcp.json.
+        let mode = std::fs::metadata(&mcp_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "mcp.json must be 0600, got {mode:o}");
+
+        let mcp: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&mcp_path).unwrap()).unwrap();
+        let servers = mcp["mcpServers"].as_object().unwrap();
+        assert!(servers.contains_key("dovetail"));
+        assert_eq!(servers["context7"]["command"], "npx");
+        assert_eq!(servers["context7"]["env"]["API_KEY"], "k1");
+        assert_eq!(servers["sentry"]["type"], "http");
+        assert_eq!(servers["sentry"]["url"], "https://mcp.sentry.dev/mcp");
+        assert_eq!(servers["sentry"]["headers"]["Authorization"], "Bearer tok");
+        assert_eq!(servers["legacy"]["type"], "sse");
+        assert_eq!(servers["legacy"]["headers"]["X-Key"], "k2");
+
+        // Plugin manifest + skill symlinks + --plugin-dir.
+        let plugin_dir = run_dir.join("claude-plugin");
+        assert_eq!(s.claude.plugin_dirs, vec![plugin_dir.clone()]);
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(plugin_dir.join(".claude-plugin/plugin.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(manifest["name"], "dovetail-skills");
+        assert_eq!(
+            std::fs::read_link(plugin_dir.join("skills/code-review")).unwrap(),
+            s1.dir
+        );
+        assert_eq!(
+            std::fs::read_link(plugin_dir.join("skills/rust-review")).unwrap(),
+            s2.dir
+        );
+
+        // Re-launch with only rust-review removes the stale code-review symlink.
+        launch.skills = vec![s2.clone()];
+        let (s, _) = spec(&paths, &launch, DriverKind::Claude).unwrap();
+        assert_eq!(s.claude.plugin_dirs, vec![plugin_dir.clone()]);
+        assert!(!plugin_dir.join("skills/code-review").exists());
+        assert_eq!(
+            std::fs::read_link(plugin_dir.join("skills/rust-review")).unwrap(),
+            s2.dir
+        );
+
+        // Re-launch with no skills drops --plugin-dir and clears remaining symlinks.
+        launch.skills.clear();
+        let (s, _) = spec(&paths, &launch, DriverKind::Claude).unwrap();
+        assert!(s.claude.plugin_dirs.is_empty());
+        assert!(!plugin_dir.join("skills/rust-review").exists());
+    }
+
+    #[test]
+    fn agy_translates_stdio_http_skips_sse_and_materializes_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let s1 = create_skill(&paths, "code-review");
+        let s2 = create_skill(&paths, "rust-review");
+
+        let mut launch = base_launch(&paths, dir.path());
+        launch.mcps = sample_mcps();
+        launch.skills = vec![s1.clone(), s2.clone()];
+
+        let (s, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("legacy") && warnings[0].contains("SSE"));
+
+        // dovetail + context7 (stdio) + sentry (http); legacy (sse) skipped.
+        let names: Vec<&str> = s.agy.mcp_servers.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["dovetail", "context7", "sentry"]);
+        assert!(matches!(
+            &s.agy.mcp_servers[1].transport,
+            dovetail_driver::AgyMcpTransport::Stdio { command, .. } if command == Path::new("npx")
+        ));
+        assert!(matches!(
+            &s.agy.mcp_servers[2].transport,
+            dovetail_driver::AgyMcpTransport::Http { url, .. } if url == "https://mcp.sentry.dev/mcp"
+        ));
+        // allowed_tools stays restricted to mcp_dovetail_*.
+        assert!(
+            s.agy
+                .allowed_tools
+                .iter()
+                .all(|t| t.starts_with("mcp_dovetail_"))
+        );
+
+        // Skills materialized under agy-skills/.agents/skills/ and added to add_dirs.
+        let skills_root = paths.run_dir("proj", "coordinator").join("agy-skills");
+        assert!(s.add_dirs.contains(&skills_root));
+        assert_eq!(
+            std::fs::read_link(skills_root.join(".agents/skills/code-review")).unwrap(),
+            s1.dir
+        );
+        assert_eq!(
+            std::fs::read_link(skills_root.join(".agents/skills/rust-review")).unwrap(),
+            s2.dir
+        );
+
+        // Re-launch with fewer skills removes stale symlinks.
+        launch.skills = vec![s2.clone()];
+        let _ = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert!(!skills_root.join(".agents/skills/code-review").exists());
+        assert_eq!(
+            std::fs::read_link(skills_root.join(".agents/skills/rust-review")).unwrap(),
+            s2.dir
+        );
     }
 }
