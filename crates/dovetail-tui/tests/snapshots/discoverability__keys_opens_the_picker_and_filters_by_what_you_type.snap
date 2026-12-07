@@ -7,7 +7,7 @@ expression: filtered
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
 │ ┌ Keys ────────────────────────────────────────────┐┌ Keys ────────────────────────────────────────────────────────┐ │
-│ │› worktree                                   4/140││ open the slice's worktree in the editor                      │ │
+│ │› worktree                                   4/143││ open the slice's worktree in the editor                      │ │
 │ │                                                  ││ Agents                                                       │ │
 │ │▌▸ open the slice's worktree in the edit :worktree││                                                              │ │
 │ │ ▸ copy the slice's worktree path y :worktree-path││ here                                                         │ │

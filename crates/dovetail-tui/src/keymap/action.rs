@@ -65,6 +65,12 @@ pub enum Action {
     NextTurn,
     /// Jump to the previous turn.
     PrevTurn,
+    /// Select the next code block in the conversation (`]c`).
+    NextCodeBlock,
+    /// Select the previous code block in the conversation (`[c`).
+    PrevCodeBlock,
+    /// Copy the selected (or last visible) code block to the clipboard (`y`).
+    CopyCodeBlock,
     /// Fold the whole turn under the cursor to one line (`zC`; the reader's `zc`).
     FoldTurn,
     /// Unfold the whole turn under the cursor and show its long replies in full (`zO`; the reader's `zo`).
@@ -412,6 +418,9 @@ registry! {
     AlternateAgent: Agents, "back to the previous agent";
     NextTurn: Chat, "next turn";
     PrevTurn: Chat, "previous turn";
+    NextCodeBlock: Chat, "next code block";
+    PrevCodeBlock: Chat, "previous code block";
+    CopyCodeBlock: Chat, "copy code block";
     FoldTurn: Chat, "fold the turn under the cursor";
     UnfoldTurn: Chat, "unfold the turn, long replies in full";
     FoldEntry: Chat, "cut the long entry to its first lines";

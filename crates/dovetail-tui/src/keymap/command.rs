@@ -66,6 +66,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
     ("worktree-path", Action::CopySliceWorktreePath),
+    ("copy-code", Action::CopyCodeBlock),
     ("switch", Action::PickAgent),
     ("skills", Action::PickCommand),
     ("commands", Action::PickCommand),

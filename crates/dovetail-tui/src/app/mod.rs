@@ -1395,6 +1395,9 @@ impl App {
                 match action {
                     Action::TreeCollapse if !handled => self.regions.focus_left(),
                     Action::TreeExpand if !handled => self.regions.focus_right(),
+                    Action::CopyCodeBlock if !handled => {
+                        self.note = Some("no code blocks in this view".into());
+                    }
                     _ => {}
                 }
             }

@@ -15,7 +15,7 @@ expression: screen
 │                                                          ││                                      │
 │   • the CI config                                        ││ y allow · d deny · r reply · x dism… │
 │                                                          │└──────────────────────────────────────┘
-│   rust                                                   │┌ tasks 4 · agents 3 ──────────────────┐
+│   rust  [copy]                                           │┌ tasks 4 · agents 3 ──────────────────┐
 │     let key = std::env::var("FS_EVAL_VIRTUAL_KEY")?;     ││ ◐ ◆ coordinator              working │
 │                                                          ││ ▾ ● business-surface       2 running │
 │   Slice   │ State                                        ││ ▾ ⚠ #2 get_decision 500 P0           │
