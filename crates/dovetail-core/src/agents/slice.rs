@@ -899,6 +899,7 @@ impl Core {
         }
         self.sessions.live.remove(agent);
         self.agents.tails.remove(agent);
+        self.agents.pending_shell.remove(agent);
         if let (AgentKind::Slice, Some(task), Some(_)) =
             (row.agent.kind, row.agent.task, &row.agent.worktree)
         {

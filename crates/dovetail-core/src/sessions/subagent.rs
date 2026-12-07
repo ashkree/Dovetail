@@ -460,6 +460,7 @@ impl Core {
             return;
         }
         self.agents.tails.remove(id);
+        self.agents.pending_shell.remove(id);
         self.persist("a closed subagent", self.db.close_agent(id.clone()));
         self.reassign_todos_of(id);
         self.emit(Event::Agent(AgentEvent::Removed(id.clone())));

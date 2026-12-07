@@ -949,6 +949,36 @@ impl App {
                 }
                 return;
             }
+            // `!<command>` runs a local shell command in the agent's working directory (task #44).
+            if let Some((agent, text, attachments)) = &sent
+                && let Some(rest) = text.strip_prefix('!')
+            {
+                let command = rest.trim();
+                let agent = agent.clone();
+                if command.is_empty() {
+                    let (text, images) = (text.clone(), attachments.clone());
+                    chat_view_of(&mut self.buffers, self.chat_site)
+                        .keep_draft(agent, &text, images);
+                    self.note = Some("`!` needs a command to run; nothing was sent".into());
+                    return;
+                }
+                let dropped = attachments.len();
+                self.outbox
+                    .push(Command::Conversation(ConversationCommand::RunShell {
+                        agent,
+                        command: command.to_owned(),
+                    }));
+                if dropped > 0 {
+                    self.note = Some(format!(
+                        "ran shell command; {dropped} attached image{} not sent",
+                        if dropped == 1 { " was" } else { "s were" }
+                    ));
+                }
+                if !chatting {
+                    self.mode = Mode::Normal;
+                }
+                return;
+            }
             if let Some((agent, text, attachments)) = sent {
                 self.outbox
                     .push(Command::Conversation(ConversationCommand::Prompt {

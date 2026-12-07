@@ -16,10 +16,39 @@ use crate::theme::Theme;
 const MIN_TEXT_WIDTH: usize = 12;
 
 /// Leading indent of a code block line.
-const CODE_INDENT: &str = "  ";
+pub(super) const CODE_INDENT: &str = "  ";
 
 /// Dim continuation mark prefixed to wrapped rows inside a code block, aligned with [`CODE_INDENT`].
-const CODE_CONTINUATION: &str = "  ↳ ";
+pub(super) const CODE_CONTINUATION: &str = "  ↳ ";
+
+/// Wraps verbatim lines (code blocks, shell output) to `width` cells with [`CODE_INDENT`] on each
+/// logical line and [`CODE_CONTINUATION`] on wrapped continuation rows.
+pub(super) fn wrap_code_lines(
+    text: &str,
+    width: usize,
+    style: Style,
+    dim: Style,
+) -> Vec<Vec<Span<'static>>> {
+    let first_room = width.saturating_sub(CODE_INDENT.width());
+    let cont_room = width.saturating_sub(CODE_CONTINUATION.width());
+    let mut lines = Vec::new();
+    for raw in text.trim_end_matches('\n').split('\n') {
+        for (i, part) in wrap_verbatim(raw, first_room, cont_room)
+            .into_iter()
+            .enumerate()
+        {
+            if i == 0 {
+                lines.push(vec![Span::styled(format!("{CODE_INDENT}{part}"), style)]);
+            } else {
+                lines.push(vec![
+                    Span::styled(CODE_CONTINUATION, dim),
+                    Span::styled(part.to_string(), style),
+                ]);
+            }
+        }
+    }
+    lines
+}
 
 /// Renders `text` to lines at most `width` cells wide.
 pub fn render(text: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
@@ -296,24 +325,7 @@ impl<'t> Renderer<'t> {
                 let style = self.theme.fg(self.theme.code);
                 let dim = self.theme.dim();
                 let avail = self.width.saturating_sub(self.indent());
-                let first_room = avail.saturating_sub(CODE_INDENT.width());
-                let cont_room = avail.saturating_sub(CODE_CONTINUATION.width());
-                let mut lines = Vec::new();
-                for raw in code.trim_end_matches('\n').split('\n') {
-                    for (i, part) in wrap_verbatim(raw, first_room, cont_room)
-                        .into_iter()
-                        .enumerate()
-                    {
-                        if i == 0 {
-                            lines.push(vec![Span::styled(format!("{CODE_INDENT}{part}"), style)]);
-                        } else {
-                            lines.push(vec![
-                                Span::styled(CODE_CONTINUATION, dim),
-                                Span::styled(part.to_string(), style),
-                            ]);
-                        }
-                    }
-                }
+                let lines = wrap_code_lines(&code, avail, style, dim);
                 self.emit(lines);
                 self.blank();
             }

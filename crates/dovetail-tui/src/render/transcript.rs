@@ -8,10 +8,11 @@ use jiff::tz::TimeZone;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use super::markdown;
-use super::wrap::wrap_spans;
+use super::markdown::{self, CODE_CONTINUATION, CODE_INDENT};
+use super::wrap::{wrap_spans, wrap_verbatim};
 use crate::fmt;
 use crate::theme::Theme;
+use unicode_width::UnicodeWidthStr;
 
 /// An assistant reply longer than this many lines is cut with a "show more" line.
 pub const MAX_ENTRY_LINES: usize = 60;
@@ -242,18 +243,24 @@ pub fn build(entries: &[ConversationEntry], p: &Params, cache: &mut Cache) -> Tr
     out
 }
 
-/// Who a message is from. Tool summaries and notices belong to the agent's message.
+/// Who a message is from. Tool summaries and notices belong to the agent's message; local `!`
+/// shell commands get their own header so they never read as agent output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Speaker {
     You,
     Agent,
+    Shell,
 }
 
 impl Speaker {
     fn of(kind: EntryKind) -> Self {
         match kind {
             EntryKind::User => Self::You,
-            _ => Self::Agent,
+            EntryKind::Shell => Self::Shell,
+            EntryKind::Assistant
+            | EntryKind::ToolSummary
+            | EntryKind::Notice
+            | EntryKind::AgentMessage => Self::Agent,
         }
     }
 }
@@ -264,6 +271,7 @@ fn header(who: Speaker, entry: &ConversationEntry, p: &Params, streaming: bool) 
     let (name, colour, rule) = match who {
         Speaker::You => ("You", theme.speaker_you, theme.speaker_you_rule),
         Speaker::Agent => (p.agent, theme.speaker_agent, theme.speaker_agent_rule),
+        Speaker::Shell => ("Shell", theme.needs_you, theme.dim),
     };
     let rule = theme.fg(rule);
     let mut spans = vec![
@@ -353,6 +361,7 @@ fn entry_lines(entry: &ConversationEntry, p: &Params, cache: &mut Cache) -> Vec<
                 .collect()
         }
         EntryKind::AgentMessage => agent_message_lines(entry, width, p),
+        EntryKind::Shell => shell_lines(entry, width, p),
         EntryKind::Notice => {
             let style = theme.dim().add_modifier(Modifier::ITALIC);
             let spans = [Span::styled(format!("· {}", entry.text), style)];
@@ -404,6 +413,131 @@ fn agent_message_lines(entry: &ConversationEntry, width: usize, p: &Params) -> V
     msg.body
         .split('\n')
         .flat_map(|text| wrap(text.to_string()))
+        .collect()
+}
+
+/// Prompt prefix for a local shell entry header (`$ <cmd>`).
+const SHELL_PROMPT: &str = "$ ";
+
+/// Renders an [`EntryKind::Shell`] entry: a wrapped `$ <cmd>` header, verbatim code-styled output
+/// (folded with [`fold_long`] when long), and a styled status/running/truncation badge when
+/// present.
+fn shell_lines(entry: &ConversationEntry, width: usize, p: &Params) -> Vec<Line<'static>> {
+    let theme = p.theme;
+    let (head, rest) = entry
+        .text
+        .split_once('\n')
+        .map_or((entry.text.as_str(), ""), |(h, r)| (h, r));
+    let cmd = head.strip_prefix(SHELL_PROMPT).unwrap_or(head);
+    let prompt_style = theme.fg(theme.needs_you).add_modifier(Modifier::BOLD);
+    let cmd_style = theme.accent();
+    let dim = theme.dim();
+    let first_room = width.saturating_sub(SHELL_PROMPT.width());
+    let cont_room = width.saturating_sub(CODE_CONTINUATION.width());
+
+    let mut lines = Vec::new();
+    for (i, part) in wrap_verbatim(cmd, first_room, cont_room)
+        .into_iter()
+        .enumerate()
+    {
+        if i == 0 {
+            lines.push(Line::from(vec![
+                Span::styled(SHELL_PROMPT, prompt_style),
+                Span::styled(part.to_string(), cmd_style),
+            ]));
+        } else {
+            lines.push(Line::from(vec![
+                Span::styled(CODE_CONTINUATION, dim),
+                Span::styled(part.to_string(), cmd_style),
+            ]));
+        }
+    }
+
+    if rest.is_empty() {
+        return lines;
+    }
+    if rest == "(running…)" {
+        let style = theme.fg(theme.working).add_modifier(Modifier::ITALIC);
+        lines.extend(indented_wrap(rest, style, width));
+        return lines;
+    }
+    if rest == "(no output)" {
+        let style = dim.add_modifier(Modifier::ITALIC);
+        lines.extend(indented_wrap(rest, style, width));
+        return lines;
+    }
+
+    let (output, badge) = split_shell_badge(rest);
+    if !output.is_empty() {
+        let mut body: Vec<Line<'static>> =
+            markdown::wrap_code_lines(output, width, theme.fg(theme.code), dim)
+                .into_iter()
+                .map(Line::from)
+                .collect();
+        fold_long(&mut body, entry.id, p);
+        lines.extend(body);
+    }
+    if let Some(badge) = badge {
+        lines.extend(shell_badge_lines(badge, width, theme));
+    }
+    lines
+}
+
+/// Splits a trailing status badge line (`[exit 1]`, `[timed out after 30s]`,
+/// `[truncated at 64 KiB]`, `[killed by signal 9]`, `[failed to run: …]`) from shell output.
+fn split_shell_badge(rest: &str) -> (&str, Option<&str>) {
+    let (body, last) = match rest.rsplit_once('\n') {
+        Some((before, after)) => (before, after),
+        None => ("", rest),
+    };
+    let is_badge = last.ends_with(']')
+        && (last.starts_with("[exit ")
+            || last.starts_with("[timed out ")
+            || last.starts_with("[truncated ")
+            || last.starts_with("[killed by signal ")
+            || last.starts_with("[failed to run: "));
+    if is_badge {
+        (body, Some(&last[1..last.len() - 1]))
+    } else {
+        (rest, None)
+    }
+}
+
+fn indented_wrap(text: &str, style: Style, width: usize) -> Vec<Line<'static>> {
+    let room = width.saturating_sub(CODE_INDENT.width()).max(1);
+    wrap_spans(&[Span::styled(text.to_string(), style)], room)
+        .into_iter()
+        .map(|mut row| {
+            row.insert(0, Span::raw(CODE_INDENT));
+            Line::from(row)
+        })
+        .collect()
+}
+
+fn shell_badge_lines(inner: &str, width: usize, theme: &Theme) -> Vec<Line<'static>> {
+    let dim = theme.dim();
+    let warn = theme.fg(theme.needs_you);
+    let err = theme.fg(theme.error).add_modifier(Modifier::BOLD);
+    let mut spans = vec![Span::styled("[", dim)];
+    for (i, part) in inner.split(" · ").enumerate() {
+        if i > 0 {
+            spans.push(Span::styled(" · ", dim));
+        }
+        let style = if part.starts_with("truncated ") {
+            warn
+        } else {
+            err
+        };
+        spans.push(Span::styled(part.to_string(), style));
+    }
+    spans.push(Span::styled("]", dim));
+    let room = width.saturating_sub(CODE_INDENT.width()).max(1);
+    wrap_spans(&spans, room)
+        .into_iter()
+        .map(|mut row| {
+            row.insert(0, Span::raw(CODE_INDENT));
+            Line::from(row)
+        })
         .collect()
 }
 
@@ -778,6 +912,134 @@ mod tests {
         assert!(
             rendered.iter().any(|l| l.starts_with("  ↳ ")),
             "long command in code block should wrap with continuation mark: {rendered:?}"
+        );
+    }
+
+    #[test]
+    fn shell_entry_renders_header_states_badges_and_folds_long_output() {
+        let theme = Theme::dusk();
+        // Shell entry after an assistant reply keeps the turn bright and gets its own Shell header.
+        let entries = [
+            entry(1, EntryKind::User, "check status"),
+            entry(2, EntryKind::Assistant, "sure"),
+            entry(3, EntryKind::Shell, "$ git status\nOn branch main"),
+        ];
+        let t = run(&entries, |_| {});
+        let rendered = texts(&t);
+        assert!(
+            rendered.iter().any(|l| l.starts_with("── Shell · 10:14 ")),
+            "shell entry should render under its own Shell speaker header: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|l| l == "$ git status"),
+            "command line should render with $ prefix: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|l| l == "  On branch main"),
+            "shell output should render with code indent: {rendered:?}"
+        );
+        // Shell entry does not start a new turn, so the preceding turn is not dimmed.
+        assert_eq!(t.turns.len(), 1);
+        assert_eq!(t.lines[1].spans[1].style.fg, Some(theme.speaker_you));
+
+        // Running and no-output placeholders render with their distinct italic styles.
+        let running = run(
+            &[entry(1, EntryKind::Shell, "$ sleep 5\n(running…)")],
+            |_| {},
+        );
+        let run_line = running
+            .lines
+            .iter()
+            .find(|l| l.spans.iter().any(|s| s.content.contains("(running…)")))
+            .expect("running line");
+        let run_span = run_line
+            .spans
+            .iter()
+            .find(|s| s.content.contains("(running…)"))
+            .unwrap();
+        assert_eq!(run_span.style.fg, Some(theme.working));
+        assert!(run_span.style.add_modifier.contains(Modifier::ITALIC));
+
+        let empty = run(&[entry(1, EntryKind::Shell, "$ true\n(no output)")], |_| {});
+        let empty_line = empty
+            .lines
+            .iter()
+            .find(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+                    .contains("(no output)")
+            })
+            .expect("no output line");
+        let empty_span = empty_line
+            .spans
+            .iter()
+            .find(|s| s.content.contains("output"))
+            .unwrap();
+        assert_eq!(empty_span.style.fg, Some(theme.dim));
+        assert!(empty_span.style.add_modifier.contains(Modifier::ITALIC));
+
+        // Combined error + truncation badge styles exit in error and truncated in needs_you.
+        let badged = run(
+            &[entry(
+                1,
+                EntryKind::Shell,
+                "$ noisy\nout\n[exit 2 · truncated at 64 KiB]",
+            )],
+            |_| {},
+        );
+        let badge_line = badged
+            .lines
+            .iter()
+            .find(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+                    .contains("exit 2")
+            })
+            .expect("badge line");
+        let exit_span = badge_line
+            .spans
+            .iter()
+            .find(|s| s.content.contains("exit"))
+            .unwrap();
+        let trunc_span = badge_line
+            .spans
+            .iter()
+            .find(|s| s.content.contains("truncated"))
+            .unwrap();
+        assert_eq!(exit_span.style.fg, Some(theme.error));
+        assert_eq!(trunc_span.style.fg, Some(theme.needs_you));
+
+        // Long output wraps within width and folds with fold_long unless expanded.
+        let long_body = (0..80)
+            .map(|i| format!("row-{i}-with-extra-width-to-test-wrapping"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let long = run(
+            &[entry(
+                1,
+                EntryKind::Shell,
+                &format!("$ seq 80\n{long_body}"),
+            )],
+            |p| p.width = 32,
+        );
+        let long_texts = texts(&long);
+        assert!(
+            long.lines.iter().all(|l| l.width() <= 32),
+            "every shell line must fit within width: {long_texts:?}"
+        );
+        assert!(
+            long_texts.iter().any(|l| l.starts_with("  ↳ ")),
+            "long shell output should wrap with continuation mark"
+        );
+        assert!(
+            long_texts
+                .iter()
+                .any(|l| l.contains("more lines · zo to show")),
+            "long shell output should fold: {long_texts:?}"
         );
     }
 }

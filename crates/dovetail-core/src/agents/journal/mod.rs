@@ -729,6 +729,7 @@ impl Core {
     /// Stops the running session; the new one starts once it has exited.
     pub(super) fn begin_fresh(&mut self, pending: PendingFresh) {
         let id = pending.agent.clone();
+        self.agents.pending_shell.remove(&id);
         self.agents.pending_fresh = Some(pending);
         match self.sessions.live.get_mut(&id) {
             Some(live) => {
@@ -803,6 +804,7 @@ impl Core {
                 live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
             }
         } else {
+            self.agents.pending_shell.remove(&id);
             self.update_agent(&id, |row| {
                 row.session_id = Some(uuid::Uuid::new_v4().to_string());
                 row.transcript_path = None;
@@ -854,6 +856,7 @@ impl Core {
         };
         let old_session = row.session_id.clone().unwrap_or_default();
         let old_transcript = row.transcript_path.clone();
+        self.agents.pending_shell.remove(&id);
         self.update_agent(&id, |row| {
             row.session_id = Some(uuid::Uuid::new_v4().to_string());
             row.transcript_path = None;
@@ -940,6 +943,7 @@ impl Core {
         let old_transcript = row.transcript_path.clone();
         let switched = switch.is_some();
         let is_coordinator = id.0 == COORDINATOR;
+        self.agents.pending_shell.remove(id);
         self.update_agent(id, |row| {
             row.session_id = Some(uuid::Uuid::new_v4().to_string());
             row.transcript_path = None;

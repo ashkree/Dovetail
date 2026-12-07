@@ -60,7 +60,7 @@ impl Core {
     /// agents.
     pub(crate) fn entry_tag(&self, agent: &AgentId, kind: EntryKind) -> Option<EffortId> {
         match kind {
-            EntryKind::User | EntryKind::Assistant | EntryKind::ToolSummary => {
+            EntryKind::User | EntryKind::Assistant | EntryKind::ToolSummary | EntryKind::Shell => {
                 self.tracking.effort_tags.get(agent).copied()
             }
             EntryKind::Notice | EntryKind::AgentMessage => None,

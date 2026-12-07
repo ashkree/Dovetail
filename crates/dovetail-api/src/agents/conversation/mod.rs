@@ -64,6 +64,8 @@ pub enum EntryKind {
     /// header line from [`agent_message_text`] and then the body; read it with
     /// [`ConversationEntry::agent_message`].
     AgentMessage,
+    /// A local shell command (`!<command>`) run from the chat bar and its output.
+    Shell,
 }
 
 /// The text of an [`EntryKind::AgentMessage`] entry: a header line naming the sender

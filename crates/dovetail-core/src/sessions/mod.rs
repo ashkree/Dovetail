@@ -826,14 +826,23 @@ impl Core {
             }
             self.deliver_notes();
         }
+        let prompt_text = match self.agents.pending_shell.get(id) {
+            Some(results) if !results.is_empty() => {
+                crate::agents::shell::prepend_to_prompt(results, &text)
+            }
+            _ => text.clone(),
+        };
         let input = UserInput {
-            text: text.clone(),
+            text: prompt_text,
             images,
         };
         let answer = text.clone();
         match self.send_input(id, input, EntryKind::User, text, attachments) {
             // It goes through at once; any questions the agent left open count as answered.
-            Ok(()) => self.chat_answers_questions(id, &answer),
+            Ok(()) => {
+                self.agents.pending_shell.remove(id);
+                self.chat_answers_questions(id, &answer);
+            }
             Err(message) => self.fail(message),
         }
     }
