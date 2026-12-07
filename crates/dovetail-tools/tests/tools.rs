@@ -271,3 +271,249 @@ fn start_slice_takes_an_optional_driver() {
     assert_eq!(with.validate(Role::Coordinator), Ok(()));
     roundtrip(&with);
 }
+
+#[test]
+fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
+    use dovetail_api::effort::{EffortId, EffortKind};
+    use dovetail_tools::Suite;
+    use dovetail_tools::effort::{
+        AddCriterion, CreateEffort, EffortTool, ListEfforts, RemoveCriterion, SetWhereWasI,
+        UpdateCriterion, UpdateEffort,
+    };
+
+    // Suite gating: Coordinator and EffortLead get Suite::Efforts; Slice, SideChat, Ask do not.
+    assert!(Role::Coordinator.default_suites().contains(&Suite::Efforts));
+    assert!(Role::EffortLead.default_suites().contains(&Suite::Efforts));
+    for role in [Role::Slice, Role::SideChat, Role::Ask] {
+        assert!(!role.default_suites().contains(&Suite::Efforts), "{role:?}");
+    }
+    for name in [
+        "efforts_list",
+        "efforts_create",
+        "efforts_update",
+        "efforts_add_criterion",
+        "efforts_update_criterion",
+        "efforts_remove_criterion",
+        "efforts_set_where_was_i",
+    ] {
+        assert!(
+            Tool::allowed(name, Role::Coordinator.default_suites()),
+            "{name}"
+        );
+        assert!(
+            Tool::allowed(name, Role::EffortLead.default_suites()),
+            "{name}"
+        );
+        assert!(!Tool::allowed(name, Role::Slice.default_suites()), "{name}");
+        assert!(
+            !Tool::allowed(name, Role::SideChat.default_suites()),
+            "{name}"
+        );
+    }
+
+    let cases = vec![
+        (
+            "efforts_list",
+            json!({}),
+            Tool::Effort(EffortTool::List(ListEfforts {
+                include_closed: false,
+            })),
+        ),
+        (
+            "efforts_list",
+            json!({"include_closed": true}),
+            Tool::Effort(EffortTool::List(ListEfforts {
+                include_closed: true,
+            })),
+        ),
+        (
+            "efforts_create",
+            json!({"name": "Guest Checkout", "kind": "feature", "question_or_goal": "Pay without account"}),
+            Tool::Effort(EffortTool::Create(CreateEffort {
+                name: "Guest Checkout".into(),
+                kind: EffortKind::Feature,
+                question_or_goal: "Pay without account".into(),
+            })),
+        ),
+        (
+            "efforts_update",
+            json!({"id": 2, "name": "Guest Pay", "kind": "experiment"}),
+            Tool::Effort(EffortTool::Update(UpdateEffort {
+                id: EffortId(2),
+                name: Some("Guest Pay".into()),
+                kind: Some(EffortKind::Experiment),
+                question_or_goal: None,
+            })),
+        ),
+        (
+            "efforts_add_criterion",
+            json!({"effort": 2, "text": "works end to end"}),
+            Tool::Effort(EffortTool::AddCriterion(AddCriterion {
+                effort: EffortId(2),
+                text: "works end to end".into(),
+            })),
+        ),
+        (
+            "efforts_update_criterion",
+            json!({"id": 5, "text": "works end to end with email"}),
+            Tool::Effort(EffortTool::UpdateCriterion(UpdateCriterion {
+                id: CriterionId(5),
+                text: "works end to end with email".into(),
+            })),
+        ),
+        (
+            "efforts_remove_criterion",
+            json!({"id": 5}),
+            Tool::Effort(EffortTool::RemoveCriterion(RemoveCriterion {
+                id: CriterionId(5),
+            })),
+        ),
+        (
+            "efforts_set_where_was_i",
+            json!({"effort": 2, "last_done": "API merged", "waits_on_you": ""}),
+            Tool::Effort(EffortTool::SetWhereWasI(SetWhereWasI {
+                effort: EffortId(2),
+                last_done: Some("API merged".into()),
+                waits_on_you: Some(String::new()),
+                next_step: None,
+            })),
+        ),
+    ];
+    for (name, args, expected) in cases {
+        let parsed = Tool::parse(name, args).expect(name);
+        assert_eq!(parsed, expected, "{name}");
+        assert_eq!(parsed.name(), name);
+        assert_eq!(parsed.validate(Role::Coordinator), Ok(()), "{name}");
+        roundtrip(&parsed);
+    }
+
+    // Validation errors.
+    assert_eq!(
+        Tool::parse("efforts_create", json!({"name": " ", "kind": "fix"}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::Empty("name"))
+    );
+    assert_eq!(
+        Tool::parse("efforts_update", json!({"id": 2}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NothingToUpdateEffort)
+    );
+    assert_eq!(
+        Tool::parse("efforts_update", json!({"id": 0, "name": "x"}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NotAnEffortId("id"))
+    );
+    assert_eq!(
+        Tool::parse("efforts_update_criterion", json!({"id": 0, "text": "x"}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NotACriterionId)
+    );
+    assert_eq!(
+        Tool::parse("efforts_remove_criterion", json!({"id": 0}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NotACriterionId)
+    );
+    assert_eq!(
+        Tool::parse("efforts_set_where_was_i", json!({"effort": 2}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NothingToUpdateWhereWasI)
+    );
+}
+
+#[test]
+fn tasks_and_canvas_tools_parse_effort_criterion_and_card_ops() {
+    use dovetail_api::canvas::{BlockId, CardId};
+    use dovetail_api::effort::EffortId;
+    use dovetail_tools::canvas::{CanvasMoveCard, CanvasRemoveCard, CanvasTool};
+
+    // tasks_create with effort and criterion.
+    let created = Tool::parse(
+        "tasks_create",
+        json!({"title": "Ship it", "effort": 2, "criterion": 4}),
+    )
+    .unwrap();
+    assert_eq!(created.validate(Role::Coordinator), Ok(()));
+    roundtrip(&created);
+
+    // tasks_update distinguishes absent criterion from null criterion.
+    let parse_update = |args| match Tool::parse("tasks_update", args).unwrap() {
+        Tool::Task(TaskTool::Update(u)) => u,
+        other => panic!("{other:?}"),
+    };
+    let absent = parse_update(json!({"id": 1, "effort": 2}));
+    assert_eq!(absent.effort, Some(EffortId(2)));
+    assert_eq!(absent.criterion, None);
+    let cleared = parse_update(json!({"id": 1, "criterion": null}));
+    assert_eq!(cleared.criterion, Some(None));
+    let set = parse_update(json!({"id": 1, "effort": 2, "criterion": 7}));
+    assert_eq!(set.criterion, Some(Some(CriterionId(7))));
+    for u in [absent, cleared, set] {
+        let wrapped = Tool::Task(TaskTool::Update(u));
+        assert_eq!(wrapped.validate(Role::Coordinator), Ok(()));
+        roundtrip(&wrapped);
+    }
+
+    // canvas_remove_card and canvas_move_card.
+    let remove = Tool::parse("canvas_remove_card", json!({"id": 9})).unwrap();
+    assert_eq!(
+        remove,
+        Tool::Canvas(CanvasTool::RemoveCard(CanvasRemoveCard { id: CardId(9) }))
+    );
+    assert_eq!(remove.validate(Role::Coordinator), Ok(()));
+    roundtrip(&remove);
+
+    let mv = Tool::parse(
+        "canvas_move_card",
+        json!({"id": 9, "effort": 3, "block": 4}),
+    )
+    .unwrap();
+    assert_eq!(
+        mv,
+        Tool::Canvas(CanvasTool::MoveCard(CanvasMoveCard {
+            id: CardId(9),
+            effort: EffortId(3),
+            block: Some(BlockId(4)),
+        }))
+    );
+    assert_eq!(mv.validate(Role::Coordinator), Ok(()));
+    roundtrip(&mv);
+
+    let mv_incoming = Tool::parse("canvas_move_card", json!({"id": 9, "effort": 3})).unwrap();
+    assert_eq!(
+        mv_incoming,
+        Tool::Canvas(CanvasTool::MoveCard(CanvasMoveCard {
+            id: CardId(9),
+            effort: EffortId(3),
+            block: None,
+        }))
+    );
+    assert_eq!(mv_incoming.validate(Role::Coordinator), Ok(()));
+
+    assert_eq!(
+        Tool::parse("canvas_remove_card", json!({"id": 0}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NotACardId("id"))
+    );
+    assert_eq!(
+        Tool::parse("canvas_move_card", json!({"id": 1, "effort": 0}))
+            .unwrap()
+            .validate(Role::Coordinator),
+        Err(ToolError::NotAnEffortId("effort"))
+    );
+    assert_eq!(
+        Tool::parse(
+            "canvas_move_card",
+            json!({"id": 1, "effort": 2, "block": 0})
+        )
+        .unwrap()
+        .validate(Role::Coordinator),
+        Err(ToolError::NotABlockId("block"))
+    );
+}

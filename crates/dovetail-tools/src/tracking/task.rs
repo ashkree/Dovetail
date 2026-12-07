@@ -1,10 +1,11 @@
 //! Tools of the `tasks` suite: create, list, get, update, and archive tasks.
 
+use dovetail_api::effort::{CriterionId, EffortId};
 use dovetail_api::task::{Bucket, PLevel, TaskId, TaskStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Role;
-use crate::error::{ToolError, task_id, text};
+use crate::error::{ToolError, criterion_id, effort_id, task_id, text};
 
 /// Tools in the `tasks` suite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,12 @@ impl TaskTool {
                 if c.bucket == Some(Bucket::Now) {
                     return Err(ToolError::BucketNow);
                 }
+                if let Some(e) = c.effort {
+                    effort_id("effort", e)?;
+                }
+                if let Some(cr) = c.criterion {
+                    criterion_id(cr)?;
+                }
                 Ok(())
             }
             TaskTool::List(_) => Ok(()),
@@ -48,6 +55,12 @@ impl TaskTool {
                 task_id("id", u.id)?;
                 if let Some(title) = &u.title {
                     text("title", title)?;
+                }
+                if let Some(e) = u.effort {
+                    effort_id("effort", e)?;
+                }
+                if let Some(Some(cr)) = u.criterion {
+                    criterion_id(cr)?;
                 }
                 match u.status {
                     Some(TaskStatus::Archived) => return Err(ToolError::UpdateToArchived),
@@ -58,6 +71,8 @@ impl TaskTool {
                     && u.p_level.is_none()
                     && u.title.is_none()
                     && u.notes.is_none()
+                    && u.effort.is_none()
+                    && u.criterion.is_none()
                 {
                     return Err(ToolError::NothingToUpdate);
                 }
@@ -85,6 +100,12 @@ pub struct CreateTask {
     /// Related tasks.
     #[serde(default)]
     pub related: Vec<TaskId>,
+    /// The effort the task belongs to; `None` uses the session's effort or Unsorted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<EffortId>,
+    /// The acceptance criterion the task serves; must belong to `effort`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criterion: Option<CriterionId>,
 }
 
 /// A bucket as `tasks_list` filters it: the three [`Bucket`]s plus Unsorted (no bucket).
@@ -160,6 +181,17 @@ pub struct UpdateTask {
     /// New notes, replacing the old.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    /// Move the task to this effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<EffortId>,
+    /// Absent: unchanged (or cleared when moving to a different effort); `null`: clear criterion;
+    /// an id: set criterion (must belong to the task's effort).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub criterion: Option<Option<CriterionId>>,
 }
 
 impl UpdateTask {

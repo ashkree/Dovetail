@@ -325,7 +325,13 @@ fn the_canvas_tools_add_and_link_and_nothing_else() {
         .collect();
     assert_eq!(
         canvas_tools,
-        ["canvas_add_block", "canvas_add_card", "canvas_link_cards"]
+        [
+            "canvas_add_block",
+            "canvas_add_card",
+            "canvas_link_cards",
+            "canvas_remove_card",
+            "canvas_move_card"
+        ]
     );
 
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
@@ -355,7 +361,10 @@ fn the_canvas_tools_add_and_link_and_nothing_else() {
             add(CardKind::Question, "Which provider?", None),
         ),
     ));
-    assert!(!is_error && text.contains("incoming"), "{text}");
+    assert!(
+        !is_error && text.contains("incoming") && text.contains("effort 2 (providers)"),
+        "{text}"
+    );
     let (_, is_error) = result_text(socket_call(
         &socket,
         tool(COORDINATOR, add(CardKind::Idea, "Use Stripe", None)),
@@ -395,17 +404,20 @@ fn the_canvas_tools_add_and_link_and_nothing_else() {
             })),
         ),
     ));
-    assert!(!is_error && text.contains("block"), "{text}");
+    assert!(
+        !is_error && text.contains("block") && text.contains("effort 2 (providers)"),
+        "{text}"
+    );
     h.wait_for("the block", |s| s.blocks.len() == 1);
     let block = h.snap.blocks[0].clone();
-    let (_, is_error) = result_text(socket_call(
+    let (text, is_error) = result_text(socket_call(
         &socket,
         tool(
             COORDINATOR,
             add_to(CardKind::Question, "Fees?", None, Some(block.id), None),
         ),
     ));
-    assert!(!is_error);
+    assert!(!is_error && text.contains("effort 2 (providers)"), "{text}");
     h.wait_for("the root", |s| card_titled(s, "Fees?").is_some());
     let root = card_titled(&h.snap, "Fees?").expect("root").clone();
     assert_eq!((root.block, root.seen), (Some(block.id), false));
@@ -457,6 +469,136 @@ fn the_canvas_tools_add_and_link_and_nothing_else() {
     }
     h.drain(Duration::from_millis(100));
     assert_eq!(h.snap.cards.len(), 5);
+    h.quit();
+}
+
+#[test]
+fn canvas_move_and_remove_card_tools_update_snapshot_and_drop_cross_effort_links() {
+    use dovetail_api::canvas::{CardId, CardKind, Layout};
+    use dovetail_tools::canvas::{
+        CanvasAddBlock, CanvasAddCard, CanvasLinkCards, CanvasMoveCard, CanvasRemoveCard,
+    };
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let effort_a = create_effort(&mut h, "alpha", "alpha");
+    let effort_b = create_effort(&mut h, "beta", "beta");
+    let socket = h.socket();
+    let call = |t: Tool| result_text(socket_call(&socket, tool(COORDINATOR, t)));
+
+    // One block on each effort.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::AddBlock(CanvasAddBlock {
+        effort: Some(effort_a),
+        layout: Layout::FreeArea,
+        title: "Alpha board".into(),
+    })));
+    assert!(!is_error && text.contains("effort 2 (alpha)"), "{text}");
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::AddBlock(CanvasAddBlock {
+        effort: Some(effort_b),
+        layout: Layout::FreeArea,
+        title: "Beta board".into(),
+    })));
+    assert!(!is_error && text.contains("effort 3 (beta)"), "{text}");
+    h.wait_for("two blocks", |s| s.blocks.len() == 2);
+    let block_a = h.snap.blocks[0].id;
+    let block_b = h.snap.blocks[1].id;
+
+    // Two linked cards in effort_a's block_a.
+    let (_, is_error) = call(Tool::Canvas(CanvasTool::AddCard(CanvasAddCard {
+        effort: Some(effort_a),
+        block: Some(block_a),
+        under: None,
+        kind: CardKind::Idea,
+        text: "Card one".into(),
+        reference: None,
+    })));
+    assert!(!is_error);
+    let (_, is_error) = call(Tool::Canvas(CanvasTool::AddCard(CanvasAddCard {
+        effort: Some(effort_a),
+        block: Some(block_a),
+        under: None,
+        kind: CardKind::Idea,
+        text: "Card two".into(),
+        reference: None,
+    })));
+    assert!(!is_error);
+    h.wait_for("two cards", |s| s.cards.len() == 2);
+    let c1 = card_titled(&h.snap, "Card one").unwrap().id;
+    let c2 = card_titled(&h.snap, "Card two").unwrap().id;
+
+    let (_, is_error) = call(Tool::Canvas(CanvasTool::LinkCards(CanvasLinkCards {
+        from: c1,
+        to: c2,
+        label: "supports".into(),
+    })));
+    assert!(!is_error);
+    h.wait_for("one link", |s| s.card_links.len() == 1);
+
+    // Moving c1 to a block that does not belong to effort_b is refused.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::MoveCard(CanvasMoveCard {
+        id: c1,
+        effort: effort_b,
+        block: Some(block_a),
+    })));
+    assert!(is_error && text.contains("another effort"), "{text}");
+
+    // Moving c1 within effort_a to incoming keeps the link intact.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::MoveCard(CanvasMoveCard {
+        id: c1,
+        effort: effort_a,
+        block: None,
+    })));
+    assert!(
+        !is_error && text.contains("incoming strip of effort 2 (alpha)"),
+        "{text}"
+    );
+    h.wait_for("c1 in incoming", |s| {
+        s.cards
+            .iter()
+            .any(|c| c.id == c1 && c.effort == effort_a && c.block.is_none())
+    });
+    assert_eq!(h.snap.card_links.len(), 1, "same-effort link stays");
+
+    // Moving c1 to effort_b's block_b drops the cross-effort link and emits CardUnlinked.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::MoveCard(CanvasMoveCard {
+        id: c1,
+        effort: effort_b,
+        block: Some(block_b),
+    })));
+    assert!(
+        !is_error
+            && text.contains("block 2 on effort 3 (beta)")
+            && text.contains("Dropped 1 cross-effort link"),
+        "{text}"
+    );
+    h.wait_for("c1 moved to beta and unlinked", |s| {
+        s.cards
+            .iter()
+            .any(|c| c.id == c1 && c.effort == effort_b && c.block == Some(block_b))
+            && s.card_links.is_empty()
+    });
+
+    // Remove c2 via canvas_remove_card.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::RemoveCard(CanvasRemoveCard {
+        id: c2,
+    })));
+    assert!(!is_error && text.contains("Removed card 2"), "{text}");
+    h.wait_for("c2 removed", |s| s.cards.iter().all(|c| c.id != c2));
+
+    // Removing a missing card fails cleanly.
+    let (text, is_error) = call(Tool::Canvas(CanvasTool::RemoveCard(CanvasRemoveCard {
+        id: CardId(999),
+    })));
+    assert!(is_error && text.contains("no card 999"), "{text}");
+
+    // Changes survive a restart.
+    let paths = h.paths.clone();
+    let _state = h.quit();
+    let h = Harness::start_on(fixture("plain_turn"), paths);
+    assert_eq!(h.snap.cards.len(), 1);
+    assert_eq!(h.snap.cards[0].id, c1);
+    assert_eq!(h.snap.cards[0].effort, effort_b);
+    assert_eq!(h.snap.cards[0].block, Some(block_b));
+    assert!(h.snap.card_links.is_empty());
     h.quit();
 }
 
