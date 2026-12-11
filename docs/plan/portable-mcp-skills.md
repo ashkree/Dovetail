@@ -66,7 +66,7 @@ This layout is natively understood by both Claude Code plugins (`skills/<name>/S
 
 - `Paths::skills_dir(&self) -> PathBuf` (`self.config.join("skills")`) in `crates/dovetail-core/src/settings/paths.rs`.
 - `Paths::skill(&self, name: &str) -> PathBuf` (`self.skills_dir().join(name)`).
-- `scripts/bootstrap.sh` adds `"$config/skills"` to its `mkdir -p` list.
+- `scripts/bootstrap.sh` adds `"$config/skills"` to its `mkdir -p` list and installs built-in skills from `config/skills/*` (such as `dovetail-mcp-skills`) without overwriting user edits.
 
 ### 2.3 Per-project recipe: `~/.config/dovetail/projects/<id>.toml`
 

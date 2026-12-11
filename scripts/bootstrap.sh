@@ -41,6 +41,27 @@ for f in "$repo_root"/config/roles/*.md; do
   fi
 done
 
+echo "Built-in skills"
+if [[ -d "$repo_root/config/skills" ]]; then
+  for skill_dir in "$repo_root"/config/skills/*/; do
+    [[ -d "$skill_dir" ]] || continue
+    skill_name="$(basename "$skill_dir")"
+    dest_dir="$config/skills/$skill_name"
+    mkdir -p "$dest_dir"
+    while IFS= read -r -d '' src; do
+      rel="${src#"$skill_dir"}"
+      dest="$dest_dir/$rel"
+      mkdir -p "$(dirname "$dest")"
+      if [[ -e "$dest" && $force -eq 0 ]]; then
+        if cmp -s "$src" "$dest"; then ok "$skill_name/$rel (up to date)"
+        else warn "$skill_name/$rel differs from the repo's copy; kept yours (--force to replace)"; fi
+      else
+        cp "$src" "$dest"; ok "$skill_name/$rel installed"
+      fi
+    done < <(find "$skill_dir" -type f -print0 | sort -z)
+  done
+fi
+
 echo "Project recipe for Dovetail itself"
 # The project id is the slug of the repo folder's name (lower-case, runs of other characters become
 # one '-'), as dovetail_core::projects::slug does. If another repo already took the id, Dovetail
