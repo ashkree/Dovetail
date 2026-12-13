@@ -35,23 +35,26 @@ pub fn run_mock(seed: u64, speed: f64) -> Result<()> {
     dovetail_tui::run(&mut app, link, clock).context("terminal UI failed")
 }
 
-/// Runs the TUI on the real core for `project` (an id, from `--project` or the project
-/// switcher), else for the folder the user is in. Nothing is registered on the way (ADR 0005): a
-/// folder that is not a project yet runs from memory until `:project add`.
-pub fn run_real(project: Option<&str>) -> Result<()> {
+/// Runs the TUI on the real core for `project` (an id, from `dovetail project <id>` or the
+/// project switcher), else in Home mode (bare `dovetail`), passing the shell's launch `$PWD`
+/// into `CoreOptions::launch_cwd`.
+pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result<()> {
     let paths = Paths::from_env();
     let config = Config::load(&paths).context("reading config.toml")?;
     let registry = Db::open(&paths, None).context("opening the project registry")?;
-    // Tangents is always there, so `--project tangents` opens it on the very first run too
+    // Tangents is always there, so `dovetail project tangents` opens it on the very first run too
     // (ADR 0017); the core warns in the status bar when it cannot be.
     if let Err(e) = registry.ensure_tangents().wait() {
         tracing::warn!("tangents are off: {e}");
     }
-    let resolution = match project {
-        Some(id) => projects::Resolution::Registered(projects::open(&registry, id)?),
+    let (resolution, launch_cwd) = match project {
+        Some(id) => (
+            projects::Resolution::Registered(projects::open(&registry, id)?),
+            None,
+        ),
         None => {
             let cwd = std::env::current_dir().context("finding the current directory")?;
-            projects::locate(&registry, &cwd)?
+            (projects::Resolution::Home, Some(cwd))
         }
     };
     // Re-read each repo's fingerprint (ADR 0033) here, with git, before the core's loop exists.
@@ -88,6 +91,8 @@ pub fn run_real(project: Option<&str>) -> Result<()> {
         // `gx` in reading mode: `$BROWSER`, else `xdg-open`.
         opener: None,
         gh: None,
+        launch_cwd,
+        initial_prompt,
     };
     let (link, core) =
         engine::spawn(resolution, paths.clone(), config, options).context("starting the core")?;
@@ -100,6 +105,7 @@ pub fn run_real(project: Option<&str>) -> Result<()> {
     let result = dovetail_tui::run(&mut app, link, clock).context("terminal UI failed");
     let restart = core.restart_requested();
     let switch = core.switch_requested();
+    let switch_prompt = core.switch_prompt();
     // Sessions end with the app (B23): wait until they have exited and been reaped.
     if !core.wait(Duration::from_secs(10)) {
         tracing::warn!("the core did not stop within 10 s");
@@ -107,28 +113,33 @@ pub fn run_real(project: Option<&str>) -> Result<()> {
     // The terminal is ours again (and nothing runs): a staged upgrade goes in now (ADR 0014).
     finish_upgrade(&paths, restart);
     if let (Ok(()), Some(id), false) = (&result, switch, restart) {
-        open_project(&paths, &id);
+        open_project(&paths, &id, switch_prompt.as_deref());
     }
     result
 }
 
-/// After the app has shut down because the user picked another project (B24): start this binary
-/// again on it, in this terminal, with the same flags. A fresh process gets a fresh core, socket
-/// and input thread; `--project` names the project, so it opens research projects too.
-fn open_project(paths: &Paths, id: &str) {
-    use std::os::unix::process::CommandExt;
+/// Builds the argument list `open_project` passes to `exec()`, using `project open <id>` when
+/// `id` collides with a reserved subcommand name or starts with `-`.
+pub(crate) fn open_project_args(id: &str, prompt: Option<&str>) -> Vec<std::ffi::OsString> {
     let mut args: Vec<std::ffi::OsString> = Vec::new();
-    let mut old = std::env::args_os().skip(1);
-    while let Some(arg) = old.next() {
-        if arg == "--project" {
-            old.next();
-        } else if arg.to_str().is_some_and(|s| s.starts_with("--project=")) {
-            // Drop `--project=<id>` as well as `--project <id>`.
-        } else {
-            args.push(arg);
-        }
+    args.push("project".into());
+    if crate::project::RESERVED_SUBCOMMANDS.contains(&id) || id.starts_with('-') {
+        args.push("open".into());
     }
-    args.extend(["--project".into(), id.into()]);
+    args.push(id.into());
+    if let Some(prompt) = prompt {
+        args.push("--initial-prompt".into());
+        args.push(prompt.into());
+    }
+    args
+}
+
+/// After the app has shut down because the user picked another project (B24): start this binary
+/// again on it, in this terminal. A fresh process gets a fresh core, socket and input thread;
+/// `dovetail project <id>` opens research projects too.
+fn open_project(paths: &Paths, id: &str, prompt: Option<&str>) {
+    use std::os::unix::process::CommandExt;
+    let args = open_project_args(id, prompt);
     let mut command =
         std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "dovetail".into()));
     command.args(args);
@@ -147,7 +158,7 @@ fn open_project(paths: &Paths, id: &str) {
         command.current_dir(folder);
     }
     let error = command.exec();
-    eprintln!("could not open project {id}: {error}; run `dovetail --project {id}`");
+    eprintln!("could not open project {id}: {error}; run `dovetail project {id}`");
 }
 
 /// After the app has shut down: swap a staged build over the installed binary, and when the user

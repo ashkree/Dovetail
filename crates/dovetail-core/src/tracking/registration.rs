@@ -69,8 +69,9 @@ fn blocking<T, E: std::fmt::Display>(
 /// The warning shown until the folder is a project.
 pub(crate) use dovetail_api::activity::status::UNREGISTERED_WARNING;
 
-/// The open folder: a registered project, or one that is not a project yet (ADR 0005). It
-/// carries its key, so registering switches everything named after it at once.
+/// The open folder: a registered project, one that is not a project yet (ADR 0005), or Home mode
+/// (bare `dvtl` with no project open). It carries its key, so registering switches everything
+/// named after it at once.
 #[derive(Debug, Clone)]
 pub(crate) enum ProjectState {
     Registered(Project),
@@ -79,15 +80,26 @@ pub(crate) enum ProjectState {
         /// `new-<pid>` until registration.
         key: String,
     },
+    /// Bare `dvtl` launch in Home mode, with no project open.
+    Home {
+        /// `home-<pid>`.
+        key: String,
+    },
 }
 
 impl ProjectState {
-    /// The project id, or `new-<pid>` before registration. Names run directories, worktree
-    /// directories, hook outcomes, to-do list ids and the worktree hook's `DOVETAIL_PROJECT`.
+    /// Whether the core launched in Home mode (bare `dvtl`, no project open).
+    pub(crate) fn is_home(&self) -> bool {
+        matches!(self, ProjectState::Home { .. })
+    }
+
+    /// The project id, `new-<pid>` before registration, or `home-<pid>` in Home mode. Names run
+    /// directories, worktree directories, hook outcomes, to-do list ids and the worktree hook's
+    /// `DOVETAIL_PROJECT`.
     pub(crate) fn key(&self) -> &str {
         match self {
             ProjectState::Registered(p) => &p.id,
-            ProjectState::Unregistered { key, .. } => key,
+            ProjectState::Unregistered { key, .. } | ProjectState::Home { key } => key,
         }
     }
 
@@ -95,16 +107,28 @@ impl ProjectState {
         match self {
             ProjectState::Registered(p) => p.summary(paths),
             ProjectState::Unregistered { candidate, .. } => candidate.summary(),
+            ProjectState::Home { .. } => ProjectSummary {
+                id: ProjectId("home".into()),
+                name: "Home".into(),
+                repo_path: paths.home_dir(),
+                ..ProjectSummary::default()
+            },
         }
+    }
+
+    /// The open project's summary for [`dovetail_api::Snapshot::project`]: `None` in Home mode.
+    pub(crate) fn summary_opt(&self, paths: &Paths) -> Option<ProjectSummary> {
+        (!self.is_home()).then(|| self.summary(paths))
     }
 
     /// Where the coordinator, side chats and Ask run (ADR 0021 point 3): a registered project's
     /// `home/` folder, every repo attached with `--add-dir`; for a folder not registered yet
-    /// (TUI only), the folder itself.
+    /// (TUI only), the folder itself; for Home mode, `<data>/home/`.
     pub(crate) fn coordinator_folder(&self, paths: &Paths) -> PathBuf {
         match self {
             ProjectState::Registered(p) => p.home(paths),
             ProjectState::Unregistered { candidate, .. } => candidate.repo_path.clone(),
+            ProjectState::Home { .. } => paths.home_dir(),
         }
     }
 
@@ -149,6 +173,7 @@ impl ProjectState {
                 // Transitional, as a registered folder project's (`Project::folder_repo`).
                 None => Repo::folder(candidate.slug(), candidate.repo_path.clone()),
             }),
+            ProjectState::Home { .. } => None,
         }
     }
 
@@ -160,6 +185,7 @@ impl ProjectState {
                 None => p.repos.clone(),
             },
             ProjectState::Unregistered { .. } => self.repo(None).into_iter().collect(),
+            ProjectState::Home { .. } => Vec::new(),
         }
     }
 
@@ -171,13 +197,13 @@ impl ProjectState {
 
     /// A research project: code paths that need a repo (slices, worktrees, git) check this.
     pub(crate) fn is_research(&self) -> bool {
-        self.registered().is_some_and(Project::is_research)
+        self.is_home() || self.registered().is_some_and(Project::is_research)
     }
 
     pub(crate) fn registered(&self) -> Option<&Project> {
         match self {
             ProjectState::Registered(p) => Some(p),
-            ProjectState::Unregistered { .. } => None,
+            ProjectState::Unregistered { .. } | ProjectState::Home { .. } => None,
         }
     }
 
@@ -578,7 +604,7 @@ impl Core {
             tokio::task::spawn_blocking(move || relocate::adopt_moved(&paths, &id, &repo, &to))
                 .await;
         match blocking(moved, "the move") {
-            Ok(_) => self.open_other_project(project).await,
+            Ok(_) => self.open_other_project(project, None).await,
             Err(e) => self.fail(e),
         }
     }
@@ -678,6 +704,7 @@ impl Core {
     pub(crate) async fn open_other_project(
         &mut self,
         id: dovetail_api::tracking::project::ProjectId,
+        prompt: Option<String>,
     ) {
         if self.quitting.is_some() {
             return;
@@ -698,7 +725,10 @@ impl Core {
         }
         let recorded = match self.switch_to.lock() {
             Ok(mut slot) => {
-                *slot = Some(id.0.clone());
+                *slot = Some(crate::engine::shutdown::SwitchTarget {
+                    id: id.0.clone(),
+                    prompt,
+                });
                 true
             }
             Err(_) => false,
@@ -715,6 +745,18 @@ impl Core {
         self.begin_quit();
     }
 
+    /// Re-scans every registered non-Tangents project's `state.db` read-only and emits
+    /// [`ProjectEvent::CrossProjectNeedsYou`].
+    #[allow(dead_code)] // Used by Stage 2/3 Home refresh paths.
+    pub(crate) async fn refresh_cross_project_needs_you(&mut self) {
+        match self.db.cross_project_needs_you(self.paths.clone()).await {
+            Ok(items) => self.emit(dovetail_api::Event::Project(
+                ProjectEvent::CrossProjectNeedsYou(items),
+            )),
+            Err(e) => tracing::warn!("scanning cross-project needs you: {e}"),
+        }
+    }
+
     /// Registers the open folder (ADR 0005): writes the in-memory state to the new project's
     /// `state.db`, writes a starter recipe when the project has none, listens on its socket, and
     /// sends a fresh snapshot. Returns the project and the starter recipe's path when one was
@@ -725,6 +767,11 @@ impl Core {
         let candidate = match &self.tracking.project {
             ProjectState::Registered(p) => return Ok((p.clone(), None)),
             ProjectState::Unregistered { candidate, .. } => candidate.clone(),
+            ProjectState::Home { .. } => {
+                return Err(RegisterError::Db(DbError::Refused(
+                    "open a folder or use :project new to create a project from Home".into(),
+                )));
+            }
         };
         let working_dir = candidate
             .git_common_dir

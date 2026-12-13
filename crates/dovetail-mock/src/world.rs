@@ -593,6 +593,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         previews: Vec::new(),
         variants: Vec::new(),
         effort_limit: 4,
+        cross_project_needs_you: Vec::new(),
+        started_at_home: false,
         tasks,
         agents: vec![
             coordinator,

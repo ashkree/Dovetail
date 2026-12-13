@@ -57,7 +57,7 @@ impl App {
             .warnings
             .iter()
             .any(|w| w.id.0 == UNREGISTERED_WARNING);
-        if unregistered {
+        if unregistered || self.snap.started_at_home {
             self.regions.show(RegionId::Main, BufferKind::Home);
             self.regions.set_focus(RegionId::Main);
         }
@@ -94,7 +94,10 @@ impl App {
                 "{why}Open {}? This project's sessions stop and resume when you come back.",
                 project.name
             ),
-            then: Then::Commands(vec![Command::Project(ProjectCommand::Open { id })]),
+            then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
+                id,
+                prompt: None,
+            })]),
             otherwise: None,
         });
     }
@@ -246,6 +249,7 @@ impl App {
             prompt: format!("Open {name} now?"),
             then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
                 id: project.id.clone(),
+                prompt: None,
             })]),
             otherwise: None,
         });

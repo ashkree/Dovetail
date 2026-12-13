@@ -204,6 +204,14 @@ impl Db {
         Self::start(paths, state)
     }
 
+    /// Opens `registry.db` and Home's persistent `state.db` (`<data>/home/state.db`), migrating
+    /// both with the same state schema. Home is not registered in `registry.db`, so it stays
+    /// hidden from the project list.
+    pub fn open_home(paths: &Paths) -> Result<Self, DbError> {
+        let state = open_connection(&paths.home_state_db(), STATE_MIGRATIONS)?;
+        Self::start(paths, Some(state))
+    }
+
     /// Opens `registry.db` and an empty in-memory `state.db` for a folder that is not a project
     /// yet. Nothing is written for the folder until [`Db::persist_state`].
     pub fn open_unregistered(paths: &Paths) -> Result<Self, DbError> {
@@ -387,6 +395,35 @@ impl Db {
         path: PathBuf,
     ) -> Pending<dovetail_api::tracking::project::ProjectCounts> {
         self.run(move |_, _| counts::read(&path))
+    }
+
+    /// Scans every registered non-Tangents project's `state.db` read-only (WAL-safe) for
+    /// unresolved inbox items and claimed criteria, returning them newest first. Missing or
+    /// unreadable databases are skipped gracefully.
+    pub fn cross_project_needs_you(
+        &self,
+        paths: Paths,
+    ) -> Pending<Vec<dovetail_api::tracking::project::CrossProjectNeedsYou>> {
+        self.run(move |c, _| {
+            let projects = registry::list(&c.registry)?;
+            let mut items = Vec::new();
+            for project in projects {
+                if project.id == dovetail_api::agents::tangent::TANGENTS_PROJECT {
+                    continue;
+                }
+                items.extend(counts::scan_needs_you(
+                    &paths.state_db(&project.id),
+                    &project.id,
+                    &project.name,
+                ));
+            }
+            items.sort_by(|a, b| {
+                b.at_ms
+                    .cmp(&a.at_ms)
+                    .then_with(|| a.project_id.cmp(&b.project_id))
+            });
+            Ok(items)
+        })
     }
 
     /// Registers a research project named `name` under id `slug` (numbered when taken). `None`
@@ -2288,5 +2325,154 @@ mod tests {
             .expect("effort lead loaded");
         assert_eq!(found.agent.kind, dovetail_api::agent::AgentKind::EffortLead);
         assert_eq!(found.agent.effort_id, Some(effort.id));
+    }
+
+    #[test]
+    fn open_home_creates_state_db_and_stays_hidden_from_project_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let db = Db::open_home(&paths).unwrap();
+        assert!(paths.home_state_db().is_file());
+        // State tables migrated and usable.
+        assert!(db.load_agents().wait().unwrap().is_empty());
+        // Not registered in registry.db.
+        assert!(db.list_projects().wait().unwrap().is_empty());
+    }
+
+    #[test]
+    fn cross_project_needs_you_scans_read_only_and_skips_missing_or_tangents() {
+        use dovetail_api::activity::inbox::InboxKind;
+        use dovetail_api::tracking::project::{CrossProjectNeedsYouKind, ProjectId};
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let reg = Db::open(&paths, None).unwrap();
+        reg.ensure_tangents().wait().unwrap();
+        reg.register_research("alpha".into(), "Alpha".into())
+            .wait()
+            .unwrap();
+        reg.register_research("beta".into(), "Beta".into())
+            .wait()
+            .unwrap();
+        // Registered project with no state.db on disk yet: skipped gracefully.
+        reg.register_research("ghost".into(), "Ghost".into())
+            .wait()
+            .unwrap();
+        // Registered project with corrupt/unreadable state.db: skipped gracefully.
+        reg.register_research("corrupt".into(), "Corrupt".into())
+            .wait()
+            .unwrap();
+        std::fs::create_dir_all(paths.project_dir("corrupt")).unwrap();
+        std::fs::write(paths.state_db("corrupt"), b"not sqlite").unwrap();
+
+        // Populate Tangents with an unresolved inbox item (must be excluded from scan).
+        let tangents_db = Db::open(&paths, Some("tangents")).unwrap();
+        tangents_db
+            .insert_inbox(InboxItem {
+                id: InboxId(1),
+                agent: AgentId("coordinator".into()),
+                at_ms: 9000,
+                kind: InboxKind::Question {
+                    text: "Should be ignored".into(),
+                },
+            })
+            .wait()
+            .unwrap();
+        drop(tangents_db);
+
+        // Populate Alpha: one unresolved question, one resolved question, one finished_turn.
+        let alpha_db = Db::open(&paths, Some("alpha")).unwrap();
+        alpha_db
+            .insert_inbox(InboxItem {
+                id: InboxId(1),
+                agent: AgentId("coordinator".into()),
+                at_ms: 2000,
+                kind: InboxKind::Question {
+                    text: "Pick a database?\nMore details".into(),
+                },
+            })
+            .wait()
+            .unwrap();
+        alpha_db
+            .insert_inbox(InboxItem {
+                id: InboxId(2),
+                agent: AgentId("coordinator".into()),
+                at_ms: 2500,
+                kind: InboxKind::Question {
+                    text: "Already answered".into(),
+                },
+            })
+            .wait()
+            .unwrap();
+        alpha_db
+            .resolve_inbox(InboxId(2), Some("yes".into()))
+            .wait()
+            .unwrap();
+        alpha_db
+            .insert_inbox(InboxItem {
+                id: InboxId(3),
+                agent: AgentId("coordinator".into()),
+                at_ms: 2600,
+                kind: InboxKind::FinishedTurn {
+                    preview: "Done".into(),
+                },
+            })
+            .wait()
+            .unwrap();
+        drop(alpha_db);
+
+        // Populate Beta: one claimed criterion, one open criterion, one met criterion.
+        let beta_db = Db::open(&paths, Some("beta")).unwrap();
+        let effort = beta_db
+            .create_effort(NewEffort {
+                name: "launch".into(),
+                kind: dovetail_api::effort::EffortKind::Feature,
+                question_or_goal: "Ship it".into(),
+            })
+            .wait()
+            .unwrap();
+        let effort = beta_db
+            .add_criterion(effort.id, "Zero clippy warnings".into())
+            .wait()
+            .unwrap();
+        let effort = beta_db
+            .add_criterion(effort.id, "Still open".into())
+            .wait()
+            .unwrap();
+        let claimed_id = effort.criteria[0].id;
+        beta_db
+            .step_criterion(
+                claimed_id,
+                CriterionStep::Claim {
+                    evidence: "check.sh passed".into(),
+                },
+            )
+            .wait()
+            .unwrap();
+        drop(beta_db);
+        rusqlite::Connection::open(paths.state_db("beta"))
+            .unwrap()
+            .execute(
+                "UPDATE criteria SET created_ms = 3000 WHERE id = ?1",
+                [claimed_id.0],
+            )
+            .unwrap();
+
+        let items = reg.cross_project_needs_you(paths.clone()).wait().unwrap();
+        assert_eq!(items.len(), 2, "got {items:?}");
+        // Sorted newest first: Beta (3000) then Alpha (2000).
+        assert_eq!(items[0].project_id, ProjectId("beta".into()));
+        assert_eq!(items[0].project_name, "Beta");
+        assert_eq!(items[0].kind, CrossProjectNeedsYouKind::ClaimedCriterion);
+        assert_eq!(items[0].summary, "Zero clippy warnings");
+        assert_eq!(items[0].at_ms, 3000);
+
+        assert_eq!(items[1].project_id, ProjectId("alpha".into()));
+        assert_eq!(items[1].project_name, "Alpha");
+        assert_eq!(items[1].kind, CrossProjectNeedsYouKind::Inbox);
+        assert_eq!(items[1].summary, "Pick a database?");
+        assert_eq!(items[1].at_ms, 2000);
+        // Ghost's state.db was never created by the read-only scan.
+        assert!(!paths.state_db("ghost").exists());
     }
 }

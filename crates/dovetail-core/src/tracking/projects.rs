@@ -252,13 +252,15 @@ pub enum Resolution {
         /// Every project and repo it looks like.
         matches: Vec<MovedMatch>,
     },
+    /// Bare `dvtl` launch: Home mode, with no project open.
+    Home,
 }
 
 impl Resolution {
     /// The folder as a candidate when it is not registered, whatever else was found.
     pub fn candidate(&self) -> Option<&Candidate> {
         match self {
-            Resolution::Registered(_) => None,
+            Resolution::Registered(_) | Resolution::Home => None,
             Resolution::Candidate(candidate)
             | Resolution::Moved { candidate, .. }
             | Resolution::AmbiguousMove { candidate, .. } => Some(candidate),
@@ -616,6 +618,7 @@ pub fn require(db: &Db, dir: &Path) -> Result<Project, ProjectError> {
         | Resolution::AmbiguousMove { candidate, .. } => {
             Err(ProjectError::NotRegistered(candidate.repo_path))
         }
+        Resolution::Home => Err(ProjectError::NotRegistered(dir.to_path_buf())),
     }
 }
 

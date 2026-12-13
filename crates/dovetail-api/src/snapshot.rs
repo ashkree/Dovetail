@@ -10,7 +10,7 @@ use crate::effort::Effort;
 use crate::inbox::InboxItem;
 use crate::journal::JournalState;
 use crate::model::ModelOption;
-use crate::project::ProjectSummary;
+use crate::project::{CrossProjectNeedsYou, ProjectSummary};
 use crate::research::ResearchSummary;
 use crate::status::{DriverUsage, Totals, UsageLimits, Warning};
 use crate::tangent::TangentSummary;
@@ -112,6 +112,13 @@ pub struct Snapshot {
     /// running count, never enforced.
     #[serde(default)]
     pub effort_limit: u32,
+    /// Unresolved inbox items and claimed criteria across all registered non-Tangents projects,
+    /// scanned read-only for Home.
+    #[serde(default)]
+    pub cross_project_needs_you: Vec<CrossProjectNeedsYou>,
+    /// Whether this session launched directly in Home mode (bare `dvtl` with no project).
+    #[serde(default)]
+    pub started_at_home: bool,
 }
 
 impl Snapshot {
