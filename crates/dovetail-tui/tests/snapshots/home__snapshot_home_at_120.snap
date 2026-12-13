@@ -2,43 +2,43 @@
 source: crates/dovetail-tui/tests/home.rs
 expression: "render(&mut app, 120, 40)"
 ---
-┌ home ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                         ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓                                         │
-│                                         ░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░                                         │
-│                                         ░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░                                         │
-│                                         ░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░                                         │
-│                                         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░                                         │
-│                                                                                                                      │
-│                                                   d o v e t a i l                                                    │
-│                                                  Sunday 1 November                                                   │
-│                                                                                                                      │
-│                                       Recent projects                                                                │
-│                                       ▸ 1  · business    open · /src/business                                        │
-│                                         2  ◇ ssgit       /src/ssgit                                                  │
-│                                         3  · notes-site  /src/notes-site                                             │
-│                                                                                                                      │
-│                                       Actions                                                                        │
-│                                         a  Add this folder as a project                                              │
-│                                         n  New research project                                                      │
-│                                         p  All projects                                                              │
-│                                         c  Chat with the coordinator                                                 │
-│                                         ?  Keys                                                                      │
-│                                         q  Quit                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│ j/k move · ⏎ open · 1-9 project · Esc back                                                                           │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                                                                                ┌ projects ────────────────────────────┐
+                                                                                │ Needs you                            │
+                                                                                │   nothing waiting                    │
+                                                                                │                                      │
+                                                                                │ Recent projects                      │
+                                                                                │   1  · business    open · /src/busi… │
+                                                                                │   2  ◇ ssgit       /src/ssgit        │
+                                                                                │   3  · notes-site  /src/notes-site   │
+                                                                                │                                      │
+                                                                                │ Actions                              │
+                                                                                │   a  Add this folder as a project    │
+                                                                                │   n  New research project            │
+                                                                                │   p  All projects                    │
+                                                                                │   c  Chat with the coordinator       │
+                      ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓                      │   ?  Keys                            │
+                      ░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░                      │   q  Quit                            │
+                      ░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░                      │                                      │
+                      ░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░                      │                                      │
+                      ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░                      │                                      │
+                                                                                │                                      │
+                                d o v e t a i l                                 │                                      │
+                               Sunday 1 November                                │                                      │
+                                                                                │                                      │
+  ┌ chat › dovetail · ⏎ send · ^k read ──────────────────────────────────────┐  │                                      │
+  │   ›                                                                      │  │                                      │
+  └──────────────────────────────────────────────────────────────────────────┘  │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │                                      │
+                                                                                │ ⏎ open · ⇥ chat · Esc back           │
+                                                                                └──────────────────────────────────────┘

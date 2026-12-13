@@ -19,6 +19,7 @@ macro_rules! cx {
 
 mod draw;
 mod focus;
+mod home;
 mod overlay;
 mod panel;
 mod projects;
@@ -46,6 +47,7 @@ use dovetail_api::{
 };
 use jiff::tz::TimeZone;
 
+use crate::buffers::home::HomeSide;
 use crate::buffers::{Buffers, Effect, InputTarget, ViewCx};
 use crate::canvas::view::CellPx;
 use crate::chrome::activity::{self, Activity};
@@ -97,6 +99,8 @@ enum ChatSite {
     Panel,
     /// Reading mode's Ask column (ADR 0018).
     Ask,
+    /// The Home greeter's chat.
+    Home,
 }
 
 /// A yes/no question waiting for `y` or `n`. Any other key cancels it.
@@ -581,6 +585,12 @@ impl App {
                     )),
                     _ => None,
                 };
+                let home_ask = match &event {
+                    Event::Project(
+                        ProjectEvent::ConfirmOpen { .. } | ProjectEvent::ConfirmCreate { .. },
+                    ) => Some(event.clone()),
+                    _ => None,
+                };
                 let moved = match &event {
                     Event::Project(ProjectEvent::Moved {
                         summary,
@@ -646,6 +656,21 @@ impl App {
                         if let Some((summary, old_link, to)) = moved {
                             self.repo_moved(summary, old_link, to);
                         }
+                        match home_ask {
+                            Some(Event::Project(ProjectEvent::ConfirmOpen {
+                                id,
+                                name,
+                                prompt,
+                            })) => {
+                                self.confirm_open_with_prompt(id, &name, prompt);
+                            }
+                            Some(Event::Project(ProjectEvent::ConfirmCreate {
+                                name,
+                                kind,
+                                path,
+                            })) => self.confirm_create_project(name, kind, path),
+                            _ => {}
+                        }
                     }
                     ApplyResult::Gap { expected, got } => {
                         tracing::warn!(expected, got, "event gap; asking for a resync");
@@ -676,6 +701,7 @@ impl App {
         if self.focus_mode && self.regions.focus().is_side() {
             self.toggle_focus_mode();
         }
+        self.settle_home();
         let shown_exists = self
             .buffers
             .conversation
@@ -687,7 +713,12 @@ impl App {
                 .agents
                 .iter()
                 .find(|a| a.kind == AgentKind::Coordinator)
-                .or_else(|| self.snap.agents.iter().find(|a| a.kind.is_session()));
+                .or_else(|| {
+                    self.snap
+                        .agents
+                        .iter()
+                        .find(|a| a.kind.is_session() && a.kind != AgentKind::Home)
+                });
             if let Some(agent) = fallback {
                 self.buffers.conversation.show(agent.id.clone());
             }
@@ -982,11 +1013,16 @@ impl App {
             if let Some((agent, text, attachments)) = sent {
                 self.outbox
                     .push(Command::Conversation(ConversationCommand::Prompt {
-                        agent,
+                        agent: agent.clone(),
                         text,
                         attachments,
                         effort: None,
                     }));
+                // The greeter is a conversation to go on with: its chat bar stays open.
+                if self.home_chat_site() {
+                    chat_view_of(&mut self.buffers, self.chat_site).begin_chat(agent);
+                    return;
+                }
             }
             if let Some((agent, dir)) = paths {
                 self.outbox
@@ -1186,27 +1222,29 @@ impl App {
     fn run_on_coordinator(&mut self, from: Option<&AgentId>, action: Action) -> bool {
         let target = from.cloned().or_else(|| self.chat_target());
         let is_coordinator = target.is_none() || target == self.coordinator();
+        // The Home greeter restarts the way an effort lead does: by agent.
         let is_effort_lead = target.as_ref().is_some_and(|id| {
             self.snapshot()
                 .agents
                 .iter()
-                .any(|a| &a.id == id && a.kind == AgentKind::EffortLead)
+                .any(|a| &a.id == id && matches!(a.kind, AgentKind::EffortLead | AgentKind::Home))
         });
         if !is_coordinator && !is_effort_lead {
-            self.note =
-                Some("`:handoff` and `:fresh` act on the coordinator or an effort lead".into());
+            self.note = Some(
+                "`:handoff` and `:fresh` act on the coordinator, an effort lead or Home".into(),
+            );
             return false;
         }
         match (action, is_effort_lead, target) {
             (Action::Handoff, true, Some(agent)) => {
                 self.outbox
                     .push(Command::Journal(JournalCommand::HandoffAgent { agent }));
-                self.note = Some("handoff: asking the effort lead for its handoff".into());
+                self.note = Some("handoff: asking the session for its handoff".into());
             }
             (Action::FreshSession, true, Some(agent)) => {
                 self.outbox
                     .push(Command::Journal(JournalCommand::FreshAgent { agent }));
-                self.note = Some("fresh: starting a new effort lead session".into());
+                self.note = Some("fresh: starting a new session".into());
             }
             (Action::Handoff, _, _) => {
                 self.outbox.push(Command::Journal(JournalCommand::Handoff));
@@ -1247,11 +1285,17 @@ impl App {
             Action::FocusUp => self.regions.focus_up(),
             Action::FocusInbox => self.focus_inbox(),
             Action::EnterCommand => self.open_command_palette(),
+            Action::EnterInsert if self.regions.buffer(RegionId::Main) == BufferKind::Home => {
+                self.home_type();
+            }
             Action::EnterInsert => {
                 if let Some(agent) = self.chat_target() {
                     self.start_chat(agent);
                 }
             }
+            Action::HomeFocusLeft => self.home_switch(Some(HomeSide::Left)),
+            Action::HomeFocusRight => self.home_switch(Some(HomeSide::Right)),
+            Action::HomeSwitchSide => self.home_switch(None),
             Action::FocusCoordinator => {
                 if let Some(id) = self.coordinator() {
                     self.open_agent_in_main(id);
@@ -1288,7 +1332,11 @@ impl App {
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(""),
             Action::StartEffortLead => self.effort_start_lead(None),
-            Action::ShowHome => self.toggle_main(BufferKind::Home),
+            Action::ShowHome if self.regions.buffer(RegionId::Main) == BufferKind::Home => {
+                self.toggle_main(BufferKind::Home);
+            }
+            // Over an open project the composer waits for `i`, so one `Esc` goes back to it.
+            Action::ShowHome => self.show_home(self.snap.project.is_none()),
             Action::OpenSliceWorktree | Action::CopySliceWorktreePath => {
                 match self.focused_slice_worktree() {
                     None => self.note = Some("no slice worktree here".into()),
@@ -1533,6 +1581,7 @@ fn chat_view_of(buffers: &mut Buffers, site: ChatSite) -> &mut crate::buffers::C
         ChatSite::Main => &mut buffers.conversation,
         ChatSite::Panel => buffers.panel.conversation_mut(),
         ChatSite::Ask => buffers.ask.conversation_mut(),
+        ChatSite::Home => buffers.home.conversation_mut(),
     }
 }
 

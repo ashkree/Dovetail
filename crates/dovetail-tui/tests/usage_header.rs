@@ -135,6 +135,7 @@ fn the_not_a_project_warning_shows_in_the_status_bar_only_while_it_applies() {
     let mut app = app_with(snap);
     // Launch outside a project opens full-screen Home; leave it to see the status bar.
     app.on_key(esc(), 0);
+    app.on_key(esc(), 1);
     let wide = header(&mut app, 200);
     assert!(
         wide.contains("⚠ not a Dovetail project yet: :project add keeps it"),

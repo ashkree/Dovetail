@@ -89,6 +89,7 @@ impl App {
             ChatSite::Main => &self.buffers.conversation,
             ChatSite::Panel => self.buffers.panel.conversation(),
             ChatSite::Ask => self.buffers.ask.conversation(),
+            ChatSite::Home => self.buffers.home.conversation(),
         }
     }
 

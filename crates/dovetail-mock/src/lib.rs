@@ -1646,9 +1646,9 @@ impl MockCore {
         self.emit(Event::Status(StatusEvent::UsageChanged(usage)));
         // Reading mode's Ask answers in its column: no finished-turn item (ADR 0018).
         if !self.running_background_children(agent)
-            && self
-                .agent(agent)
-                .is_some_and(|a| a.kind.is_session() && a.kind != AgentKind::Ask)
+            && self.agent(agent).is_some_and(|a| {
+                a.kind.is_session() && !matches!(a.kind, AgentKind::Ask | AgentKind::Home)
+            })
         {
             let old: Vec<InboxId> = self
                 .state

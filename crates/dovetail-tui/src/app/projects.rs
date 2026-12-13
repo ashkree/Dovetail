@@ -13,7 +13,6 @@ use dovetail_api::{
 use std::path::PathBuf;
 
 use crate::keymap::command::{self, ProjectDir};
-use crate::layout::region::{BufferKind, RegionId};
 
 use super::overlay::{Overlay, Purpose};
 use super::{App, Confirm, Then};
@@ -58,8 +57,7 @@ impl App {
             .iter()
             .any(|w| w.id.0 == UNREGISTERED_WARNING);
         if unregistered || self.snap.started_at_home {
-            self.regions.show(RegionId::Main, BufferKind::Home);
-            self.regions.set_focus(RegionId::Main);
+            self.show_home(true);
         }
     }
 

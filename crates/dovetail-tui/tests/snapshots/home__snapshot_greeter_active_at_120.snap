@@ -1,0 +1,44 @@
+---
+source: crates/dovetail-tui/tests/home.rs
+expression: "render(&mut app, 120, 40)"
+---
+┌ home ────────────────────────────────────────────────────────────────────────┐┌ projects ────────────────────────────┐
+│                                                                              ││ Needs you                            │
+│                                                                              ││   notes-site · permission: npm test  │
+│   ── You · 10:15 ─────────────────────────────────────────────────────────   ││                                      │
+│                                                                              ││ Recent projects                      │
+│   what is waiting on me?                                                     ││   1  · business    /src/business     │
+│                                                                              ││   2  ◇ ssgit       /src/ssgit        │
+│                                                                              ││   3  · notes-site  /src/notes-site   │
+│  ▎── home · 10:15 ────────────────────────────────────────────────────────   ││                                      │
+│                                                                              ││ Actions                              │
+│  ▎One permission in notes-site.                                              ││   n  New research project            │
+│                                                                              ││   p  All projects                    │
+│                                                                              ││   c  Chat with the coordinator       │
+│                                                                              ││   ?  Keys                            │
+│                                                                              ││   q  Quit                            │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+│                                                                              ││                                      │
+└──────────────────────────────────────────────────────────────────────────────┘│                                      │
+┌ chat › home ─────────────────────────────────────────────────────────────────┐│                                      │
+│   › i to type · ⇥ projects · ]] [[ turns                                     ││ ⏎ open · ⇥ chat · Esc back           │
+└──────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────┘

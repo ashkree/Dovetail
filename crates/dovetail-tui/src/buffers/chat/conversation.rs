@@ -157,6 +157,87 @@ impl ConversationBuffer {
         }
     }
 
+    /// How tall the chat bar is for an area `width` wide: its border and the rows the text wraps
+    /// to, at most `max`.
+    pub fn bar_height(&mut self, width: u16, max: u16) -> u16 {
+        let pad = crate::theme::CHAT_PADDING.x;
+        // Border and the pane's own padding column on each side, then the chat padding.
+        let chat_width = width.saturating_sub(4 + 2 * pad);
+        let text_width = usize::from(chat_width.saturating_sub(2));
+        let input_rows = self.chat.as_mut().map_or(1, |c| {
+            c.set_wrap_width(text_width);
+            c.visual_rows(text_width)
+        });
+        (2 + input_rows as u16).min(max)
+    }
+
+    /// Draws the chat bar pane for `name` into `area` (sized by [`bar_height`](Self::bar_height)):
+    /// the input while it is open, else a hint or the draft left behind. `typing` puts the pane
+    /// in the focus colour.
+    pub fn render_bar(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        typing: bool,
+        name: &str,
+        theme: &Theme,
+    ) {
+        let pad = crate::theme::CHAT_PADDING.x;
+        let chat_title = if self.chat.is_some() {
+            format!("chat › {name} · ⏎ send · ^k read")
+        } else {
+            format!("chat › {name}")
+        };
+        let chat_inner = pane(
+            frame,
+            area,
+            title(&chat_title, typing, theme),
+            typing,
+            theme,
+        );
+        let input_area = Rect {
+            x: chat_inner.x + pad.min(chat_inner.width / 2),
+            width: chat_inner.width.saturating_sub(2 * pad),
+            ..chat_inner
+        };
+        if let Some(chat) = &self.chat {
+            chat.render(frame, input_area, theme);
+        } else if input_area.height > 0 {
+            let hint = Rect {
+                height: 1,
+                ..input_area
+            };
+            // A draft left with Ctrl-k or Esc stays in view, so it is clear what `i` goes back to.
+            let draft = self
+                .agent
+                .as_ref()
+                .and_then(|a| self.views.get(a))
+                .map(|v| v.draft.lines().next().unwrap_or("").trim())
+                .unwrap_or("");
+            let text = if draft.is_empty() && self.kind == BufferKind::Ask {
+                "› i to ask · ]s [s cite · gd open · dd close".to_string()
+            } else if draft.is_empty() && self.kind == BufferKind::SidePanel {
+                "› i or ^j to type · ⇥ next chat · dd close · ␣? hide".to_string()
+            } else if draft.is_empty() && self.kind == BufferKind::Home {
+                "› i to type · ⇥ projects · ]] [[ turns".to_string()
+            } else if draft.is_empty() {
+                "› i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn".to_string()
+            } else {
+                format!("› {draft} · i or ^j to go on typing")
+            };
+            let text = fmt::truncate(&text, usize::from(hint.width));
+            frame.render_widget(Paragraph::new(Span::styled(text, theme.dim())), hint);
+        }
+    }
+
+    /// The conversation view of the Home greeter.
+    pub fn for_home() -> Self {
+        Self {
+            kind: BufferKind::Home,
+            ..Self::default()
+        }
+    }
+
     /// Text added to the pane title, after the agent's.
     pub fn set_heading_suffix(&mut self, suffix: Option<String>) {
         self.heading_suffix = suffix;
@@ -521,15 +602,7 @@ impl Buffer for ConversationBuffer {
         // The chat bar is a pane of its own under the conversation, like the inbox and the
         // tree: bordered, titled, and the one in the focus colour while you type (ADR 0010).
         let chatting = self.chat.is_some();
-        let pad = crate::theme::CHAT_PADDING.x;
-        // Border and the pane's own padding column on each side, then the chat padding.
-        let chat_width = area.width.saturating_sub(4 + 2 * pad);
-        let text_width = usize::from(chat_width.saturating_sub(2));
-        let input_rows = self.chat.as_mut().map_or(1, |c| {
-            c.set_wrap_width(text_width);
-            c.visual_rows(text_width)
-        });
-        let chat_height = (2 + input_rows as u16).min(area.height / 2);
+        let chat_height = self.bar_height(area.width, area.height / 2);
         let conversation_area = Rect {
             height: area.height - chat_height,
             ..area
@@ -561,52 +634,8 @@ impl Buffer for ConversationBuffer {
             ..body
         };
 
-        let typing = focused && chatting;
         let name = agent.map_or("no agent", |a| a.name.as_str());
-        let chat_title = if chatting {
-            format!("chat › {name} · ⏎ send · ^k read")
-        } else {
-            format!("chat › {name}")
-        };
-        let chat_inner = pane(
-            frame,
-            chat_area,
-            title(&chat_title, typing, theme),
-            typing,
-            theme,
-        );
-        let chat_inner = Rect {
-            x: chat_inner.x + pad.min(chat_inner.width / 2),
-            width: chat_inner.width.saturating_sub(2 * pad),
-            ..chat_inner
-        };
-        let input_area = chat_inner;
-        if let Some(chat) = &self.chat {
-            chat.render(frame, input_area, theme);
-        } else if input_area.height > 0 {
-            let hint = Rect {
-                height: 1,
-                ..input_area
-            };
-            // A draft left with Ctrl-k or Esc stays in view, so it is clear what `i` goes back to.
-            let draft = self
-                .agent
-                .as_ref()
-                .and_then(|a| self.views.get(a))
-                .map(|v| v.draft.lines().next().unwrap_or("").trim())
-                .unwrap_or("");
-            let text = if draft.is_empty() && self.kind == BufferKind::Ask {
-                "› i to ask · ]s [s cite · gd open · dd close".to_string()
-            } else if draft.is_empty() && self.kind == BufferKind::SidePanel {
-                "› i or ^j to type · ⇥ next chat · dd close · ␣? hide".to_string()
-            } else if draft.is_empty() {
-                "› i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn".to_string()
-            } else {
-                format!("› {draft} · i or ^j to go on typing")
-            };
-            let text = fmt::truncate(&text, usize::from(hint.width));
-            frame.render_widget(Paragraph::new(Span::styled(text, theme.dim())), hint);
-        }
+        self.render_bar(frame, chat_area, focused && chatting, name, theme);
 
         let Some(agent) = agent else { return };
         let column = reading_column::column(body, self.reading_width);

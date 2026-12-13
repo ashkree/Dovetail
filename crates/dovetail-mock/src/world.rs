@@ -18,7 +18,9 @@ use dovetail_api::{
     inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion},
     mcp::{McpServer, McpStatus, McpTool},
     model::{DriverKind, ModelOption, ReasoningEffort},
-    project::{ProjectId, ProjectKind, ProjectSummary},
+    project::{
+        CrossProjectNeedsYou, CrossProjectNeedsYouKind, ProjectId, ProjectKind, ProjectSummary,
+    },
     research::{Evidence, FindingId, SourceId},
     status::Totals,
     status::{UsageLimits, UsageStatus, UsageWindow},
@@ -29,6 +31,8 @@ use dovetail_api::{
 use serde_json::json;
 
 pub(crate) const COORDINATOR: &str = "coordinator";
+/// The Home greeter's id, as the real core names it.
+pub(crate) const HOME: &str = "home";
 pub(crate) const PROJECT_DIR: &str = "/home/you/src/dovetail";
 pub(crate) const WORKTREES_DIR: &str =
     "/home/you/.local/share/dovetail/projects/dovetail/worktrees";
@@ -341,6 +345,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
     coordinator.context_pct = Some(18);
     coordinator.cost_usd = 0.84;
 
+    let home = session(HOME, AgentKind::Home, AgentStatus::Idle, now_ms);
+
     let mut tree = session("tree-view", AgentKind::Slice, AgentStatus::Working, now_ms);
     tree.task = Some(TaskId(1));
     tree.worktree = Some(worktree("tree-view"));
@@ -593,7 +599,14 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         previews: Vec::new(),
         variants: Vec::new(),
         effort_limit: 4,
-        cross_project_needs_you: Vec::new(),
+        // What Home lists besides the open project: one waiting item in `notes-site`.
+        cross_project_needs_you: vec![CrossProjectNeedsYou {
+            project_id: ProjectId("notes-site".into()),
+            project_name: "notes-site".into(),
+            kind: CrossProjectNeedsYouKind::Inbox,
+            summary: "permission: run `npm test`".into(),
+            at_ms: now_ms - 12 * 60_000,
+        }],
         started_at_home: false,
         tasks,
         agents: vec![
@@ -604,6 +617,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             explore,
             side,
             tangent,
+            // The Home greeter: always there, idle until the first message in Home.
+            home,
         ],
         todos,
         inbox,

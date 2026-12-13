@@ -68,6 +68,11 @@ impl App {
     /// selected in a tree (the side column's or the efforts tree) when it has focus, the side chat
     /// shown when the side panel has focus, otherwise the coordinator.
     pub(super) fn chat_target(&self) -> Option<AgentId> {
+        if self.regions.focus() == RegionId::Main
+            && self.regions.buffer(RegionId::Main) == BufferKind::Home
+        {
+            return Some(crate::buffers::home::home_agent());
+        }
         if self.regions.focused_buffer() == BufferKind::SidePanel
             && let Some(agent) = self.buffers.panel.agent()
         {

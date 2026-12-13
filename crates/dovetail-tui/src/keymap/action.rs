@@ -285,6 +285,12 @@ pub enum Action {
     // --- home screen ---
     /// Run the home row under the cursor: open its project, or run its action.
     HomeOpen,
+    /// Home: move to the left column (the chat), typing at once when it has no transcript yet.
+    HomeFocusLeft,
+    /// Home: move to the right column (Needs you and recent projects).
+    HomeFocusRight,
+    /// Home: switch between the two columns.
+    HomeSwitchSide,
     /// Open the first recent project on the home screen (`1`; the others are `2` to `9`).
     HomeProject1,
     /// Open the second recent project on the home screen.
@@ -515,6 +521,9 @@ registry! {
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";
     CopySliceWorktreePath: Agents, "copy the slice's worktree path";
     HomeOpen: Projects, "open the project or run the action";
+    HomeFocusLeft: Projects, "home: focus the chat (left)";
+    HomeFocusRight: Projects, "home: focus Needs you and projects (right)";
+    HomeSwitchSide: Projects, "home: switch between chat and projects";
     HomeProject1: Projects, "open recent project 1";
     HomeProject2: Projects, "open recent project 2";
     HomeProject3: Projects, "open recent project 3";

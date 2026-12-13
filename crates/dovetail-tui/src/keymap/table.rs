@@ -401,6 +401,11 @@ pub const BINDINGS: &[Binding] = &[
     // actions are in `HOME_ACTIONS`.
     bind(N, HOME, "<Esc>", Action::BackToConversation),
     bind(N, HOME, "<CR>", Action::HomeOpen),
+    bind(N, HOME, "<Tab>", Action::HomeSwitchSide),
+    bind(N, HOME, "<C-h>", Action::HomeFocusLeft),
+    bind(N, HOME, "<C-l>", Action::HomeFocusRight),
+    bind(N, HOME, "h", Action::HomeFocusLeft),
+    bind(N, HOME, "l", Action::HomeFocusRight),
     bind(N, HOME, "1", Action::HomeProject1),
     bind(N, HOME, "2", Action::HomeProject2),
     bind(N, HOME, "3", Action::HomeProject3),

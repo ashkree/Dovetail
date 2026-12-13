@@ -2,27 +2,27 @@
 source: crates/dovetail-tui/tests/home.rs
 expression: "render(&mut app, 80, 24)"
 ---
-┌ home ────────────────────────────────────────────────────────────────────────┐
-│                     ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓                     │
-│                     ░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░░░░░▓▓▓▓░░░░                     │
-│                     ░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░                     │
-│                     ░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓░░                     │
-│                     ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░                     │
+
+
+
+                                  ▓░ dovetail
+
+  ┌ chat › dovetail · ⏎ send · ^k read ──────────────────────────────────────┐
+  │   ›                                                                      │
+  └──────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+┌ projects ────────────────────────────────────────────────────────────────────┐
+│ Needs you                                                                    │
+│   nothing waiting                                                            │
 │                                                                              │
-│                               d o v e t a i l                                │
-│                              Sunday 1 November                               │
+│ Recent projects                                                              │
+│   1  · business    open · /src/business                                      │
+│   2  ◇ ssgit       /src/ssgit                                                │
+│   3  · notes-site  /src/notes-site                                           │
 │                                                                              │
-│                   Recent projects                                            │
-│                   ▸ 1  · business    open · /src/business                    │
-│                     2  ◇ ssgit       /src/ssgit                              │
-│                     3  · notes-site  /src/notes-site                         │
-│                                                                              │
-│                   Actions                                                    │
-│                     a  Add this folder as a project                          │
-│                     n  New research project                                  │
-│                     p  All projects                                          │
-│                     c  Chat with the coordinator                             │
-│                     ?  Keys                                                  │
-│                     q  Quit                                                  │
-│ j/k move · ⏎ open · 1-9 project · Esc back                                   │
+│ Actions                                                                      │
+│ j/k move · ⏎ open · 1-9 project · ⇥ chat · Esc back                          │
 └──────────────────────────────────────────────────────────────────────────────┘
