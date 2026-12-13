@@ -128,6 +128,8 @@ pub(super) fn configure(
     spec.claude.allowed_tools = allowed_tools(&launch.suites);
     if matches!(launch.role, Role::SideChat | Role::Ask) {
         spec.claude.allowed_tools.extend(side_chat_allowed());
+    }
+    if matches!(launch.role, Role::SideChat | Role::Ask | Role::Home) {
         spec.claude.extra_args.extend([
             "--disallowedTools".to_string(),
             side_chat_disallowed().join(","),

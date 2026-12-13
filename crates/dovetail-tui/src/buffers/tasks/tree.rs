@@ -612,7 +612,7 @@ impl TreeBuffer {
                 a.task.is_none()
                     && a.effort_id.is_none()
                     && a.parent.is_none()
-                    && a.kind != AgentKind::Tangent
+                    && !matches!(a.kind, AgentKind::Tangent | AgentKind::Home)
             })
         {
             self.view
@@ -830,6 +830,7 @@ fn kind_word(kind: AgentKind) -> &'static str {
         AgentKind::EffortLead => "effort lead",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",
+        AgentKind::Home => "home",
     }
 }
 

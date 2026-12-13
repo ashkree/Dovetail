@@ -125,6 +125,9 @@ pub enum AgentKind {
     /// the Tangents task its id names ([`crate::tangent::tangent_task`]); [`Agent::task`] stays `None`, since
     /// that task is not the open project's. Shown in the side panel, not in the tree.
     Tangent,
+    /// The persistent Home greeter assistant (`AgentId("home")`), backed by `<data>/home/state.db`
+    /// and coexisting with any open project (task #48). Shown in Home, not in the project tree.
+    Home,
     /// Spawned by a session for self-contained work.
     Subagent {
         /// Runs in the background with no to-do items.

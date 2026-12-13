@@ -50,7 +50,7 @@ use dovetail_driver::{
 };
 use dovetail_tools::Role;
 
-use crate::engine::{COORDINATOR, Core, Input};
+use crate::engine::{COORDINATOR, Core, HOME_AGENT, Input};
 use crate::recipe::Recipe;
 use state::{Streaming, Turn};
 
@@ -271,8 +271,21 @@ impl Core {
             // A tangent is read-only like a side chat, with the same tools (ADR 0017).
             AgentKind::SideChat | AgentKind::Tangent => Role::SideChat,
             AgentKind::Ask => Role::Ask,
+            AgentKind::Home => Role::Home,
             _ => Role::Slice,
         })
+    }
+
+    /// The Claude home (profile) for agent `id`: `[home].profile` for Home, else the project's.
+    pub(crate) fn claude_home_for(
+        &self,
+        id: &AgentId,
+    ) -> Result<crate::profile::ClaudeHome, crate::profile::ProfileError> {
+        if id.0 == HOME_AGENT {
+            self.config.claude_home(self.config.home.profile.as_deref())
+        } else {
+            self.sessions.claude.clone()
+        }
     }
 
     /// The agent a session calls `name`: its session name (`--name`, see
@@ -306,14 +319,18 @@ impl Core {
             .get(id)
             .ok_or_else(|| SessionError::NoAgent(id.0.clone()))?;
         let driver = row.agent.driver;
+        let is_home = row.agent.kind == AgentKind::Home;
         let claude_config_dir = if driver == DriverKind::Claude {
-            let home = self.sessions.claude.clone()?;
+            let home = self.claude_home_for(id)?;
             home.explicit.then_some(home.dir)
         } else {
             None
         };
-        let recipe =
-            Recipe::load(&self.paths.recipe(self.tracking.project.key())).unwrap_or_default();
+        let recipe = if is_home {
+            Recipe::default()
+        } else {
+            Recipe::load(&self.paths.recipe(self.tracking.project.key())).unwrap_or_default()
+        };
         let repo = (row.agent.kind == AgentKind::Slice)
             .then(|| self.repo_of(id))
             .flatten();
@@ -326,7 +343,7 @@ impl Core {
         } else {
             cwd.clone()
         };
-        let env = if row.agent.kind == AgentKind::Slice {
+        let mut env = if row.agent.kind == AgentKind::Slice {
             let mut env: Vec<(String, String)> = recipe.env_for(&place).into_iter().collect();
             // The worktree hook applies the same repo's overrides.
             if let Some(repo) = repo {
@@ -336,17 +353,35 @@ impl Core {
         } else {
             Vec::new()
         };
-        let portable =
-            crate::portable::resolve_portable(&self.config, &recipe, &self.paths, &place);
-        let mut warnings = portable.warnings;
-        // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
-        let mcps = if matches!(role, Role::SideChat | Role::Ask) {
-            Vec::new()
+        let extra_system_prompt = if is_home {
+            self.options.launch_cwd.as_ref().map(|launch_cwd| {
+                env.push((
+                    dovetail_tools::env::LAUNCH_CWD.into(),
+                    launch_cwd.to_string_lossy().into_owned(),
+                ));
+                format!(
+                    "Launch working directory ($PWD): {}\n",
+                    launch_cwd.display()
+                )
+            })
         } else {
-            portable.mcps
+            None
+        };
+        let (mcps, skills, mut warnings) = if is_home {
+            (Vec::new(), Vec::new(), Vec::new())
+        } else {
+            let portable =
+                crate::portable::resolve_portable(&self.config, &recipe, &self.paths, &place);
+            // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
+            let mcps = if matches!(role, Role::SideChat | Role::Ask) {
+                Vec::new()
+            } else {
+                portable.mcps
+            };
+            (mcps, portable.skills, portable.warnings)
         };
         // A session in the coordinator's folder sees every repo not equal to or inside it (ADR 0031).
-        let add_dirs = if cwd == self.tracking.project.coordinator_folder(&self.paths) {
+        let add_dirs = if !is_home && cwd == self.tracking.project.coordinator_folder(&self.paths) {
             self.tracking.project.attached(&self.paths)
         } else {
             Vec::new()
@@ -376,7 +411,8 @@ impl Core {
             env,
             claude_config_dir,
             mcps,
-            skills: portable.skills,
+            skills,
+            extra_system_prompt,
         };
         let (mut spec, launch_warnings) =
             launch::spec(&self.paths, &launch, driver).map_err(SessionError::LaunchFiles)?;
@@ -492,7 +528,7 @@ impl Core {
         cwd: &std::path::Path,
     ) -> Result<(crate::storage::AgentRow, String, bool), SessionError> {
         if driver == DriverKind::Claude {
-            let home = self.sessions.claude.clone()?;
+            let home = self.claude_home_for(id)?;
             // Only sessions in the coordinator's folder moved (ADR 0021); a slice's never does,
             // and is never started fresh on a guess about its path.
             let coordinator_folder = cwd == self.tracking.project.coordinator_folder(&self.paths);
@@ -715,6 +751,13 @@ impl Core {
                 }
                 // Resume where it ran: its worktree, or the shared folder (ADR 0005).
                 let cwd = self.session_cwd(&row.agent);
+                self.launch(id, cwd, None)
+            }
+            AgentKind::Home => {
+                let cwd = self.paths.home_dir();
+                if let Err(e) = std::fs::create_dir_all(&cwd) {
+                    tracing::warn!("creating {}: {e}", cwd.display());
+                }
                 self.launch(id, cwd, None)
             }
             // Only a question starts it, in its task's research folder (`ask`).
@@ -1002,7 +1045,7 @@ impl Core {
         // let the classifier approve other commands.
         if matches!(
             target_row.agent.kind,
-            AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent
+            AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent | AgentKind::Home
         ) {
             self.fail(format!(
                 "{} is read-only, so its mode does not change",

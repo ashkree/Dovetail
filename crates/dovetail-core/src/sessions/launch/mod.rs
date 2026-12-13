@@ -132,6 +132,8 @@ pub struct Launch {
     pub mcps: Vec<NamedMcpServer>,
     /// Portable skills resolved for this session (task #41).
     pub skills: Vec<ResolvedSkill>,
+    /// Optional dynamic context appended after the role prompt file (e.g. Home's launch `$PWD`).
+    pub extra_system_prompt: Option<String>,
 }
 
 /// Writes the launch files for `driver` and returns the spec along with any driver-specific
@@ -151,14 +153,33 @@ pub fn spec(
     spec.name = Some(launch.name.clone());
     spec.model = launch.model.clone();
     spec.effort = launch.effort;
-    // A side chat reads and searches; it never edits. In `dontAsk` mode anything not allowed is
-    // denied without asking (decided 2026-11-11).
-    spec.permission_mode = if matches!(launch.role, Role::SideChat | Role::Ask) {
+    // A side chat, Ask, or Home reads and inspects; it never edits. In `dontAsk` mode anything
+    // not allowed is denied without asking (decided 2026-11-11).
+    spec.permission_mode = if matches!(launch.role, Role::SideChat | Role::Ask | Role::Home) {
         CliMode::DontAsk
     } else {
         launch.mode
     };
-    spec.append_system_prompt_file = role_prompt.exists().then_some(role_prompt);
+    spec.append_system_prompt_file = match &launch.extra_system_prompt {
+        Some(extra) if !extra.trim().is_empty() => {
+            let mut combined = if role_prompt.exists() {
+                std::fs::read_to_string(&role_prompt)?
+            } else {
+                String::new()
+            };
+            if !combined.is_empty() && !combined.ends_with('\n') {
+                combined.push('\n');
+            }
+            if !combined.is_empty() {
+                combined.push('\n');
+            }
+            combined.push_str(extra);
+            let combined_path = dir.join("system-prompt.md");
+            std::fs::write(&combined_path, combined)?;
+            Some(combined_path)
+        }
+        _ => role_prompt.exists().then_some(role_prompt),
+    };
     spec.add_dirs = launch.add_dirs.clone();
     if std::env::var(RECORD_ENV).is_ok_and(|v| v == "1") {
         spec.log_path = Some(dir.join(format!("stream-{}.ndjson", crate::storage::now_ms())));
@@ -416,6 +437,19 @@ mod tests {
         ]
         .concat();
         assert_eq!(names(Role::Coordinator), coordinator);
+        let home: Vec<&str> = [
+            &core[..],
+            &[
+                "home_list_projects",
+                "home_project_summary",
+                "home_open_project",
+                "home_create_project",
+            ],
+            &core_old,
+            &messaging,
+        ]
+        .concat();
+        assert_eq!(names(Role::Home), home);
     }
 
     #[test]
@@ -453,6 +487,7 @@ mod tests {
             claude_config_dir: Some(dir.path().join("claude-profile")),
             mcps: Vec::new(),
             skills: Vec::new(),
+            extra_system_prompt: None,
         };
 
         let (s, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
@@ -521,6 +556,7 @@ mod tests {
             claude_config_dir: None,
             mcps: Vec::new(),
             skills: Vec::new(),
+            extra_system_prompt: None,
         }
     }
 

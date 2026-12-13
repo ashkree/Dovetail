@@ -16,6 +16,8 @@ pub enum Role {
     SideChat,
     /// Reading mode's Ask (ADR 0018): no suites; it reads the research files.
     Ask,
+    /// The persistent Home greeter assistant: Core and Home suites only (task #48).
+    Home,
 }
 
 impl Role {
@@ -27,6 +29,7 @@ impl Role {
             Role::Slice => "slice",
             Role::SideChat => "side-chat",
             Role::Ask => "ask",
+            Role::Home => "home",
         }
     }
 
@@ -37,6 +40,7 @@ impl Role {
             "effort-lead" => Role::EffortLead,
             "side-chat" => Role::SideChat,
             "ask" => Role::Ask,
+            "home" => Role::Home,
             _ => Role::Slice,
         }
     }
@@ -44,7 +48,16 @@ impl Role {
     /// The suites the role gets unless `config.toml` says otherwise (ADR 0016).
     pub fn default_suites(self) -> &'static [Suite] {
         match self {
-            Role::Coordinator => Suite::ALL,
+            Role::Coordinator => &[
+                Suite::Core,
+                Suite::Tasks,
+                Suite::Efforts,
+                Suite::Project,
+                Suite::Coordination,
+                Suite::Research,
+                Suite::Canvas,
+                Suite::Design,
+            ],
             Role::EffortLead => &[
                 Suite::Core,
                 Suite::Tasks,
@@ -57,6 +70,7 @@ impl Role {
             Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Design],
             Role::SideChat => &[Suite::Core],
             Role::Ask => &[],
+            Role::Home => &[Suite::Core, Suite::Home],
         }
     }
 }
@@ -83,6 +97,8 @@ pub enum Suite {
     Canvas,
     /// What a slice's previewed page can switch: `design_declare_variants` (ADR 0026).
     Design,
+    /// Read-only project inspection and confirmed open/create actions for the Home greeter (task #48).
+    Home,
 }
 
 impl Suite {
@@ -96,6 +112,7 @@ impl Suite {
         Suite::Research,
         Suite::Canvas,
         Suite::Design,
+        Suite::Home,
     ];
 
     /// The name in `config.toml` and [`crate::env::SUITES`], also the tools' prefix.
@@ -109,6 +126,7 @@ impl Suite {
             Suite::Research => "research",
             Suite::Canvas => "canvas",
             Suite::Design => "design",
+            Suite::Home => "home",
         }
     }
 
@@ -296,6 +314,26 @@ pub const TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "design_declare_variants",
         suite: Suite::Design,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "home_list_projects",
+        suite: Suite::Home,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "home_project_summary",
+        suite: Suite::Home,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "home_open_project",
+        suite: Suite::Home,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "home_create_project",
+        suite: Suite::Home,
         old_name: None,
     },
 ];

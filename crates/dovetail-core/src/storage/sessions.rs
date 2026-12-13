@@ -66,6 +66,7 @@ fn kind_to_text(kind: AgentKind) -> &'static str {
         AgentKind::SideChat => "side_chat",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",
+        AgentKind::Home => "home",
         AgentKind::Subagent { background: false } => "subagent",
         AgentKind::Subagent { background: true } => "background_subagent",
     }
@@ -79,6 +80,7 @@ fn kind_from_text(text: &str) -> Result<AgentKind, DbError> {
         "side_chat" => AgentKind::SideChat,
         "ask" => AgentKind::Ask,
         "tangent" => AgentKind::Tangent,
+        "home" => AgentKind::Home,
         "subagent" => AgentKind::Subagent { background: false },
         "background_subagent" => AgentKind::Subagent { background: true },
         other => return Err(DbError::Corrupt(format!("agent kind {other:?}"))),

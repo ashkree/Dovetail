@@ -317,6 +317,12 @@ impl Core {
         if let Some(choice) = &row.model_choice {
             return (Some(choice.model.clone()), choice.effort);
         }
+        if row.agent.kind == AgentKind::Home {
+            return (
+                self.config.home_model().map(str::to_owned),
+                self.config.home.effort,
+            );
+        }
         if row.agent.driver != DriverKind::Claude {
             return (None, None);
         }

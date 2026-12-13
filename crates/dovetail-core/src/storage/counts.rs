@@ -175,3 +175,138 @@ pub(super) fn scan_needs_you(
 
     items
 }
+
+/// Read-only per-project counts for `home_list_projects`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct HomeProjectListCounts {
+    /// Non-archived open tasks (`todo`, `in_progress`, `review`).
+    pub(crate) open_tasks: u32,
+    /// Unresolved inbox items (excluding `finished_turn`) plus claimed criteria.
+    pub(crate) needs_you: u32,
+}
+
+/// One open effort read from another project's `state.db` for `home_project_summary`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HomeEffortSummary {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) question_or_goal: String,
+    pub(crate) where_was_i: dovetail_api::tracking::effort::WhereWasI,
+}
+
+/// One `Now` or `Next` task read from another project's `state.db` for `home_project_summary`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HomeTaskSummary {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+    pub(crate) bucket: String,
+    pub(crate) status: String,
+    pub(crate) p_level: Option<i64>,
+}
+
+/// Read-only summary of one project's `state.db` for `home_project_summary`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct HomeProjectSummary {
+    pub(crate) efforts: Vec<HomeEffortSummary>,
+    pub(crate) tasks: Vec<HomeTaskSummary>,
+    pub(crate) needs_you: Vec<CrossProjectNeedsYou>,
+}
+
+/// Reads open task and Needs you counts from `path` read-only. Missing, unreadable, or
+/// older-schema databases degrade gracefully to zero without mutating them.
+pub(super) fn read_home_list_counts(path: &Path) -> HomeProjectListCounts {
+    let conn = match open_ro(path) {
+        Ok(Some(conn)) => conn,
+        Ok(None) => return HomeProjectListCounts::default(),
+        Err(e) => {
+            tracing::warn!(path = %path.display(), "skipping unreadable state.db: {e}");
+            return HomeProjectListCounts::default();
+        }
+    };
+    let open_tasks = conn
+        .query_row(
+            "SELECT COUNT(*) FROM tasks WHERE status IN ('todo', 'in_progress', 'review')",
+            [],
+            |r| r.get::<_, u32>(0),
+        )
+        .unwrap_or(0);
+    let inbox = conn
+        .query_row(
+            "SELECT COUNT(*) FROM inbox_items WHERE resolved_ms IS NULL AND kind != 'finished_turn'",
+            [],
+            |r| r.get::<_, u32>(0),
+        )
+        .unwrap_or(0);
+    let claimed = conn
+        .query_row(
+            "SELECT COUNT(*) FROM criteria WHERE state = 'claimed'",
+            [],
+            |r| r.get::<_, u32>(0),
+        )
+        .unwrap_or(0);
+    HomeProjectListCounts {
+        open_tasks,
+        needs_you: inbox.saturating_add(claimed),
+    }
+}
+
+/// Reads open efforts, `Now`/`Next` open tasks, and unresolved Needs you items from `path`
+/// read-only (WAL-safe, never migrates or writes).
+pub(super) fn read_home_project_summary(
+    path: &Path,
+    project_id: &str,
+    project_name: &str,
+) -> Result<HomeProjectSummary, DbError> {
+    let Some(conn) = open_ro(path)? else {
+        return Ok(HomeProjectSummary::default());
+    };
+    let mut summary = HomeProjectSummary::default();
+
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT id, name, kind, question_or_goal, where_was_i FROM efforts \
+         WHERE status = 'open' AND id != ?1 ORDER BY id",
+    ) && let Ok(rows) = stmt.query_map([UNSORTED_EFFORT.0], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
+        ))
+    }) {
+        for row in rows.flatten() {
+            let (id, name, kind, question_or_goal, where_json) = row;
+            let where_was_i = serde_json::from_str(&where_json).unwrap_or_default();
+            summary.efforts.push(HomeEffortSummary {
+                id,
+                name,
+                kind,
+                question_or_goal,
+                where_was_i,
+            });
+        }
+    }
+
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT id, title, bucket, status, p_level FROM tasks \
+         WHERE status IN ('todo', 'in_progress', 'review') AND bucket IN ('now', 'next') \
+         ORDER BY CASE bucket WHEN 'now' THEN 0 ELSE 1 END, sort_order, id",
+    ) && let Ok(rows) = stmt.query_map([], |r| {
+        Ok(HomeTaskSummary {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            bucket: r.get(2)?,
+            status: r.get(3)?,
+            p_level: r.get(4)?,
+        })
+    }) {
+        summary.tasks.extend(rows.flatten());
+    }
+
+    summary.needs_you = scan_needs_you(path, project_id, project_name);
+    summary
+        .needs_you
+        .sort_by_key(|item| std::cmp::Reverse(item.at_ms));
+    Ok(summary)
+}

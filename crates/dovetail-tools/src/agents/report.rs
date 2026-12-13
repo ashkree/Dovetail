@@ -34,8 +34,15 @@ impl ReportTool {
             ReportTool::ReportStatus(r) => text("status", &r.status),
             ReportTool::LogDecision(d) => {
                 match (role, d.task) {
-                    // Coordinators, effort leads, and side chats have no task to default to.
-                    (Role::Coordinator | Role::EffortLead | Role::SideChat | Role::Ask, None) => {
+                    // Coordinators, effort leads, side chats, and Home have no task to default to.
+                    (
+                        Role::Coordinator
+                        | Role::EffortLead
+                        | Role::SideChat
+                        | Role::Ask
+                        | Role::Home,
+                        None,
+                    ) => {
                         return Err(ToolError::DecisionNeedsTask);
                     }
                     (_, Some(task)) => task_id("task", task)?,

@@ -93,7 +93,6 @@ pub(crate) struct AgentState {
     /// Tangents' database (ADR 0017, `tangents`), or why tangents are off.
     pub(crate) tangents: Result<Db, tangents::TangentError>,
     /// Home's persistent database (`<data>/home/state.db`, task #47), if it could be opened.
-    #[allow(dead_code)] // Used by Stage 2's lazy-start Home session.
     pub(crate) home: Option<Db>,
     /// The models sessions last listed (`list_models` / ACP config options), per driver.
     pub(crate) model_catalog: BTreeMap<DriverKind, Vec<dovetail_driver::ModelInfo>>,
@@ -203,7 +202,7 @@ impl Core {
                         .and_then(|t| t.entries.first().map(|e| e.id))
                 });
                 match self
-                    .db
+                    .agent_db(&agent)
                     .load_entries(agent.clone(), before, CONVERSATION_TAIL)
                     .await
                 {
@@ -401,9 +400,20 @@ impl Core {
         });
     }
 
+    /// The database that stores `agent`'s row and conversation history: `<data>/home/state.db`
+    /// for `AgentId("home")` (when open), and the project's `state.db` for every other agent.
+    pub(crate) fn agent_db(&self, agent: &AgentId) -> &Db {
+        if agent.0 == crate::engine::HOME_AGENT
+            && let Some(home) = &self.agents.home
+        {
+            return home;
+        }
+        &self.db
+    }
+
     /// Deletes the saved images an archived agent's messages named.
     pub(crate) fn remove_attachments_of(&self, agent: &AgentId) {
-        let pending = self.db.agent_attachments(agent.clone());
+        let pending = self.agent_db(agent).agent_attachments(agent.clone());
         let dir = self.paths.attachments();
         tokio::spawn(async move {
             match pending.await {
@@ -606,7 +616,8 @@ impl Core {
         if !(kind == EntryKind::Assistant && entry.text.is_empty()) {
             self.persist(
                 "a conversation entry",
-                self.db.upsert_entry(agent.clone(), entry.clone()),
+                self.agent_db(agent)
+                    .upsert_entry(agent.clone(), entry.clone()),
             );
         }
         self.emit(Event::Conversation(ConversationEvent::Appended {
@@ -632,7 +643,8 @@ impl Core {
         self.agents.deltas.remove(&(agent.clone(), id));
         self.persist(
             "a conversation entry",
-            self.db.upsert_entry(agent.clone(), entry.clone()),
+            self.agent_db(agent)
+                .upsert_entry(agent.clone(), entry.clone()),
         );
         self.emit(Event::Conversation(ConversationEvent::Appended {
             agent: agent.clone(),
@@ -651,7 +663,7 @@ impl Core {
         let Some(row) = self.agents.rows.get(id).cloned() else {
             return;
         };
-        self.persist("an agent", self.db.upsert_agent(row.clone()));
+        self.persist("an agent", self.agent_db(id).upsert_agent(row.clone()));
         self.emit(Event::Agent(AgentEvent::Upserted(row.agent)));
     }
 

@@ -526,6 +526,49 @@ fn tool_defs() -> Vec<ToolDef> {
                 }, "required": ["task", "what"]})
             },
         },
+        ToolDef {
+            name: "home_list_projects",
+            description: "List every registered project (excluding Tangents) with its id, name, \
+                kind (`code` or `research`), repo/working paths, last opened time, open task \
+                count, and Needs you count.",
+            schema: || json!({"type": "object", "properties": {}}),
+        },
+        ToolDef {
+            name: "home_project_summary",
+            description: "Read a registered project's `state.db` read-only and return its open \
+                efforts, Now/Next tasks, and unresolved Needs you items (inbox items and claimed \
+                criteria).",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "project": {"type": "string", "description": "Registered project id (or display name)."}
+                }, "required": ["project"]})
+            },
+        },
+        ToolDef {
+            name: "home_open_project",
+            description: "Open a registered project by id. When `prompt` is omitted, Dovetail \
+                switches to that project immediately. When `prompt` is provided, Dovetail asks \
+                the user to confirm (y/n) before switching and forwarding the prompt to the \
+                project's coordinator.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "id": {"type": "string", "description": "Registered project id."},
+                    "prompt": {"type": "string", "description": "Optional initial prompt to forward to the project's coordinator after user confirmation."}
+                }, "required": ["id"]})
+            },
+        },
+        ToolDef {
+            name: "home_create_project",
+            description: "Propose creating a new Dovetail project. Never mutates the registry \
+                directly: always asks the user to confirm (y/n) before creating and opening it.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "name": {"type": "string", "description": "Display name for the new project."},
+                    "kind": {"type": "string", "enum": ["code", "research"], "description": "Whether this is a code or research project."},
+                    "path": {"type": "string", "description": "Optional repository or working directory path."}
+                }, "required": ["name", "kind"]})
+            },
+        },
     ]
 }
 
@@ -581,7 +624,24 @@ mod tests {
                 || n.starts_with("efforts_"))
         );
         let coordinator = names(Role::Coordinator.default_suites());
-        assert_eq!(coordinator.len(), TOOLS.len() + 11, "{coordinator:?}");
+        assert_eq!(coordinator.len(), TOOLS.len() - 4 + 11, "{coordinator:?}");
+        assert!(!coordinator.iter().any(|n| n.starts_with("home_")));
+        let home = names(Role::Home.default_suites());
+        assert_eq!(
+            home,
+            [
+                "core_ask_user",
+                "core_report_status",
+                "core_log_decision",
+                "home_list_projects",
+                "home_project_summary",
+                "home_open_project",
+                "home_create_project",
+                "ask_user",
+                "report_status",
+                "log_decision",
+            ]
+        );
         let alias = tools_list(&[Suite::Project])
             .into_iter()
             .find(|t| t["name"] == "start_slice")
