@@ -517,3 +517,136 @@ fn tasks_and_canvas_tools_parse_effort_criterion_and_card_ops() {
         Err(ToolError::NotABlockId("block"))
     );
 }
+
+#[test]
+fn home_role_and_suite_gate_home_tools_and_roundtrip() {
+    use dovetail_api::tracking::project::ProjectKind;
+    use dovetail_tools::Suite;
+    use dovetail_tools::home::{
+        CreateProject, HomeTool, ListProjects, OpenProject, ProjectSummary,
+    };
+
+    assert_eq!(Role::Home.as_str(), "home");
+    assert_eq!(Role::from_env_value("home"), Role::Home);
+    assert_eq!(Suite::Home.as_str(), "home");
+    assert_eq!(Suite::from_name("home"), Some(Suite::Home));
+    assert_eq!(Role::Home.default_suites(), &[Suite::Core, Suite::Home]);
+
+    // Home gets core + home tools only.
+    let home_suites = Role::Home.default_suites();
+    for allowed in [
+        "core_ask_user",
+        "core_report_status",
+        "core_log_decision",
+        "home_list_projects",
+        "home_project_summary",
+        "home_open_project",
+        "home_create_project",
+    ] {
+        assert!(Tool::allowed(allowed, home_suites), "{allowed}");
+    }
+    for denied in [
+        "tasks_create",
+        "tasks_list",
+        "efforts_list",
+        "project_start_slice",
+        "project_add",
+        "coordination_report",
+        "research_start_round",
+        "canvas_add_block",
+        "design_declare_variants",
+    ] {
+        assert!(!Tool::allowed(denied, home_suites), "{denied}");
+    }
+
+    // Non-home roles never get home_* tools.
+    for role in [
+        Role::Coordinator,
+        Role::EffortLead,
+        Role::Slice,
+        Role::SideChat,
+        Role::Ask,
+    ] {
+        for tool in [
+            "home_list_projects",
+            "home_project_summary",
+            "home_open_project",
+            "home_create_project",
+        ] {
+            assert!(
+                !Tool::allowed(tool, role.default_suites()),
+                "{role:?} should not get {tool}"
+            );
+        }
+    }
+
+    // Parse, validate, and wire-roundtrip all 4 tools.
+    let list = Tool::parse("home_list_projects", json!({})).unwrap();
+    assert_eq!(list, Tool::Home(HomeTool::ListProjects(ListProjects {})));
+    assert_eq!(list.validate(Role::Home), Ok(()));
+    roundtrip(&list);
+
+    let summary = Tool::parse("home_project_summary", json!({"project": "alpha"})).unwrap();
+    assert_eq!(
+        summary,
+        Tool::Home(HomeTool::ProjectSummary(ProjectSummary {
+            project: "alpha".into(),
+        }))
+    );
+    assert_eq!(summary.validate(Role::Home), Ok(()));
+    roundtrip(&summary);
+
+    let open = Tool::parse(
+        "home_open_project",
+        json!({"id": "alpha", "prompt": "check CI"}),
+    )
+    .unwrap();
+    assert_eq!(
+        open,
+        Tool::Home(HomeTool::OpenProject(OpenProject {
+            id: "alpha".into(),
+            prompt: Some("check CI".into()),
+        }))
+    );
+    assert_eq!(open.validate(Role::Home), Ok(()));
+    roundtrip(&open);
+
+    let create = Tool::parse(
+        "home_create_project",
+        json!({"name": "New App", "kind": "code", "path": "/tmp/new-app"}),
+    )
+    .unwrap();
+    assert_eq!(
+        create,
+        Tool::Home(HomeTool::CreateProject(CreateProject {
+            name: "New App".into(),
+            kind: ProjectKind::Code,
+            path: Some("/tmp/new-app".into()),
+        }))
+    );
+    assert_eq!(create.validate(Role::Home), Ok(()));
+    roundtrip(&create);
+
+    // Validation rejects empty required fields.
+    assert_eq!(
+        Tool::parse("home_project_summary", json!({"project": "  "}))
+            .unwrap()
+            .validate(Role::Home),
+        Err(ToolError::Empty("project"))
+    );
+    assert_eq!(
+        Tool::parse("home_open_project", json!({"id": ""}))
+            .unwrap()
+            .validate(Role::Home),
+        Err(ToolError::Empty("id"))
+    );
+    assert_eq!(
+        Tool::parse(
+            "home_create_project",
+            json!({"name": " ", "kind": "research"})
+        )
+        .unwrap()
+        .validate(Role::Home),
+        Err(ToolError::Empty("name"))
+    );
+}

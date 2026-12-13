@@ -13,7 +13,7 @@ pub mod visual;
 // Short paths: every feature module is also reachable at the crate root, so callers write
 // `dovetail_tools::task::ListTasks` as well as `dovetail_tools::tracking::task::ListTasks`.
 pub use agents::report;
-pub use tracking::{coordination, effort, project, task};
+pub use tracking::{coordination, effort, home, project, task};
 pub use visual::{canvas, design};
 
 pub use catalog::{
@@ -28,6 +28,7 @@ use canvas::CanvasTool;
 use coordination::CoordinationTool;
 use design::DesignTool;
 use effort::EffortTool;
+use home::HomeTool;
 use project::ProjectTool;
 use report::ReportTool;
 use research::ResearchTool;
@@ -57,6 +58,8 @@ pub enum Tool {
     Canvas(CanvasTool),
     /// Tools in the `design` suite.
     Design(DesignTool),
+    /// Tools in the `home` suite.
+    Home(HomeTool),
 }
 
 impl Tool {
@@ -71,6 +74,7 @@ impl Tool {
             Tool::Research(t) => t.name(),
             Tool::Canvas(t) => t.name(),
             Tool::Design(t) => t.name(),
+            Tool::Home(t) => t.name(),
         }
     }
 
@@ -140,6 +144,10 @@ impl Tool {
             "design_declare_variants" => {
                 Tool::Design(DesignTool::DeclareVariants(args(name, arguments)?))
             }
+            "home_list_projects" => Tool::Home(HomeTool::ListProjects(args(name, arguments)?)),
+            "home_project_summary" => Tool::Home(HomeTool::ProjectSummary(args(name, arguments)?)),
+            "home_open_project" => Tool::Home(HomeTool::OpenProject(args(name, arguments)?)),
+            "home_create_project" => Tool::Home(HomeTool::CreateProject(args(name, arguments)?)),
             other => return Err(ToolError::Unknown(other.to_owned())),
         };
         Ok(tool)
@@ -162,6 +170,7 @@ impl Tool {
             Tool::Research(t) => t.validate(role),
             Tool::Canvas(t) => t.validate(role),
             Tool::Design(t) => t.validate(role),
+            Tool::Home(t) => t.validate(role),
         }
     }
 }

@@ -49,6 +49,8 @@ use crate::tracking::{Detected, projects::Resolution, registration::ProjectState
 
 /// The coordinator's agent id: one per project.
 pub const COORDINATOR: &str = "coordinator";
+/// The persistent Home greeter's agent id: one across the app, backed by `<data>/home/state.db`.
+pub const HOME_AGENT: &str = "home";
 
 /// Errors starting the core.
 #[derive(Debug, thiserror::Error)]
@@ -607,8 +609,18 @@ impl Core {
         self.reconcile(restored).await;
         self.resume_upgrade();
         self.start_queued().await;
+        if self.tracking.project.registered().is_some()
+            && let Some(prompt) = self.options.initial_prompt.take()
+            && !prompt.trim().is_empty()
+        {
+            let coordinator = AgentId(COORDINATOR.into());
+            self.prompt(&coordinator, prompt, Vec::new(), None).await;
+        }
         loop {
             if self.quitting.is_some() && self.sessions.live.is_empty() {
+                // Let any in-flight socket responses (e.g. `home_open_project` triggering quit)
+                // flush before tearing down the runtime.
+                tokio::task::yield_now().await;
                 break;
             }
             let flush_at = self.agents.flush_at;
@@ -831,11 +843,83 @@ impl Core {
             self.db.upsert_agent(row.clone()).await?;
             self.agents.rows.insert(coordinator, row);
         }
+        // Load the persistent Home greeter agent from `<data>/home/state.db` (task #48).
+        // It coexists with any open project and is never auto-started at launch.
+        self.load_home_agent().await;
         // The native lists as they are on disk now, with their owners.
         self.load_todos().await?;
         self.load_research().await?;
         self.load_efforts().await?;
         Ok(restored)
+    }
+
+    /// Loads or initializes `AgentId("home")` from `<data>/home/state.db` (or in memory when
+    /// `home/state.db` could not be opened). Never spawns a driver process.
+    async fn load_home_agent(&mut self) {
+        let home_id = AgentId(HOME_AGENT.into());
+        let configured_driver = self
+            .config
+            .home
+            .driver
+            .unwrap_or(dovetail_api::agents::model::DriverKind::Claude);
+        if let Some(home_db) = self.agents.home.clone() {
+            match home_db.max_ids().await {
+                Ok(ids) => {
+                    self.agents.next_entry = self.agents.next_entry.max(ids.entry + 1);
+                }
+                Err(e) => tracing::warn!("reading home db ids: {e}"),
+            }
+            match home_db.load_agents().await {
+                Ok(rows) => {
+                    if let Some(mut row) = rows.into_iter().find(|r| r.agent.id == home_id) {
+                        if matches!(
+                            row.agent.status,
+                            AgentStatus::Working | AgentStatus::NeedsYou | AgentStatus::SettingUp
+                        ) {
+                            row.agent.status = AgentStatus::Idle;
+                        }
+                        if row.transcript_path.is_none() {
+                            row.agent.driver = configured_driver;
+                        }
+                        match home_db
+                            .load_entries(home_id.clone(), None, CONVERSATION_TAIL)
+                            .await
+                        {
+                            Ok((entries, has_more)) => {
+                                self.agents.tails.insert(
+                                    home_id.clone(),
+                                    ConversationTail { entries, has_more },
+                                );
+                            }
+                            Err(e) => tracing::warn!("loading home conversation: {e}"),
+                        }
+                        self.agents.rows.insert(home_id, row);
+                        return;
+                    }
+                }
+                Err(e) => tracing::warn!("loading home agent: {e}"),
+            }
+        }
+        let mut agent = new_agent(home_id.clone(), HOME_AGENT.into(), AgentKind::Home, None);
+        agent.driver = configured_driver;
+        let row = AgentRow {
+            agent,
+            session_id: Some(uuid::Uuid::new_v4().to_string()),
+            transcript_path: None,
+            task_list_id: Some("dovetail-home".into()),
+            created_ms: now_ms(),
+            tool_use_id: None,
+            claude_home: None,
+            takeover: None,
+            model_choice: None,
+            repo: None,
+        };
+        if let Some(home_db) = &self.agents.home
+            && let Err(e) = home_db.upsert_agent(row.clone()).await
+        {
+            tracing::warn!("saving initial home agent: {e}");
+        }
+        self.agents.rows.insert(home_id, row);
     }
 
     /// Status-bar warnings known at start.

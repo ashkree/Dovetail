@@ -161,6 +161,7 @@ impl Core {
                 self.handle_task_tool(&agent, tool, reply).await;
                 return;
             }
+            Tool::Home(tool) => self.handle_home_tool(tool).await,
         };
         let _ = reply.send(answer);
     }

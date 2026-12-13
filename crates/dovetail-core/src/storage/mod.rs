@@ -14,6 +14,7 @@ mod counts;
 mod merge;
 mod registry;
 
+pub(crate) use counts::{HomeProjectListCounts, HomeProjectSummary};
 pub use merge::{Excluded, MergeError, MergeOptions, MergeReport, TableCount, merge_state};
 pub use registry::NewRepo;
 pub(crate) use registry::repo_clash;
@@ -424,6 +425,21 @@ impl Db {
             });
             Ok(items)
         })
+    }
+
+    /// Counts for `home_list_projects`, read from `path` without migrating or writing it.
+    pub(crate) fn home_list_counts(&self, path: PathBuf) -> Pending<HomeProjectListCounts> {
+        self.run(move |_, _| Ok(counts::read_home_list_counts(&path)))
+    }
+
+    /// Read-only summary of one project's `state.db` for `home_project_summary`.
+    pub(crate) fn home_project_summary(
+        &self,
+        path: PathBuf,
+        project_id: String,
+        project_name: String,
+    ) -> Pending<HomeProjectSummary> {
+        self.run(move |_, _| counts::read_home_project_summary(&path, &project_id, &project_name))
     }
 
     /// Registers a research project named `name` under id `slug` (numbered when taken). `None`

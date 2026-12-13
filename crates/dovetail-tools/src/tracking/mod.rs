@@ -2,5 +2,6 @@
 
 pub mod coordination;
 pub mod effort;
+pub mod home;
 pub mod project;
 pub mod task;

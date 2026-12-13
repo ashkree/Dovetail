@@ -4,6 +4,7 @@ pub mod add_repo;
 pub(crate) mod db;
 pub(crate) mod efforts;
 pub mod home;
+pub(crate) mod home_tools;
 pub mod merge_project;
 pub(crate) mod project_admin;
 pub mod project_ops;

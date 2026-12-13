@@ -120,9 +120,9 @@ impl RoleSuites {
             Role::Coordinator => &self.coordinator,
             Role::EffortLead => &self.effort_lead,
             Role::Slice => &self.slice,
-            // Side chats and Ask read and change nothing in Dovetail (ADR 0011, 0018): whatever
-            // `[suites]` says, they keep their defaults (decided 2026-11-11).
-            Role::SideChat | Role::Ask => role.default_suites(),
+            // Side chats, Ask and Home keep their defaults whatever `[suites]` says
+            // (ADR 0011, 0018, task #48).
+            Role::SideChat | Role::Ask | Role::Home => role.default_suites(),
         }
     }
 
@@ -272,17 +272,25 @@ mod tests {
     #[test]
     fn suites_default_per_role_and_parse_per_key() {
         let defaults = Config::parse("").unwrap().suites;
-        assert_eq!(defaults.for_role(Role::Coordinator), Suite::ALL);
+        assert_eq!(
+            defaults.for_role(Role::Coordinator),
+            Role::Coordinator.default_suites()
+        );
+        assert!(!defaults.for_role(Role::Coordinator).contains(&Suite::Home));
         assert_eq!(
             defaults.for_role(Role::Slice),
             [Suite::Core, Suite::Coordination, Suite::Design]
         );
         assert_eq!(defaults.for_role(Role::SideChat), [Suite::Core]);
+        assert_eq!(defaults.for_role(Role::Home), [Suite::Core, Suite::Home]);
         let partial = Config::parse("[suites]\nslice = [\"core\"]\n")
             .unwrap()
             .suites;
         assert_eq!(partial.for_role(Role::Slice), [Suite::Core]);
-        assert_eq!(partial.for_role(Role::Coordinator), Suite::ALL);
+        assert_eq!(
+            partial.for_role(Role::Coordinator),
+            Role::Coordinator.default_suites()
+        );
         assert!(Config::parse("[suites]\nslice = [\"everything\"]\n").is_err());
     }
 

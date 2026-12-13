@@ -4,11 +4,13 @@
 pub const AGENT_ID: &str = "DOVETAIL_AGENT_ID";
 /// Path of the app's unix socket; set for the MCP bridge.
 pub const SOCKET: &str = "DOVETAIL_SOCKET";
-/// `coordinator`, `slice` or `side-chat` (see [`crate::Role`]); set for the MCP bridge.
+/// `coordinator`, `slice`, `side-chat`, `ask`, or `home` (see [`crate::Role`]); set for the MCP bridge.
 pub const ROLE: &str = "DOVETAIL_ROLE";
 /// The session's suites, comma-separated (see [`crate::Suite::join`]); set for the MCP
 /// bridge. Without it the bridge uses the role's defaults.
 pub const SUITES: &str = "DOVETAIL_SUITES";
+/// The shell's working directory when bare `dvtl` launched in Home mode; set for the Home session.
+pub const LAUNCH_CWD: &str = "DOVETAIL_LAUNCH_CWD";
 /// The project id; set for the worktree hook.
 pub const PROJECT: &str = "DOVETAIL_PROJECT";
 /// A slice's repo name (ADR 0021); set for the worktree hook, which applies the recipe's

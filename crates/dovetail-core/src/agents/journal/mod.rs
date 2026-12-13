@@ -438,9 +438,9 @@ impl Core {
         };
         if !matches!(
             row.agent.kind,
-            AgentKind::Coordinator | AgentKind::EffortLead
+            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::Home
         ) {
-            self.fail("`:handoff` acts only on the coordinator or an effort lead");
+            self.fail("`:handoff` acts only on the coordinator, an effort lead, or Home");
             return;
         }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -469,9 +469,9 @@ impl Core {
         };
         if !matches!(
             row.agent.kind,
-            AgentKind::Coordinator | AgentKind::EffortLead
+            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::Home
         ) {
-            self.fail("`:fresh` acts only on the coordinator or an effort lead");
+            self.fail("`:fresh` acts only on the coordinator, an effort lead, or Home");
             return;
         }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -943,6 +943,7 @@ impl Core {
         let old_transcript = row.transcript_path.clone();
         let switched = switch.is_some();
         let is_coordinator = id.0 == COORDINATOR;
+        let is_home = row.agent.kind == AgentKind::Home;
         self.agents.pending_shell.remove(id);
         self.update_agent(id, |row| {
             row.session_id = Some(uuid::Uuid::new_v4().to_string());
@@ -963,7 +964,7 @@ impl Core {
         tracing::info!(%date, agent = %id.0, ?kind, switched, "fresh session");
         self.notice(id, fresh_notice(kind, old_transcript.as_deref()));
         let started = if let Some(seed) = seed {
-            if is_coordinator {
+            if is_coordinator || is_home {
                 self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
             } else {
                 let cwd = self.tracking.project.coordinator_folder(&self.paths);
@@ -971,7 +972,7 @@ impl Core {
                     self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
                 })
             }
-        } else if is_coordinator {
+        } else if is_coordinator || is_home {
             self.ensure_live(id)
         } else {
             let cwd = self.tracking.project.coordinator_folder(&self.paths);

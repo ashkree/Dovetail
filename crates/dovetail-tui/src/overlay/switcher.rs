@@ -527,6 +527,7 @@ fn agent_preview(
         AgentKind::SideChat => "side chat",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",
+        AgentKind::Home => "home",
         AgentKind::Subagent { background: true } => "background subagent",
         AgentKind::Subagent { background: false } => "subagent",
     };
