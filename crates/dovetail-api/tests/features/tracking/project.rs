@@ -2,8 +2,8 @@
 
 use crate::common::{Case, roundtrip, run};
 use dovetail_api::project::{
-    ProjectCommand, ProjectCounts, ProjectEvent, ProjectId, ProjectKind, ProjectSummary, RepoId,
-    RepoSummary,
+    CrossProjectNeedsYou, CrossProjectNeedsYouKind, ProjectCommand, ProjectCounts, ProjectEvent,
+    ProjectId, ProjectKind, ProjectSummary, RepoId, RepoSummary,
 };
 use dovetail_api::{Command, Event, ServerMsg, Snapshot};
 
@@ -59,6 +59,16 @@ fn passthrough_events() -> Vec<Event> {
             old_path: "/code/shop-api".into(),
             path: "/home/user/Work/Shop/api".into(),
         }),
+        Event::Project(ProjectEvent::ConfirmOpen {
+            id: ProjectId("shop".into()),
+            name: "Shop".into(),
+            prompt: "check failing tests".into(),
+        }),
+        Event::Project(ProjectEvent::ConfirmCreate {
+            name: "New App".into(),
+            kind: ProjectKind::Code,
+            path: Some("/code/new-app".into()),
+        }),
     ]
 }
 
@@ -92,6 +102,18 @@ pub fn cases() -> Vec<Case> {
                     3,
                     Event::Project(ProjectEvent::Upserted(project("garden", &["garden"]))),
                 ),
+                (
+                    4,
+                    Event::Project(ProjectEvent::CrossProjectNeedsYou(vec![
+                        CrossProjectNeedsYou {
+                            project_id: ProjectId("shop".into()),
+                            project_name: "Shop".into(),
+                            kind: CrossProjectNeedsYouKind::Inbox,
+                            summary: "Permission: Bash".into(),
+                            at_ms: 100,
+                        },
+                    ])),
+                ),
             ],
         ),
         Case::no_op(
@@ -113,6 +135,22 @@ fn project_commands_and_events_roundtrip() {
         "shop",
         &["shop-api"],
     ))));
+    events.push(Event::Project(ProjectEvent::CrossProjectNeedsYou(vec![
+        CrossProjectNeedsYou {
+            project_id: ProjectId("shop".into()),
+            project_name: "Shop".into(),
+            kind: CrossProjectNeedsYouKind::Inbox,
+            summary: "Permission: Bash".into(),
+            at_ms: 1_700_000_000_000,
+        },
+        CrossProjectNeedsYou {
+            project_id: ProjectId("notes".into()),
+            project_name: "Notes".into(),
+            kind: CrossProjectNeedsYouKind::ClaimedCriterion,
+            summary: "All tests pass".into(),
+            at_ms: 1_700_000_001_000,
+        },
+    ])));
     for (n, event) in events.into_iter().enumerate() {
         roundtrip(&ServerMsg::Event {
             seq: n as u64,
@@ -123,6 +161,11 @@ fn project_commands_and_events_roundtrip() {
     let commands = vec![
         Command::Project(ProjectCommand::Open {
             id: ProjectId("dovetail".into()),
+            prompt: None,
+        }),
+        Command::Project(ProjectCommand::Open {
+            id: ProjectId("dovetail".into()),
+            prompt: Some("fix the failing test".into()),
         }),
         Command::Project(ProjectCommand::NewResearch {
             name: "Market sizing".into(),
@@ -194,4 +237,43 @@ fn opening_and_recipe_started_only_advance_seq() {
     expected.seq = events.len() as u64;
     run(&mut state, events);
     assert_eq!(state, expected);
+}
+
+#[test]
+fn cross_project_needs_you_event_replaces_snapshot_list() {
+    let mut state = Snapshot::default();
+    let items = vec![CrossProjectNeedsYou {
+        project_id: ProjectId("shop".into()),
+        project_name: "Shop".into(),
+        kind: CrossProjectNeedsYouKind::ClaimedCriterion,
+        summary: "Tests pass".into(),
+        at_ms: 42,
+    }];
+    run(
+        &mut state,
+        vec![Event::Project(ProjectEvent::CrossProjectNeedsYou(
+            items.clone(),
+        ))],
+    );
+    assert_eq!(state.cross_project_needs_you, items);
+    run(
+        &mut state,
+        vec![Event::Project(ProjectEvent::CrossProjectNeedsYou(
+            Vec::new(),
+        ))],
+    );
+    assert!(state.cross_project_needs_you.is_empty());
+}
+
+#[test]
+fn project_open_command_deserializes_without_prompt_field() {
+    let raw = r#"{"project":{"open":{"id":"dovetail"}}}"#;
+    let cmd: Command = serde_json::from_str(raw).unwrap();
+    assert_eq!(
+        cmd,
+        Command::Project(ProjectCommand::Open {
+            id: ProjectId("dovetail".into()),
+            prompt: None,
+        })
+    );
 }

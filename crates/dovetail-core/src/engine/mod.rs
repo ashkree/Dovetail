@@ -100,6 +100,12 @@ pub struct CoreOptions {
     /// The GitHub CLI asked for a slice branch's pull request; `None` for `gh` on `PATH`. Tests
     /// give a fake one.
     pub gh: Option<PathBuf>,
+    /// The shell's working directory when bare `dvtl` launched in Home mode; `None` when opened on
+    /// a specific project.
+    pub launch_cwd: Option<PathBuf>,
+    /// Optional initial prompt forwarded across `exec()` when switching projects (Stage 2
+    /// auto-sends it to the opened project's coordinator).
+    pub initial_prompt: Option<String>,
 }
 
 /// What `:upgrade` runs its build with and installs over.
@@ -175,12 +181,25 @@ pub fn spawn(
             let key = format!("new-{}", std::process::id());
             (ProjectState::Unregistered { candidate, key }, db)
         }
+        Resolution::Home => {
+            let db = Db::open_unregistered(&paths)?;
+            let key = format!("home-{}", std::process::id());
+            (ProjectState::Home { key }, db)
+        }
     };
     // Tangents is always there (ADR 0017): registered now if missing.
     let tangents = crate::tangents::open(&paths, &db, &project);
     if let Err(why) = &tangents {
         tracing::warn!("{why}");
     }
+    // Home's persistent database (`<data>/home/state.db`), hidden from the project list.
+    let home_db = match Db::open_home(&paths) {
+        Ok(db) => Some(db),
+        Err(why) => {
+            tracing::warn!("home database is off: {why}");
+            None
+        }
+    };
     let socket_path = paths.socket(project.key());
     let listener = socket::bind(&socket_path)?;
 
@@ -207,7 +226,7 @@ pub fn spawn(
 
     let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let restart_flag = restart.clone();
-    let switch_to: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+    let switch_to: Arc<std::sync::Mutex<Option<shutdown::SwitchTarget>>> = Arc::default();
     let switch_slot = switch_to.clone();
     let thread = std::thread::Builder::new()
         .name("dovetail-core".into())
@@ -241,6 +260,7 @@ pub fn spawn(
                 core.app.upgrade.restart = restart_flag;
                 core.switch_to = switch_slot;
                 core.agents.tangents = tangents;
+                core.agents.home = home_db;
                 core.tracking.detected = detected;
                 core.run(input_rx).await
             });
@@ -457,7 +477,7 @@ pub(crate) struct Core {
     /// When running sessions' memory is next read.
     pub(crate) next_sample: tokio::time::Instant,
     /// The project the user picked to open next (B24); the binary reads it once the core stopped.
-    pub(crate) switch_to: Arc<std::sync::Mutex<Option<String>>>,
+    pub(crate) switch_to: Arc<std::sync::Mutex<Option<shutdown::SwitchTarget>>>,
 
     // Infrastructure & domain state structs
     pub(crate) mcp: crate::mcp::McpState,
@@ -849,7 +869,7 @@ impl Core {
                 text: text.clone(),
             });
         }
-        if self.tracking.project.registered().is_none() {
+        if self.tracking.project.registered().is_none() && !self.tracking.project.is_home() {
             self.activity.warnings.push(Warning {
                 id: WarningId(crate::tracking::registration::UNREGISTERED_WARNING.into()),
                 text: "not a Dovetail project yet: :project add keeps it".into(),
@@ -867,9 +887,10 @@ impl Core {
                 Snapshot {
                     seq: self.seq,
                     now_ms: now_ms(),
-                    project: Some(self.tracking.project.summary(&self.paths)),
+                    project: self.tracking.project.summary_opt(&self.paths),
                     usage: self.current_usage(),
                     profile: self.profile_name(),
+                    started_at_home: self.tracking.project.is_home(),
                     ..Snapshot::default()
                 }
             }
@@ -884,13 +905,21 @@ impl Core {
 
     async fn snapshot(&mut self) -> Result<Snapshot, DbError> {
         let projects = self.project_summaries().await?;
+        let cross_project_needs_you = self
+            .db
+            .cross_project_needs_you(self.paths.clone())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!("scanning cross-project needs you: {e}");
+                Vec::new()
+            });
         let tasks = self.db.load_tasks().await?;
         let canvas = self.db.load_canvas_state().await?;
         let research = self.research_summaries(&tasks).await?;
         let mut snapshot = Snapshot {
             seq: self.seq,
             now_ms: now_ms(),
-            project: Some(self.tracking.project.summary(&self.paths)),
+            project: self.tracking.project.summary_opt(&self.paths),
             projects,
             efforts: self.tracking.efforts.values().cloned().collect(),
             blocks: canvas.blocks,
@@ -923,6 +952,8 @@ impl Core {
             variants: self.db.load_variants().await?,
             effort_limit: self.config.max_efforts,
             agy_usage: self.activity.agy_usage.clone(),
+            cross_project_needs_you,
+            started_at_home: self.tracking.project.is_home(),
             ..Snapshot::default()
         };
         self.activity.totals = totals_of(&snapshot);

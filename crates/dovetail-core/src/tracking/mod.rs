@@ -135,7 +135,7 @@ impl Core {
             ProjectCommand::SetRecipeProfile { project, profile } => {
                 self.set_recipe_profile(project, profile);
             }
-            ProjectCommand::Open { id } => self.open_other_project(id).await,
+            ProjectCommand::Open { id, prompt } => self.open_other_project(id, prompt).await,
             ProjectCommand::NewResearch { name } => self.new_research_project(name).await,
         }
     }

@@ -27,10 +27,6 @@ struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// Open a registered project by id (research projects too).
-    #[arg(long, value_name = "ID", conflicts_with = "mock")]
-    project: Option<String>,
-
     /// Use the built-in mock core instead of real sessions.
     #[arg(long)]
     mock: bool,
@@ -62,7 +58,7 @@ enum Command {
     Upgrade(upgrade::Args),
     /// Move slice worktrees into each repo's `.worktrees/` (one-off).
     Worktrees(worktrees::Args),
-    /// Change a registered project (move or rename a repo, merge, rename its id, set its folder).
+    /// Open or manage a registered project (`dovetail project <id>`, or move/merge/rename-id/set-dir/rename-repo/add-repo).
     Project(project::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
@@ -112,7 +108,18 @@ fn main() -> Result<()> {
             Command::Login(args) => login::run(args),
             Command::Upgrade(args) => upgrade::run(args),
             Command::Worktrees(args) => worktrees::run(args),
-            Command::Project(args) => project::run(args),
+            Command::Project(args) => {
+                if let Some((id, prompt)) = args.open_target() {
+                    let id = id.to_owned();
+                    let prompt = prompt.map(str::to_owned);
+                    logging::init();
+                    tui::run_real(Some(&id), prompt)
+                } else if let Some(sub) = args.command {
+                    project::run(sub)
+                } else {
+                    unreachable!("clap requires either a project id or a subcommand")
+                }
+            }
             Command::Hook(args) => hook::run(args),
         };
     }
@@ -130,7 +137,7 @@ fn main() -> Result<()> {
         }
         (false, false) => {
             logging::init();
-            tui::run_real(cli.project.as_deref())
+            tui::run_real(None, None)
         }
     }
 }
@@ -153,10 +160,10 @@ mod tests {
     fn tui_and_mock_flags_parse() {
         let cli = parse(&[]).unwrap();
         assert!(cli.command.is_none());
-        assert!(!cli.mock && !cli.dump && cli.project.is_none());
+        assert!(!cli.mock && !cli.dump);
 
-        let cli = parse(&["--project", "dovetail"]).unwrap();
-        assert_eq!(cli.project.as_deref(), Some("dovetail"));
+        // `--project` was replaced by `dovetail project <id>`.
+        assert!(parse(&["--project", "dovetail"]).is_err());
 
         let cli = parse(&["--mock", "--seed", "7", "--speed", "2.5"]).unwrap();
         assert!(cli.mock && !cli.dump);
@@ -176,6 +183,61 @@ mod tests {
         assert!(parse(&["--mock", "--speed", "-1"]).is_err());
         assert!(parse(&["--mock", "--speed", "NaN"]).is_err());
         assert!(parse(&["--mock", "add", "title"]).is_err());
+    }
+
+    #[test]
+    fn project_open_and_exec_args_parse() {
+        let cli = parse(&["project", "dovetail"]).unwrap();
+        let Some(Command::Project(args)) = cli.command else {
+            panic!("not project");
+        };
+        assert_eq!(args.open_target(), Some(("dovetail", None)));
+
+        let cli = parse(&["project", "dovetail", "--initial-prompt", "check tests"]).unwrap();
+        let Some(Command::Project(args)) = cli.command else {
+            panic!("not project");
+        };
+        assert_eq!(args.open_target(), Some(("dovetail", Some("check tests"))));
+
+        // Fallback for project ids matching a reserved subcommand name.
+        let cli = parse(&["project", "open", "move"]).unwrap();
+        let Some(Command::Project(args)) = cli.command else {
+            panic!("not project open");
+        };
+        assert_eq!(args.open_target(), Some(("move", None)));
+
+        let cli = parse(&["project", "open", "merge", "--initial-prompt", "hi"]).unwrap();
+        let Some(Command::Project(args)) = cli.command else {
+            panic!("not project open");
+        };
+        assert_eq!(args.open_target(), Some(("merge", Some("hi"))));
+
+        // Bare `project` with no id or subcommand fails.
+        assert!(parse(&["project"]).is_err());
+        assert!(parse(&["project", "open"]).is_err());
+
+        // `open_project_args` routes reserved names through `project open <id>` and forwards prompt.
+        let to_strings = |v: Vec<std::ffi::OsString>| -> Vec<String> {
+            v.into_iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            to_strings(tui::open_project_args("dovetail", None)),
+            ["project", "dovetail"]
+        );
+        assert_eq!(
+            to_strings(tui::open_project_args("dovetail", Some("fix tests"))),
+            ["project", "dovetail", "--initial-prompt", "fix tests"]
+        );
+        assert_eq!(
+            to_strings(tui::open_project_args("move", None)),
+            ["project", "open", "move"]
+        );
+        assert_eq!(
+            to_strings(tui::open_project_args("open", Some("hello"))),
+            ["project", "open", "open", "--initial-prompt", "hello"]
+        );
     }
 
     #[test]
@@ -263,7 +325,8 @@ mod tests {
 
         let cli = parse(&["project", "move", "shop", "~/new/api"]).unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::Move(args),
+            command: Some(project::Sub::Move(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a move");
@@ -284,7 +347,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::Move(args),
+            command: Some(project::Sub::Move(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a move");
@@ -302,7 +366,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::Merge(args),
+            command: Some(project::Sub::Merge(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a merge");
@@ -316,11 +381,12 @@ mod tests {
         assert!(matches!(
             cli.command,
             Some(Command::Project(project::Args {
-                command: project::Sub::Merge(project::MergeArgs {
+                command: Some(project::Sub::Merge(project::MergeArgs {
                     drop_repos: false,
                     dry_run: true,
                     ..
-                }),
+                })),
+                ..
             }))
         ));
         assert!(parse(&["project", "merge", "a"]).is_err());
@@ -335,7 +401,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::RenameId(args),
+            command: Some(project::Sub::RenameId(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a rename-id");
@@ -350,11 +417,12 @@ mod tests {
         assert!(matches!(
             cli.command,
             Some(Command::Project(project::Args {
-                command: project::Sub::RenameId(project::RenameIdArgs {
+                command: Some(project::Sub::RenameId(project::RenameIdArgs {
                     name: None,
                     dry_run: true,
                     ..
-                }),
+                })),
+                ..
             }))
         ));
         assert!(parse(&["project", "rename-id", "a"]).is_err());
@@ -369,7 +437,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::SetDir(args),
+            command: Some(project::Sub::SetDir(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a set-dir");
@@ -384,11 +453,12 @@ mod tests {
                 .unwrap()
                 .command,
             Some(Command::Project(project::Args {
-                command: project::Sub::SetDir(project::SetDirArgs {
+                command: Some(project::Sub::SetDir(project::SetDirArgs {
                     path: None,
                     clear: true,
                     ..
-                }),
+                })),
+                ..
             }))
         ));
         assert!(parse(&["project", "set-dir", "a"]).is_err());
@@ -403,7 +473,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::RenameRepo(args),
+            command: Some(project::Sub::RenameRepo(args)),
+            ..
         })) = cli.command
         else {
             panic!("not a rename-repo");
@@ -426,7 +497,8 @@ mod tests {
         ])
         .unwrap();
         let Some(Command::Project(project::Args {
-            command: project::Sub::AddRepo(args),
+            command: Some(project::Sub::AddRepo(args)),
+            ..
         })) = cli.command
         else {
             panic!("not an add-repo");

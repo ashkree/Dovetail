@@ -14,6 +14,9 @@ pub enum ProjectCommand {
     Open {
         /// The project.
         id: ProjectId,
+        /// Optional initial prompt forwarded across `exec()` to auto-send once the project opens.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt: Option<String>,
     },
     /// Create and register a research project named `name` (`:project new <name> --research`).
     /// It has no repo; its folder is made under Dovetail's state folder. The core answers with a

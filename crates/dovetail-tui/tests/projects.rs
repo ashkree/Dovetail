@@ -102,7 +102,8 @@ fn picking_a_project_asks_then_sends_open_project() {
     assert_eq!(
         app.take_commands(),
         vec![Command::Project(ProjectCommand::Open {
-            id: ProjectId("market-sizing".into())
+            id: ProjectId("market-sizing".into()),
+            prompt: None,
         })]
     );
     // The core answers by quitting; the UI quits with it, without asking.
@@ -167,7 +168,8 @@ fn a_new_research_project_asks_to_open_it_now_and_y_switches() {
     assert_eq!(
         app.take_commands(),
         vec![Command::Project(ProjectCommand::Open {
-            id: ProjectId("market-sizing-2".into())
+            id: ProjectId("market-sizing-2".into()),
+            prompt: None,
         })]
     );
 }

@@ -126,6 +126,13 @@ fn run(
                 text: why.clone(),
             });
         }
+        let cross_project_needs_you = db
+            .cross_project_needs_you(paths.clone())
+            .wait()
+            .unwrap_or_else(|e| {
+                tracing::warn!("Home: scanning cross-project needs you: {e}");
+                Vec::new()
+            });
         Snapshot {
             seq,
             now_ms: now_ms(),
@@ -133,6 +140,8 @@ fn run(
             projects: projects.iter().map(|p| summary(db, paths, p)).collect(),
             warnings,
             effort_limit: config.max_efforts,
+            cross_project_needs_you,
+            started_at_home: true,
             ..Snapshot::default()
         }
     };
@@ -156,7 +165,7 @@ fn run(
                 continue;
             }
             Command::App(AppCommand::Quit { .. }) => return None,
-            Command::Project(ProjectCommand::Open { id }) => {
+            Command::Project(ProjectCommand::Open { id, .. }) => {
                 match (&blocked, db.get_project(id.0.clone()).wait()) {
                     (Some(why), _) => Event::App(AppEvent::CommandFailed {
                         message: why.clone(),
@@ -251,6 +260,7 @@ mod tests {
         link.commands
             .send(Command::Project(ProjectCommand::Open {
                 id: ProjectId("nope".into()),
+                prompt: None,
             }))
             .unwrap();
         assert!(matches!(
@@ -268,6 +278,7 @@ mod tests {
         link.commands
             .send(Command::Project(ProjectCommand::Open {
                 id: ProjectId("notes".into()),
+                prompt: None,
             }))
             .unwrap();
         assert!(matches!(
@@ -503,6 +514,7 @@ mod tests {
         link.commands
             .send(Command::Project(ProjectCommand::Open {
                 id: studio.id.clone(),
+                prompt: None,
             }))
             .unwrap();
         assert!(failed(&link).contains("does not exist"));
@@ -540,6 +552,7 @@ mod tests {
         link.commands
             .send(Command::Project(ProjectCommand::Open {
                 id: ProjectId("notes".into()),
+                prompt: None,
             }))
             .unwrap();
         assert!(matches!(

@@ -92,6 +92,9 @@ pub(crate) struct AgentState {
     pub(crate) pending_fresh: Option<journal::PendingFresh>,
     /// Tangents' database (ADR 0017, `tangents`), or why tangents are off.
     pub(crate) tangents: Result<Db, tangents::TangentError>,
+    /// Home's persistent database (`<data>/home/state.db`, task #47), if it could be opened.
+    #[allow(dead_code)] // Used by Stage 2's lazy-start Home session.
+    pub(crate) home: Option<Db>,
     /// The models sessions last listed (`list_models` / ACP config options), per driver.
     pub(crate) model_catalog: BTreeMap<DriverKind, Vec<dovetail_driver::ModelInfo>>,
     /// Completed `!` shell results waiting to be prepended to each agent's next prompt (task #44).
@@ -117,6 +120,7 @@ impl Default for AgentState {
             closing: None,
             pending_fresh: None,
             tangents: Err(tangents::TangentError::Off("not opened".into())),
+            home: None,
             model_catalog: BTreeMap::new(),
             pending_shell: HashMap::new(),
         }

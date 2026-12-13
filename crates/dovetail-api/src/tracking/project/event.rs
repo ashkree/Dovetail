@@ -1,6 +1,6 @@
 //! The `project` feature's events.
 
-use crate::project::{ProjectId, ProjectSummary};
+use crate::project::{CrossProjectNeedsYou, ProjectId, ProjectKind, ProjectSummary};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -62,5 +62,30 @@ pub enum ProjectEvent {
         path: PathBuf,
         /// The profile names in `config.toml`, sorted.
         profiles: Vec<String>,
+    },
+    /// Refreshed cross-project Needs you list scanned read-only for Home. Replaces
+    /// `Snapshot::cross_project_needs_you`.
+    CrossProjectNeedsYou(Vec<CrossProjectNeedsYou>),
+    /// The Home agent asked to open a registered project with an initial prompt; the UI confirms
+    /// with the user before sending [`super::ProjectCommand::Open`]. Changes nothing in the
+    /// snapshot.
+    ConfirmOpen {
+        /// The project to open.
+        id: ProjectId,
+        /// Its display name.
+        name: String,
+        /// Initial prompt to forward once opened.
+        prompt: String,
+    },
+    /// The Home agent asked to create a new project; the UI confirms with the user before sending
+    /// [`super::ProjectCommand::Create`]. Changes nothing in the snapshot.
+    ConfirmCreate {
+        /// Display name for the new project.
+        name: String,
+        /// Code or research project.
+        kind: ProjectKind,
+        /// Optional repo or working folder path.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<PathBuf>,
     },
 }

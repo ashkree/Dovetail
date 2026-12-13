@@ -28,14 +28,61 @@ use dovetail_core::{
     add_repo, merge_project, project_ops, relocate, rename_id, rename_repo, working_dir,
 };
 
+/// Subcommand names reserved under `dovetail project`: a project whose id matches one of these
+/// must be opened via `dovetail project open <id>`.
+pub const RESERVED_SUBCOMMANDS: &[&str] = &[
+    "open",
+    "move",
+    "merge",
+    "rename-id",
+    "set-dir",
+    "rename-repo",
+    "add-repo",
+    "help",
+];
+
 #[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct Args {
     #[command(subcommand)]
-    pub command: Sub,
+    pub command: Option<Sub>,
+
+    /// Open a registered project by id (research projects too).
+    #[arg(value_name = "ID", required = true)]
+    pub id: Option<String>,
+
+    /// Forwarded initial prompt to auto-send to the coordinator once opened (internal).
+    #[arg(long, hide = true, value_name = "PROMPT")]
+    pub initial_prompt: Option<String>,
+}
+
+impl Args {
+    /// If this invocation opens a project (`dovetail project <id>` or `dovetail project open <id>`),
+    /// returns `(id, initial_prompt)`.
+    pub fn open_target(&self) -> Option<(&str, Option<&str>)> {
+        match (&self.command, &self.id) {
+            (Some(Sub::Open(open)), _) => Some((&open.id, open.initial_prompt.as_deref())),
+            (None, Some(id)) => Some((id.as_str(), self.initial_prompt.as_deref())),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, clap::Args)]
+pub struct OpenArgs {
+    /// The project's id (use `dovetail project open <id>` when `<id>` matches a subcommand name).
+    #[arg(value_name = "ID")]
+    pub id: String,
+
+    /// Forwarded initial prompt to auto-send to the coordinator once opened (internal).
+    #[arg(long, hide = true, value_name = "PROMPT")]
+    pub initial_prompt: Option<String>,
 }
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Sub {
+    /// Open a registered project by id (fallback when the id matches a subcommand name).
+    Open(OpenArgs),
     /// Re-point a repo you moved to its new folder (Dovetail never moves folders itself).
     Move(MoveArgs),
     /// Fold project FROM into project INTO, which keeps its numbers; FROM then no longer exists.
@@ -157,9 +204,10 @@ pub struct MoveArgs {
     pub remove_link: bool,
 }
 
-/// Run the subcommand with the parsed arguments.
-pub fn run(args: Args) -> Result<()> {
-    match args.command {
+/// Run a non-open `dovetail project` subcommand.
+pub fn run(command: Sub) -> Result<()> {
+    match command {
+        Sub::Open(_) => unreachable!("`dovetail project open` is dispatched to the TUI in main"),
         Sub::Move(args) => move_repo(args),
         Sub::Merge(args) => merge(&Paths::from_env(), &args),
         Sub::RenameId(args) => rename_id(&Paths::from_env(), &args),

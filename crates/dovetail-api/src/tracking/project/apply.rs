@@ -12,10 +12,15 @@ pub(crate) fn apply(state: &mut Snapshot, event: ProjectEvent) {
             }
             upsert(&mut state.projects, project, |p| p.id.clone());
         }
+        ProjectEvent::CrossProjectNeedsYou(items) => {
+            state.cross_project_needs_you = items;
+        }
         // Nothing to store: the UI acts on these as they pass through.
         ProjectEvent::Opening { .. }
         | ProjectEvent::RecipeStarted { .. }
         | ProjectEvent::Moved { .. }
-        | ProjectEvent::LooksMoved { .. } => {}
+        | ProjectEvent::LooksMoved { .. }
+        | ProjectEvent::ConfirmOpen { .. }
+        | ProjectEvent::ConfirmCreate { .. } => {}
     }
 }

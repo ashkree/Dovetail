@@ -249,6 +249,7 @@ fn new_research_project_registers_it_and_opening_it_quits_for_the_switch() {
     // Opening it: the core says so and quits, leaving the id for the binary.
     app.send(Command::Project(ProjectCommand::Open {
         id: ProjectId("pricing-study".into()),
+        prompt: Some("start from section 2".into()),
     }));
     app.wait_until("the switch", |a| {
         a.events
@@ -257,6 +258,10 @@ fn new_research_project_registers_it_and_opening_it_quits_for_the_switch() {
     });
     let core = app.core.take().expect("core handle");
     assert_eq!(core.switch_requested().as_deref(), Some("pricing-study"));
+    assert_eq!(
+        core.switch_prompt().as_deref(),
+        Some("start from section 2")
+    );
     assert!(
         core.wait(Duration::from_secs(10)),
         "the core quit on its own"

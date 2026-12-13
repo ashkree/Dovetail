@@ -30,6 +30,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use dovetail_api::agents::model::{DriverKind, ReasoningEffort};
 use dovetail_tools::{Role, Suite};
 use serde::Deserialize;
 
@@ -67,6 +68,22 @@ pub struct Config {
     pub default_skills: Vec<String>,
     /// Reusable MCP server definitions (`[mcp.<name>]`, task #41).
     pub mcp: BTreeMap<String, crate::portable::McpServerConfig>,
+    /// Settings for the Home greeter session (`[home]`, task #47).
+    pub home: HomeConfig,
+}
+
+/// The `[home]` table: driver, model, reasoning effort and profile for the Home greeter session.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeConfig {
+    /// Driver the Home session runs on (`claude` or `agy`); `None` uses the default driver.
+    pub driver: Option<DriverKind>,
+    /// Model passed to the Home session; `None` falls back to [`Config::default_model`].
+    pub model: Option<String>,
+    /// Reasoning effort for the Home session; `None` leaves the choice to the driver.
+    pub effort: Option<ReasoningEffort>,
+    /// Profile name from `[profiles]` for the Home session; `None` uses the default Claude home.
+    pub profile: Option<String>,
 }
 
 /// The `[suites]` table: the tool suites each role gets (ADR 0016). `--allowedTools`, the
@@ -142,11 +159,16 @@ impl Default for Config {
             default_mcps: Vec::new(),
             default_skills: Vec::new(),
             mcp: BTreeMap::new(),
+            home: HomeConfig::default(),
         }
     }
 }
 
 impl Config {
+    /// The model the Home greeter session uses: `[home].model`, falling back to `default_model`.
+    pub fn home_model(&self) -> Option<&str> {
+        self.home.model.as_deref().or(self.default_model.as_deref())
+    }
     /// The models the selector offers, in order: the built-in aliases, then `extra_models`
     /// without repeats.
     pub fn model_names(&self) -> Vec<String> {
@@ -327,5 +349,33 @@ mod tests {
         assert_eq!(config.default_mcps, ["context7"]);
         assert_eq!(config.default_skills, ["code-review"]);
         assert!(config.mcp.contains_key("context7"));
+    }
+
+    #[test]
+    fn home_config_defaults_and_falls_back_to_default_model() {
+        let empty = Config::parse("").unwrap();
+        assert_eq!(empty.home, HomeConfig::default());
+        assert_eq!(empty.home_model(), None);
+
+        let fallback = Config::parse("default_model = \"opus\"\n").unwrap();
+        assert_eq!(fallback.home_model(), Some("opus"));
+
+        let explicit = Config::parse(
+            "default_model = \"opus\"\n\
+             [home]\n\
+             driver = \"agy\"\n\
+             model = \"sonnet\"\n\
+             effort = \"high\"\n\
+             profile = \"work\"\n",
+        )
+        .unwrap();
+        assert_eq!(explicit.home.driver, Some(DriverKind::Agy));
+        assert_eq!(explicit.home.model.as_deref(), Some("sonnet"));
+        assert_eq!(explicit.home.effort, Some(ReasoningEffort::High));
+        assert_eq!(explicit.home.profile.as_deref(), Some("work"));
+        assert_eq!(explicit.home_model(), Some("sonnet"));
+
+        assert!(Config::parse("[home]\ndriver = \"unknown\"\n").is_err());
+        assert!(Config::parse("[home]\neffort = \"turbo\"\n").is_err());
     }
 }

@@ -84,6 +84,16 @@ impl Paths {
         self.data.join("registry.db")
     }
 
+    /// Home's own state folder, `<data>/home/`, holding Home's persistent `state.db`.
+    pub fn home_dir(&self) -> PathBuf {
+        self.data.join("home")
+    }
+
+    /// Home's persistent `state.db`, `<data>/home/state.db` (hidden from the project list).
+    pub fn home_state_db(&self) -> PathBuf {
+        self.home_dir().join("state.db")
+    }
+
     /// A project's own state folder, `<data>/projects/<id>/`: its `state.db`, ephemeral
     /// `handoff.md`, default research folder, worktrees and the coordinator's `home/`.
     pub fn project_dir(&self, project: &str) -> PathBuf {
@@ -164,5 +174,25 @@ impl Paths {
     /// Setup state for one worktree, so a repeat hook call returns at once (B5).
     pub fn setup_state(&self, project: &str, worktree: &str) -> PathBuf {
         self.setup_root(project).join(worktree)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_paths_live_under_data_home() {
+        let paths = Paths {
+            data: PathBuf::from("/data/dovetail"),
+            config: PathBuf::from("/config/dovetail"),
+            state: PathBuf::from("/state/dovetail"),
+            runtime: PathBuf::from("/run/dovetail"),
+        };
+        assert_eq!(paths.home_dir(), PathBuf::from("/data/dovetail/home"));
+        assert_eq!(
+            paths.home_state_db(),
+            PathBuf::from("/data/dovetail/home/state.db")
+        );
     }
 }

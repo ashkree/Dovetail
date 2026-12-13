@@ -203,6 +203,8 @@ impl Harness {
             upgrade,
             opener: OPENER.with(|o| o.borrow_mut().take()),
             gh: GH.with(|g| g.borrow_mut().take()),
+            launch_cwd: None,
+            initial_prompt: None,
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");
@@ -257,6 +259,8 @@ impl Harness {
             upgrade: None,
             opener: OPENER.with(|o| o.borrow_mut().take()),
             gh: GH.with(|g| g.borrow_mut().take()),
+            launch_cwd: None,
+            initial_prompt: None,
         };
         let (link, core) = dovetail_core::spawn(
             Resolution::Registered(project),
@@ -576,6 +580,8 @@ impl Harness {
             upgrade: None,
             opener: OPENER.with(|o| o.borrow_mut().take()),
             gh: GH.with(|g| g.borrow_mut().take()),
+            launch_cwd: None,
+            initial_prompt: None,
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");

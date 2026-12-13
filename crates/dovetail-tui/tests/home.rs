@@ -67,6 +67,12 @@ fn it_shows_on_launch_outside_a_project_only() {
     assert_eq!(app.focus(), RegionId::Main);
     let mut app = app_with(registered());
     assert!(!on_home(&mut app));
+    let mut home_launch = registered();
+    home_launch.project = None;
+    home_launch.started_at_home = true;
+    let mut app = app_with(home_launch);
+    assert!(on_home(&mut app));
+    assert_eq!(app.focus(), RegionId::Main);
 }
 
 #[test]
@@ -100,7 +106,8 @@ fn a_digit_asks_to_open_that_recent_project() {
     assert_eq!(
         app.take_commands(),
         vec![Command::Project(ProjectCommand::Open {
-            id: ProjectId("ssgit".into())
+            id: ProjectId("ssgit".into()),
+            prompt: None,
         })]
     );
 }

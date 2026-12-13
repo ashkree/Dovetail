@@ -76,6 +76,31 @@ pub struct ProjectCounts {
     pub needs_you: u32,
 }
 
+/// What kind of cross-project Needs you item this is, shown on Home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CrossProjectNeedsYouKind {
+    /// An unresolved inbox item (permission, question, error, proposal, etc.).
+    Inbox,
+    /// An acceptance criterion claimed by an agent and waiting for user approval.
+    ClaimedCriterion,
+}
+
+/// One item waiting on the user in a registered project, scanned read-only for Home.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrossProjectNeedsYou {
+    /// The project's id.
+    pub project_id: ProjectId,
+    /// The project's display name.
+    pub project_name: String,
+    /// Whether this came from `inbox_items` or `criteria`.
+    pub kind: CrossProjectNeedsYouKind,
+    /// Short one-line summary for Home's Needs you list.
+    pub summary: String,
+    /// When the item was created, in Unix milliseconds.
+    pub at_ms: i64,
+}
+
 /// What a project is for. A research project has no repo: no worktrees, no slices, no git; its
 /// sessions run in `~/.local/share/dovetail/projects/<id>/`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
