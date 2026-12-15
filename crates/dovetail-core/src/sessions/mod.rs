@@ -50,8 +50,9 @@ use dovetail_driver::{
 };
 use dovetail_tools::Role;
 
-use crate::engine::{COORDINATOR, Core, HOME_AGENT, Input};
+use crate::engine::{COORDINATOR, Core, Input};
 use crate::recipe::Recipe;
+use dovetail_api::agent::HOME_AGENT;
 use state::{Streaming, Turn};
 
 /// State owned by the sessions infrastructure: live processes, takeover, caps, OOM, and context

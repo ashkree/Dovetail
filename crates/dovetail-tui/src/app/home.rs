@@ -53,6 +53,14 @@ impl App {
             HomeSide::Left => HomeSide::Right,
             HomeSide::Right => HomeSide::Left,
         });
+        // Already there: the key goes on to the layout, so the side panel and inbox stay reachable.
+        if to == self.buffers.home.side() {
+            match to {
+                HomeSide::Left => self.regions.focus_left(),
+                HomeSide::Right => self.regions.focus_right(),
+            }
+            return;
+        }
         match to {
             HomeSide::Left if home::chat_is_empty(&self.snap) => self.home_type(),
             HomeSide::Left => {
@@ -80,11 +88,31 @@ impl App {
         }
     }
 
+    /// Asks the oldest waiting question once nothing else is asked and the user is in Normal
+    /// mode. While they type, the question waits ([`App::waiting_notice`]), so no keystroke is
+    /// taken for its answer.
+    pub(super) fn promote_confirm(&mut self) {
+        if self.confirm.is_none() && self.mode == Mode::Normal && self.input.is_none() {
+            self.confirm = self.waiting_confirms.pop_front();
+        }
+    }
+
+    /// What the status bar says while a question waits for the user to leave Insert mode.
+    pub(super) fn waiting_notice(&self) -> Option<String> {
+        let n = self.waiting_confirms.len();
+        (n > 0 && self.confirm.is_none()).then(|| {
+            format!(
+                "{n} question{} from Home: press Esc to answer",
+                if n == 1 { "" } else { "s" }
+            )
+        })
+    }
+
     /// The Home agent asked to open a project with a first message: asks before switching.
     /// `y` has the core open it and forward the message to its coordinator.
     pub(super) fn confirm_open_with_prompt(&mut self, id: ProjectId, name: &str, prompt: String) {
         let shown = crate::fmt::truncate(&prompt.replace('\n', " "), 120);
-        self.confirm = Some(Confirm {
+        self.waiting_confirms.push_back(Confirm {
             prompt: format!(
                 "Open {name} and send “{shown}”? This project's sessions stop and resume when \
                  you come back."
@@ -125,7 +153,7 @@ impl App {
             ),
         };
         let at = path.map_or_else(String::new, |p| format!(" at {}", p.display()));
-        self.confirm = Some(Confirm {
+        self.waiting_confirms.push_back(Confirm {
             prompt: format!("Create {what} project {name}{at}?"),
             then: Then::Commands(vec![Command::Project(create)]),
             otherwise: None,

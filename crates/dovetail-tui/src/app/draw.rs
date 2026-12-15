@@ -23,7 +23,8 @@ use crate::overlay::switcher;
 impl App {
     /// Draws the whole screen.
     pub fn draw(&mut self, frame: &mut Frame) {
-        let prompting = self.input.is_some() || self.confirm.is_some();
+        let prompting =
+            self.input.is_some() || self.confirm.is_some() || self.waiting_notice().is_some();
         // Each conversation says again, as it draws, whether a spinner is on screen.
         self.buffers.conversation.clear_working();
         self.buffers.tree.clear_working();
@@ -367,7 +368,15 @@ impl App {
             frame.render_widget(Paragraph::new(line), area);
             return;
         }
-        let Some(input) = &self.input else { return };
+        let Some(input) = &self.input else {
+            if let Some(notice) = self.waiting_notice() {
+                frame.render_widget(
+                    Paragraph::new(Span::styled(notice, theme.fg(theme.needs_you))),
+                    area,
+                );
+            }
+            return;
+        };
         let label = match &input.target {
             InputTarget::Command => ":".to_string(),
             InputTarget::CommandArg { label, .. } => (*label).to_string(),

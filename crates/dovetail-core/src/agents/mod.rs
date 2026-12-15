@@ -403,7 +403,7 @@ impl Core {
     /// The database that stores `agent`'s row and conversation history: `<data>/home/state.db`
     /// for `AgentId("home")` (when open), and the project's `state.db` for every other agent.
     pub(crate) fn agent_db(&self, agent: &AgentId) -> &Db {
-        if agent.0 == crate::engine::HOME_AGENT
+        if agent.0 == dovetail_api::agent::HOME_AGENT
             && let Some(home) = &self.agents.home
         {
             return home;

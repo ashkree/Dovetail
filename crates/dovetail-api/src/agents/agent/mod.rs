@@ -18,6 +18,9 @@ use std::path::PathBuf;
 #[serde(transparent)]
 pub struct AgentId(pub String);
 
+/// The persistent Home greeter's agent id: one across the app, not tied to any project.
+pub const HOME_AGENT: &str = "home";
+
 /// Identifies one of Claude's native to-do lists (`CLAUDE_CODE_TASK_LIST_ID`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

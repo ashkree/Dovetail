@@ -286,11 +286,11 @@ fn find_home_socket(runtime: &std::path::Path) -> std::path::PathBuf {
 
 #[test]
 fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
+    use dovetail_api::agent::HOME_AGENT;
     use dovetail_api::agents::agent::{AgentKind, AgentStatus};
     use dovetail_api::agents::conversation::{ConversationCommand, EntryKind};
     use dovetail_api::agents::model::ReasoningEffort;
     use dovetail_api::app::AppCommand;
-    use dovetail_core::engine::HOME_AGENT;
 
     let dir = tempfile::tempdir().unwrap();
     let run = tempfile::Builder::new()
@@ -455,10 +455,11 @@ fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
 
 #[test]
 fn home_mcp_tools_gating_list_summary_open_and_create() {
+    use dovetail_api::agent::HOME_AGENT;
     use dovetail_api::tracking::effort::{EffortKind, NewEffort};
     use dovetail_api::tracking::project::ProjectKind;
     use dovetail_api::tracking::task::{Bucket, NewTask, PLevel};
-    use dovetail_core::engine::{COORDINATOR, HOME_AGENT};
+    use dovetail_core::engine::COORDINATOR;
     use dovetail_tools::Tool;
     use serde_json::json;
 
@@ -691,12 +692,12 @@ fn home_mcp_tools_gating_list_summary_open_and_create() {
 
 #[test]
 fn home_supports_live_model_switch_fresh_and_handoff() {
+    use dovetail_api::agent::HOME_AGENT;
     use dovetail_api::agents::agent::AgentStatus;
     use dovetail_api::agents::conversation::{ConversationCommand, EntryKind};
     use dovetail_api::agents::journal::JournalCommand;
     use dovetail_api::agents::model::{ModelCommand, ReasoningEffort};
     use dovetail_api::app::AppCommand;
-    use dovetail_core::engine::HOME_AGENT;
     use dovetail_driver::ReplayOptions;
 
     let dir = tempfile::tempdir().unwrap();

@@ -45,9 +45,6 @@ const RECENT: usize = 9;
 /// How many cross-project Needs you items the screen lists.
 const NEEDS_YOU: usize = 5;
 
-/// The Home agent's id, as the core names it.
-pub const HOME_AGENT: &str = "home";
-
 /// The screen is two columns from this width; narrower, the right column stacks under the left.
 const TWO_COLUMNS: u16 = 90;
 
@@ -56,7 +53,7 @@ const COMPOSER_WIDTH: u16 = 76;
 
 /// The Home agent's id.
 pub fn home_agent() -> AgentId {
-    AgentId(HOME_AGENT.into())
+    AgentId(dovetail_api::agent::HOME_AGENT.into())
 }
 
 /// Whether Home's chat has no transcript yet: the screen then shows the centred composer.
@@ -452,6 +449,8 @@ impl Buffer for HomeBuffer {
             Action::MoveUp => self.cursor = self.cursor.saturating_sub(1),
             Action::GoTop => self.cursor = 0,
             Action::GoBottom => self.cursor = last,
+            // Enter opens the row under the cursor, which is only visible in the right column.
+            Action::HomeOpen if self.side == HomeSide::Left => {}
             Action::HomeOpen => {
                 if let Some(row) = rows.get(self.cursor) {
                     Self::run_row(row, effects);

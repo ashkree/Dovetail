@@ -46,6 +46,7 @@ use dovetail_api::{
     tracking::task::{TaskChange, TaskCommand, TaskEvent},
 };
 use jiff::tz::TimeZone;
+use std::collections::VecDeque;
 
 use crate::buffers::home::HomeSide;
 use crate::buffers::{Buffers, Effect, InputTarget, ViewCx};
@@ -154,6 +155,9 @@ pub struct App {
     buffers: Buffers,
     input: Option<Input>,
     confirm: Option<Confirm>,
+    /// Questions that arrived on their own (the Home agent's tools), oldest first. One is asked at
+    /// a time, and only in Normal mode, so typing is never eaten ([`App::promote_confirm`]).
+    waiting_confirms: VecDeque<Confirm>,
     /// A picker or the quick-capture box floating over the layout.
     overlay: Option<Overlay>,
     /// The chat bar the overlay was opened from (typing in it), to hand typing back to on close.
@@ -203,6 +207,7 @@ impl App {
             buffers: Buffers::new(),
             input: None,
             confirm: None,
+            waiting_confirms: VecDeque::new(),
             overlay: None,
             overlay_chat: None,
             search: None,
@@ -440,6 +445,7 @@ impl App {
             Signal::Interrupt if self.pending.terminal_away => {}
             Signal::Interrupt if self.confirm.is_some() => {
                 self.confirm = None;
+                self.waiting_confirms.clear();
                 self.run(Action::ForceQuit);
             }
             Signal::Interrupt => self.run(Action::Quit),
@@ -663,12 +669,16 @@ impl App {
                                 prompt,
                             })) => {
                                 self.confirm_open_with_prompt(id, &name, prompt);
+                                self.promote_confirm();
                             }
                             Some(Event::Project(ProjectEvent::ConfirmCreate {
                                 name,
                                 kind,
                                 path,
-                            })) => self.confirm_create_project(name, kind, path),
+                            })) => {
+                                self.confirm_create_project(name, kind, path);
+                                self.promote_confirm();
+                            }
                             _ => {}
                         }
                     }
@@ -702,6 +712,7 @@ impl App {
             self.toggle_focus_mode();
         }
         self.settle_home();
+        self.promote_confirm();
         let shown_exists = self
             .buffers
             .conversation
@@ -806,6 +817,7 @@ impl App {
                 Some(Then::Handoff(command)) => self.pending.handoff = Some(command),
                 None => {}
             }
+            self.promote_confirm();
             self.settle();
             return;
         }
@@ -1223,19 +1235,19 @@ impl App {
         let target = from.cloned().or_else(|| self.chat_target());
         let is_coordinator = target.is_none() || target == self.coordinator();
         // The Home greeter restarts the way an effort lead does: by agent.
-        let is_effort_lead = target.as_ref().is_some_and(|id| {
+        let by_agent = target.as_ref().is_some_and(|id| {
             self.snapshot()
                 .agents
                 .iter()
                 .any(|a| &a.id == id && matches!(a.kind, AgentKind::EffortLead | AgentKind::Home))
         });
-        if !is_coordinator && !is_effort_lead {
+        if !is_coordinator && !by_agent {
             self.note = Some(
                 "`:handoff` and `:fresh` act on the coordinator, an effort lead or Home".into(),
             );
             return false;
         }
-        match (action, is_effort_lead, target) {
+        match (action, by_agent, target) {
             (Action::Handoff, true, Some(agent)) => {
                 self.outbox
                     .push(Command::Journal(JournalCommand::HandoffAgent { agent }));

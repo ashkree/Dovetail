@@ -261,8 +261,16 @@ fn talking() -> Snapshot {
 }
 
 fn event(app: &mut App, event: ProjectEvent) {
+    // One test per thread, one app per test: the thread's own count is the app's next seq.
+    thread_local! {
+        static SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let seq = SEQ.with(|c| {
+        c.set(c.get() + 1);
+        c.get()
+    });
     app.on_server(ServerMsg::Event {
-        seq: 1,
+        seq,
         event: Event::Project(event),
     });
 }
@@ -400,6 +408,7 @@ fn an_open_with_a_prompt_asks_first_and_forwards_the_prompt() {
             prompt: "fix the landing page".into(),
         },
     );
+    normal(&mut app);
     assert!(app.take_commands().is_empty(), "nothing before the answer");
     let screen = render(&mut app, 120, 40);
     assert!(screen.contains("Open ssgit and send"), "{screen}");
@@ -425,6 +434,7 @@ fn n_to_an_open_with_a_prompt_sends_nothing() {
             prompt: "go".into(),
         },
     );
+    normal(&mut app);
     app.on_key(key('n'), 10);
     assert!(app.take_commands().is_empty());
     assert!(!app.should_quit());
@@ -455,6 +465,7 @@ fn creating_a_project_always_asks() {
             path: None,
         },
     );
+    normal(&mut app);
     assert!(app.take_commands().is_empty());
     let screen = render(&mut app, 120, 40);
     assert!(
@@ -484,6 +495,7 @@ fn creating_a_code_project_adds_its_folder_as_the_repo() {
             path: Some("/src/api".into()),
         },
     );
+    normal(&mut app);
     app.on_key(key('y'), 10);
     assert_eq!(
         app.take_commands(),
@@ -548,4 +560,81 @@ fn snapshot_greeter_active_at_120() {
     let mut app = app_with(talking());
     normal(&mut app);
     insta::assert_snapshot!(render(&mut app, 120, 40));
+}
+
+fn open_ask(id: &str, prompt: &str) -> ProjectEvent {
+    ProjectEvent::ConfirmOpen {
+        id: ProjectId(id.into()),
+        name: id.into(),
+        prompt: prompt.into(),
+    }
+}
+
+#[test]
+fn a_question_that_arrives_while_typing_does_not_eat_keys() {
+    let mut app = app_with(greeter());
+    assert_eq!(app.mode(), Mode::Insert);
+    type_keys(&mut app, "he");
+    event(&mut app, open_ask("ssgit", "go"));
+    type_keys(&mut app, "y");
+    // The `y` was typed, not taken as an answer, and nothing was sent.
+    assert!(app.take_commands().is_empty());
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains("hey"), "{screen}");
+    assert!(screen.contains("1 question from Home"), "{screen}");
+    assert!(!screen.contains("Open ssgit and send"), "{screen}");
+    // After Esc it is asked, and `y` answers it.
+    normal(&mut app);
+    assert!(render(&mut app, 120, 40).contains("Open ssgit and send"));
+    app.on_key(key('y'), 20);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::Open {
+            id: ProjectId("ssgit".into()),
+            prompt: Some("go".into()),
+        })]
+    );
+}
+
+#[test]
+fn questions_queue_in_order_and_none_is_lost() {
+    let mut app = app_with(greeter());
+    normal(&mut app);
+    event(&mut app, open_ask("ssgit", "first"));
+    event(&mut app, open_ask("notes-site", "second"));
+    assert!(render(&mut app, 120, 40).contains("first"));
+    app.on_key(key('n'), 10);
+    assert!(app.take_commands().is_empty());
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains("second"), "{screen}");
+    app.on_key(key('y'), 11);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::Open {
+            id: ProjectId("notes-site".into()),
+            prompt: Some("second".into()),
+        })]
+    );
+}
+
+#[test]
+fn enter_in_the_left_column_opens_nothing() {
+    let mut app = app_with(greeter());
+    type_keys(&mut app, "hi");
+    normal(&mut app);
+    app.on_key(enter(), 5);
+    assert!(app.take_commands().is_empty());
+    assert!(!render(&mut app, 120, 40).contains("Open "));
+}
+
+#[test]
+fn l_on_the_right_column_goes_on_to_the_layout() {
+    let mut app = app_with(talking());
+    normal(&mut app);
+    app.on_key(key('l'), 1);
+    let before = render(&mut app, 120, 40);
+    assert!(before.contains("▸ "));
+    // Already right: `l` is the global focus move now, not a no-op switch.
+    app.on_key(key('l'), 2);
+    assert!(app.take_commands().is_empty());
 }

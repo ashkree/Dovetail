@@ -31,8 +31,6 @@ use dovetail_api::{
 use serde_json::json;
 
 pub(crate) const COORDINATOR: &str = "coordinator";
-/// The Home greeter's id, as the real core names it.
-pub(crate) const HOME: &str = "home";
 pub(crate) const PROJECT_DIR: &str = "/home/you/src/dovetail";
 pub(crate) const WORKTREES_DIR: &str =
     "/home/you/.local/share/dovetail/projects/dovetail/worktrees";
@@ -345,7 +343,12 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
     coordinator.context_pct = Some(18);
     coordinator.cost_usd = 0.84;
 
-    let home = session(HOME, AgentKind::Home, AgentStatus::Idle, now_ms);
+    let home = session(
+        dovetail_api::agent::HOME_AGENT,
+        AgentKind::Home,
+        AgentStatus::Idle,
+        now_ms,
+    );
 
     let mut tree = session("tree-view", AgentKind::Slice, AgentStatus::Working, now_ms);
     tree.task = Some(TaskId(1));

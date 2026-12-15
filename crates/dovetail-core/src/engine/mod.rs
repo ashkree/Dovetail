@@ -24,6 +24,7 @@ use dovetail_api::activity::{
     inbox::InboxItem,
     status::{DriverUsage, StatusEvent, Warning, WarningId},
 };
+use dovetail_api::agent::HOME_AGENT;
 use dovetail_api::agents::{
     agent::{AgentId, AgentKind, AgentStatus, TodoListId},
     conversation::{ConversationEvent, ConversationTail},
@@ -49,8 +50,6 @@ use crate::tracking::{Detected, projects::Resolution, registration::ProjectState
 
 /// The coordinator's agent id: one per project.
 pub const COORDINATOR: &str = "coordinator";
-/// The persistent Home greeter's agent id: one across the app, backed by `<data>/home/state.db`.
-pub const HOME_AGENT: &str = "home";
 
 /// Errors starting the core.
 #[derive(Debug, thiserror::Error)]
