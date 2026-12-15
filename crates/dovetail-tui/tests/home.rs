@@ -638,3 +638,59 @@ fn l_on_the_right_column_goes_on_to_the_layout() {
     app.on_key(key('l'), 2);
     assert!(app.take_commands().is_empty());
 }
+
+/// A registered, open project with Home shown over it.
+fn home_over_project() -> App {
+    let mut snap = registered();
+    snap.agents
+        .push(agent("home", AgentKind::Home, AgentStatus::Idle, None));
+    let mut app = app_with(snap);
+    leader(&mut app, "h");
+    app
+}
+
+#[test]
+fn a_queued_question_is_dropped_on_the_way_back_to_the_project() {
+    let mut app = home_over_project();
+    // The command line is open, so the question waits.
+    type_keys(&mut app, ":home");
+    event(&mut app, open_ask("ssgit", "go"));
+    assert!(render(&mut app, 120, 40).contains("1 question from Home"));
+    app.on_key(enter(), 500);
+    assert!(!on_home(&mut app));
+    let screen = render(&mut app, 120, 40);
+    assert!(!screen.contains("and send"), "{screen}");
+    assert!(!screen.contains("from Home"), "{screen}");
+}
+
+#[test]
+fn a_question_that_arrives_over_a_project_is_dropped() {
+    let mut app = home_over_project();
+    app.on_key(esc(), 10);
+    event(&mut app, open_ask("ssgit", "late"));
+    let screen = render(&mut app, 120, 40);
+    assert!(!screen.contains("and send"), "{screen}");
+    app.on_key(key('y'), 20);
+    assert!(app.take_commands().is_empty());
+}
+
+/// A question queued behind the composer goes on `interrupt`, without ever being shown.
+fn drops_the_queue(interrupt: impl FnOnce(&mut App)) {
+    let mut app = app_with(greeter());
+    event(&mut app, open_ask("ssgit", "go"));
+    assert!(render(&mut app, 120, 40).contains("1 question from Home"));
+    interrupt(&mut app);
+    assert!(!render(&mut app, 120, 40).contains("from Home"));
+    normal(&mut app);
+    assert!(!render(&mut app, 120, 40).contains("Open ssgit and send"));
+}
+
+#[test]
+fn ctrl_c_drops_questions_that_are_only_queued() {
+    drops_the_queue(|app| app.on_key(ctrl('c'), 10));
+}
+
+#[test]
+fn sigint_drops_questions_that_are_only_queued() {
+    drops_the_queue(|app| app.on_signal(dovetail_tui::app::Signal::Interrupt));
+}

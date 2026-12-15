@@ -120,6 +120,7 @@ impl App {
         match target {
             Some(task) => {
                 self.confirm = Some(Confirm {
+                    from_home: false,
                     prompt: format!(
                         "Attach the tangent \"{}\" to #{} {}? Its answers and sources become \
                          quick findings there, and it leaves Tangents.",

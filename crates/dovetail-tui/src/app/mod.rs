@@ -110,6 +110,8 @@ struct Confirm {
     then: Then,
     /// What `n` does; `None` when `n` only cancels.
     otherwise: Option<Then>,
+    /// Raised by the Home agent's tools: it goes when the user leaves Home.
+    from_home: bool,
 }
 
 /// Pending handshakes and in-flight requests between the UI and the core.
@@ -443,12 +445,14 @@ impl App {
         match signal {
             // The editor has the terminal: Ctrl-C there is the editor's, not a request to quit.
             Signal::Interrupt if self.pending.terminal_away => {}
-            Signal::Interrupt if self.confirm.is_some() => {
-                self.confirm = None;
+            Signal::Interrupt => {
                 self.waiting_confirms.clear();
-                self.run(Action::ForceQuit);
+                if self.confirm.take().is_some() {
+                    self.run(Action::ForceQuit);
+                } else {
+                    self.run(Action::Quit);
+                }
             }
-            Signal::Interrupt => self.run(Action::Quit),
             Signal::Terminate => self.run(Action::ForceQuit),
         }
     }
@@ -804,6 +808,12 @@ impl App {
             .exit_armed_until
             .take()
             .is_some_and(|d| d > mono_ms);
+        // Ctrl-C also drops the questions still waiting, asked or not.
+        let ctrl_c = self.keymap.global_chord(self.mode, Key::from_event(event))
+            == Some(Action::QuitOnRepeat);
+        if ctrl_c {
+            self.waiting_confirms.clear();
+        }
         if let Some(confirm) = self.confirm.take() {
             use crossterm::event::KeyCode::Char;
             let then = match event.code {
@@ -823,8 +833,7 @@ impl App {
         }
         // Ctrl-C works in every mode and over pickers, mid-sequence too, so it is looked up
         // before them; it runs through `run` like any other action.
-        if self.keymap.global_chord(self.mode, Key::from_event(event)) == Some(Action::QuitOnRepeat)
-        {
+        if ctrl_c {
             self.resolver.reset();
             self.run(Action::QuitOnRepeat);
             return;
@@ -1200,6 +1209,7 @@ impl App {
             .any(|a| a.kind.is_session() && a.status == AgentStatus::Working);
         if running {
             self.confirm = Some(Confirm {
+                from_home: false,
                 prompt: "A turn is running. Quit anyway?".into(),
                 then: Then::Action(Action::ForceQuit),
                 otherwise: None,
@@ -1500,6 +1510,7 @@ impl App {
             Effect::PickFileTarget(item) => self.open_file_picker(item),
             Effect::Confirm { prompt, then } => {
                 self.confirm = Some(Confirm {
+                    from_home: false,
                     prompt,
                     then: Then::Commands(then),
                     otherwise: None,

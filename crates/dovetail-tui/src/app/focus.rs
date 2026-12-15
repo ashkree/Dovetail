@@ -396,6 +396,7 @@ impl App {
                     Some((agent, true)) => {
                         let prompt = self.interrupt_prompt(&target, &agent);
                         self.confirm = Some(Confirm {
+                            from_home: false,
                             prompt,
                             then: Then::Commands(vec![Command::Agent(AgentCommand::Interrupt {
                                 agent,
@@ -720,6 +721,7 @@ impl App {
                 name
             };
             self.confirm = Some(Confirm {
+                from_home: false,
                 prompt: format!("{whose} is mid-turn. Take it over anyway? The turn is cut off."),
                 then: Then::Handoff(command),
                 otherwise: None,

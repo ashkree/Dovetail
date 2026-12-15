@@ -79,13 +79,18 @@ impl App {
         self.chat_site == ChatSite::Home
     }
 
-    /// Home's chat bar goes when something else takes the main region: its draft is kept.
+    /// Home goes when something else takes the main region, however it got there: its chat bar
+    /// closes (the draft is kept) and the Home agent's questions are dropped, so none is asked,
+    /// or answered, over a project.
     pub(super) fn settle_home(&mut self) {
-        if self.chat_site == ChatSite::Home
-            && self.regions.buffer(RegionId::Main) != BufferKind::Home
-        {
+        if self.regions.buffer(RegionId::Main) == BufferKind::Home {
+            return;
+        }
+        if self.chat_site == ChatSite::Home {
             self.park_chat();
         }
+        self.waiting_confirms.clear();
+        self.confirm.take_if(|c| c.from_home);
     }
 
     /// Asks the oldest waiting question once nothing else is asked and the user is in Normal
@@ -113,6 +118,7 @@ impl App {
     pub(super) fn confirm_open_with_prompt(&mut self, id: ProjectId, name: &str, prompt: String) {
         let shown = crate::fmt::truncate(&prompt.replace('\n', " "), 120);
         self.waiting_confirms.push_back(Confirm {
+            from_home: true,
             prompt: format!(
                 "Open {name} and send “{shown}”? This project's sessions stop and resume when \
                  you come back."
@@ -154,6 +160,7 @@ impl App {
         };
         let at = path.map_or_else(String::new, |p| format!(" at {}", p.display()));
         self.waiting_confirms.push_back(Confirm {
+            from_home: true,
             prompt: format!("Create {what} project {name}{at}?"),
             then: Then::Commands(vec![Command::Project(create)]),
             otherwise: None,

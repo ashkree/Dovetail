@@ -88,6 +88,7 @@ impl App {
             ""
         };
         self.confirm = Some(Confirm {
+            from_home: false,
             prompt: format!(
                 "{why}Open {}? This project's sessions stop and resume when you come back.",
                 project.name
@@ -195,6 +196,7 @@ impl App {
         path: PathBuf,
     ) {
         self.confirm = Some(Confirm {
+            from_home: false,
             prompt: format!(
                 "This looks like {name}, moved from {}. Update its location?",
                 old_path.display()
@@ -214,6 +216,7 @@ impl App {
         self.note = Some(summary);
         if let Some(path) = old_link {
             self.confirm = Some(Confirm {
+                from_home: false,
                 prompt: format!("Remove the symlink at {}?", path.display()),
                 then: Then::Commands(vec![Command::Project(ProjectCommand::RemoveOldLink {
                     path,
@@ -244,6 +247,7 @@ impl App {
             return;
         };
         self.confirm = Some(Confirm {
+            from_home: false,
             prompt: format!("Open {name} now?"),
             then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
                 id: project.id.clone(),
