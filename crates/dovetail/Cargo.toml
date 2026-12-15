@@ -27,6 +27,9 @@ signal-hook.workspace = true
 # The ssgit try-out test seeds and reads scratch databases (both already in the workspace).
 rusqlite.workspace = true
 tempfile.workspace = true
+# The Home flow test draws the TUI off screen and presses keys in it.
+crossterm.workspace = true
+ratatui.workspace = true
 
 [lints]
 workspace = true

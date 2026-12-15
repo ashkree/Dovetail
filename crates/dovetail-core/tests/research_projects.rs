@@ -25,7 +25,7 @@ use dovetail_tools::{
     project::{ProjectTool, StartSlice},
 };
 
-/// Registers the research project "Market sizing" and returns it as `dovetail --project` opens
+/// Registers the research project "Market sizing" and returns it as `dovetail project` opens
 /// it.
 fn register(paths: &Paths) -> Project {
     let db = Db::open(paths, None).expect("registry");
@@ -94,7 +94,7 @@ fn the_coordinator_runs_in_its_home_folder_with_its_role_prompt_and_resumes_afte
     assert!(spec.claude.worktree.is_none());
     app.quit();
 
-    // Reopened the way `dovetail --project market-sizing` does it.
+    // Reopened the way `dovetail project market-sizing` does it.
     let db = Db::open(&paths, None).expect("registry");
     let again = projects::open(&db, "market-sizing").expect("still registered");
     drop(db);

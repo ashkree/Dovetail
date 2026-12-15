@@ -291,7 +291,7 @@ pub enum ProjectError {
          or ask the coordinator to add it"
     )]
     NotRegistered(PathBuf),
-    /// No registered project has this id (`dovetail --project <id>`).
+    /// No registered project has this id (`dovetail project <id>`).
     #[error("there is no project `{0}`; open dovetail and pick one with <leader>pp")]
     UnknownId(String),
     /// A research project needs a name.
@@ -642,7 +642,7 @@ pub fn register(db: &Db, candidate: &Candidate) -> Result<Project, ProjectError>
     Ok(project)
 }
 
-/// The registered project `id`, marked as opened now (`dovetail --project <id>`, and the
+/// The registered project `id`, marked as opened now (`dovetail project <id>`, and the
 /// project switcher, which starts the app again on it).
 pub fn open(db: &Db, id: &str) -> Result<Project, ProjectError> {
     let project = db

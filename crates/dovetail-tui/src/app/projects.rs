@@ -87,18 +87,16 @@ impl App {
         } else {
             ""
         };
-        self.confirm = Some(Confirm {
-            from_home: false,
-            prompt: format!(
+        self.confirm = Some(Confirm::new(
+            format!(
                 "{why}Open {}? This project's sessions stop and resume when you come back.",
                 project.name
             ),
-            then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
+            Then::Commands(vec![Command::Project(ProjectCommand::Open {
                 id,
                 prompt: None,
             })]),
-            otherwise: None,
-        });
+        ));
     }
 
     /// `:project new <name> --research`. Only research projects are made this way: a code
@@ -195,19 +193,17 @@ impl App {
         old_path: PathBuf,
         path: PathBuf,
     ) {
-        self.confirm = Some(Confirm {
-            from_home: false,
-            prompt: format!(
+        self.confirm = Some(Confirm::new(
+            format!(
                 "This looks like {name}, moved from {}. Update its location?",
                 old_path.display()
             ),
-            then: Then::Commands(vec![Command::Project(ProjectCommand::AdoptMoved {
+            Then::Commands(vec![Command::Project(ProjectCommand::AdoptMoved {
                 project,
                 repo,
                 to: path,
             })]),
-            otherwise: None,
-        });
+        ));
     }
 
     /// A repo was moved: say what was done, and when its old path is a symlink to the new one,
@@ -215,15 +211,13 @@ impl App {
     pub(super) fn repo_moved(&mut self, summary: String, old_link: Option<PathBuf>, to: PathBuf) {
         self.note = Some(summary);
         if let Some(path) = old_link {
-            self.confirm = Some(Confirm {
-                from_home: false,
-                prompt: format!("Remove the symlink at {}?", path.display()),
-                then: Then::Commands(vec![Command::Project(ProjectCommand::RemoveOldLink {
+            self.confirm = Some(Confirm::new(
+                format!("Remove the symlink at {}?", path.display()),
+                Then::Commands(vec![Command::Project(ProjectCommand::RemoveOldLink {
                     path,
                     to,
                 })]),
-                otherwise: None,
-            });
+            ));
         }
     }
 
@@ -246,14 +240,12 @@ impl App {
         else {
             return;
         };
-        self.confirm = Some(Confirm {
-            from_home: false,
-            prompt: format!("Open {name} now?"),
-            then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
+        self.confirm = Some(Confirm::new(
+            format!("Open {name} now?"),
+            Then::Commands(vec![Command::Project(ProjectCommand::Open {
                 id: project.id.clone(),
                 prompt: None,
             })]),
-            otherwise: None,
-        });
+        ));
     }
 }

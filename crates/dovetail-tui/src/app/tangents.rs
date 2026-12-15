@@ -119,21 +119,19 @@ impl App {
         let target = target.and_then(|id| self.snap.tasks.iter().find(|t| t.id == id));
         match target {
             Some(task) => {
-                self.confirm = Some(Confirm {
-                    from_home: false,
-                    prompt: format!(
+                self.confirm = Some(Confirm::new(
+                    format!(
                         "Attach the tangent \"{}\" to #{} {}? Its answers and sources become \
                          quick findings there, and it leaves Tangents.",
                         self.tangent_title(tangent),
                         task.id.0,
                         task.title
                     ),
-                    then: Then::Commands(vec![Command::Tangent(TangentCommand::Attach {
+                    Then::Commands(vec![Command::Tangent(TangentCommand::Attach {
                         tangent,
                         task: task.id,
                     })]),
-                    otherwise: None,
-                });
+                ));
             }
             None => {
                 let items = switcher::task_items(&self.snap, &self.theme);

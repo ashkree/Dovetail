@@ -23,7 +23,7 @@ use dovetail_core::projects::{self, Candidate, Project};
 
 const QUESTION: &str = "What does IANA say about example.com?";
 
-/// Registers a research project and returns it as `dovetail --project` opens it.
+/// Registers a research project and returns it as `dovetail project` opens it.
 fn register(paths: &Paths, name: &str) -> Project {
     let db = Db::open(paths, None).expect("registry");
     let made = db

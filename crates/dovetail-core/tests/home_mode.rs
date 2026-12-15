@@ -307,6 +307,12 @@ fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
     let launch_cwd = dir.path().join("my-folder");
     std::fs::create_dir_all(&launch_cwd).unwrap();
 
+    // The shipped role prompt, installed as `scripts/bootstrap.sh` would.
+    let role = include_str!("../../../config/roles/home.md");
+    assert!(role.lines().count() < 20, "Decision 8c");
+    std::fs::create_dir_all(paths.config.join("roles")).unwrap();
+    std::fs::write(paths.role_prompt("home"), role).unwrap();
+
     let mut config = Config::default();
     config
         .profiles
@@ -381,6 +387,10 @@ fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
         .as_ref()
         .expect("system prompt file with launch_cwd");
     let prompt_text = std::fs::read_to_string(prompt_file).unwrap();
+    assert!(
+        prompt_text.starts_with(role),
+        "role prompt missing from the system prompt: {prompt_text}"
+    );
     assert!(
         prompt_text.contains(&launch_cwd.display().to_string()),
         "launch_cwd missing from system prompt: {prompt_text}"

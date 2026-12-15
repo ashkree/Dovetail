@@ -395,14 +395,10 @@ impl App {
                     // (decided 2026-11-03).
                     Some((agent, true)) => {
                         let prompt = self.interrupt_prompt(&target, &agent);
-                        self.confirm = Some(Confirm {
-                            from_home: false,
+                        self.confirm = Some(Confirm::new(
                             prompt,
-                            then: Then::Commands(vec![Command::Agent(AgentCommand::Interrupt {
-                                agent,
-                            })]),
-                            otherwise: None,
-                        });
+                            Then::Commands(vec![Command::Agent(AgentCommand::Interrupt { agent })]),
+                        ));
                     }
                     Some((agent, false)) => self
                         .outbox
@@ -720,12 +716,10 @@ impl App {
             } else {
                 name
             };
-            self.confirm = Some(Confirm {
-                from_home: false,
-                prompt: format!("{whose} is mid-turn. Take it over anyway? The turn is cut off."),
-                then: Then::Handoff(command),
-                otherwise: None,
-            });
+            self.confirm = Some(Confirm::new(
+                format!("{whose} is mid-turn. Take it over anyway? The turn is cut off."),
+                Then::Handoff(command),
+            ));
             return;
         }
         self.pending.handoff = Some(command);

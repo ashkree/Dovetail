@@ -108,10 +108,24 @@ enum ChatSite {
 struct Confirm {
     prompt: String,
     then: Then,
-    /// What `n` does; `None` when `n` only cancels.
-    otherwise: Option<Then>,
     /// Raised by the Home agent's tools: it goes when the user leaves Home.
     from_home: bool,
+}
+
+impl Confirm {
+    /// A question of the app's own: `y` runs `then`.
+    fn new(prompt: String, then: Then) -> Self {
+        Self {
+            prompt,
+            then,
+            from_home: false,
+        }
+    }
+
+    fn by_home(mut self) -> Self {
+        self.from_home = true;
+        self
+    }
 }
 
 /// Pending handshakes and in-flight requests between the UI and the core.
@@ -446,7 +460,7 @@ impl App {
             // The editor has the terminal: Ctrl-C there is the editor's, not a request to quit.
             Signal::Interrupt if self.pending.terminal_away => {}
             Signal::Interrupt => {
-                self.waiting_confirms.clear();
+                self.drop_waiting_confirms();
                 if self.confirm.take().is_some() {
                     self.run(Action::ForceQuit);
                 } else {
@@ -812,20 +826,16 @@ impl App {
         let ctrl_c = self.keymap.global_chord(self.mode, Key::from_event(event))
             == Some(Action::QuitOnRepeat);
         if ctrl_c {
-            self.waiting_confirms.clear();
+            self.drop_waiting_confirms();
         }
         if let Some(confirm) = self.confirm.take() {
             use crossterm::event::KeyCode::Char;
-            let then = match event.code {
-                Char('y' | 'Y') => Some(confirm.then),
-                Char('n' | 'N') => confirm.otherwise,
-                _ => None,
-            };
-            match then {
-                Some(Then::Action(action)) => self.run(action),
-                Some(Then::Commands(commands)) => self.outbox.extend(commands),
-                Some(Then::Handoff(command)) => self.pending.handoff = Some(command),
-                None => {}
+            if let Char('y' | 'Y') = event.code {
+                match confirm.then {
+                    Then::Action(action) => self.run(action),
+                    Then::Commands(commands) => self.outbox.extend(commands),
+                    Then::Handoff(command) => self.pending.handoff = Some(command),
+                }
             }
             self.promote_confirm();
             self.settle();
@@ -1208,12 +1218,10 @@ impl App {
             .iter()
             .any(|a| a.kind.is_session() && a.status == AgentStatus::Working);
         if running {
-            self.confirm = Some(Confirm {
-                from_home: false,
-                prompt: "A turn is running. Quit anyway?".into(),
-                then: Then::Action(Action::ForceQuit),
-                otherwise: None,
-            });
+            self.confirm = Some(Confirm::new(
+                "A turn is running. Quit anyway?".into(),
+                Then::Action(Action::ForceQuit),
+            ));
         } else {
             self.quit = true;
         }
@@ -1509,12 +1517,7 @@ impl App {
             Effect::PickRelated(task) => self.open_relate_picker(task),
             Effect::PickFileTarget(item) => self.open_file_picker(item),
             Effect::Confirm { prompt, then } => {
-                self.confirm = Some(Confirm {
-                    from_home: false,
-                    prompt,
-                    then: Then::Commands(then),
-                    otherwise: None,
-                });
+                self.confirm = Some(Confirm::new(prompt, Then::Commands(then)));
             }
             Effect::Note(text) => self.note = Some(text),
             Effect::OpenEditor(path) => {

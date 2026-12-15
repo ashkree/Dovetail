@@ -6,7 +6,8 @@ It opens the terminal UI on `dovetail-core` (default) or `dovetail-mock`, hosts 
 
 | Invocation | Purpose |
 | --- | --- |
-| `dovetail [--project <id>]` | Default. Opens the TUI on the real `dovetail-core` for the current directory or the named registered project. |
+| `dovetail` | Default. Opens the TUI on the real `dovetail-core` in Home mode (the greeter), with the current directory as context. |
+| `dovetail project <id>` | Opens the named registered project directly (`project open <id>` when the id is a subcommand name). |
 | `dovetail --mock [--seed N] [--speed X]` | Opens the TUI on `dovetail-mock` with virtual time. |
 | `dovetail --mock --dump [--seed N] [--count N]` | Prints the mock core's initial snapshot and `N` events as JSON lines to stdout. |
 | `dovetail mcp` | Per-session synchronous stdio MCP bridge forwarding tool calls to the running app's unix socket. Dispatched **before** `clap` parses (D42) so startup stays fast and `clap` never writes help or errors to the MCP stdout channel. |

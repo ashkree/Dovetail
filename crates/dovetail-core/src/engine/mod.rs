@@ -926,7 +926,7 @@ impl Core {
         let checks = [
             startup::messaging(|v| std::env::var(v).ok()),
             startup::roles(
-                &["coordinator", "slice"]
+                &["coordinator", "slice", "home"]
                     .into_iter()
                     .filter(|r| !self.paths.role_prompt(r).exists())
                     .collect::<Vec<_>>(),

@@ -89,8 +89,13 @@ impl App {
         if self.chat_site == ChatSite::Home {
             self.park_chat();
         }
-        self.waiting_confirms.clear();
+        self.drop_waiting_confirms();
         self.confirm.take_if(|c| c.from_home);
+    }
+
+    /// Forgets the Home agent's questions that have not been asked yet.
+    pub(super) fn drop_waiting_confirms(&mut self) {
+        self.waiting_confirms.clear();
     }
 
     /// Asks the oldest waiting question once nothing else is asked and the user is in Normal
@@ -117,18 +122,19 @@ impl App {
     /// `y` has the core open it and forward the message to its coordinator.
     pub(super) fn confirm_open_with_prompt(&mut self, id: ProjectId, name: &str, prompt: String) {
         let shown = crate::fmt::truncate(&prompt.replace('\n', " "), 120);
-        self.waiting_confirms.push_back(Confirm {
-            from_home: true,
-            prompt: format!(
-                "Open {name} and send “{shown}”? This project's sessions stop and resume when \
+        self.waiting_confirms.push_back(
+            Confirm::new(
+                format!(
+                    "Open {name} and send “{shown}”? This project's sessions stop and resume when \
                  you come back."
-            ),
-            then: Then::Commands(vec![Command::Project(ProjectCommand::Open {
-                id,
-                prompt: Some(prompt),
-            })]),
-            otherwise: None,
-        });
+                ),
+                Then::Commands(vec![Command::Project(ProjectCommand::Open {
+                    id,
+                    prompt: Some(prompt),
+                })]),
+            )
+            .by_home(),
+        );
     }
 
     /// The Home agent asked to create a project: always asks first.
@@ -159,11 +165,12 @@ impl App {
             ),
         };
         let at = path.map_or_else(String::new, |p| format!(" at {}", p.display()));
-        self.waiting_confirms.push_back(Confirm {
-            from_home: true,
-            prompt: format!("Create {what} project {name}{at}?"),
-            then: Then::Commands(vec![Command::Project(create)]),
-            otherwise: None,
-        });
+        self.waiting_confirms.push_back(
+            Confirm::new(
+                format!("Create {what} project {name}{at}?"),
+                Then::Commands(vec![Command::Project(create)]),
+            )
+            .by_home(),
+        );
     }
 }

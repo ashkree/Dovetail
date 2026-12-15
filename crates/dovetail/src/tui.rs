@@ -1,5 +1,6 @@
 //! Opens the terminal UI on a core.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -47,16 +48,7 @@ pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result
     if let Err(e) = registry.ensure_tangents().wait() {
         tracing::warn!("tangents are off: {e}");
     }
-    let (resolution, launch_cwd) = match project {
-        Some(id) => (
-            projects::Resolution::Registered(projects::open(&registry, id)?),
-            None,
-        ),
-        None => {
-            let cwd = std::env::current_dir().context("finding the current directory")?;
-            (projects::Resolution::Home, Some(cwd))
-        }
-    };
+    let (resolution, launch_cwd) = resolve_launch(&registry, project)?;
     // Re-read each repo's fingerprint (ADR 0033) here, with git, before the core's loop exists.
     if let projects::Resolution::Registered(project) = &resolution {
         fingerprint::refresh(&registry, project);
@@ -116,6 +108,23 @@ pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result
         open_project(&paths, &id, switch_prompt.as_deref());
     }
     result
+}
+
+/// What a launch opens: the named registered project, or else Home with the shell's `$PWD`.
+fn resolve_launch(
+    registry: &Db,
+    project: Option<&str>,
+) -> Result<(projects::Resolution, Option<PathBuf>)> {
+    Ok(match project {
+        Some(id) => (
+            projects::Resolution::Registered(projects::open(registry, id)?),
+            None,
+        ),
+        None => {
+            let cwd = std::env::current_dir().context("finding the current directory")?;
+            (projects::Resolution::Home, Some(cwd))
+        }
+    })
 }
 
 /// Builds the argument list `open_project` passes to `exec()`, using `project open <id>` when
@@ -207,5 +216,38 @@ fn finish_upgrade(paths: &Paths, restart: bool) {
             tracing::warn!("upgrade not installed: {error}");
             eprintln!("upgrade not installed, the build stays staged: {error}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_launch_is_home_and_a_named_one_opens_that_project() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let registry = Db::open(&paths, None).expect("registry");
+        registry
+            .register_research("alpha".into(), "Alpha".into())
+            .wait()
+            .expect("register");
+
+        let (resolution, cwd) = resolve_launch(&registry, None).expect("bare");
+        assert!(matches!(resolution, projects::Resolution::Home));
+        assert_eq!(cwd, std::env::current_dir().ok());
+
+        let (resolution, cwd) = resolve_launch(&registry, Some("alpha")).expect("named");
+        assert!(matches!(
+            resolution,
+            projects::Resolution::Registered(p) if p.id == "alpha"
+        ));
+        assert_eq!(cwd, None);
+        assert!(resolve_launch(&registry, Some("nope")).is_err());
     }
 }
