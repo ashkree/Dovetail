@@ -259,6 +259,11 @@ impl App {
         self.regions.focus()
     }
 
+    /// The kind of buffer shown in the main region.
+    pub fn main_buffer(&self) -> crate::layout::region::BufferKind {
+        self.regions.buffer(RegionId::Main)
+    }
+
     /// The status-bar note, if one is showing.
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()

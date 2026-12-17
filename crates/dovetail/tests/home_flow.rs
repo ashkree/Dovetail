@@ -24,6 +24,7 @@ use dovetail_core::projects::{self, Resolution};
 use dovetail_core::{CoreHandle, CoreOptions, Drivers};
 use dovetail_driver::FakeDriver;
 use dovetail_tui::App;
+use dovetail_tui::layout::region::BufferKind;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use support::{NOW_MS, enter, esc, key, render, type_keys};
@@ -211,44 +212,95 @@ fn registered(paths: &Paths, id: &str) -> Resolution {
     Resolution::Registered(projects::open(&registry, id).expect("registered project"))
 }
 
-#[test]
-fn from_the_greeter_into_a_project_and_back() {
-    let (_dir, _run, paths) = two_projects();
-    let mut home = Run::start(&paths, Resolution::Home, None, "Alpha is waiting.");
+/// The greeter over [`two_projects`], in Normal mode so the Home agent's questions are asked.
+fn greeter(paths: &Paths) -> Run {
+    let mut home = Run::start(paths, Resolution::Home, None, "");
+    home.press(esc());
+    home
+}
 
-    // Needs you across both projects, and no session until the first prompt.
+fn create_gamma(home: &mut Run, paths: &Paths) {
+    let create = json!({"name": "Gamma", "kind": "research"});
+    home.home_tool(paths, "home_create_project", create);
+    home.wait_screen("Create research project Gamma?");
+}
+
+fn ask_to_open_alpha(home: &mut Run, paths: &Paths) {
+    let open = json!({"id": "alpha", "prompt": "Ship the release"});
+    home.home_tool(paths, "home_open_project", open);
+    home.wait_screen("Open Alpha and send");
+    assert!(!home.app.should_quit());
+}
+
+#[test]
+fn needs_you_spans_projects() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = Run::start(&paths, Resolution::Home, None, "");
     home.wait_screen("Alpha · Ship it?");
     home.wait_screen("Beta · Which API?");
+    home.quit();
+}
+
+#[test]
+fn no_session_starts_before_the_first_prompt() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = Run::start(&paths, Resolution::Home, None, "Alpha is waiting.");
+    home.wait_screen("Alpha · Ship it?");
     assert!(home.driver.started_specs().is_empty(), "lazy start");
     type_keys(&mut home.app, "what waits?");
     home.press(enter());
     home.wait_screen("Alpha is waiting.");
     assert_eq!(home.driver.started_specs().len(), 1);
-    home.press(esc());
+    home.quit();
+}
 
-    // Creating always asks: `n` makes nothing, `y` does.
-    let create = json!({"name": "Gamma", "kind": "research"});
-    home.home_tool(&paths, "home_create_project", create.clone());
-    home.wait_screen("Create research project Gamma?");
+#[test]
+fn declining_a_create_makes_nothing() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = greeter(&paths);
+    create_gamma(&mut home, &paths);
     let before = home.sent.len();
     home.press(key('n'));
     assert_eq!(home.sent.len(), before);
-    home.home_tool(&paths, "home_create_project", create);
-    home.wait_screen("Create research project Gamma?");
+    assert!(!home.screen().contains("Create research project Gamma?"));
+    home.quit();
+}
+
+#[test]
+fn accepting_a_create_registers_the_project() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = greeter(&paths);
+    create_gamma(&mut home, &paths);
     home.press(key('y'));
     home.wait("Gamma to be registered", |_| {
         let registry = Db::open(&paths, None).expect("registry");
         projects::open(&registry, "gamma").is_ok()
     });
+    home.quit();
+}
 
-    // With a prompt the switch waits for `y`.
-    home.home_tool(
-        &paths,
-        "home_open_project",
-        json!({"id": "alpha", "prompt": "Ship the release"}),
-    );
-    home.wait_screen("Open Alpha and send");
+#[test]
+fn declining_an_open_with_a_prompt_stays_in_home() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = greeter(&paths);
+    ask_to_open_alpha(&mut home, &paths);
+    let before = home.sent.len();
+    home.press(key('n'));
+    assert_eq!(home.sent.len(), before, "no open, switch or prompt");
+    assert!(!home.screen().contains("Open Alpha and send"));
+    assert_eq!(home.app.main_buffer(), BufferKind::Home);
     assert!(!home.app.should_quit());
+    assert_eq!(home.core.switch_requested(), None);
+    assert_eq!(home.core.switch_prompt(), None);
+    assert!(home.driver.started_specs().is_empty());
+    home.quit();
+}
+
+#[test]
+fn accepting_an_open_with_a_prompt_restarts_in_the_project_and_sends_it() {
+    let (_dir, _run, paths) = two_projects();
+    let mut home = greeter(&paths);
+    ask_to_open_alpha(&mut home, &paths);
     home.press(key('y'));
     home.wait("the switch", |run| run.app.should_quit());
     let (switch, prompt) = home.stopped();
@@ -258,17 +310,24 @@ fn from_the_greeter_into_a_project_and_back() {
     let mut alpha = Run::start(&paths, registered(&paths, "alpha"), prompt, "Shipping.");
     alpha.wait_screen("Ship the release");
     alpha.wait_screen("Shipping.");
-    assert!(!alpha.screen().contains("Recent projects"));
+    assert_ne!(alpha.app.main_buffer(), BufferKind::Home);
     assert_eq!(alpha.driver.started_specs().len(), 1);
+    alpha.quit();
+}
 
-    // `<leader>h`, then Esc: back to the same running project.
+#[test]
+fn leader_h_then_esc_returns_to_the_running_project() {
+    let (_dir, _run, paths) = two_projects();
+    let prompt = Some("Ship the release".to_owned());
+    let mut alpha = Run::start(&paths, registered(&paths, "alpha"), prompt, "Shipping.");
+    alpha.wait_screen("Shipping.");
     alpha.press(esc());
     let before = alpha.sent.len();
     alpha.press(key(' '));
     alpha.press(key('h'));
-    assert!(alpha.screen().contains("Recent projects"));
+    assert_eq!(alpha.app.main_buffer(), BufferKind::Home);
     alpha.press(esc());
-    assert!(!alpha.screen().contains("Recent projects"));
+    assert_ne!(alpha.app.main_buffer(), BufferKind::Home);
     assert!(alpha.screen().contains("Shipping."));
     assert_eq!(alpha.sent.len(), before, "nothing was stopped or started");
     assert_eq!(alpha.driver.started_specs().len(), 1);
