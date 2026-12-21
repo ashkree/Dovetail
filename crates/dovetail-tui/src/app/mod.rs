@@ -202,6 +202,9 @@ pub struct App {
     launched: bool,
     /// The key being handled is a second Ctrl-C inside the hint's window.
     exit_armed: bool,
+    /// The agent a Ctrl-C just interrupted. While it still looks mid-turn, further Ctrl-C
+    /// presses count toward quitting, so a turn wrongly shown as running cannot trap the user.
+    interrupted: Option<AgentId>,
     /// The loop clock at the key being handled, for actions that arm a timeout.
     mono_ms: u64,
     dirty: bool,
@@ -239,6 +242,7 @@ impl App {
             focus_mode: false,
             launched: false,
             exit_armed: false,
+            interrupted: None,
             mono_ms: 0,
             dirty: true,
         }
@@ -850,7 +854,20 @@ impl App {
         // before them; it runs through `run` like any other action.
         if ctrl_c {
             self.resolver.reset();
-            self.run(Action::QuitOnRepeat);
+            // While the focused agent's turn runs, Ctrl-C stops it and does not count toward
+            // quitting; a y/n question that is showing was answered above and wins.
+            if self.focused_turn_running() && self.interrupted != self.focused_agent() {
+                self.interrupted = self.focused_agent();
+                self.run(Action::Interrupt);
+                if self.confirm.is_none() {
+                    self.note = Some("interrupted".into());
+                }
+            } else {
+                if !self.focused_turn_running() {
+                    self.interrupted = None;
+                }
+                self.run(Action::QuitOnRepeat);
+            }
             return;
         }
         if self.overlay.is_some() {
@@ -1216,6 +1233,16 @@ impl App {
     }
 
     /// `:q`: quits at once when idle, or asks first when a turn is running.
+    /// Whether the agent `<leader>sx` acts on is mid-turn: then Ctrl-C interrupts it.
+    pub(super) fn focused_turn_running(&self) -> bool {
+        self.focused_agent().is_some_and(|id| {
+            self.snap
+                .agents
+                .iter()
+                .any(|a| a.id == id && a.status == AgentStatus::Working)
+        })
+    }
+
     fn quit_asking(&mut self) {
         let running = self
             .snap
@@ -1446,8 +1473,14 @@ impl App {
             Action::ForceQuit => self.quit = true,
             Action::QuitOnRepeat => {
                 if std::mem::take(&mut self.exit_armed) {
-                    // The second press quits the way `:q` does, asking first if a turn runs.
-                    self.run(Action::Quit);
+                    // The second press quits the way `:q` does, asking first if a turn runs,
+                    // unless Ctrl-C already interrupted it (the turn may just look running).
+                    let forced = self.interrupted.take().is_some();
+                    self.run(if forced {
+                        Action::ForceQuit
+                    } else {
+                        Action::Quit
+                    });
                 } else {
                     self.pending.exit_armed_until = Some(self.mono_ms + EXIT_CONFIRM_MS);
                     self.note = Some("Press Ctrl-C again to exit".into());

@@ -31,4 +31,4 @@ expression: screen
 ┌ chat › coordinator ──────────────────────────────────────┐│       ○ ◇ explore callers       idle │
 │   › i or ^j to type · ]] [[ turns · zc zo fold entry …   ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
- NORMAL   business                                                                          ctx 62%
+ NORMAL   business  Ctrl-C interrupt                                                        ctx 62%

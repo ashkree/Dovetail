@@ -25,4 +25,4 @@ expression: screen
 │     checkout-redirect test still     ││         ✓ write route tests          │
 │     fails                            ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
- INSERT · coordinator   business                                        ctx 62%
+ INSERT · coordinator   business  Ctrl-C interrupt                      ctx 62%

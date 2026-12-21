@@ -8,7 +8,7 @@ use dovetail_api::{
     Command, Event, ServerMsg, Snapshot,
     activity::inbox::{InboxCommand, InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer},
     activity::status::{StatusEvent, Totals},
-    agents::agent::AgentStatus,
+    agents::agent::{AgentCommand, AgentStatus},
     agents::conversation::ConversationCommand,
     app::{AppCommand, AppEvent},
     tracking::task::{NewTask, PLevel, TaskChange, TaskCommand, TaskId, TaskStatus},
@@ -564,8 +564,11 @@ fn idle_world() -> Snapshot {
 }
 
 #[test]
-fn double_ctrl_c_with_a_turn_running_asks_first() {
-    let mut app = app_with(world());
+fn double_ctrl_c_with_another_agents_turn_running_asks_first() {
+    // The focused coordinator is idle; a slice elsewhere is working.
+    let mut snap = world();
+    snap.agents[0].status = AgentStatus::Idle;
+    let mut app = app_with(snap);
     app.on_key(ctrl('c'), 0);
     assert_eq!(app.note(), Some("Press Ctrl-C again to exit"));
     app.on_key(ctrl('c'), 100);
@@ -617,4 +620,76 @@ fn sigint_asks_like_q_and_sigterm_quits() {
     let mut app = app_with(idle_world());
     app.on_signal(Signal::Interrupt);
     assert!(app.should_quit());
+}
+
+/// The world with the focused coordinator mid-turn.
+fn coordinator_working() -> Snapshot {
+    let mut snap = idle_world();
+    snap.agents[0].status = AgentStatus::Working;
+    snap
+}
+
+#[test]
+fn ctrl_c_during_a_turn_interrupts_it_and_does_not_quit() {
+    let mut app = app_with(coordinator_working());
+    assert!(render(&mut app, 100, 30).contains("Ctrl-C interrupt"));
+    app.on_key(ctrl('c'), 0);
+    let commands = app.take_commands();
+    assert!(
+        matches!(
+            commands.as_slice(),
+            [Command::Agent(AgentCommand::Interrupt { .. })]
+        ),
+        "{commands:?}"
+    );
+    assert_eq!(app.note(), Some("interrupted"));
+    assert!(!app.should_quit());
+    // It did not arm the quit: the next Ctrl-C only arms it.
+    app.on_key(ctrl('c'), 100);
+    assert!(!app.should_quit());
+    assert_eq!(app.note(), Some("Press Ctrl-C again to exit"));
+}
+
+#[test]
+fn ctrl_c_interrupts_in_insert_mode_too() {
+    let mut app = app_with(coordinator_working());
+    app.on_key(key('i'), 0);
+    app.on_key(ctrl('c'), 1);
+    assert_eq!(app.take_commands().len(), 1);
+    assert!(!app.should_quit());
+}
+
+#[test]
+fn ctrl_c_twice_with_no_turn_quits_and_shows_no_interrupt_hint() {
+    let mut app = app_with(idle_world());
+    assert!(!render(&mut app, 100, 30).contains("Ctrl-C interrupt"));
+    app.on_key(ctrl('c'), 0);
+    app.on_key(ctrl('c'), 100);
+    assert!(app.take_commands().is_empty());
+    assert!(app.should_quit());
+}
+
+#[test]
+fn ctrl_c_during_a_turn_then_twice_after_it_ends_quits() {
+    let mut app = app_with(coordinator_working());
+    app.on_key(ctrl('c'), 0);
+    assert_eq!(app.take_commands().len(), 1);
+    app.on_server(ServerMsg::Snapshot(idle_world()));
+    app.on_key(ctrl('c'), 100);
+    assert!(!app.should_quit());
+    app.on_key(ctrl('c'), 200);
+    assert!(app.should_quit());
+}
+
+#[test]
+fn a_turn_that_never_ends_cannot_trap_ctrl_c() {
+    let mut app = app_with(coordinator_working());
+    app.on_key(ctrl('c'), 0);
+    assert_eq!(app.take_commands().len(), 1);
+    // The snapshot still says Working: the next presses count toward quitting.
+    app.on_key(ctrl('c'), 100);
+    assert!(app.take_commands().is_empty());
+    assert!(!app.should_quit());
+    app.on_key(ctrl('c'), 200);
+    assert!(app.should_quit(), "no y/n question after an interrupt");
 }

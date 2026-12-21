@@ -25,4 +25,4 @@ expression: "render(&mut app, 100, 24)"
 │                                                          ││         ✓ write route tests          │
 │ ⏎ open agent · / search · esc back                       ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
- NORMAL   business                                                                          ctx 62%
+ NORMAL   business  Ctrl-C interrupt                                                        ctx 62%

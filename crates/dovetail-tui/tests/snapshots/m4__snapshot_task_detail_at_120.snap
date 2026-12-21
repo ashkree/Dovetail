@@ -33,4 +33,4 @@ expression: "render(&mut app, 120, 32)"
 │                                                                         ││   ○ #3 idea: eval key flow P2             │
 │ s b p cycle · R relate · a decision · esc back                          ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
- NORMAL   business                                                                                              ctx 62%
+ NORMAL   business  Ctrl-C interrupt                                                                            ctx 62%

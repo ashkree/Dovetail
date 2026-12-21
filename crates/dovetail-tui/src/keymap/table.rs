@@ -220,8 +220,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, G, "<C-k>", Action::FocusUp),
     bind(N, G, "<leader>n", Action::FocusInbox),
     bind(N, G, ":", Action::EnterCommand),
-    // Ctrl-C quits in two steps and works in every mode, as in Claude Code. Interrupting a turn
-    // stays on `<leader>sx`.
+    // Ctrl-C works in every mode, as in Claude Code: while the focused agent's turn runs it
+    // interrupts that turn (`App::on_key` checks, so this entry only quits); otherwise it quits
+    // in two steps. `<leader>sx` and `:interrupt` interrupt in any case.
     bind(N, G, "<C-c>", Action::QuitOnRepeat),
     bind(Mode::Insert, G, "<C-c>", Action::QuitOnRepeat),
     bind(Mode::Command, G, "<C-c>", Action::QuitOnRepeat),

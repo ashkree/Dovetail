@@ -35,4 +35,4 @@ expression: "render(&mut app, 80, 34)"
 │                                      ││ ▸ legacy-api                         │
 │ ⏎ open · h/l fold · s a e y dd       ││ ⏎ open · o fold · dd archive         │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
- NORMAL   business                                                      ctx 62%
+ NORMAL   business  Ctrl-C interrupt                                    ctx 62%

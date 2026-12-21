@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
 ┌ chat › coordinator ────────────────────────────────────────────│ m  cycle permission mode: auto, acceptEdits, manual │
 │   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO tu│ t  take the session over in this terminal           │
 └────────────────────────────────────────────────────────────────└─────────────────────────────────────────────────────┘
- NORMAL   business  ␣s …                                                                                        ctx 62%
+ NORMAL   business  ␣s …  Ctrl-C interrupt                                                                      ctx 62%

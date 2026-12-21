@@ -35,4 +35,4 @@ expression: "render(&mut app, 120, 34)"
 ┌ chat › coordinator ─────────────────────────────────────────────────────┐│ ▸ unsorted                        2 tasks │
 │   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · s p m A · dd archive    │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
- INSERT   business                                                                                              ctx 62%
+ INSERT   business  Ctrl-C interrupt                                                                            ctx 62%

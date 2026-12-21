@@ -31,4 +31,4 @@ expression: "render(&mut app, 200, 30)"
 │                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
 │ j k scroll · gg G · e edit file · / search · esc back                                                                    ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
- NORMAL   business                                                                                                                                                                              ctx 62%
+ NORMAL   business  Ctrl-C interrupt                                                                                                                                                            ctx 62%

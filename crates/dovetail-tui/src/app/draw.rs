@@ -260,6 +260,9 @@ impl App {
                 theme.fg(theme.italic),
             ));
         }
+        if self.focused_turn_running() {
+            left.push(Span::styled("  Ctrl-C interrupt", theme.dim()));
+        }
         if let Some(warning) = snap
             .warnings
             .iter()

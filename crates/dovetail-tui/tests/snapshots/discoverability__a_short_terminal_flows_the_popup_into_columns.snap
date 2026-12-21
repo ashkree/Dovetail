@@ -19,4 +19,4 @@ expression: "render(&mut app, 100, 18)"
 ┌ chat › coordinator ──│ Agents                                                                    │
 │   › i or ^j to type ·│ c   show the coordinator                                                  │
 └──────────────────────└───────────────────────────────────────────────────────────────────────────┘
- NORMAL   business  ␣ …                                                                     ctx 62%
+ NORMAL   business  ␣ …  Ctrl-C interrupt                                                   ctx 62%
