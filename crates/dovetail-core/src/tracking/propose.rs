@@ -47,12 +47,12 @@ impl Core {
             why,
             reopen,
         } = proposal;
-        let Some(effort) = self.tracking.efforts.get(&id) else {
-            return error(format!("there is no effort {}", id.0));
-        };
         if id == UNSORTED_EFFORT {
             return error("Unsorted is always open: it cannot be closed or reopened");
         }
+        let Some(effort) = self.tracking.efforts.get(&id) else {
+            return error(format!("there is no effort {}", id.0));
+        };
         let name = effort.name.clone();
         match (effort.status, reopen) {
             (EffortStatus::Closed, false) => {
@@ -61,13 +61,16 @@ impl Core {
             (EffortStatus::Open, true) => return error(format!("effort {name} is not closed")),
             _ => {}
         }
-        if self.effort_offer_pending(id, reopen) {
+        let what = if reopen { "reopening" } else { "closing" };
+        if self.join_pending(agent, |w| {
+            matches!(w, Waiter::EffortStatus { effort: e, reopen: r, .. } if *e == id && *r == reopen)
+        }) {
             return ok(format!(
-                "Closing effort {name} is already waiting for the user's answer."
+                "{} effort {name} is already waiting for the user's answer; you will get a message too.",
+                if reopen { "Reopening" } else { "Closing" }
             ));
         }
         self.raise_effort_offer(agent, id, &name, why.trim(), reopen);
-        let what = if reopen { "reopening" } else { "closing" };
         ok(format!(
             "Proposed {what} effort {name}; it waits for the user's answer, and you will get a message."
         ))
@@ -76,8 +79,68 @@ impl Core {
     /// Whether an item for this effort and direction is already in Needs you.
     fn effort_offer_pending(&self, effort: EffortId, reopen: bool) -> bool {
         self.activity.inbox.values().any(|p| {
-            matches!(&p.waiter, Waiter::EffortStatus { effort: e, reopen: r } if *e == effort && *r == reopen)
+            matches!(&p.waiter, Waiter::EffortStatus { effort: e, reopen: r, .. } if *e == effort && *r == reopen)
         })
+    }
+
+    /// When a pending item matches, adds `agent` to those told its answer and returns true.
+    fn join_pending(&mut self, agent: &AgentId, is_it: impl Fn(&Waiter) -> bool) -> bool {
+        let Some(entry) = self.activity.inbox.values_mut().find(|p| is_it(&p.waiter)) else {
+            return false;
+        };
+        if &entry.item.agent != agent
+            && let Waiter::EffortStatus { others, .. } | Waiter::TaskDone { others, .. } =
+                &mut entry.waiter
+            && !others.contains(agent)
+        {
+            others.push(agent.clone());
+        }
+        true
+    }
+
+    /// An effort's status changed by another route: a pending item for the direction it now
+    /// has is moot, so it goes, and its proposers are told.
+    pub(crate) fn drop_moot_effort_items(&mut self, effort: EffortId) {
+        let Some(status) = self.tracking.efforts.get(&effort).map(|e| e.status) else {
+            return;
+        };
+        let moot = self.moot_items(|w| {
+            matches!(w, Waiter::EffortStatus { effort: e, reopen, .. }
+                if *e == effort && *reopen == (status == EffortStatus::Open))
+        });
+        self.drop_moot(moot, "the effort's status already changed");
+    }
+
+    /// A task became done or archived by another route: a pending done item is moot.
+    pub(crate) fn drop_moot_task_items(&mut self, task: TaskId) {
+        let moot = self.moot_items(|w| matches!(w, Waiter::TaskDone { task: t, .. } if *t == task));
+        self.drop_moot(moot, "the task's status already changed");
+    }
+
+    fn moot_items(
+        &self,
+        is_moot: impl Fn(&Waiter) -> bool,
+    ) -> Vec<dovetail_api::activity::inbox::InboxId> {
+        self.activity
+            .inbox
+            .values()
+            .filter(|p| is_moot(&p.waiter))
+            .map(|p| p.item.id)
+            .collect()
+    }
+
+    fn drop_moot(&mut self, items: Vec<dovetail_api::activity::inbox::InboxId>, why: &str) {
+        for id in items {
+            let Some(entry) = self.resolve(id, Some("moot".into())) else {
+                continue;
+            };
+            let label = proposal_label_of(&entry.waiter);
+            let who =
+                std::iter::once(entry.item.agent.clone()).chain(entry.waiter.other_proposers());
+            for agent in who.collect::<Vec<_>>() {
+                self.tell_agent(&agent, format!("{label} dropped: {why}"));
+            }
+        }
     }
 
     fn raise_effort_offer(
@@ -99,7 +162,12 @@ impl Core {
             reason: None,
             suggestions: Vec::new(),
         };
-        self.raise(agent, kind, Waiter::EffortStatus { effort: id, reopen });
+        let waiter = Waiter::EffortStatus {
+            effort: id,
+            reopen,
+            others: Vec::new(),
+        };
+        self.raise(agent, kind, waiter);
     }
 
     /// After the user approves a criterion: when none of the open effort's criteria is left
@@ -141,26 +209,43 @@ impl Core {
         match task.status {
             TaskStatus::Done => return error(format!("task #{} is already done", id.0)),
             TaskStatus::Archived => return error(format!("task #{} is archived", id.0)),
+            TaskStatus::InProgress => {
+                return error(format!(
+                    "task #{} is in progress: its slice has not reported done yet",
+                    id.0
+                ));
+            }
             _ => {}
         }
-        if self
-            .activity
-            .inbox
-            .values()
-            .any(|p| matches!(&p.waiter, Waiter::TaskDone { task } if *task == id))
-        {
+        if self.join_pending(
+            agent,
+            |w| matches!(w, Waiter::TaskDone { task, .. } if *task == id),
+        ) {
             return ok(format!(
-                "Marking task #{} done is already waiting for the user's answer.",
+                "Marking task #{} done is already waiting for the user's answer; you will get a message too.",
                 id.0
             ));
         }
+        // In review with its slice still running: the user should know before saying yes.
+        let evidence = if task.status == TaskStatus::Review && !self.task_slices(id).is_empty() {
+            format!("{} (its slice is still alive)", proposal.evidence.trim())
+        } else {
+            proposal.evidence.trim().to_owned()
+        };
         let kind = InboxKind::Permission {
             tool: TASK_DONE_PERMISSION.into(),
-            input: json!({"task": id.0, "title": task.title, "evidence": proposal.evidence.trim()}),
+            input: json!({"task": id.0, "title": task.title, "evidence": evidence}),
             reason: None,
             suggestions: Vec::new(),
         };
-        self.raise(agent, kind, Waiter::TaskDone { task: id });
+        self.raise(
+            agent,
+            kind,
+            Waiter::TaskDone {
+                task: id,
+                others: Vec::new(),
+            },
+        );
         ok(format!(
             "Proposed marking task #{} done; it waits for the user's answer, and you will get a message.",
             id.0
@@ -179,6 +264,7 @@ impl Core {
             return;
         };
         let agent = entry.item.agent;
+        let others = entry.waiter.other_proposers();
         let because = match &answer {
             PermissionAnswer::Deny {
                 message: Some(m), ..
@@ -186,7 +272,7 @@ impl Core {
             _ => String::new(),
         };
         let text = match entry.waiter {
-            Waiter::EffortStatus { effort, reopen } => {
+            Waiter::EffortStatus { effort, reopen, .. } => {
                 let name = self
                     .tracking
                     .efforts
@@ -225,7 +311,7 @@ impl Core {
                     }
                 }
             }
-            Waiter::TaskDone { task } => {
+            Waiter::TaskDone { task, .. } => {
                 if !yes {
                     format!(
                         "tasks_propose_done: the user declined to mark task #{} done{because}",
@@ -237,8 +323,10 @@ impl Core {
             }
             _ => return,
         };
-        self.tell_agent(&agent, text);
-        self.refresh_status(&agent);
+        for who in std::iter::once(agent).chain(others) {
+            self.tell_agent(&who, text.clone());
+            self.refresh_status(&who);
+        }
     }
 
     async fn mark_task_done(&mut self, task: TaskId) -> String {
@@ -260,5 +348,12 @@ impl Core {
                 task.0
             ),
         }
+    }
+}
+
+fn proposal_label_of(waiter: &Waiter) -> &'static str {
+    match waiter {
+        Waiter::TaskDone { .. } => "tasks_propose_done",
+        _ => "efforts_propose_close",
     }
 }

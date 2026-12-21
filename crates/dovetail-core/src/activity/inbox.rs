@@ -61,16 +61,30 @@ pub(crate) enum Waiter {
     /// A proposal to close or reopen an effort (`efforts_propose_close`, or the offer after its
     /// last criterion is approved): `y` changes the status, `d` leaves it, and the proposer gets
     /// a message either way.
-    EffortStatus { effort: EffortId, reopen: bool },
+    /// `others` are later proposers of the same change, told the answer too.
+    EffortStatus {
+        effort: EffortId,
+        reopen: bool,
+        others: Vec<AgentId>,
+    },
     /// A `tasks_propose_done` call: `y` marks the task done, `d` leaves it, and the proposer
     /// gets a message either way.
-    TaskDone { task: TaskId },
+    /// `others` are later proposers, told the answer too.
+    TaskDone { task: TaskId, others: Vec<AgentId> },
     /// An unfiled coordinator finding (stored in `state.db` with no task): `y` files it under a
     /// task the user picks ([`dovetail_api::research::ResearchCommand::FileUnfiled`]), `d` deletes it.
     UnfiledFinding { finding: i64 },
 }
 
 impl Waiter {
+    /// Proposers after the first, for a status proposal.
+    pub(crate) fn other_proposers(&self) -> Vec<AgentId> {
+        match self {
+            Waiter::EffortStatus { others, .. } | Waiter::TaskDone { others, .. } => others.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether the agent is held until the answer (it shows as needing you).
     pub(crate) fn holds_agent(&self) -> bool {
         matches!(self, Waiter::Control { .. })
@@ -470,10 +484,12 @@ impl Core {
             }
             Waiter::EffortStatus { .. } | Waiter::TaskDone { .. } => {
                 let what = proposal_label(&entry.item.kind);
-                self.tell_agent(
-                    &agent,
-                    format!("{what} dropped: the user dismissed your proposal"),
-                );
+                for who in std::iter::once(agent.clone()).chain(entry.waiter.other_proposers()) {
+                    self.tell_agent(
+                        &who,
+                        format!("{what} dropped: the user dismissed your proposal"),
+                    );
+                }
             }
             Waiter::UpgradeReady => self.upgrade_item_gone(),
             Waiter::UnfiledFinding { finding } => self.drop_unfiled_finding(finding).await,

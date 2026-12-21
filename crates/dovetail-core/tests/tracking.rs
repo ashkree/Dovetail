@@ -1007,6 +1007,135 @@ fn a_proposed_task_done_waits_for_the_user() {
     h.quit();
 }
 
+/// Task #60 fixes: a task in progress cannot be proposed done; in review with its slice alive it
+/// can, and the item says so; a later slice report leaves a done task done.
+#[test]
+fn a_task_done_proposal_respects_a_live_slice() {
+    use dovetail_api::inbox::{InboxCommand, PermissionAnswer, TASK_DONE_PERMISSION};
+    use dovetail_tools::coordination::ReportState;
+    use dovetail_tools::task::ProposeDone;
+
+    let (dir, repo, paths) = repo_with_task_slices(&["api"], false);
+    GH.with(|g| *g.borrow_mut() = Some(fake_gh(dir.path())));
+    let mut h = Harness::start_in(fixture("plain_turn"), paths, Some(repo));
+    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "api"));
+    let socket = h.socket();
+    let propose = || {
+        tool(
+            COORDINATOR,
+            Tool::Task(TaskTool::ProposeDone(ProposeDone {
+                task: TaskId(1),
+                evidence: "PR merged".into(),
+            })),
+        )
+    };
+    let item_of = |s: &Snapshot| {
+        s.inbox.iter().find_map(|i| match &i.kind {
+            InboxKind::Permission { tool, input, .. } if tool == TASK_DONE_PERMISSION => {
+                Some((i.id, input["evidence"].as_str().unwrap_or("").to_owned()))
+            }
+            _ => None,
+        })
+    };
+
+    let (text, is_error) = result_text(socket_call(&socket, propose()));
+    assert!(is_error && text.contains("not reported done"), "{text}");
+    assert!(item_of(&h.snap).is_none());
+
+    h.send(Command::Task(TaskCommand::Update {
+        id: TaskId(1),
+        patch: vec![dovetail_api::task::TaskChange::Status(TaskStatus::Review)],
+    }));
+    h.wait_for("review", |s| task_status(s, 1) == Some(TaskStatus::Review));
+    let (text, is_error) = result_text(socket_call(&socket, propose()));
+    assert!(!is_error, "{text}");
+    h.wait_for("the item", |s| item_of(s).is_some());
+    let (item, evidence) = item_of(&h.snap).expect("item");
+    assert!(evidence.contains("slice is still alive"), "{evidence}");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("done", |s| task_status(s, 1) == Some(TaskStatus::Done));
+
+    // The slice reports done afterwards: the task does not go back to review.
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool("slice-api", report(ReportState::Done, "fixed", None)),
+    ));
+    assert!(!is_error, "{text}");
+    h.drain(Duration::from_millis(300));
+    assert_eq!(task_status(&h.snap, 1), Some(TaskStatus::Done));
+    h.quit();
+}
+
+/// Task #60 fixes: a pending proposal goes when the status changes another way; a second
+/// proposer joins the item; reopen has its own wording; Unsorted is refused first.
+#[test]
+fn effort_proposals_join_go_stale_and_refuse_unsorted() {
+    use dovetail_api::effort::{EffortChange, EffortStatus, UNSORTED_EFFORT};
+    use dovetail_api::inbox::CLOSE_EFFORT_PERMISSION;
+    use dovetail_tools::effort::{EffortTool, ProposeClose};
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let effort = create_effort(&mut h, "providers", "providers");
+    h.send(Command::Agent(AgentCommand::StartEffortLead {
+        effort,
+        brief: None,
+    }));
+    h.wait_for("the lead", |s| {
+        s.agents.iter().any(|a| a.id.0 == "effort-providers")
+    });
+    let socket = h.socket();
+    let propose = |agent: &str, id, reopen: bool| {
+        tool(
+            agent,
+            Tool::Effort(EffortTool::ProposeClose(ProposeClose {
+                effort: id,
+                why: "met".into(),
+                reopen,
+            })),
+        )
+    };
+    let items = |s: &Snapshot, wanted: &str| {
+        s.inbox
+            .iter()
+            .filter(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == wanted))
+            .count()
+    };
+
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        propose(COORDINATOR, UNSORTED_EFFORT, false),
+    ));
+    assert!(is_error && text.contains("Unsorted"), "{text}");
+
+    result_text(socket_call(&socket, propose(COORDINATOR, effort, false)));
+    h.wait_for("the item", |s| items(s, CLOSE_EFFORT_PERMISSION) == 1);
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        propose("effort-providers", effort, false),
+    ));
+    assert!(
+        !is_error && text.contains("Closing") && text.contains("message too"),
+        "{text}"
+    );
+    assert_eq!(items(&h.snap, CLOSE_EFFORT_PERMISSION), 1);
+
+    // Closed by another route: the item goes.
+    h.send(Command::Effort(EffortCommand::Update {
+        id: effort,
+        patch: vec![EffortChange::Status(EffortStatus::Closed)],
+    }));
+    h.wait_for("the item gone", |s| items(s, CLOSE_EFFORT_PERMISSION) == 0);
+
+    // A reopen proposal says "Reopening" when repeated.
+    result_text(socket_call(&socket, propose(COORDINATOR, effort, true)));
+    let (text, _) = result_text(socket_call(&socket, propose(COORDINATOR, effort, true)));
+    assert!(text.starts_with("Reopening"), "{text}");
+    h.quit();
+}
+
 #[test]
 fn a_task_is_created_in_unsorted_and_moved_to_an_effort_and_its_criterion() {
     use dovetail_api::{effort::UNSORTED_EFFORT, task::NewTask};

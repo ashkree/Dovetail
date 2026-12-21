@@ -473,6 +473,9 @@ impl Core {
 
     pub(crate) fn emit_tasks(&mut self, tasks: Vec<Task>) {
         for task in tasks {
+            if matches!(task.status, TaskStatus::Done | TaskStatus::Archived) {
+                self.drop_moot_task_items(task.id);
+            }
             self.emit(Event::Task(TaskEvent::Upserted(task)));
         }
     }

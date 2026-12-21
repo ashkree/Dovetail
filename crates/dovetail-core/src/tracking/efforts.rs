@@ -93,6 +93,7 @@ impl Core {
     /// Keeps a changed effort and tells the UI.
     pub(crate) fn effort_upserted(&mut self, effort: Effort) {
         self.tracking.efforts.insert(effort.id, effort.clone());
+        self.drop_moot_effort_items(effort.id);
         self.emit(Event::Effort(EffortEvent::Upserted(effort)));
     }
 
@@ -101,6 +102,7 @@ impl Core {
         match result {
             Ok(effort) => {
                 self.tracking.efforts.insert(effort.id, effort.clone());
+                self.drop_moot_effort_items(effort.id);
                 self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
                 Some(effort)
             }

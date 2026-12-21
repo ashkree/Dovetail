@@ -224,9 +224,9 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "tasks_propose_done",
-            description: "Ask the user to mark a task done. It waits in Needs you as a y/n; \
-                the task becomes done only on the user's yes, and you get a message with the \
-                answer. Give evidence the user can check.",
+            description: "Ask the user to mark a task done (not while its slice is still in \
+                progress). The user answers y/n in Needs you and you get a message; give \
+                evidence they can check.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "task": {"type": "integer", "description": "The task's id."},
@@ -322,8 +322,7 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "efforts_propose_close",
             description: "Ask the user to close an effort, or with `reopen` to reopen a closed \
-                one. It waits in Needs you as a y/n; the effort changes only on the user's yes, \
-                and you get a message with the answer. Say why, so the user can decide.",
+                one. The user answers y/n in Needs you and you get a message; say why.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "effort": {"type": "integer", "description": "The effort's id."},
