@@ -1,0 +1,405 @@
+//! When a session's turn counts as running (task #62): scripted stream sequences through the
+//! real session code, each ending with the coordinator idle in the snapshot and in `state.db`.
+//!
+//! The Helix case (2026-12-21): interrupted mid-turn with a message queued, after OOM kills of
+//! background tools, the coordinator kept showing "working" with nothing running.
+
+mod common;
+
+use common::*;
+
+use dovetail_api::{
+    Command, Snapshot,
+    agent::{AgentCommand, AgentId, AgentStatus},
+};
+use dovetail_core::config::Config;
+use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
+
+/// One step of a script: a line Claude Code writes, or something Dovetail sends.
+enum Step {
+    /// A stream line.
+    Out(String),
+    /// The user's prompt.
+    Prompt(&'static str),
+    /// An interrupt.
+    Interrupt,
+    /// Check the coordinator is shown working before the next line.
+    AssertWorking,
+}
+
+fn init() -> Step {
+    Step::Out(
+        r#"{"type":"system","subtype":"init","session_id":"s","cwd":"/tmp","permissionMode":"auto"}"#
+            .into(),
+    )
+}
+
+fn state(name: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"system","subtype":"session_state_changed","state":"{name}","session_id":"s"}}"#
+    ))
+}
+
+fn echo(text: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"user","message":{{"role":"user","content":"{text}"}},"parent_tool_use_id":null,"isReplay":true}}"#
+    ))
+}
+
+fn say(id: &str, text: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"assistant","message":{{"id":"{id}","content":[{{"type":"text","text":"{text}"}}]}},"parent_tool_use_id":null}}"#
+    ))
+}
+
+fn bash(id: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"assistant","message":{{"id":"m-{id}","content":[{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"sleep 20"}}}}]}},"parent_tool_use_id":null}}"#
+    ))
+}
+
+fn result(cost: f64) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"result","subtype":"success","is_error":false,"result":"ok","total_cost_usd":{cost}}}"#
+    ))
+}
+
+fn interrupted(cost: f64) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":{cost}}}"#
+    ))
+}
+
+fn background(ids: &[&str]) -> Step {
+    let tasks: Vec<String> = ids
+        .iter()
+        .map(|id| format!(r#"{{"task_id":"{id}","task_type":"local_bash","description":"x"}}"#))
+        .collect();
+    Step::Out(format!(
+        r#"{{"type":"system","subtype":"background_tasks_changed","tasks":[{}]}}"#,
+        tasks.join(",")
+    ))
+}
+
+fn task_ended(id: &str, status: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"system","subtype":"task_notification","task_id":"{id}","status":"{status}","summary":"x"}}"#
+    ))
+}
+
+fn coordinator(s: &Snapshot) -> AgentStatus {
+    coordinator_of(s).status
+}
+
+/// Runs `steps`, then waits for the turn's last `result` (`final_cost`) and for the
+/// coordinator to be idle while its session is still live; `stored_status` then reads
+/// `state.db` after quitting. Each action is
+/// taken while the replay is held before the next line, so the order is the script's.
+fn run(steps: Vec<Step>, final_cost: f64) -> Harness {
+    let mut lines = Vec::new();
+    let mut pauses = Vec::new();
+    for step in &steps {
+        match step {
+            Step::Out(line) => lines.push(line.clone()),
+            // Hold before the next line (once per spot); the first prompt starts the session,
+            // which needs no hold for the lines after it to come in order.
+            _ if lines.is_empty() || pauses.last() == Some(&lines.len()) => {}
+            _ => pauses.push(lines.len()),
+        }
+    }
+    // The fake session exits once its lines run out, and an exit alone shows idle: hold it
+    // open on a line that maps to nothing, so the status is the stream's doing.
+    pauses.push(lines.len());
+    lines.push(r#"{"type":"system","subtype":"thinking_tokens"}"#.into());
+    let fake = FakeDriver::from_ndjson(&lines.join("\n"))
+        .expect("fixture")
+        .with_options(ReplayOptions {
+            pause_before: pauses,
+            ..ReplayOptions::default()
+        });
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+    let mut seen = 0;
+    let mut held = false;
+    let mut prompts = 0;
+    for step in &steps {
+        match step {
+            Step::Out(_) => {
+                if held {
+                    fake.resume();
+                    held = false;
+                }
+                seen += 1;
+            }
+            Step::Prompt(text) => {
+                prompt(&h, text);
+                prompts += 1;
+                wait_for_sent(&fake, "the prompt", |sent| {
+                    sent.iter().filter(|s| matches!(s, Sent::User(_))).count() == prompts
+                });
+                held |= seen > 0;
+            }
+            Step::Interrupt => {
+                h.send(Command::Agent(AgentCommand::Interrupt {
+                    agent: AgentId(COORDINATOR.into()),
+                }));
+                wait_for_sent(&fake, "the interrupt", |sent| {
+                    sent.contains(&Sent::Interrupt)
+                });
+                held = true;
+            }
+            Step::AssertWorking => {
+                // Every line before the hold has been applied once the stream goes quiet.
+                h.drain(std::time::Duration::from_millis(300));
+                assert_eq!(
+                    coordinator(&h.snap),
+                    AgentStatus::Working,
+                    "before line {seen}"
+                );
+                held = true;
+            }
+        }
+    }
+    if held {
+        fake.resume();
+    }
+    // The session is still live, held before the closing line.
+    h.wait_for("the last result and an idle coordinator", |s| {
+        s.agents
+            .iter()
+            .any(|a| (a.cost_usd - final_cost).abs() < 1e-9)
+            && coordinator(s) == AgentStatus::Idle
+    });
+    // Nothing later flips it back.
+    h.drain(std::time::Duration::from_millis(200));
+    assert_eq!(coordinator(&h.snap), AgentStatus::Idle);
+    h
+}
+
+/// Waits until what was sent to the fake session satisfies `done` (sending emits no event to
+/// wait on).
+fn wait_for_sent(fake: &FakeDriver, what: &str, done: impl Fn(&[Sent]) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done(&fake.sent()) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{what} was not sent: {:?}",
+            fake.sent()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// The status `state.db` keeps for the coordinator, read while the app still runs (the
+/// session held open, so an exit cannot be what wrote it); then the app quits.
+fn stored_status(h: Harness) -> AgentStatus {
+    let db = dovetail_core::db::Db::open(&h.paths, Some("p")).expect("state.db");
+    let status = db
+        .load_agents()
+        .wait()
+        .expect("agents")
+        .into_iter()
+        .find(|r| r.agent.id.0 == COORDINATOR)
+        .expect("coordinator row")
+        .agent
+        .status;
+    h.fake.resume();
+    h.quit();
+    status
+}
+
+#[test]
+fn an_interrupt_with_a_message_queued_ends_idle_after_the_message_runs() {
+    // The order of a live run (claude 2.1.351, 2026-12-21): the queued message is echoed after
+    // the interrupted result and the next init.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Prompt("B"),
+            Step::Interrupt,
+            interrupted(0.01),
+            init(),
+            echo("B"),
+            say("m2", "banana"),
+            result(0.02),
+            state("idle"),
+        ],
+        0.02,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_interrupt_with_the_echo_before_the_init_and_a_self_started_turn_after_ends_idle() {
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Prompt("B"),
+            Step::Interrupt,
+            interrupted(0.01),
+            echo("B"),
+            init(),
+            say("m2", "banana"),
+            result(0.02),
+            state("idle"),
+            // A task notification wakes it again with no input from Dovetail.
+            state("running"),
+            init(),
+            say("m3", "the task finished"),
+            result(0.03),
+            state("idle"),
+        ],
+        0.03,
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_message_the_interrupt_swallowed_does_not_keep_the_session_working() {
+    // B is sent mid-turn and the interrupt drops it: never echoed, never run. The input count
+    // alone would wait for it for good; Claude Code's `idle` says nothing is queued.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Prompt("B"),
+            Step::Interrupt,
+            interrupted(0.01),
+            state("idle"),
+        ],
+        0.01,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert!(
+        h.entries(COORDINATOR)
+            .iter()
+            .any(|(_, text)| text == "Interrupted")
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_interrupted_turn_with_nothing_after_it_ends_idle() {
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Interrupt,
+            interrupted(0.01),
+            state("idle"),
+        ],
+        0.01,
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_self_started_turn_with_no_input_ends_idle() {
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            say("m1", "started a background task"),
+            background(&["b1"]),
+            result(0.01),
+            state("idle"),
+            task_ended("b1", "completed"),
+            background(&[]),
+            state("running"),
+            init(),
+            say("m2", "it finished"),
+            result(0.02),
+            state("idle"),
+        ],
+        0.02,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_killed_background_task_never_removed_from_the_list_does_not_keep_the_session_working() {
+    // The task's end is reported (`failed`, as an OOM-killed tool is) but no list follows.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            background(&["b1"]),
+            result(0.01),
+            state("idle"),
+            Step::AssertWorking,
+            task_ended("b1", "failed"),
+        ],
+        0.01,
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_long_tool_call_and_a_queued_prompt_still_show_working() {
+    // No `idle` comes between the two results, so the first does not end the work.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::AssertWorking,
+            Step::Prompt("B"),
+            say("m1", "one"),
+            result(0.01),
+            Step::AssertWorking,
+            init(),
+            echo("B"),
+            say("m2", "two"),
+            result(0.02),
+            state("idle"),
+        ],
+        0.02,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_session_that_exits_mid_turn_is_stored_idle() {
+    let fake = FakeDriver::from_ndjson(
+        &[
+            r#"{"type":"system","subtype":"session_state_changed","state":"running"}"#,
+            r#"{"type":"system","subtype":"init","session_id":"s","cwd":"/tmp","permissionMode":"auto"}"#,
+            r#"{"type":"user","message":{"role":"user","content":"A"},"parent_tool_use_id":null,"isReplay":true}"#,
+            r#"{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"sleep 20"}}]},"parent_tool_use_id":null}"#,
+        ]
+        .join("\n"),
+    )
+    .expect("fixture");
+    let mut h = Harness::start(fake, true, Config::default());
+    prompt(&h, "A");
+    // The lines run out and the process exits cleanly, with no result.
+    h.wait_for("the exit", |s| {
+        coordinator(s) == AgentStatus::Idle
+            && s.conversations
+                .get(&AgentId(COORDINATOR.into()))
+                .is_some_and(|t| t.entries.iter().any(|e| e.text.contains("Bash")))
+    });
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}

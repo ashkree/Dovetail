@@ -138,6 +138,8 @@ pub(super) fn configure(
     spec.claude.worktree = launch.worktree.clone();
     spec.env = vec![
         ("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()),
+        // `system/session_state_changed`: Claude Code says when it is idle (task #62).
+        ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS".into(), "1".into()),
         (
             "CLAUDE_CODE_TASK_LIST_ID".into(),
             launch.task_list_id.clone(),

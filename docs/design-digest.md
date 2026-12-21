@@ -65,6 +65,7 @@ Claude Code sessions ──MCP tools──► MCP bridge (dovetail mcp, one per 
 - `system` events with subtypes `task_started`, `task_progress`, `task_updated`, `task_notification`, `background_tasks_changed` carry `task_id`, `subagent_type`, `spawn_depth`, per-subagent usage (tokens, tool uses, duration) and an output file. They drive subagent status and cost. They are **not** the to-do list.
 - A session emits one `result` per parent turn, and the parent wakes for each finished subagent (an extra `system/init` each). **Never treat the first `result` as done**; a session is done when its process exits or all background tasks have reported. With a background subagent running there are two `result` events.
 - The final `result` undercounts turns/duration; sum usage from the task events.
+- With `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, `system/session_state_changed` (`running`, `requires_action`, `idle`) says when the session is idle: `idle` comes once nothing is queued, even with background tasks left (`docs/spikes/session-state-events.md`, Claude Code 2.1.351).
 - Which subagent type Claude picks varies between runs.
 
 ## 4. Native to-do lists (Spike 2)

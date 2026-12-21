@@ -252,6 +252,32 @@ pub struct BackgroundTask {
     pub subagent_type: Option<String>,
 }
 
+/// `system/session_state_changed` (sent when `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`):
+/// Claude Code's own word on whether it is working. `idle` follows the last `result` once
+/// nothing is queued, even with background tasks left (probe of 2026-12-21,
+/// `docs/spikes/session-state-events.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionState {
+    /// `running`: a turn started (before its `init`).
+    Running,
+    /// `requires_action`: the turn waits on an answer (a permission request).
+    RequiresAction,
+    /// `idle`: no turn runs and no input is queued.
+    Idle,
+}
+
+impl SessionState {
+    /// The state named on the wire, if it is one we know.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "running" => Some(Self::Running),
+            "requires_action" => Some(Self::RequiresAction),
+            "idle" => Some(Self::Idle),
+            _ => None,
+        }
+    }
+}
+
 /// Per-model usage from a `result`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelUsage {
@@ -449,6 +475,8 @@ pub enum DriverEvent {
     /// `system/background_tasks_changed`: the full list of running background tasks. An empty
     /// list means nothing is left in the background.
     BackgroundTasksChanged(Vec<BackgroundTask>),
+    /// `system/session_state_changed`.
+    SessionState(SessionState),
     /// `result`. Never assume it ends the session.
     TurnResult(TurnResult),
     /// `can_use_tool` control request.

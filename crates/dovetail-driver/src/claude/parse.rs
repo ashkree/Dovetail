@@ -160,6 +160,12 @@ fn map_system(v: Value) -> Vec<DriverEvent> {
         "task_started" | "task_progress" | "task_updated" | "task_notification" => {
             DriverEvent::Task(map_task(&sub, v))
         }
+        "session_state_changed" => {
+            match str_of(&v, "state").as_deref().and_then(SessionState::parse) {
+                Some(state) => DriverEvent::SessionState(state),
+                None => DriverEvent::Unknown(v),
+            }
+        }
         "background_tasks_changed" => DriverEvent::BackgroundTasksChanged(
             v.get("tasks")
                 .and_then(Value::as_array)
@@ -439,6 +445,25 @@ fn map_control_request(v: Value) -> DriverEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_state_lines_map_to_their_state() {
+        let line = |state: &str| {
+            json!({"type": "system", "subtype": "session_state_changed", "state": state,
+                "session_id": "s"})
+        };
+        for (name, want) in [
+            ("running", SessionState::Running),
+            ("requires_action", SessionState::RequiresAction),
+            ("idle", SessionState::Idle),
+        ] {
+            assert_eq!(map_value(line(name)), vec![DriverEvent::SessionState(want)]);
+        }
+        assert!(matches!(
+            map_value(line("dozing")).as_slice(),
+            [DriverEvent::Unknown(_)]
+        ));
+    }
 
     #[test]
     fn only_the_initialize_answer_counts_as_one() {

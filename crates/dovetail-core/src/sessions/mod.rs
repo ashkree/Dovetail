@@ -45,8 +45,8 @@ use dovetail_api::agents::{
 };
 use dovetail_api::tracking::task::TaskId;
 use dovetail_driver::{
-    ContentBlock, DriverEvent, ExitInfo, ImageInput, InitInfo, PeerMessage, Session, TurnResult,
-    UserInput,
+    ContentBlock, DriverEvent, ExitInfo, ImageInput, InitInfo, PeerMessage, Session, TaskPhase,
+    TurnResult, UserInput,
 };
 use dovetail_tools::Role;
 
@@ -987,7 +987,7 @@ impl Core {
             return;
         }
         match live.session.interrupt() {
-            Ok(()) => live.turn.interrupting = true,
+            Ok(()) => live.turn.interrupting = Some(tokio::time::Instant::now()),
             Err(e) => self.fail(e.to_string()),
         }
     }
@@ -1081,6 +1081,7 @@ impl Core {
             self.on_subagent_event(&agent, &origin, &event);
             return;
         }
+        log_stream_event(&agent, &event);
         match event {
             DriverEvent::Init(init) => self.on_init(&agent, init),
             DriverEvent::Commands(list) => {
@@ -1181,11 +1182,29 @@ impl Core {
             }
             DriverEvent::BackgroundTasksChanged(tasks) => {
                 if let Some(live) = self.sessions.live.get_mut(&agent) {
-                    live.turn.background = tasks.len();
+                    live.turn
+                        .background_changed(tasks.into_iter().map(|t| t.task_id).collect());
                 }
                 self.refresh_status(&agent);
             }
-            DriverEvent::Task(task) => self.on_task_event(&agent, task),
+            DriverEvent::Task(task) => {
+                // A killed task (an OOM kill inside the scope, say) still ends here; the list
+                // after it is not relied on to clear it.
+                if task.phase == TaskPhase::Notification
+                    && task
+                        .status
+                        .as_deref()
+                        .is_some_and(state::task_status_terminal)
+                    && let Some(live) = self.sessions.live.get_mut(&agent)
+                {
+                    live.turn.task_ended(&task.task_id);
+                    self.refresh_status(&agent);
+                }
+                self.on_task_event(&agent, task);
+            }
+            DriverEvent::SessionState(session_state) => {
+                self.on_session_state(&agent, session_state);
+            }
             DriverEvent::TurnResult(result) => self.on_result(&agent, result),
             DriverEvent::PermissionRequest(request) => self.permission_request(&agent, request),
             DriverEvent::PermissionCancelled(control) => {
@@ -1497,13 +1516,22 @@ impl Core {
         let Some(live) = self.sessions.live.get_mut(agent) else {
             return;
         };
-        let interrupted = live.turn.interrupting || result.subtype == "error_during_execution";
+        let interrupted =
+            live.turn.interrupting.is_some() || result.subtype == "error_during_execution";
         let errored = result.is_error;
         let reply = result.result.clone();
         let base = live.base_cost;
         let preview: String = live.turn.last_text.chars().take(200).collect();
         live.turn.end();
-        let background = live.turn.background;
+        // With session states, `idle` says when the work is over (`on_session_state`).
+        let states = live.turn.states_seen;
+        if states {
+            live.turn.ended = Some(state::Ended {
+                interrupted,
+                errored,
+            });
+        }
+        let background = live.turn.background.len();
         let more_queued = live.turn.running;
         if let Some(cost) = result.total_cost_usd {
             self.update_agent(agent, |row| row.agent.cost_usd = base + cost);
@@ -1527,25 +1555,106 @@ impl Core {
         }
         // Rule 2: with background work or a queued input left, this is not the end (ADR 0001:
         // no item yet).
-        let last = background == 0 && !more_queued;
-        if self
-            .agents
+        let last = !states && background == 0 && !more_queued;
+        if self.is_closing(agent) {
+            self.closing_result(reply, interrupted, errored, last);
+        }
+        if last {
+            self.work_ended(agent, preview);
+        }
+        self.refresh_status(agent);
+    }
+
+    /// `session_state_changed`: `idle` ends the session's work, whatever the counts say.
+    fn on_session_state(&mut self, agent: &AgentId, session_state: dovetail_driver::SessionState) {
+        let Some(live) = self.sessions.live.get_mut(agent) else {
+            return;
+        };
+        let stopped = live.turn.state(session_state);
+        // Only an idle after a `result` finishes a turn; one with no turn seen ends nothing.
+        let ended = if stopped {
+            live.turn.ended.take()
+        } else {
+            None
+        };
+        let background = live.turn.background.len();
+        let preview: String = live.turn.last_text.chars().take(200).collect();
+        if stopped {
+            // The tool line belongs to a turn that is over.
+            self.set_running_tool(agent, None);
+        }
+        if let Some(ended) = ended {
+            // Rule 2: with background work left, the turn Claude Code starts when it ends
+            // finishes the work.
+            let last = background == 0;
+            if self.is_closing(agent) {
+                self.closing_result(None, ended.interrupted, ended.errored, last);
+            }
+            if last {
+                self.work_ended(agent, preview);
+            }
+        }
+        self.refresh_status(agent);
+    }
+
+    fn is_closing(&self, agent: &AgentId) -> bool {
+        self.agents
             .closing
             .as_ref()
             .is_some_and(|c| &c.agent == agent)
-        {
-            self.closing_result(reply, interrupted, errored, last);
-        }
-        if agent.0 == COORDINATOR && last {
+    }
+
+    /// The session has nothing left to do: its last turn is over and no background task runs.
+    fn work_ended(&mut self, agent: &AgentId, preview: String) {
+        if agent.0 == COORDINATOR {
             self.reattach_after_turn();
         }
-        if last {
-            self.finished_turn(agent, preview);
-            // The turn may have committed, pushed or opened a PR (worktree view, M12b): the
-            // pull request is looked up too, since it moves the task (ADR 0024).
-            self.refresh_worktree_after_turn(agent);
+        self.finished_turn(agent, preview);
+        // The turn may have committed, pushed or opened a PR (worktree view, M12b): the pull
+        // request is looked up too, since it moves the task (ADR 0024).
+        self.refresh_worktree_after_turn(agent);
+    }
+
+    /// When the oldest unanswered interrupt runs out of time ([`state::INTERRUPT_TIMEOUT`]).
+    pub(crate) fn interrupt_deadline(&self) -> Option<tokio::time::Instant> {
+        self.sessions
+            .live
+            .values()
+            .filter_map(|l| l.turn.interrupting)
+            .min()
+            .map(|at| at + state::INTERRUPT_TIMEOUT)
+    }
+
+    /// Ends the turns whose interrupt went unanswered: a session that neither sent the turn's
+    /// `result` nor went idle would otherwise show as working for good (task #62).
+    pub(crate) fn check_interrupts(&mut self) {
+        let now = tokio::time::Instant::now();
+        let overdue: Vec<AgentId> = self
+            .sessions
+            .live
+            .iter()
+            .filter(|(_, l)| l.turn.interrupt_overdue(now))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for agent in overdue {
+            let Some(live) = self.sessions.live.get_mut(&agent) else {
+                continue;
+            };
+            tracing::warn!(agent = %agent.0, "no result after an interrupt: ending the turn");
+            live.turn.abandon();
+            let background = live.turn.background.len();
+            let preview: String = live.turn.last_text.chars().take(200).collect();
+            self.set_running_tool(&agent, None);
+            self.notice(&agent, "Interrupted (the session did not confirm it)");
+            let last = background == 0;
+            if self.is_closing(&agent) {
+                self.closing_result(None, true, false, last);
+            }
+            if last {
+                self.work_ended(&agent, preview);
+            }
+            self.refresh_status(&agent);
         }
-        self.refresh_status(agent);
     }
 
     fn on_exit(&mut self, agent: &AgentId, info: ExitInfo) {
@@ -1663,6 +1772,37 @@ impl Core {
         self.move_session_exited(agent);
         self.refresh_status(agent);
     }
+}
+
+/// Logs the kind of each event that moves a turn (task #62), never its contents, under the
+/// `dovetail::stream` target (on by default in `dovetail.log`).
+fn log_stream_event(agent: &AgentId, event: &DriverEvent) {
+    let kind = match event {
+        DriverEvent::Init(_) => "init".to_owned(),
+        DriverEvent::TurnResult(r) => format!("result {}", r.subtype),
+        DriverEvent::UserMessage {
+            is_replay: true,
+            message_origin,
+            ..
+        } => if message_origin.is_some() {
+            "echo (peer)"
+        } else {
+            "echo"
+        }
+        .to_owned(),
+        DriverEvent::Status { status, .. } => {
+            format!("status {}", status.as_deref().unwrap_or("-"))
+        }
+        DriverEvent::SessionState(s) => format!("state {s:?}"),
+        DriverEvent::BackgroundTasksChanged(t) => format!("background {}", t.len()),
+        DriverEvent::Task(t) if t.phase == TaskPhase::Notification => {
+            format!("task_notification {}", t.status.as_deref().unwrap_or("-"))
+        }
+        DriverEvent::ControlResponse { success, .. } => format!("control_response ok={success}"),
+        DriverEvent::Exited(_) => "exited".to_owned(),
+        _ => return,
+    };
+    tracing::debug!(target: "dovetail::stream", agent = %agent.0, "{kind}");
 }
 
 /// What to add to an exit report when the session ended before its start-up read: the CLI

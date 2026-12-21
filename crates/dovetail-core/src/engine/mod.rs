@@ -629,6 +629,7 @@ impl Core {
             let sample_at = self.sampled().then_some(self.next_sample);
             let oom_at = self.sessions.oom.check_at;
             let upgrade_at = self.app.upgrade.recheck_at();
+            let interrupt_at = self.interrupt_deadline();
             let input = tokio::select! {
                 input = inputs.recv() => input,
                 _ = sleep_until(flush_at), if flush_at.is_some() => {
@@ -651,6 +652,10 @@ impl Core {
                 _ = sleep_until(oom_at), if oom_at.is_some() => {
                     self.check_oom();
                     self.refresh_totals();
+                    continue;
+                }
+                _ = sleep_until(interrupt_at), if interrupt_at.is_some() => {
+                    self.check_interrupts();
                     continue;
                 }
                 _ = sleep_until(quit_at), if quit_at.is_some() => {

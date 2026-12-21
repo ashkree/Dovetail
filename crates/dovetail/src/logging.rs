@@ -13,7 +13,8 @@ pub fn init() {
         return;
     }
     let writer = tracing_appender::rolling::daily(dir, "dovetail.log");
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,dovetail::stream=debug"));
     // A second init (in tests) is harmless.
     let _ = tracing_subscriber::fmt()
         .with_writer(writer)
