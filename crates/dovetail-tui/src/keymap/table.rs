@@ -368,6 +368,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, TREE, "A", Action::EffortNew),
     bind(N, TREE, "m", Action::EffortMoveTask),
     bind(N, TREE, "L", Action::StartEffortLead),
+    bind(N, TREE, "X", Action::EffortClose),
+    bind(N, TREE, "O", Action::EffortReopen),
     bind(N, TREE, "e", Action::TaskEditTitle),
     bind(N, TREE, "s", Action::TaskCycleStatus),
     bind(N, TREE, "p", Action::TaskCyclePLevel),
@@ -385,6 +387,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, EFFORTS, "A", Action::EffortNew),
     bind(N, EFFORTS, "m", Action::EffortMoveTask),
     bind(N, EFFORTS, "L", Action::StartEffortLead),
+    bind(N, EFFORTS, "X", Action::EffortClose),
+    bind(N, EFFORTS, "O", Action::EffortReopen),
     bind(N, EFFORTS, "e", Action::TaskEditTitle),
     bind(N, EFFORTS, "y", Action::CopySliceWorktreePath),
     bind(N, EFFORTS, "s", Action::TaskCycleStatus),
@@ -398,6 +402,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, EFFORT_DETAIL, "c", Action::EffortAddCriterion),
     bind(N, EFFORT_DETAIL, "e", Action::EffortEditGoal),
     bind(N, EFFORT_DETAIL, "L", Action::StartEffortLead),
+    bind(N, EFFORT_DETAIL, "X", Action::EffortClose),
+    bind(N, EFFORT_DETAIL, "O", Action::EffortReopen),
     // The home screen: `Enter` runs the row, `1`-`9` open a recent project, and its one-key
     // actions are in `HOME_ACTIONS`.
     bind(N, HOME, "<Esc>", Action::BackToConversation),

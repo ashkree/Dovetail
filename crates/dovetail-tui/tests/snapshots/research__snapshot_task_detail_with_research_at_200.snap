@@ -49,6 +49,6 @@ expression: "render(&mut app, 200, 50)"
 │                                                                                                                          ││                                                                          │
 │                                                                                                                          ││                                                                          │
 │                                                                                                                          ││                                                                          │
-│ j k scroll · ⇥ research row · ⏎ read · e edit/notes · s b p · R relate · a decision · esc back                           ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
+│ j k scroll · ⇥ research row · ⏎ read · e edit/notes · s b p · R relate · a decision · esc back                           ││ ⏎ open · o fold · s p m A · X O · dd archive                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                                                                                                            ctx 62%

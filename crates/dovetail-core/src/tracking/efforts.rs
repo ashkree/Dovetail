@@ -90,6 +90,12 @@ impl Core {
         }
     }
 
+    /// Keeps a changed effort and tells the UI.
+    pub(crate) fn effort_upserted(&mut self, effort: Effort) {
+        self.tracking.efforts.insert(effort.id, effort.clone());
+        self.emit(Event::Effort(EffortEvent::Upserted(effort)));
+    }
+
     /// Keeps a changed effort and tells the UI; a refusal goes back as a failed command.
     fn effort_changed(&mut self, result: Result<Effort, DbError>) -> Option<Effort> {
         match result {
@@ -192,6 +198,7 @@ impl Core {
         let result = self.db.step_criterion(id, CriterionStep::Approve).await;
         if let Some(effort) = self.effort_changed(result) {
             self.criterion_activity(&effort, id, "approved by you");
+            self.offer_close_when_all_met(&effort);
             let text = criterion_text(&effort, id);
             self.tell_coordinator(format!(
                 "the user approved criterion {} of effort {}: \"{text}\" is met",
@@ -246,6 +253,7 @@ impl Core {
         tool: EffortTool,
     ) -> SocketResponseBody {
         match tool {
+            EffortTool::ProposeClose(propose) => self.propose_effort_status(agent, propose),
             EffortTool::List(list) => match self.db.load_tasks().await {
                 Ok(tasks) => ok(read::effort_list(
                     &self.tracking.efforts,

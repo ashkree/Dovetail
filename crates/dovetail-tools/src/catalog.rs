@@ -207,6 +207,11 @@ pub const TOOLS: &[ToolSpec] = &[
         old_name: Some("archive_task"),
     },
     ToolSpec {
+        name: "tasks_propose_done",
+        suite: Suite::Tasks,
+        old_name: None,
+    },
+    ToolSpec {
         name: "efforts_list",
         suite: Suite::Efforts,
         old_name: None,
@@ -238,6 +243,11 @@ pub const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "efforts_set_where_was_i",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "efforts_propose_close",
         suite: Suite::Efforts,
         old_name: None,
     },

@@ -13,6 +13,7 @@ use dovetail_api::{
     agent::{AgentId, AgentKind},
     conversation::EntryKind,
     decision::{Alternative, DecisionId},
+    effort::CriterionState,
     inbox::InboxKind,
     task::{Bucket, NewTask, PLevel, TaskId, TaskStatus},
 };
@@ -786,6 +787,223 @@ fn an_agent_claims_a_criterion_and_only_the_user_approves_it() {
     assert!(is_error && text.contains("already met"), "{text}");
     h.drain(Duration::from_millis(100));
     assert_eq!(state_of(&h.snap), Some(CriterionState::Met));
+    h.quit();
+}
+
+/// Task #60: an agent proposes closing (or reopening) an effort; it waits in Needs you as a y/n
+/// and the status changes only on the user's yes.
+#[test]
+fn a_proposed_effort_close_waits_for_the_user_and_changes_nothing_before() {
+    use dovetail_api::effort::EffortStatus;
+    use dovetail_api::inbox::{
+        CLOSE_EFFORT_PERMISSION, InboxCommand, PermissionAnswer, REOPEN_EFFORT_PERMISSION,
+    };
+    use dovetail_tools::effort::{EffortTool, ProposeClose};
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let effort = create_effort(&mut h, "providers", "providers");
+    let socket = h.socket();
+    let status = |s: &Snapshot| effort_named(s, "providers").map(|e| e.status);
+    let propose = |reopen: bool| {
+        Tool::Effort(EffortTool::ProposeClose(ProposeClose {
+            effort,
+            why: "every criterion is met".into(),
+            reopen,
+        }))
+    };
+    let pending = |s: &Snapshot, wanted: &str| {
+        s.inbox
+            .iter()
+            .find(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == wanted))
+            .map(|i| i.id)
+    };
+
+    // Reopening an open effort is refused; closing raises an item and changes nothing.
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, propose(true))));
+    assert!(is_error && text.contains("not closed"), "{text}");
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, propose(false))));
+    assert!(!is_error && text.contains("waits for the user"), "{text}");
+    h.wait_for("the item", |s| {
+        pending(s, CLOSE_EFFORT_PERMISSION).is_some()
+    });
+    assert_eq!(status(&h.snap), Some(EffortStatus::Open));
+    // A second proposal does not raise a second item.
+    let (text, _) = result_text(socket_call(&socket, tool(COORDINATOR, propose(false))));
+    assert!(text.contains("already waiting"), "{text}");
+
+    // `d` leaves it open and clears the item.
+    let item = pending(&h.snap, CLOSE_EFFORT_PERMISSION).expect("item");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Deny { message: None },
+    }));
+    h.wait_for("the item gone", |s| {
+        pending(s, CLOSE_EFFORT_PERMISSION).is_none()
+    });
+    assert_eq!(status(&h.snap), Some(EffortStatus::Open));
+
+    // `y` closes it; the same route reopens it.
+    result_text(socket_call(&socket, tool(COORDINATOR, propose(false))));
+    h.wait_for("the item", |s| {
+        pending(s, CLOSE_EFFORT_PERMISSION).is_some()
+    });
+    let item = pending(&h.snap, CLOSE_EFFORT_PERMISSION).expect("item");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("closed", |s| status(s) == Some(EffortStatus::Closed));
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, propose(false))));
+    assert!(is_error && text.contains("already closed"), "{text}");
+    result_text(socket_call(&socket, tool(COORDINATOR, propose(true))));
+    h.wait_for("the reopen item", |s| {
+        pending(s, REOPEN_EFFORT_PERMISSION).is_some()
+    });
+    let item = pending(&h.snap, REOPEN_EFFORT_PERMISSION).expect("item");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("open", |s| status(s) == Some(EffortStatus::Open));
+    h.quit();
+}
+
+/// Task #60: approving an effort's last open criterion offers to close the effort.
+#[test]
+fn approving_the_last_criterion_offers_to_close_the_effort() {
+    use dovetail_api::effort::EffortStatus;
+    use dovetail_api::inbox::{CLOSE_EFFORT_PERMISSION, InboxCommand, PermissionAnswer};
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let effort = create_effort(&mut h, "providers", "providers");
+    for text in ["fees compared", "latency measured"] {
+        h.send(Command::Effort(EffortCommand::AddCriterion {
+            effort,
+            text: text.into(),
+        }));
+    }
+    h.wait_for("the criteria", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.criteria.len() == 2)
+    });
+    let ids: Vec<_> = effort_named(&h.snap, "providers")
+        .expect("effort")
+        .criteria
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    let offers = |s: &Snapshot| {
+        s.inbox
+            .iter()
+            .filter(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == CLOSE_EFFORT_PERMISSION))
+            .count()
+    };
+
+    // The first approval leaves one open: no offer.
+    h.send(Command::Effort(EffortCommand::ApproveCriterion {
+        id: ids[0],
+    }));
+    h.wait_for("the first approval", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.criteria[0].state == CriterionState::Met)
+    });
+    h.drain(Duration::from_millis(100));
+    assert_eq!(offers(&h.snap), 0);
+
+    // The last one raises it; `y` closes the effort.
+    h.send(Command::Effort(EffortCommand::ApproveCriterion {
+        id: ids[1],
+    }));
+    h.wait_for("the offer", |s| offers(s) == 1);
+    let item = h
+        .snap
+        .inbox
+        .iter()
+        .find(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == CLOSE_EFFORT_PERMISSION))
+        .expect("offer");
+    match &item.kind {
+        InboxKind::Permission { input, .. } => {
+            assert_eq!(input["why"], "All criteria met");
+            assert_eq!(input["name"], "providers");
+        }
+        other => panic!("{other:?}"),
+    }
+    let id = item.id;
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item: id,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("closed", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.status == EffortStatus::Closed)
+    });
+    h.quit();
+}
+
+/// Task #60: `tasks_propose_done` raises a y/n; the task becomes done only on yes.
+#[test]
+fn a_proposed_task_done_waits_for_the_user() {
+    use dovetail_api::inbox::{InboxCommand, PermissionAnswer, TASK_DONE_PERMISSION};
+    use dovetail_tools::task::ProposeDone;
+
+    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    h.send(Command::Task(TaskCommand::Create(NewTask {
+        title: "Compare providers".into(),
+        p_level: None,
+        bucket: None,
+        notes: String::new(),
+        follow_up_of: None,
+        pr: None,
+        related: Vec::new(),
+        effort: None,
+        criterion: None,
+    })));
+    h.wait_for("the task", |s| !s.tasks.is_empty());
+    let task = h.snap.tasks[0].id;
+    let socket = h.socket();
+    let propose = |evidence: &str| {
+        Tool::Task(TaskTool::ProposeDone(ProposeDone {
+            task,
+            evidence: evidence.into(),
+        }))
+    };
+    let item_of = |s: &Snapshot| {
+        s.inbox
+            .iter()
+            .find(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == TASK_DONE_PERMISSION))
+            .map(|i| i.id)
+    };
+
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, propose(" "))));
+    assert!(is_error && text.contains("evidence"), "{text}");
+    let (text, is_error) = result_text(socket_call(
+        &socket,
+        tool(COORDINATOR, propose("PR #7 merged")),
+    ));
+    assert!(!is_error, "{text}");
+    h.wait_for("the item", |s| item_of(s).is_some());
+    assert_ne!(h.snap.tasks[0].status, TaskStatus::Done);
+
+    // No: nothing changes.
+    let item = item_of(&h.snap).expect("item");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Deny { message: None },
+    }));
+    h.wait_for("the item gone", |s| item_of(s).is_none());
+    assert_ne!(h.snap.tasks[0].status, TaskStatus::Done);
+
+    // Yes: done.
+    result_text(socket_call(
+        &socket,
+        tool(COORDINATOR, propose("PR #7 merged")),
+    ));
+    h.wait_for("the item", |s| item_of(s).is_some());
+    let item = item_of(&h.snap).expect("item");
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("done", |s| s.tasks[0].status == TaskStatus::Done);
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, propose("again"))));
+    assert!(is_error && text.contains("already done"), "{text}");
     h.quit();
 }
 

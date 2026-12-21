@@ -39,6 +39,6 @@ expression: "render(&mut app, 140, 40)"
 │ ⚠ #1 business surface  in progress · P1                                             ││                                                   │
 │     ◐ slice-4  working  ⎇ dovetail/slice-4                                          ││                                                   │
 │                                                                                     ││                                                   │
-│ j k move · ⏎/y approve · r return · c add · e goal · esc back                       ││ ⏎ open · o fold · s p m A · dd archive            │
+│ j k move · ⏎/y approve · r return · c add · e goal · X O · esc back                 ││ ⏎ open · o fold · s p m A · X O · dd archive      │
 └─────────────────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                                                ctx 62%

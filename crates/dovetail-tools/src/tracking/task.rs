@@ -21,6 +21,8 @@ pub enum TaskTool {
     Update(UpdateTask),
     /// `tasks_archive` (task #9).
     Archive(ArchiveTask),
+    /// `tasks_propose_done`: ask the user to mark a task done.
+    ProposeDone(ProposeDone),
 }
 
 impl TaskTool {
@@ -31,6 +33,7 @@ impl TaskTool {
             TaskTool::Get(_) => "tasks_get",
             TaskTool::Update(_) => "tasks_update",
             TaskTool::Archive(_) => "tasks_archive",
+            TaskTool::ProposeDone(_) => "tasks_propose_done",
         }
     }
 
@@ -79,6 +82,10 @@ impl TaskTool {
                 Ok(())
             }
             TaskTool::Archive(a) => task_id("id", a.id),
+            TaskTool::ProposeDone(p) => {
+                task_id("task", p.task)?;
+                text("evidence", &p.evidence)
+            }
         }
     }
 }
@@ -221,4 +228,14 @@ where
     T: Deserialize<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
+}
+
+/// `tasks_propose_done`: ask the user to mark a task done. It waits in Needs you; the task
+/// becomes done only on the user's yes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposeDone {
+    /// The task.
+    pub task: TaskId,
+    /// What shows it is done: a merged pull request, a passing test, a finding.
+    pub evidence: String,
 }

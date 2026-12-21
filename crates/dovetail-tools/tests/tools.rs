@@ -184,6 +184,42 @@ fn a_criterion_claim_is_for_slices_and_the_coordinator_with_evidence() {
     assert_eq!(zero.validate(Role::Slice), Err(ToolError::NotACriterionId));
 }
 
+/// Task #60: the propose tools are in the Tasks and Efforts suites only, and need a reason.
+#[test]
+fn propose_tools_are_gated_by_suite_and_need_their_text() {
+    use dovetail_tools::Tool as T;
+    for name in ["tasks_propose_done", "efforts_propose_close"] {
+        assert!(
+            T::allowed(name, Role::Coordinator.default_suites()),
+            "{name}"
+        );
+        assert!(
+            T::allowed(name, Role::EffortLead.default_suites()),
+            "{name}"
+        );
+        for role in [Role::Slice, Role::SideChat, Role::Ask, Role::Home] {
+            assert!(!T::allowed(name, role.default_suites()), "{name} {role:?}");
+        }
+    }
+    let done = Tool::parse(
+        "tasks_propose_done",
+        json!({"task": 4, "evidence": "PR #9"}),
+    )
+    .unwrap();
+    assert_eq!(done.name(), "tasks_propose_done");
+    assert_eq!(done.validate(Role::Coordinator), Ok(()));
+    let empty = Tool::parse("tasks_propose_done", json!({"task": 4, "evidence": " "})).unwrap();
+    assert_eq!(
+        empty.validate(Role::Coordinator),
+        Err(ToolError::Empty("evidence"))
+    );
+    let close = Tool::parse("efforts_propose_close", json!({"effort": 2, "why": " "})).unwrap();
+    assert_eq!(
+        close.validate(Role::Coordinator),
+        Err(ToolError::Empty("why"))
+    );
+}
+
 /// ADR 0024: `review` is a status with its own name on the wire, and an agent's `tasks_update`
 /// cannot set any status.
 #[test]
@@ -295,6 +331,7 @@ fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
         "efforts_update_criterion",
         "efforts_remove_criterion",
         "efforts_set_where_was_i",
+        "efforts_propose_close",
     ] {
         assert!(
             Tool::allowed(name, Role::Coordinator.default_suites()),
@@ -367,6 +404,17 @@ fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
             Tool::Effort(EffortTool::RemoveCriterion(RemoveCriterion {
                 id: CriterionId(5),
             })),
+        ),
+        (
+            "efforts_propose_close",
+            json!({"effort": 2, "why": "all met", "reopen": true}),
+            Tool::Effort(EffortTool::ProposeClose(
+                dovetail_tools::effort::ProposeClose {
+                    effort: EffortId(2),
+                    why: "all met".into(),
+                    reopen: true,
+                },
+            )),
         ),
         (
             "efforts_set_where_was_i",

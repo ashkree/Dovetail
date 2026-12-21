@@ -1132,7 +1132,8 @@ impl Buffer for TreeBuffer {
             frame,
             inner,
             &[
-                "⏎ open · o fold · s status · p P-level · m move · A effort · dd archive",
+                "⏎ open · o fold · s status · p P-level · m move · A effort · X close · O reopen · dd archive",
+                "⏎ open · o fold · s p m A · X O · dd archive",
                 "⏎ open · o fold · s p m A · dd archive",
                 "⏎ open · o fold · dd archive",
             ],

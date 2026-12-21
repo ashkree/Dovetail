@@ -102,6 +102,10 @@ impl Tool {
             "tasks_get" => Tool::Task(TaskTool::Get(args(name, arguments)?)),
             "tasks_update" => Tool::Task(TaskTool::Update(args(name, arguments)?)),
             "tasks_archive" => Tool::Task(TaskTool::Archive(args(name, arguments)?)),
+            "tasks_propose_done" => Tool::Task(TaskTool::ProposeDone(args(name, arguments)?)),
+            "efforts_propose_close" => {
+                Tool::Effort(EffortTool::ProposeClose(args(name, arguments)?))
+            }
             "efforts_list" => Tool::Effort(EffortTool::List(args(name, arguments)?)),
             "efforts_create" => Tool::Effort(EffortTool::Create(args(name, arguments)?)),
             "efforts_update" => Tool::Effort(EffortTool::Update(args(name, arguments)?)),

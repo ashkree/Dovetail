@@ -118,6 +118,19 @@ pub const RELEASE_TAKEOVER_PERMISSION: &str = "Release take-over lock";
 /// waits for, and whether `y` was pressed.
 pub const UPGRADE_READY_PERMISSION: &str = "Upgrade ready";
 
+/// The `tool` of the Permission item raised by `efforts_propose_close` (or by the user approving an
+/// effort's last criterion): `y` closes the effort, `d` keeps it open. Its input is
+/// `{effort, name, why}`.
+pub const CLOSE_EFFORT_PERMISSION: &str = "Close effort";
+
+/// The `tool` of the Permission item raised by `efforts_propose_close` with `reopen`: `y` reopens
+/// the effort. Its input is `{effort, name, why}`.
+pub const REOPEN_EFFORT_PERMISSION: &str = "Reopen effort";
+
+/// The `tool` of the Permission item raised by `tasks_propose_done`: `y` marks the task done.
+/// Its input is `{task, title, evidence}`.
+pub const TASK_DONE_PERMISSION: &str = "Mark task done";
+
 /// A permission rule Claude Code offers for "always allow".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuleSuggestion {

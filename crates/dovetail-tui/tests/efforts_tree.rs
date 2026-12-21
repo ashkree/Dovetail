@@ -525,7 +525,7 @@ fn snapshot_efforts_tree_at_200() {
 fn sidebar_expands_focused_effort_and_folds_others_with_no_v1_buckets() {
     let mut app = app_with(efforts_world());
     assert_eq!(app.focused_effort(), Some(BUSINESS));
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     for old_bucket in ["Now (", "Next (", "Later (", "Done ("] {
         assert!(
             !screen.contains(old_bucket),
@@ -555,7 +555,7 @@ fn sidebar_hides_unsorted_when_it_has_no_open_tasks() {
         .expect("task 4")
         .effort = EVAL_KEYS;
     let mut app = app_with(snap);
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     assert!(
         !screen.contains("unsorted"),
         "Unsorted with no open tasks should be hidden: {screen}"
@@ -572,7 +572,7 @@ fn enter_on_a_folded_effort_in_sidebar_focuses_and_expands_it() {
     assert_eq!(app.selected_effort(), Some(EVAL_KEYS));
     app.on_key(enter(), 10);
     assert_eq!(app.focused_effort(), Some(EVAL_KEYS));
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     assert!(screen.contains("● eval-keys"), "{screen}");
     assert!(screen.contains("idea: eval key flow"), "{screen}");
     // Previously focused effort folds back automatically.
@@ -641,12 +641,38 @@ fn capital_a_and_colon_effort_commands_emit_effort_commands() {
 }
 
 #[test]
+fn capital_x_closes_and_capital_o_reopens_the_selected_effort_and_the_footer_says_so() {
+    let mut app = app_with(efforts_world());
+    press(&mut app, "lj");
+    select(&mut app, "business-surface");
+    assert_eq!(
+        press(&mut app, "X"),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::Status(EffortStatus::Closed)],
+        })]
+    );
+    assert_eq!(
+        press(&mut app, "O"),
+        vec![Command::Effort(EffortCommand::Update {
+            id: BUSINESS,
+            patch: vec![EffortChange::Status(EffortStatus::Open)],
+        })]
+    );
+    let screen = render(&mut app, 200, 40);
+    assert!(screen.contains("X O"), "{screen}");
+    // Unsorted cannot be closed: no command.
+    select(&mut app, UNSORTED_EFFORT_NAME);
+    assert!(press(&mut app, "X").is_empty());
+}
+
+#[test]
 fn m_on_a_task_opens_effort_picker_and_emits_task_move() {
     let mut app = app_with(efforts_world());
     press(&mut app, "lj");
     select(&mut app, "business surface");
     type_keys(&mut app, "m");
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     assert!(screen.contains("Move #1 to effort"), "{screen}");
     assert!(screen.contains("eval-keys"), "{screen}");
     // Closed efforts are not offered.
@@ -668,7 +694,7 @@ fn mock_core_sidebar_starts_with_focused_effort_expanded() {
     let core = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
     let mut app = app_with(core.state().clone());
     assert!(app.focused_effort().is_some());
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     for old_bucket in ["Now (", "Next (", "Later (", "Done ("] {
         assert!(!screen.contains(old_bucket), "{screen}");
     }
@@ -968,7 +994,7 @@ fn effort_lead_renders_under_its_effort_in_sidebar_and_efforts_tree_and_enter_op
     let mut app = app_with(snap);
 
     // Sidebar: effort lead appears under business-surface (not pinned at top above it).
-    let side = render(&mut app, 120, 40);
+    let side = render(&mut app, 200, 40);
     let effort_pos = side.find("business-surface").expect("effort row");
     let lead_pos = side
         .find("effort-business-surface")
@@ -1067,7 +1093,7 @@ fn folded_effort_in_sidebar_shows_indicator_when_lead_is_working_or_needs_you() 
     let mut app = app_with(snap);
 
     // eval-keys is folded by default (business-surface is focused); shows working glyph `◐`.
-    let screen = render(&mut app, 120, 40);
+    let screen = render(&mut app, 200, 40);
     let line = line_with(&screen, "eval-keys");
     assert!(
         line.contains("◐"),

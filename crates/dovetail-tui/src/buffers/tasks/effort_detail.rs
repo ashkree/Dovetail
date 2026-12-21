@@ -554,7 +554,9 @@ impl Buffer for EffortDetailBuffer {
             frame,
             inner,
             &[
+                "j k move · ⏎ approve/open · y approve · r return · c add criterion · e edit goal · X close · O reopen · esc back",
                 "j k move · ⏎ approve/open · y approve · r return · c add criterion · e edit goal · esc back",
+                "j k move · ⏎/y approve · r return · c add · e goal · X O · esc back",
                 "j k move · ⏎/y approve · r return · c add · e goal · esc back",
                 "⏎ y r c e · esc back",
             ],

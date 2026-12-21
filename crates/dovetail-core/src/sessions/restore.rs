@@ -20,8 +20,9 @@ use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::{
-        InboxEvent, InboxItem, InboxKind, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-        START_SLICE_PERMISSION, UPGRADE_READY_PERMISSION,
+        CLOSE_EFFORT_PERMISSION, InboxEvent, InboxItem, InboxKind, RELEASE_TAKEOVER_PERMISSION,
+        REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION, START_SLICE_PERMISSION,
+        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
 };
 use dovetail_api::agents::{
@@ -197,6 +198,20 @@ impl Core {
                         self.tell_coordinator(format!(
                             "project_start_slice {name} expired at restart; call it again if still needed"
                         ));
+                        continue;
+                    }
+                    // A status proposal's proposer was told `pending`: it gets an answer.
+                    if [
+                        CLOSE_EFFORT_PERMISSION,
+                        REOPEN_EFFORT_PERMISSION,
+                        TASK_DONE_PERMISSION,
+                    ]
+                    .contains(&tool.as_str())
+                    {
+                        self.tell_agent(
+                            &item.agent,
+                            format!("{tool} expired at restart; propose it again if still needed"),
+                        );
                         continue;
                     }
                     // The lock is checked afresh below, and asked about again if still unclear.

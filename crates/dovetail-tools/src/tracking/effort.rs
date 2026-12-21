@@ -1,5 +1,6 @@
 //! Tools of the `efforts` suite: list, create, update efforts, manage criteria, and update
-//! "where was I" cards. Closing/reopening efforts and approving criteria remain user-only.
+//! "where was I" cards. Closing/reopening efforts and approving criteria remain user-only: an
+//! agent can only propose a close, which waits in Needs you.
 
 use dovetail_api::effort::{CriterionId, EffortId, EffortKind};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,8 @@ pub enum EffortTool {
     RemoveCriterion(RemoveCriterion),
     /// `efforts_set_where_was_i`: partially update an effort's "where was I" card.
     SetWhereWasI(SetWhereWasI),
+    /// `efforts_propose_close`: ask the user to close (or reopen) an effort.
+    ProposeClose(ProposeClose),
 }
 
 impl EffortTool {
@@ -37,6 +40,7 @@ impl EffortTool {
             EffortTool::UpdateCriterion(_) => "efforts_update_criterion",
             EffortTool::RemoveCriterion(_) => "efforts_remove_criterion",
             EffortTool::SetWhereWasI(_) => "efforts_set_where_was_i",
+            EffortTool::ProposeClose(_) => "efforts_propose_close",
         }
     }
 
@@ -63,6 +67,10 @@ impl EffortTool {
                 text("text", &u.text)
             }
             EffortTool::RemoveCriterion(r) => criterion_id(r.id),
+            EffortTool::ProposeClose(p) => {
+                effort_id("effort", p.effort)?;
+                text("why", &p.why)
+            }
             EffortTool::SetWhereWasI(s) => {
                 effort_id("effort", s.effort)?;
                 if s.last_done.is_none() && s.waits_on_you.is_none() && s.next_step.is_none() {
@@ -152,4 +160,17 @@ pub struct SetWhereWasI {
     /// What comes next.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_step: Option<String>,
+}
+
+/// `efforts_propose_close`: ask the user to close an effort, or with `reopen` to reopen it. It
+/// waits in Needs you; the effort changes only on the user's yes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposeClose {
+    /// The effort.
+    pub effort: EffortId,
+    /// Why it should be closed (or reopened), specific enough for the user to decide.
+    pub why: String,
+    /// Propose reopening a closed effort instead.
+    #[serde(default)]
+    pub reopen: bool,
 }

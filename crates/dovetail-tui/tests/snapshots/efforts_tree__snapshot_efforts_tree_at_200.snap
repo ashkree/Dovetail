@@ -33,6 +33,6 @@ expression: "render(&mut app, 200, 34)"
 │                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
 │                                                                                                                          ││ ▸ eval-keys                                                              │
 │                                                                                                                          ││ ▸ legacy-api                                                             │
-│ ⏎ open · h/l fold · s status · e edit · y copy path · a add · dd archive · Esc back                                      ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
+│ ⏎ open · h/l fold · s status · e edit · y copy path · a add · dd archive · Esc back                                      ││ ⏎ open · o fold · s p m A · X O · dd archive                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                                                                                                            ctx 62%

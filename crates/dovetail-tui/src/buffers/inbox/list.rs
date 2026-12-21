@@ -4,8 +4,9 @@
 use dovetail_api::{
     Command, Snapshot,
     activity::inbox::{
-        InboxId, InboxItem, InboxKind, PermissionAnswer, RELEASE_TAKEOVER_PERMISSION,
-        REMOVE_WORKTREE_PERMISSION, START_SLICE_PERMISSION, UPGRADE_READY_PERMISSION,
+        CLOSE_EFFORT_PERMISSION, InboxId, InboxItem, InboxKind, PermissionAnswer,
+        RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
+        START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
     agents::agent::AgentId,
     agents::conversation::EntryKind,
@@ -90,6 +91,23 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
         START_SLICE_PERMISSION => Some(start_slice_summary(snap, input)),
         REMOVE_WORKTREE_PERMISSION => Some(remove_worktree_summary(input)),
         UPGRADE_READY_PERMISSION => Some(upgrade_summary(input)),
+        // `demo-effort · All criteria met`
+        CLOSE_EFFORT_PERMISSION | REOPEN_EFFORT_PERMISSION => field("name").map(|n| {
+            [Some(n), field("why")]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ")
+        }),
+        // `#4 Fix the login · PR #12 merged`
+        TASK_DONE_PERMISSION => input.get("task").and_then(|v| v.as_i64()).map(|id| {
+            let mut text = format!("#{id}");
+            for part in [field("title"), field("evidence")].into_iter().flatten() {
+                text.push_str(" · ");
+                text.push_str(part);
+            }
+            text
+        }),
         // `slice-4 · could not list processes: …`
         RELEASE_TAKEOVER_PERMISSION => field("session").map(|s| match field("reason") {
             Some(why) => format!("{s} · {why}"),

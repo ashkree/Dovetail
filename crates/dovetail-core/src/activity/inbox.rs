@@ -8,9 +8,13 @@
 use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
-    inbox::{InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, RuleSuggestion},
+    inbox::{
+        InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, RuleSuggestion,
+        TASK_DONE_PERMISSION,
+    },
 };
 use dovetail_api::agents::agent::AgentId;
+use dovetail_api::tracking::{effort::EffortId, task::TaskId};
 use dovetail_driver::{ControlAnswer, ControlId, PermissionRequest};
 use serde_json::Value;
 
@@ -54,6 +58,13 @@ pub(crate) enum Waiter {
     /// A `research_propose` call (ADR 0015): the call already returned `pending`; `y` writes
     /// it, `d` drops it, and the coordinator gets a message either way.
     Proposal,
+    /// A proposal to close or reopen an effort (`efforts_propose_close`, or the offer after its
+    /// last criterion is approved): `y` changes the status, `d` leaves it, and the proposer gets
+    /// a message either way.
+    EffortStatus { effort: EffortId, reopen: bool },
+    /// A `tasks_propose_done` call: `y` marks the task done, `d` leaves it, and the proposer
+    /// gets a message either way.
+    TaskDone { task: TaskId },
     /// An unfiled coordinator finding (stored in `state.db` with no task): `y` files it under a
     /// task the user picks ([`dovetail_api::research::ResearchCommand::FileUnfiled`]), `d` deletes it.
     UnfiledFinding { finding: i64 },
@@ -260,6 +271,13 @@ impl Core {
             self.answer_proposal(id, answer).await;
             return;
         }
+        if matches!(
+            entry.waiter,
+            Waiter::EffortStatus { .. } | Waiter::TaskDone { .. }
+        ) {
+            self.answer_status_proposal(id, answer).await;
+            return;
+        }
         if !matches!(entry.item.kind, InboxKind::Permission { .. }) {
             self.fail("that item is not a permission request");
             return;
@@ -450,6 +468,13 @@ impl Core {
                     ));
                 }
             }
+            Waiter::EffortStatus { .. } | Waiter::TaskDone { .. } => {
+                let what = proposal_label(&entry.item.kind);
+                self.tell_agent(
+                    &agent,
+                    format!("{what} dropped: the user dismissed your proposal"),
+                );
+            }
             Waiter::UpgradeReady => self.upgrade_item_gone(),
             Waiter::UnfiledFinding { finding } => self.drop_unfiled_finding(finding).await,
             Waiter::None | Waiter::Question { .. } | Waiter::RestoredQuestion { .. } => {}
@@ -506,6 +531,14 @@ impl Core {
         );
         self.refresh_status(agent);
         Ok(())
+    }
+}
+
+/// The tool name a status proposal came from, for the message the proposer gets.
+fn proposal_label(kind: &InboxKind) -> &'static str {
+    match kind {
+        InboxKind::Permission { tool, .. } if tool == TASK_DONE_PERMISSION => "tasks_propose_done",
+        _ => "efforts_propose_close",
     }
 }
 

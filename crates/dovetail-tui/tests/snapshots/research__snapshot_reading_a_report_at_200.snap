@@ -29,6 +29,6 @@ expression: "render(&mut app, 200, 30)"
 │                                                                                                                          ││         ○ update OpenAPI spec ⊘ blocked                                  │
 │                                                                                                                          ││       ✓ ◇ rebase                                                    done │
 │                                                                                                                          ││       ◐ ◇ explore callers                                12 tools · Grep │
-│ j k scroll · gg G · e edit file · / search · esc back                                                                    ││ ⏎ open · o fold · s status · p P-level · m move · A effort · dd archive  │
+│ j k scroll · gg G · e edit file · / search · esc back                                                                    ││ ⏎ open · o fold · s p m A · X O · dd archive                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                                                                                                            ctx 62%

@@ -9,6 +9,7 @@ pub mod merge_project;
 pub(crate) mod project_admin;
 pub mod project_ops;
 pub mod projects;
+pub(crate) mod propose;
 pub(crate) mod read;
 pub(crate) mod registration;
 pub mod relocate;
@@ -232,6 +233,7 @@ impl Core {
                     Err(e) => error(format!("could not create the task: {e}")),
                 }
             }
+            TaskTool::ProposeDone(propose) => self.propose_task_done(agent, propose).await,
             TaskTool::Archive(archive) => {
                 let id = archive.id;
                 let own = self.agents.rows.get(agent).and_then(|r| r.agent.task);

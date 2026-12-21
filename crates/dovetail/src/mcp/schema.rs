@@ -223,6 +223,18 @@ fn tool_defs() -> Vec<ToolDef> {
             },
         },
         ToolDef {
+            name: "tasks_propose_done",
+            description: "Ask the user to mark a task done. It waits in Needs you as a y/n; \
+                the task becomes done only on the user's yes, and you get a message with the \
+                answer. Give evidence the user can check.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "task": {"type": "integer", "description": "The task's id."},
+                    "evidence": {"type": "string", "description": "What shows it is done: merged PR, passing test, finding."}
+                }, "required": ["task", "evidence"]})
+            },
+        },
+        ToolDef {
             name: "efforts_list",
             description: "List the project's efforts with their id, name, kind, status, goal or \
                 question, \"where was I\" card (if set), acceptance criteria (`[id] [state] text` \
@@ -249,8 +261,8 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "efforts_update",
             description: "Update an effort's name, kind, or question/goal; only the fields you \
-                give change. Closing or reopening an effort stays user-only and cannot be set \
-                here. Unsorted cannot be renamed.",
+                give change. Closing or reopening an effort stays user-only: use \
+                `efforts_propose_close`. Unsorted cannot be renamed.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "id": {"type": "integer", "description": "The effort's id."},
@@ -305,6 +317,19 @@ fn tool_defs() -> Vec<ToolDef> {
                     "waits_on_you": {"type": "string", "description": "What is waiting on the user. Omit to keep; \"\" clears."},
                     "next_step": {"type": "string", "description": "What comes next. Omit to keep; \"\" clears."}
                 }, "required": ["effort"]})
+            },
+        },
+        ToolDef {
+            name: "efforts_propose_close",
+            description: "Ask the user to close an effort, or with `reopen` to reopen a closed \
+                one. It waits in Needs you as a y/n; the effort changes only on the user's yes, \
+                and you get a message with the answer. Say why, so the user can decide.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "effort": {"type": "integer", "description": "The effort's id."},
+                    "why": {"type": "string", "description": "Why it should be closed (or reopened): what is met or what changed."},
+                    "reopen": {"type": "boolean", "default": false, "description": "Propose reopening a closed effort instead."}
+                }, "required": ["effort", "why"]})
             },
         },
         ToolDef {
