@@ -127,6 +127,8 @@ A profile is a Claude Code account, kept in its own config folder (ADR 0009). Ea
 
 To name your existing login too, add it by hand under `[profiles]`, for example `walid = "~/.claude"`. `dovetail login --list` shows every profile, its folder, and whether it is logged in.
 
+To make every project without a `profile` in its recipe use one named profile, set `default_profile = "maveron"` at the top of `config.toml` (the name must be listed under `[profiles]`). This moves **every** project without a recipe profile, including unregistered folders and Home (unless `[home].profile` is set), to that account; sessions recorded under the old one start fresh. An unlisted name is reported in Needs you as a `default_profile` error, and no session starts.
+
 - When a project's profile changes, sessions recorded under the old one start fresh: one Needs-you item says how many. Tasks, decisions and worktrees are kept. A session never resumes under another account.
 - An unknown profile name shows as an error in Needs you, and no session starts until you fix it. So does a recipe `[env]` that sets `CLAUDE_CONFIG_DIR`: use `profile = …` instead.
 - `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_SECURESTORAGE_CONFIG_DIR` in your environment override every profile's login, so leave them unset.

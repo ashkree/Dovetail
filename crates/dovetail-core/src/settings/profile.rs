@@ -54,6 +54,12 @@ pub enum ProfileError {
          [profiles]; add it there (or run `dovetail login {0}`), then restart"
     )]
     Unknown(String),
+    /// `config.toml`'s `default_profile` names a profile it does not list.
+    #[error(
+        "config.toml's default_profile is {0:?}, which is not listed under [profiles]; add it \
+         there (or run `dovetail login {0}`), or remove default_profile, then restart"
+    )]
+    UnknownDefault(String),
     /// The recipe's `[env]` sets `CLAUDE_CONFIG_DIR` itself.
     #[error(
         "the project's recipe sets CLAUDE_CONFIG_DIR in [env]; pick the account with \
@@ -121,7 +127,7 @@ pub fn resolve(
                 .get(name)
                 .ok_or_else(|| ProfileError::Unknown(name.to_owned()))?;
             let dir = profile_dir(name, dir)?;
-            let account = account_email(&dir);
+            let account = account_email(&dir, true);
             Ok(ClaudeHome {
                 name: Some(name.to_owned()),
                 dir,
@@ -135,7 +141,7 @@ pub fn resolve(
                 .iter()
                 .find(|(n, d)| profile_dir(n, d).is_ok_and(|d| same_dir(&d, &dir)))
                 .map(|(n, _)| n.clone());
-            let account = account_email(&dir);
+            let account = account_email(&dir, false);
             Ok(ClaudeHome {
                 name,
                 dir,
@@ -146,11 +152,12 @@ pub fn resolve(
     }
 }
 
-/// The file Claude Code keeps its global config in for config directory `dir`: `<dir>/.claude.json`,
-/// except that the default `~/.claude` with no `$CLAUDE_CONFIG_DIR` set uses `~/.claude.json`.
-fn claude_json(dir: &Path) -> PathBuf {
+/// The file Claude Code keeps its global config in. With `CLAUDE_CONFIG_DIR` set (`explicit`, or
+/// in Dovetail's own environment) it is `<dir>/.claude.json`; only the default home with no such
+/// variable uses `~/.claude.json`.
+fn claude_json(dir: &Path, explicit: bool) -> PathBuf {
     let env_set = std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|v| !v.is_empty());
-    if !env_set && dir == home().join(".claude") {
+    if !explicit && !env_set && dir == home().join(".claude") {
         home().join(".claude.json")
     } else {
         dir.join(".claude.json")
@@ -159,8 +166,8 @@ fn claude_json(dir: &Path) -> PathBuf {
 
 /// The logged-in account's email (`oauthAccount.emailAddress`) of config directory `dir`; `None`
 /// when the file, the field or the login is missing. For display only.
-pub fn account_email(dir: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(claude_json(dir)).ok()?;
+pub(crate) fn account_email(dir: &Path, explicit: bool) -> Option<String> {
+    let text = std::fs::read_to_string(claude_json(dir, explicit)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
     let email = json
         .get("oauthAccount")?
@@ -380,13 +387,13 @@ mod tests {
     fn the_account_email_is_read_from_the_homes_claude_json() {
         let dir = tempfile::tempdir().unwrap();
         // Missing file.
-        assert_eq!(account_email(dir.path()), None);
+        assert_eq!(account_email(dir.path(), true), None);
         let file = dir.path().join(".claude.json");
         // Missing field, then a broken file.
         std::fs::write(&file, r#"{"numStartups": 3}"#).unwrap();
-        assert_eq!(account_email(dir.path()), None);
+        assert_eq!(account_email(dir.path(), true), None);
         std::fs::write(&file, "not json").unwrap();
-        assert_eq!(account_email(dir.path()), None);
+        assert_eq!(account_email(dir.path(), true), None);
         // Present.
         std::fs::write(
             &file,
@@ -394,12 +401,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            account_email(dir.path()).as_deref(),
+            account_email(dir.path(), true).as_deref(),
             Some("someone@example.com")
         );
         let profiles = BTreeMap::from([("p".to_owned(), dir.path().display().to_string())]);
         let home = resolve(&profiles, Some("p")).unwrap();
         assert_eq!(home.account.as_deref(), Some("someone@example.com"));
+    }
+
+    #[test]
+    fn only_the_implicit_default_home_uses_the_home_level_json() {
+        if std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|v| !v.is_empty()) {
+            return; // the special case needs the variable unset
+        }
+        let dir = home().join(".claude");
+        assert_eq!(claude_json(&dir, false), home().join(".claude.json"));
+        assert_eq!(claude_json(&dir, true), dir.join(".claude.json"));
     }
 
     #[test]

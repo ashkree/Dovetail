@@ -300,6 +300,14 @@ impl App {
         let is_agy = in_view.is_some_and(|a| a.driver == DriverKind::Agy);
         let (profile, account, limits) = if is_agy {
             (None, None, self.active_usage_limits())
+        } else if self.regions.buffer(RegionId::Main) == BufferKind::Home
+            && snap.home_profile != snap.profile
+        {
+            (
+                snap.home_profile.as_deref(),
+                snap.home_account.as_deref(),
+                snap.usage.clone(),
+            )
         } else {
             (
                 snap.profile.as_deref(),

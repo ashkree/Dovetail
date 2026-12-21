@@ -76,6 +76,13 @@ pub struct Snapshot {
     /// display only; `None` when unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The profile Home's own sessions run under (`[home].profile`), shown instead of `profile`
+    /// while Home is in view; `None` when nothing names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_profile: Option<String>,
+    /// The account email of Home's home, for display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_account: Option<String>,
     /// The latest usage report for the agy driver, if agy is registered and reported (task #58).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agy_usage: Option<DriverUsage>,

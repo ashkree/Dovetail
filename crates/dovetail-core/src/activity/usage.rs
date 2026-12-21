@@ -101,6 +101,15 @@ impl Core {
             .and_then(|h| h.account.clone())
     }
 
+    /// Home's own profile name and account email (`[home].profile`), for the usage row while
+    /// Home is in view.
+    pub(crate) fn home_label(&self) -> (Option<String>, Option<String>) {
+        match self.claude_home_for(&AgentId(dovetail_api::agent::HOME_AGENT.into())) {
+            Ok(h) => (h.name, h.account),
+            Err(_) => (None, None),
+        }
+    }
+
     /// The Claude home agent `id` ran under: recorded at launch; before that, or for a row from
     /// before profiles, the default home.
     pub(crate) fn home_of(&self, id: &AgentId) -> PathBuf {

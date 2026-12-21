@@ -974,6 +974,8 @@ impl Core {
                     usage: self.current_usage(),
                     profile: self.profile_name(),
                     account: self.account(),
+                    home_profile: self.home_label().0,
+                    home_account: self.home_label().1,
                     started_at_home: self.tracking.project.is_home(),
                     ..Snapshot::default()
                 }
@@ -1027,6 +1029,8 @@ impl Core {
             usage: self.current_usage(),
             profile: self.profile_name(),
             account: self.account(),
+            home_profile: self.home_label().0,
+            home_account: self.home_label().1,
             worktrees: self.code.worktrees.values().cloned().collect(),
             commands: self.agents.commands.clone(),
             journal: self.journal_state(),

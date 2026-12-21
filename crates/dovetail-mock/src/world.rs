@@ -634,6 +634,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         usage: usage(now_ms, 0.34),
         profile: Some("maveron".into()),
         account: None,
+        home_profile: None,
+        home_account: None,
         agy_usage: None,
         // Like the core: empty until the worktree view asks for a refresh.
         worktrees: vec![],

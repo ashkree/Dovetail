@@ -237,7 +237,16 @@ impl Config {
         &self,
         profile: Option<&str>,
     ) -> Result<crate::profile::ClaudeHome, crate::profile::ProfileError> {
-        crate::profile::resolve(&self.profiles, profile.or(self.default_profile.as_deref()))
+        use crate::profile::ProfileError;
+        match (profile, self.default_profile.as_deref()) {
+            (None, Some(name)) => {
+                crate::profile::resolve(&self.profiles, Some(name)).map_err(|e| match e {
+                    ProfileError::Unknown(n) => ProfileError::UnknownDefault(n),
+                    other => other,
+                })
+            }
+            _ => crate::profile::resolve(&self.profiles, profile),
+        }
     }
 
     /// Reads a config file; a missing file gives the defaults.
@@ -292,7 +301,7 @@ mod tests {
         let bad = Config::parse("default_profile = \"nope\"").unwrap();
         assert_eq!(
             bad.claude_home(None),
-            Err(crate::profile::ProfileError::Unknown("nope".into()))
+            Err(crate::profile::ProfileError::UnknownDefault("nope".into()))
         );
     }
 

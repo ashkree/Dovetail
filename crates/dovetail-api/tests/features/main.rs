@@ -156,6 +156,8 @@ fn hello_and_a_full_snapshot_roundtrip() {
         )]),
         profile: Some("maveron".into()),
         account: Some("maveron@example.com".into()),
+        home_profile: None,
+        home_account: None,
         agy_usage: Some(DriverUsage {
             driver: DriverKind::Agy,
             plan: None,
