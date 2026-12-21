@@ -225,6 +225,9 @@ fn part(label: &str, window: Option<&UsageWindow>, now_ms: i64, tz: &TimeZone) -
 pub struct Lead<'a> {
     /// The Claude profile of the project (ADR 0009).
     pub profile: Option<&'a str>,
+    /// The email of the account the profile (or the default home) is logged in as; drops from
+    /// the line before the profile does. Shown as `default · <email>` when no profile names it.
+    pub account: Option<&'a str>,
     /// The model of the conversation in view, as Claude Code names it.
     pub model: Option<&'a str>,
     /// The model's confirmed effort.
@@ -244,6 +247,7 @@ pub fn variants(
 ) -> Vec<Vec<Span<'static>>> {
     let Lead {
         profile,
+        account,
         model,
         effort,
         context_pct,
@@ -256,7 +260,7 @@ pub fn variants(
         Some(e) => format!("{} {}", short_model(m), e.as_str()),
         None => short_model(m).to_owned(),
     });
-    let build = |lead: bool, with_ctx: bool, with_week: bool, resets: bool| {
+    let build = |lead: bool, with_account: bool, with_ctx: bool, with_week: bool, resets: bool| {
         let mut items: Vec<Span<'static>> = Vec::new();
         let mut push = |spans: Vec<Span<'static>>| {
             if !items.is_empty() {
@@ -264,7 +268,9 @@ pub fn variants(
             }
             items.extend(spans);
         };
-        for name in [profile, model.as_deref()]
+        let account = account.filter(|_| with_account);
+        let profile = profile.or(account.map(|_| "default"));
+        for name in [profile, account, model.as_deref()]
             .into_iter()
             .flatten()
             .filter(|_| lead)
@@ -297,11 +303,12 @@ pub fn variants(
     };
     let mut out: Vec<Vec<Span<'static>>> = Vec::new();
     for v in [
-        build(true, true, true, true),
-        build(true, true, true, false),
-        build(false, true, true, false),
-        build(false, true, false, false),
-        build(false, false, false, false),
+        build(true, true, true, true, true),
+        build(true, true, true, true, false),
+        build(true, false, true, true, false),
+        build(false, false, true, true, false),
+        build(false, false, true, false, false),
+        build(false, false, false, false, false),
     ] {
         // A variant that drops nothing new (no resets known, no model yet) is skipped.
         if !v.is_empty() && out.last() != Some(&v) {
@@ -377,6 +384,29 @@ mod tests {
                 "5h 34% ",
             ]
         );
+    }
+
+    #[test]
+    fn the_account_follows_the_profile_and_drops_first() {
+        let u = usage(10.0, 20.0, NOW_S);
+        let theme = Theme::default();
+        let lead = Lead {
+            profile: None,
+            account: Some("a@example.com"),
+            ..Lead::default()
+        };
+        let vs = variants(&u, &lead, NOW_S * 1_000, &TimeZone::UTC, &theme);
+        assert!(text(&vs[0]).starts_with("default · a@example.com · "));
+        assert!(text(&vs[1]).starts_with("default · a@example.com · "));
+        assert!(text(&vs[2]).starts_with("5h"));
+        let named = Lead {
+            profile: Some("maveron"),
+            ..lead
+        };
+        let vs = variants(&u, &named, NOW_S * 1_000, &TimeZone::UTC, &theme);
+        assert!(text(&vs[0]).starts_with("maveron · a@example.com · "));
+        assert!(text(&vs[1]).starts_with("maveron · a@example.com · "));
+        assert!(text(&vs[2]).starts_with("maveron · 5h"));
     }
 
     #[test]

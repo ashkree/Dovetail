@@ -973,6 +973,7 @@ impl Core {
                     project: self.tracking.project.summary_opt(&self.paths),
                     usage: self.current_usage(),
                     profile: self.profile_name(),
+                    account: self.account(),
                     started_at_home: self.tracking.project.is_home(),
                     ..Snapshot::default()
                 }
@@ -1025,6 +1026,7 @@ impl Core {
             todos: self.agents.todos.items(),
             usage: self.current_usage(),
             profile: self.profile_name(),
+            account: self.account(),
             worktrees: self.code.worktrees.values().cloned().collect(),
             commands: self.agents.commands.clone(),
             journal: self.journal_state(),

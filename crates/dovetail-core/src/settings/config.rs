@@ -11,6 +11,8 @@
 //! [memory]
 //! coordinator_gb = 4         # cgroup cap for the coordinator session
 //! slice_gb = 3               # cgroup cap for each slice session
+//! default_profile = "maveron" # profile of projects (and Home) with none of their own; must be
+//!                            # listed under [profiles]; default: the default Claude home
 //! [profiles]                 # Claude Code accounts, by name (ADR 0009, `profile`)
 //! walid = "~/.claude"
 //! maveron = "~/.local/share/dovetail/profiles/maveron"
@@ -60,6 +62,8 @@ pub struct Config {
     pub memory: MemoryCaps,
     /// Claude Code config directories by profile name; a project picks one in its recipe.
     pub profiles: BTreeMap<String, String>,
+    /// The profile projects without one in their recipe use; `None` is the default Claude home.
+    pub default_profile: Option<String>,
     /// The tool suites each role gets.
     pub suites: RoleSuites,
     /// Portable MCP servers (from `[mcp.<name>]`) enabled by default for every project (task #41).
@@ -155,6 +159,7 @@ impl Default for Config {
             max_efforts: 4,
             memory: MemoryCaps::default(),
             profiles: BTreeMap::new(),
+            default_profile: None,
             suites: RoleSuites::default(),
             default_mcps: Vec::new(),
             default_skills: Vec::new(),
@@ -232,7 +237,7 @@ impl Config {
         &self,
         profile: Option<&str>,
     ) -> Result<crate::profile::ClaudeHome, crate::profile::ProfileError> {
-        crate::profile::resolve(&self.profiles, profile)
+        crate::profile::resolve(&self.profiles, profile.or(self.default_profile.as_deref()))
     }
 
     /// Reads a config file; a missing file gives the defaults.
@@ -267,6 +272,28 @@ mod tests {
         assert_eq!(home.dir, PathBuf::from("/p/maveron"));
         assert!(config.claude_home(Some("missing")).is_err());
         assert!(Config::parse("").unwrap().profiles.is_empty());
+    }
+
+    #[test]
+    fn default_profile_serves_projects_without_one() {
+        let config = Config::parse(
+            "default_profile = \"maveron\"\n[profiles]\nmaveron = \"/p/maveron\"\nwalid = \"/p/walid\"\n",
+        )
+        .unwrap();
+        let home = config.claude_home(None).unwrap();
+        assert_eq!(home.name.as_deref(), Some("maveron"));
+        assert!(home.explicit, "CLAUDE_CONFIG_DIR is set as for any profile");
+        // A recipe's own profile still wins.
+        assert_eq!(
+            config.claude_home(Some("walid")).unwrap().dir,
+            PathBuf::from("/p/walid")
+        );
+        // An unknown name is an error, as for a recipe.
+        let bad = Config::parse("default_profile = \"nope\"").unwrap();
+        assert_eq!(
+            bad.claude_home(None),
+            Err(crate::profile::ProfileError::Unknown("nope".into()))
+        );
     }
 
     #[test]

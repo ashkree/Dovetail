@@ -298,10 +298,14 @@ impl App {
             .and_then(|id| snap.agents.iter().find(|a| a.id == id))
             .and_then(|a| a.context_pct);
         let is_agy = in_view.is_some_and(|a| a.driver == DriverKind::Agy);
-        let (profile, limits) = if is_agy {
-            (None, self.active_usage_limits())
+        let (profile, account, limits) = if is_agy {
+            (None, None, self.active_usage_limits())
         } else {
-            (snap.profile.as_deref(), snap.usage.clone())
+            (
+                snap.profile.as_deref(),
+                snap.account.as_deref(),
+                snap.usage.clone(),
+            )
         };
 
         // Task #16: the project's profile (ADR 0009), the model of the conversation in view and
@@ -310,6 +314,7 @@ impl App {
             &limits,
             &usage::Lead {
                 profile,
+                account,
                 model: in_view.and_then(|a| a.model.as_deref()),
                 effort: in_view.and_then(|a| a.effort),
                 context_pct,

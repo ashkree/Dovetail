@@ -72,6 +72,10 @@ pub struct Snapshot {
     /// names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    /// The email of the Claude account that profile (or the default home) is logged in as, for
+    /// display only; `None` when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     /// The latest usage report for the agy driver, if agy is registered and reported (task #58).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agy_usage: Option<DriverUsage>,

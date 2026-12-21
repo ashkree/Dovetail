@@ -92,6 +92,15 @@ impl Core {
             .and_then(|h| h.name.clone())
     }
 
+    /// The email of the account the project's sessions run under, for the header.
+    pub(crate) fn account(&self) -> Option<String> {
+        self.sessions
+            .claude
+            .as_ref()
+            .ok()
+            .and_then(|h| h.account.clone())
+    }
+
     /// The Claude home agent `id` ran under: recorded at launch; before that, or for a row from
     /// before profiles, the default home.
     pub(crate) fn home_of(&self, id: &AgentId) -> PathBuf {

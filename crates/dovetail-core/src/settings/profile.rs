@@ -28,6 +28,9 @@ pub struct ClaudeHome {
     /// Whether sessions get `CLAUDE_CONFIG_DIR` set: only when the recipe picks a profile, so a
     /// project without one runs exactly as before.
     pub explicit: bool,
+    /// The email of the Claude account logged in there, read from Claude Code's `.claude.json`
+    /// for display only (never logged or sent anywhere). `None` when not logged in or unreadable.
+    pub account: Option<String>,
 }
 
 impl ClaudeHome {
@@ -117,10 +120,13 @@ pub fn resolve(
             let dir = profiles
                 .get(name)
                 .ok_or_else(|| ProfileError::Unknown(name.to_owned()))?;
+            let dir = profile_dir(name, dir)?;
+            let account = account_email(&dir);
             Ok(ClaudeHome {
                 name: Some(name.to_owned()),
-                dir: profile_dir(name, dir)?,
+                dir,
                 explicit: true,
+                account,
             })
         }
         None => {
@@ -129,13 +135,39 @@ pub fn resolve(
                 .iter()
                 .find(|(n, d)| profile_dir(n, d).is_ok_and(|d| same_dir(&d, &dir)))
                 .map(|(n, _)| n.clone());
+            let account = account_email(&dir);
             Ok(ClaudeHome {
                 name,
                 dir,
                 explicit: false,
+                account,
             })
         }
     }
+}
+
+/// The file Claude Code keeps its global config in for config directory `dir`: `<dir>/.claude.json`,
+/// except that the default `~/.claude` with no `$CLAUDE_CONFIG_DIR` set uses `~/.claude.json`.
+fn claude_json(dir: &Path) -> PathBuf {
+    let env_set = std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|v| !v.is_empty());
+    if !env_set && dir == home().join(".claude") {
+        home().join(".claude.json")
+    } else {
+        dir.join(".claude.json")
+    }
+}
+
+/// The logged-in account's email (`oauthAccount.emailAddress`) of config directory `dir`; `None`
+/// when the file, the field or the login is missing. For display only.
+pub fn account_email(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(claude_json(dir)).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let email = json
+        .get("oauthAccount")?
+        .get("emailAddress")?
+        .as_str()?
+        .trim();
+    (!email.is_empty()).then(|| email.to_owned())
 }
 
 /// Whether two config directories are the same folder (a trailing slash or a symlink aside).
@@ -342,6 +374,32 @@ mod tests {
         assert_eq!(home.dir, default_dir());
         assert!(!home.explicit);
         assert_eq!(home.label(), "default");
+    }
+
+    #[test]
+    fn the_account_email_is_read_from_the_homes_claude_json() {
+        let dir = tempfile::tempdir().unwrap();
+        // Missing file.
+        assert_eq!(account_email(dir.path()), None);
+        let file = dir.path().join(".claude.json");
+        // Missing field, then a broken file.
+        std::fs::write(&file, r#"{"numStartups": 3}"#).unwrap();
+        assert_eq!(account_email(dir.path()), None);
+        std::fs::write(&file, "not json").unwrap();
+        assert_eq!(account_email(dir.path()), None);
+        // Present.
+        std::fs::write(
+            &file,
+            r#"{"oauthAccount": {"emailAddress": "someone@example.com"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            account_email(dir.path()).as_deref(),
+            Some("someone@example.com")
+        );
+        let profiles = BTreeMap::from([("p".to_owned(), dir.path().display().to_string())]);
+        let home = resolve(&profiles, Some("p")).unwrap();
+        assert_eq!(home.account.as_deref(), Some("someone@example.com"));
     }
 
     #[test]
