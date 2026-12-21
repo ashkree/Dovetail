@@ -11,7 +11,7 @@ use ratatui::widgets::Paragraph;
 use super::App;
 use super::overlay::{Overlay, Purpose};
 
-use crate::buffers::{self, InputTarget, ViewCx, spread_fit};
+use crate::buffers::{self, InputTarget, ViewCx, spans_width, spread_fit};
 use crate::chrome::usage;
 use crate::keymap::Key;
 use crate::keymap::help;
@@ -260,23 +260,26 @@ impl App {
                 theme.fg(theme.italic),
             ));
         }
-        if self.focused_turn_running() {
-            left.push(Span::styled("  Ctrl-C interrupt", theme.dim()));
-        }
-        if let Some(warning) = snap
+        let warning = snap
             .warnings
             .iter()
             .find(|w| w.id.0 != UNREGISTERED_WARNING)
-        {
-            left.push(Span::styled(
-                format!("  ⚠ {}", warning.text),
-                theme.fg(theme.needs_you),
-            ));
-        }
+            .map(|w| Span::styled(format!("  ⚠ {}", w.text), theme.fg(theme.needs_you)));
         let rights = match &self.note {
             Some(note) => vec![vec![Span::styled(note.clone(), theme.fg(theme.needs_you))]],
             None => self.status_rights(),
         };
+        // The interrupt hint is the first thing to go as the row narrows: it shows only when
+        // the fullest right side still fits beside it.
+        if self.focused_turn_running() {
+            let hint = Span::styled("  Ctrl-C interrupt", theme.dim());
+            let used = spans_width(&left) + warning.as_ref().map_or(0, Span::width) + hint.width();
+            let full = rights.first().map_or(0, |r| spans_width(r) + 1);
+            if used + full <= usize::from(area.width) {
+                left.push(hint);
+            }
+        }
+        left.extend(warning);
         frame.render_widget(
             Paragraph::new(spread_fit(left, &rights, usize::from(area.width))),
             area,

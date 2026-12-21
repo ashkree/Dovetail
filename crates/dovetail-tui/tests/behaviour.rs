@@ -682,6 +682,18 @@ fn ctrl_c_during_a_turn_then_twice_after_it_ends_quits() {
 }
 
 #[test]
+fn ctrl_c_interrupts_again_when_the_next_turn_starts() {
+    let mut app = app_with(coordinator_working());
+    app.on_key(ctrl('c'), 0);
+    assert_eq!(app.take_commands().len(), 1);
+    app.on_server(ServerMsg::Snapshot(idle_world()));
+    app.on_server(ServerMsg::Snapshot(coordinator_working()));
+    app.on_key(ctrl('c'), 100);
+    assert_eq!(app.take_commands().len(), 1, "the new turn is interrupted");
+    assert!(!app.should_quit());
+}
+
+#[test]
 fn a_turn_that_never_ends_cannot_trap_ctrl_c() {
     let mut app = app_with(coordinator_working());
     app.on_key(ctrl('c'), 0);

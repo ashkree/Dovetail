@@ -489,6 +489,21 @@ impl App {
 
     /// Folds one core message into the UI's state.
     pub fn on_server(&mut self, msg: ServerMsg) {
+        self.fold_server_msg(msg);
+        // Once the interrupted agent shows no longer mid-turn, its next turn can be
+        // interrupted again; while it still looks running, repeat presses count toward quitting.
+        if let Some(id) = self.interrupted.clone()
+            && !self
+                .snap
+                .agents
+                .iter()
+                .any(|a| a.id == id && a.status == AgentStatus::Working)
+        {
+            self.interrupted = None;
+        }
+    }
+
+    fn fold_server_msg(&mut self, msg: ServerMsg) {
         self.dirty = true;
         match msg {
             ServerMsg::Hello { protocol } => {
@@ -863,9 +878,6 @@ impl App {
                     self.note = Some("interrupted".into());
                 }
             } else {
-                if !self.focused_turn_running() {
-                    self.interrupted = None;
-                }
                 self.run(Action::QuitOnRepeat);
             }
             return;
@@ -1232,7 +1244,6 @@ impl App {
         }));
     }
 
-    /// `:q`: quits at once when idle, or asks first when a turn is running.
     /// Whether the agent `<leader>sx` acts on is mid-turn: then Ctrl-C interrupts it.
     pub(super) fn focused_turn_running(&self) -> bool {
         self.focused_agent().is_some_and(|id| {
@@ -1243,6 +1254,7 @@ impl App {
         })
     }
 
+    /// `:q`: quits at once when idle, or asks first when a turn is running.
     fn quit_asking(&mut self) {
         let running = self
             .snap
