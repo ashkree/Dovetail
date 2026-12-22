@@ -77,6 +77,10 @@ fn hello_and_a_full_snapshot_roundtrip() {
                 ..canvas_card()
             },
         ],
+        slice_queue: vec![dovetail_api::agents::agent::QueuedSlice {
+            name: "parser".into(),
+            task: Some(dovetail_api::tracking::task::TaskId(12)),
+        }],
         card_links: vec![CardLink {
             from: CardId(92),
             to: CardId(90),

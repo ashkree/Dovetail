@@ -1045,6 +1045,7 @@ impl Core {
             conversations: self.agents.tails.clone(),
             warnings: self.activity.warnings.clone(),
             todos: self.agents.todos.items(),
+            slice_queue: self.queue_summary(),
             usage: self.current_usage(),
             profile: self.profile_name(),
             account: self.account(),

@@ -628,6 +628,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             home,
         ],
         todos,
+        slice_queue: Vec::new(),
         inbox,
         activity,
         messages,

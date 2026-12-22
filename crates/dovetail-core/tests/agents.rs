@@ -158,12 +158,18 @@ fn slices_over_the_cap_queue_until_one_is_archived() {
     h.wait_for("the second queued start", |s| {
         s.activity.iter().any(|a| a.text.contains("third queued"))
     });
+    // The snapshot lists the queue, in start order (the side panel's Queued section, task #69).
+    let queued = |s: &dovetail_api::Snapshot| -> Vec<String> {
+        s.slice_queue.iter().map(|q| q.name.clone()).collect()
+    };
+    h.wait_for("the queue in the snapshot", |s| queued(s) == ["second", "third"]);
     h.send(Command::Agent(AgentCommand::CloseSlice {
         agent: AgentId("slice-first".into()),
     }));
     h.wait_for("the queued slice", |s| {
         s.agents.iter().any(|a| a.name == "second") && !s.agents.iter().any(|a| a.name == "first")
     });
+    h.wait_for("the queue to shrink", |s| queued(s) == ["third"]);
 
     // The queue survives a restart: `third` starts as soon as there is room (cap 3 here).
     let paths = h.paths.clone();

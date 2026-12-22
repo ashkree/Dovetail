@@ -1,6 +1,6 @@
 //! The `agent` feature's events.
 
-use crate::agent::{Agent, AgentId, SlashCommand, TodoItem, TodoListId};
+use crate::agent::{Agent, AgentId, QueuedSlice, SlashCommand, TodoItem, TodoListId};
 use serde::{Deserialize, Serialize};
 
 /// A change to the client's snapshot, or an answer, in the feature `agent`.
@@ -28,4 +28,6 @@ pub enum AgentEvent {
         /// Everything it offers, in its own order.
         commands: Vec<SlashCommand>,
     },
+    /// The slice starts waiting for a slot changed; the whole queue, in start order.
+    QueueChanged(Vec<QueuedSlice>),
 }

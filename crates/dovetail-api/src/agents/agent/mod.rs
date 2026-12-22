@@ -39,6 +39,16 @@ pub struct SlashCommand {
     pub argument_hint: String,
 }
 
+/// A slice start waiting for a slot: `max_slices` slices are running, and it starts when one
+/// is archived. Shown in the side panel's Queued section (task #69).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedSlice {
+    /// The slice's name, as given to `project_start_slice`.
+    pub name: String,
+    /// The task it will work on.
+    pub task: Option<TaskId>,
+}
+
 /// A coordinator, slice or subagent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Agent {

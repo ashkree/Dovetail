@@ -256,10 +256,29 @@ impl Core {
             };
             queued.id = self.db.enqueue_slice(queued.clone()).await?;
             self.agents.queue.push_back(queued);
+            self.queue_changed();
             return Ok(SliceStart::Queued(name));
         }
         self.start_slice(request).await?;
         Ok(SliceStart::Started(name))
+    }
+
+    /// The slice queue as the snapshot shows it (task #69).
+    pub(crate) fn queue_summary(&self) -> Vec<dovetail_api::agents::agent::QueuedSlice> {
+        self.agents
+            .queue
+            .iter()
+            .map(|q| dovetail_api::agents::agent::QueuedSlice {
+                name: q.name.clone(),
+                task: q.task,
+            })
+            .collect()
+    }
+
+    /// Tells the client the slice queue changed.
+    pub(crate) fn queue_changed(&mut self) {
+        let queue = self.queue_summary();
+        self.emit(Event::Agent(AgentEvent::QueueChanged(queue)));
     }
 
     /// Starts queued slices while there is room.
@@ -268,6 +287,7 @@ impl Core {
             let Some(queued) = self.agents.queue.pop_front() else {
                 return;
             };
+            self.queue_changed();
             self.persist("the slice queue", self.db.dequeue_slice(queued.id));
             let request = SliceRequest {
                 task: queued.task,

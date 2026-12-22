@@ -364,6 +364,7 @@ impl Core {
             // Not started yet: dropping the queued start is all there is to archive.
             if let Some(queued) = self.agents.queue.remove(at) {
                 self.persist("the slice queue", self.db.dequeue_slice(queued.id));
+                self.queue_changed();
             }
             let _ = reply.send(ok(format!(
                 "{ARCHIVED}: slice {name} was still queued; its start is dropped."

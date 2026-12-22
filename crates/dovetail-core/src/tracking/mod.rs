@@ -539,6 +539,9 @@ impl Core {
         self.agents.queue.retain(|q| q.task != Some(id));
         // Digest §4: the lists Dovetail created go with their task.
         self.delete_task_todos(id);
+        if !dropped.is_empty() {
+            self.queue_changed();
+        }
         for queued in dropped {
             self.persist("the slice queue", self.db.dequeue_slice(queued));
         }
