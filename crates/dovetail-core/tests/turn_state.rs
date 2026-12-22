@@ -13,6 +13,7 @@ use dovetail_api::{
     agent::{AgentCommand, AgentId, AgentStatus},
 };
 use dovetail_core::config::Config;
+use dovetail_core::session::state::TurnTimeouts;
 use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
 
 /// One step of a script: a line Claude Code writes, or something Dovetail sends.
@@ -25,7 +26,17 @@ enum Step {
     Interrupt,
     /// Check the coordinator is shown working before the next line.
     AssertWorking,
+    /// Check the snapshot once the stream is quiet, before the next line.
+    Check(&'static str, fn(&Snapshot) -> bool),
+    /// Hold the stream this long before the next line.
+    Wait(u64),
 }
+
+/// The turn timeouts of these tests: short, but well above a held step's settling time.
+const TIMEOUTS: TurnTimeouts = TurnTimeouts {
+    interrupt: std::time::Duration::from_millis(1500),
+    background_grace: std::time::Duration::from_millis(1500),
+};
 
 fn init() -> Step {
     Step::Out(
@@ -109,7 +120,9 @@ fn run(steps: Vec<Step>, final_cost: f64) -> Harness {
     }
     // The fake session exits once its lines run out, and an exit alone shows idle: hold it
     // open on a line that maps to nothing, so the status is the stream's doing.
-    pauses.push(lines.len());
+    if pauses.last() != Some(&lines.len()) {
+        pauses.push(lines.len());
+    }
     lines.push(r#"{"type":"system","subtype":"thinking_tokens"}"#.into());
     let fake = FakeDriver::from_ndjson(&lines.join("\n"))
         .expect("fixture")
@@ -117,6 +130,7 @@ fn run(steps: Vec<Step>, final_cost: f64) -> Harness {
             pause_before: pauses,
             ..ReplayOptions::default()
         });
+    TURN_TIMEOUTS.with(|t| *t.borrow_mut() = Some(TIMEOUTS));
     let mut h = Harness::start(fake.clone(), true, Config::default());
     let mut seen = 0;
     let mut held = false;
@@ -157,11 +171,18 @@ fn run(steps: Vec<Step>, final_cost: f64) -> Harness {
                 );
                 held = true;
             }
+            Step::Check(what, check) => {
+                h.drain(std::time::Duration::from_millis(300));
+                assert!(check(&h.snap), "{what}, before line {seen}");
+                held = true;
+            }
+            Step::Wait(ms) => {
+                std::thread::sleep(std::time::Duration::from_millis(*ms));
+                held = true;
+            }
         }
     }
-    if held {
-        fake.resume();
-    }
+    // A script ending on a step is held on the closing line already.
     // The session is still live, held before the closing line.
     h.wait_for("the last result and an idle coordinator", |s| {
         s.agents
@@ -400,6 +421,152 @@ fn a_session_that_exits_mid_turn_is_stored_idle() {
             && s.conversations
                 .get(&AgentId(COORDINATOR.into()))
                 .is_some_and(|t| t.entries.iter().any(|e| e.text.contains("Bash")))
+    });
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+fn idle(s: &Snapshot) -> bool {
+    coordinator(s) == AgentStatus::Idle
+}
+
+fn working(s: &Snapshot) -> bool {
+    coordinator(s) == AgentStatus::Working
+}
+
+#[test]
+fn an_interrupt_the_session_never_answers_ends_the_turn_once_the_stream_is_quiet() {
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Interrupt,
+            Step::AssertWorking,
+            Step::Wait(TIMEOUTS.interrupt.as_millis() as u64 + 500),
+            Step::Check("idle once the interrupt is given up on", idle),
+        ],
+        0.0,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert!(
+        h.entries(COORDINATOR)
+            .iter()
+            .any(|(_, text)| text == "Interrupted (the session did not confirm it)")
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_session_still_writing_after_an_interrupt_is_not_given_up_on() {
+    // Each gap is under the timeout, the whole wait well over it.
+    let gap = TIMEOUTS.interrupt.as_millis() as u64 / 3;
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Interrupt,
+            Step::Wait(gap),
+            say("m1", "one"),
+            Step::Wait(gap),
+            say("m2", "two"),
+            Step::Wait(gap),
+            say("m3", "three"),
+            Step::Check("still working while the stream writes", working),
+            interrupted(0.01),
+            state("idle"),
+        ],
+        0.01,
+    );
+    assert!(
+        !h.entries(COORDINATOR)
+            .iter()
+            .any(|(_, text)| text.contains("did not confirm"))
+    );
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_slow_interrupt_given_up_on_shows_working_again_at_its_late_lines() {
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            bash("t1"),
+            Step::Interrupt,
+            Step::Wait(TIMEOUTS.interrupt.as_millis() as u64 + 500),
+            Step::Check("idle once the interrupt is given up on", idle),
+            say("m2", "the tool gave way"),
+            Step::Check("working at a late assistant line", working),
+            interrupted(0.01),
+            Step::Check("working until the idle after the late result", working),
+            state("idle"),
+        ],
+        0.01,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_idle_read_after_a_fresh_prompt_was_sent_does_not_end_it() {
+    // Claude Code wrote the idle before it read B; Dovetail sent B before it read the idle.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            say("m1", "one"),
+            result(0.01),
+            Step::AssertWorking,
+            Step::Prompt("B"),
+            state("idle"),
+            Step::Check("B keeps the session working, with no finished turn", |s| {
+                working(s) && finished_turns(s) == 0
+            }),
+            state("running"),
+            init(),
+            echo("B"),
+            say("m2", "two"),
+            result(0.02),
+            state("idle"),
+        ],
+        0.02,
+    );
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn the_last_background_task_ending_with_no_turn_after_it_finishes_the_work() {
+    let mut h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            say("m1", "started a background task"),
+            background(&["b1"]),
+            result(0.01),
+            state("idle"),
+            Step::AssertWorking,
+            task_ended("b1", "completed"),
+            background(&[]),
+            Step::Check("no finished turn before the grace", |s| {
+                idle(s) && finished_turns(s) == 0
+            }),
+        ],
+        0.01,
+    );
+    h.wait_for("the finished turn after the grace", |s| {
+        finished_turns(s) == 1
     });
     assert_eq!(stored_status(h), AgentStatus::Idle);
 }

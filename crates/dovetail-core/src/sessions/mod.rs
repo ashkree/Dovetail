@@ -1068,8 +1068,11 @@ impl Core {
 
     /// One event from a session.
     pub(crate) async fn on_driver(&mut self, agent: AgentId, generation: u64, event: DriverEvent) {
-        if self.sessions.live.get(&agent).map(|l| l.generation) != Some(generation) {
-            return; // an earlier process of this agent
+        match self.sessions.live.get_mut(&agent) {
+            Some(live) if live.generation == generation => {
+                live.turn.heard(tokio::time::Instant::now());
+            }
+            _ => return, // an earlier process of this agent
         }
         // Research capture watches every origin and sends nothing to any session (R1).
         self.research_event(&agent, &event).await;
@@ -1082,6 +1085,18 @@ impl Core {
             return;
         }
         log_stream_event(&agent, &event);
+        if matches!(
+            event,
+            DriverEvent::TextDelta { .. } | DriverEvent::Assistant(_) | DriverEvent::ToolResult(_)
+        ) && self
+            .sessions
+            .live
+            .get_mut(&agent)
+            .is_some_and(|live| live.turn.active())
+        {
+            // A late line of a turn given up on (task #62).
+            self.refresh_status(&agent);
+        }
         match event {
             DriverEvent::Init(init) => self.on_init(&agent, init),
             DriverEvent::Commands(list) => {
@@ -1182,8 +1197,10 @@ impl Core {
             }
             DriverEvent::BackgroundTasksChanged(tasks) => {
                 if let Some(live) = self.sessions.live.get_mut(&agent) {
-                    live.turn
-                        .background_changed(tasks.into_iter().map(|t| t.task_id).collect());
+                    live.turn.background_changed(
+                        tasks.into_iter().map(|t| t.task_id).collect(),
+                        tokio::time::Instant::now(),
+                    );
                 }
                 self.refresh_status(&agent);
             }
@@ -1197,7 +1214,8 @@ impl Core {
                         .is_some_and(state::task_status_terminal)
                     && let Some(live) = self.sessions.live.get_mut(&agent)
                 {
-                    live.turn.task_ended(&task.task_id);
+                    live.turn
+                        .task_ended(&task.task_id, tokio::time::Instant::now());
                     self.refresh_status(&agent);
                 }
                 self.on_task_event(&agent, task);
@@ -1298,7 +1316,7 @@ impl Core {
         // Claude Code sends an init at the start of every turn, including one it starts itself.
         // agy sends Init once when the session opens, before any prompt.
         if driver == DriverKind::Claude {
-            live.turn.running = true;
+            live.turn.started();
         }
         let first = !live.inited;
         live.inited = true;
@@ -1521,18 +1539,16 @@ impl Core {
         let errored = result.is_error;
         let reply = result.result.clone();
         let base = live.base_cost;
-        let preview: String = live.turn.last_text.chars().take(200).collect();
         live.turn.end();
+        let ended = state::Ended {
+            interrupted,
+            errored,
+        };
         // With session states, `idle` says when the work is over (`on_session_state`).
         let states = live.turn.states_seen;
         if states {
-            live.turn.ended = Some(state::Ended {
-                interrupted,
-                errored,
-            });
+            live.turn.ended = Some(ended);
         }
-        let background = live.turn.background.len();
-        let more_queued = live.turn.running;
         if let Some(cost) = result.total_cost_usd {
             self.update_agent(agent, |row| row.agent.cost_usd = base + cost);
         }
@@ -1553,14 +1569,11 @@ impl Core {
             let detail = result.result.unwrap_or(result.subtype);
             self.notice(agent, format!("The turn ended with an error: {detail}"));
         }
-        // Rule 2: with background work or a queued input left, this is not the end (ADR 0001:
-        // no item yet).
-        let last = !states && background == 0 && !more_queued;
-        if self.is_closing(agent) {
-            self.closing_result(reply, interrupted, errored, last);
-        }
-        if last {
-            self.work_ended(agent, preview);
+        if !states {
+            self.turn_over(agent, reply, ended);
+        } else if self.is_closing(agent) {
+            // Kept for the `idle` that ends the work.
+            self.closing_result(reply, interrupted, errored, false);
         }
         self.refresh_status(agent);
     }
@@ -1577,24 +1590,32 @@ impl Core {
         } else {
             None
         };
-        let background = live.turn.background.len();
-        let preview: String = live.turn.last_text.chars().take(200).collect();
         if stopped {
             // The tool line belongs to a turn that is over.
             self.set_running_tool(agent, None);
         }
         if let Some(ended) = ended {
-            // Rule 2: with background work left, the turn Claude Code starts when it ends
-            // finishes the work.
-            let last = background == 0;
-            if self.is_closing(agent) {
-                self.closing_result(None, ended.interrupted, ended.errored, last);
-            }
-            if last {
-                self.work_ended(agent, preview);
-            }
+            self.turn_over(agent, None, ended);
         }
         self.refresh_status(agent);
+    }
+
+    /// A turn is over as far as the session's work goes (a `result` without session states, an
+    /// `idle`, an interrupt given up on, the last background task with no turn after it). A
+    /// closing session is told; with no turn queued and no background task left, the work ends
+    /// (rule 2: otherwise the turn after them finishes it; ADR 0001: no item yet).
+    fn turn_over(&mut self, agent: &AgentId, reply: Option<String>, ended: state::Ended) {
+        let Some(live) = self.sessions.live.get(agent) else {
+            return;
+        };
+        let last = !live.turn.busy();
+        let preview: String = live.turn.last_text.chars().take(200).collect();
+        if self.is_closing(agent) {
+            self.closing_result(reply, ended.interrupted, ended.errored, last);
+        }
+        if last {
+            self.work_ended(agent, preview);
+        }
     }
 
     fn is_closing(&self, agent: &AgentId) -> bool {
@@ -1615,44 +1636,61 @@ impl Core {
         self.refresh_worktree_after_turn(agent);
     }
 
-    /// When the oldest unanswered interrupt runs out of time ([`state::INTERRUPT_TIMEOUT`]).
-    pub(crate) fn interrupt_deadline(&self) -> Option<tokio::time::Instant> {
+    /// The next time a session's turn is due to be taken as over: an interrupt given up on, or
+    /// the grace after its last background task ([`state::TurnTimeouts`]).
+    pub(crate) fn turn_deadline(&self) -> Option<tokio::time::Instant> {
+        let timeouts = &self.options.turn_timeouts;
         self.sessions
             .live
             .values()
-            .filter_map(|l| l.turn.interrupting)
+            .flat_map(|l| {
+                [
+                    l.turn.interrupt_deadline(timeouts),
+                    l.turn.background_deadline(timeouts),
+                ]
+            })
+            .flatten()
             .min()
-            .map(|at| at + state::INTERRUPT_TIMEOUT)
     }
 
-    /// Ends the turns whose interrupt went unanswered: a session that neither sent the turn's
-    /// `result` nor went idle would otherwise show as working for good (task #62).
-    pub(crate) fn check_interrupts(&mut self) {
+    /// Ends the turns that are due (task #62): an interrupt the session neither answered with a
+    /// `result` nor followed with an `idle`, after the stream went quiet; and the work of a
+    /// session whose last background task ended with no turn after it. Either would otherwise
+    /// show as working, or never raise its finished-turn item.
+    pub(crate) fn check_turns(&mut self) {
         let now = tokio::time::Instant::now();
-        let overdue: Vec<AgentId> = self
-            .sessions
-            .live
-            .iter()
-            .filter(|(_, l)| l.turn.interrupt_overdue(now))
-            .map(|(id, _)| id.clone())
-            .collect();
-        for agent in overdue {
+        let timeouts = self.options.turn_timeouts;
+        let due = |at: Option<tokio::time::Instant>| at.is_some_and(|at| at <= now);
+        let mut interrupts = Vec::new();
+        let mut backgrounds = Vec::new();
+        for (id, live) in &self.sessions.live {
+            if due(live.turn.interrupt_deadline(&timeouts)) {
+                interrupts.push(id.clone());
+            } else if due(live.turn.background_deadline(&timeouts)) {
+                backgrounds.push(id.clone());
+            }
+        }
+        for agent in interrupts {
             let Some(live) = self.sessions.live.get_mut(&agent) else {
                 continue;
             };
             tracing::warn!(agent = %agent.0, "no result after an interrupt: ending the turn");
             live.turn.abandon();
-            let background = live.turn.background.len();
-            let preview: String = live.turn.last_text.chars().take(200).collect();
             self.set_running_tool(&agent, None);
             self.notice(&agent, "Interrupted (the session did not confirm it)");
-            let last = background == 0;
-            if self.is_closing(&agent) {
-                self.closing_result(None, true, false, last);
-            }
-            if last {
-                self.work_ended(&agent, preview);
-            }
+            let ended = state::Ended {
+                interrupted: true,
+                errored: false,
+            };
+            self.turn_over(&agent, None, ended);
+            self.refresh_status(&agent);
+        }
+        for agent in backgrounds {
+            let Some(live) = self.sessions.live.get_mut(&agent) else {
+                continue;
+            };
+            live.turn.background_ended_at = None;
+            self.turn_over(&agent, None, state::Ended::default());
             self.refresh_status(&agent);
         }
     }

@@ -107,6 +107,8 @@ pub struct CoreOptions {
     /// Optional initial prompt forwarded across `exec()` when switching projects (Stage 2
     /// auto-sends it to the opened project's coordinator).
     pub initial_prompt: Option<String>,
+    /// When a session's turn is taken as over without its word (task #62). Tests shorten them.
+    pub turn_timeouts: crate::sessions::state::TurnTimeouts,
 }
 
 /// What `:upgrade` runs its build with and installs over.
@@ -629,7 +631,7 @@ impl Core {
             let sample_at = self.sampled().then_some(self.next_sample);
             let oom_at = self.sessions.oom.check_at;
             let upgrade_at = self.app.upgrade.recheck_at();
-            let interrupt_at = self.interrupt_deadline();
+            let turn_at = self.turn_deadline();
             let input = tokio::select! {
                 input = inputs.recv() => input,
                 _ = sleep_until(flush_at), if flush_at.is_some() => {
@@ -654,8 +656,8 @@ impl Core {
                     self.refresh_totals();
                     continue;
                 }
-                _ = sleep_until(interrupt_at), if interrupt_at.is_some() => {
-                    self.check_interrupts();
+                _ = sleep_until(turn_at), if turn_at.is_some() => {
+                    self.check_turns();
                     continue;
                 }
                 _ = sleep_until(quit_at), if quit_at.is_some() => {

@@ -87,10 +87,28 @@ impl ToolTally {
     }
 }
 
-/// How long an interrupt may go unanswered before the turn is taken as over (task #62). Claude
-/// Code answers an interrupt with the turn's `result` within a second (probe of 2026-12-21); a
-/// session still silent after this is not going to end the turn on its own.
-pub const INTERRUPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// How long Dovetail waits on a session before taking a turn as over (task #62).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TurnTimeouts {
+    /// How long a session may stay silent after an interrupt before its turn is taken as over.
+    /// Counted from the later of the interrupt and the stream's last event: Claude Code answers
+    /// an interrupt with the turn's `result` once the tool it is in gives way, which a long tool
+    /// call can delay, so a session still writing is never given up on.
+    pub interrupt: std::time::Duration,
+    /// How long after its last background task ended a session with no turn running may take
+    /// to start the turn Claude Code starts for the task's end, before its work is taken as
+    /// over without one.
+    pub background_grace: std::time::Duration,
+}
+
+impl Default for TurnTimeouts {
+    fn default() -> Self {
+        Self {
+            interrupt: std::time::Duration::from_secs(15),
+            background_grace: std::time::Duration::from_secs(5),
+        }
+    }
+}
 
 /// Where a live session's turn stands.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -110,6 +128,8 @@ pub struct Turn {
     pub last_text: String,
     /// When an interrupt was requested, until its `result` comes.
     pub interrupting: Option<tokio::time::Instant>,
+    /// When the stream last wrote anything, for the interrupt timeout.
+    pub last_event: Option<tokio::time::Instant>,
     /// Inputs sent and not yet taken up by a turn. Claude Code echoes each input it takes
     /// (`--replay-user-messages`): inputs sent mid-turn may be folded into the running turn
     /// (echoed before its `result`) or run as a turn of their own afterwards. Without session
@@ -125,6 +145,12 @@ pub struct Turn {
     pub states_seen: bool,
     /// A `result` came while states are reported: how it ended, kept for the `idle` after it.
     pub ended: Option<Ended>,
+    /// Inputs sent since the last `result` or `running`. An `idle` read while any is pending was
+    /// written before Claude Code took them up: it must not drop them or end the work.
+    pub sent_unseen: usize,
+    /// When the last background task ended with no turn running: the work ends if no turn has
+    /// started [`TurnTimeouts::background_grace`] later.
+    pub background_ended_at: Option<tokio::time::Instant>,
 }
 
 /// How the last `result` ended, for the end of the session's work at `idle`.
@@ -144,8 +170,32 @@ impl Turn {
 
     /// Dovetail sent an input: a turn runs, now or after the current one.
     pub fn input_sent(&mut self) {
-        self.running = true;
+        self.started();
         self.queued += 1;
+        self.sent_unseen += 1;
+    }
+
+    /// A turn runs (an input sent, `init`, `running`).
+    pub fn started(&mut self) {
+        self.running = true;
+        self.background_ended_at = None;
+    }
+
+    /// The stream wrote a line (any origin).
+    pub fn heard(&mut self, now: tokio::time::Instant) {
+        self.last_event = Some(now);
+    }
+
+    /// The session's own turn did something (text, a tool, a tool result). With session states
+    /// that means a turn runs, even one Dovetail took as over (an interrupt given up on). Without
+    /// them the input count decides, and a stray line must not hold the session working.
+    /// Returns true when this turned running back on.
+    pub fn active(&mut self) -> bool {
+        let revived = self.states_seen && !self.running;
+        if self.states_seen {
+            self.started();
+        }
+        revived
     }
 
     /// Claude Code echoed one of Dovetail's inputs: it belongs to the running turn.
@@ -162,9 +212,13 @@ impl Turn {
         if !self.replays_seen {
             self.queued = self.queued.saturating_sub(1);
         }
-        if !self.states_seen {
+        if self.states_seen {
+            // A turn ran, if late (an interrupt given up on): its `idle` follows.
+            self.started();
+        } else {
             self.running = self.queued > 0;
         }
+        self.sent_unseen = 0;
         self.clear_turn();
     }
 
@@ -174,7 +228,15 @@ impl Turn {
         match state {
             dovetail_driver::SessionState::Running
             | dovetail_driver::SessionState::RequiresAction => {
-                self.running = true;
+                self.started();
+                self.sent_unseen = 0;
+                false
+            }
+            dovetail_driver::SessionState::Idle if self.sent_unseen > 0 => {
+                // Written before Claude Code read the inputs sent since: they start a turn of
+                // their own, and the turn before ended with this idle, unannounced.
+                self.sent_unseen = 0;
+                self.ended = None;
                 false
             }
             dovetail_driver::SessionState::Idle => {
@@ -189,26 +251,48 @@ impl Turn {
     }
 
     /// The full list of running background tasks.
-    pub fn background_changed(&mut self, ids: Vec<String>) {
+    pub fn background_changed(&mut self, ids: Vec<String>, now: tokio::time::Instant) {
+        let had = !self.background.is_empty();
         self.background = ids;
+        self.after_background_change(had, now);
     }
 
     /// A background task reported its end (`task_notification` with a terminal status). The list
     /// that follows says the same; this covers a list that never comes.
-    pub fn task_ended(&mut self, id: &str) {
+    pub fn task_ended(&mut self, id: &str, now: tokio::time::Instant) {
+        let had = !self.background.is_empty();
         self.background.retain(|t| t != id);
+        self.after_background_change(had, now);
     }
 
-    /// Whether the interrupt asked for has gone unanswered past [`INTERRUPT_TIMEOUT`].
-    pub fn interrupt_overdue(&self, now: tokio::time::Instant) -> bool {
+    fn after_background_change(&mut self, had: bool, now: tokio::time::Instant) {
+        if !self.background.is_empty() {
+            self.background_ended_at = None;
+        } else if had && !self.running {
+            self.background_ended_at = Some(now);
+        }
+    }
+
+    /// When the interrupt asked for is given up on: [`TurnTimeouts::interrupt`] after the later
+    /// of the interrupt and the stream's last line.
+    pub fn interrupt_deadline(&self, timeouts: &TurnTimeouts) -> Option<tokio::time::Instant> {
         self.interrupting
-            .is_some_and(|at| now >= at + INTERRUPT_TIMEOUT)
+            .map(|at| at.max(self.last_event.unwrap_or(at)) + timeouts.interrupt)
     }
 
-    /// The interrupt was never answered: nothing is running as far as Dovetail can tell.
+    /// When the work ends with no turn started after the last background task ended.
+    pub fn background_deadline(&self, timeouts: &TurnTimeouts) -> Option<tokio::time::Instant> {
+        self.background_ended_at
+            .map(|at| at + timeouts.background_grace)
+    }
+
+    /// The interrupt was never answered: nothing is running as far as Dovetail can tell. Any
+    /// later line of the turn turns it back on ([`Self::active`], [`Self::end`]).
     pub fn abandon(&mut self) {
         self.running = false;
         self.queued = 0;
+        self.sent_unseen = 0;
+        self.ended = None;
         self.clear_turn();
     }
 
@@ -316,27 +400,104 @@ mod tests {
 
     #[test]
     fn a_terminal_task_notification_clears_its_background_entry() {
+        let now = tokio::time::Instant::now();
         let mut turn = Turn::default();
-        turn.background_changed(vec!["b1".into(), "b2".into()]);
-        turn.task_ended("b1");
+        turn.background_changed(vec!["b1".into(), "b2".into()], now);
+        turn.task_ended("b1", now);
         assert!(turn.busy());
-        turn.task_ended("b2");
+        turn.task_ended("b2", now);
         assert!(!turn.busy());
         assert!(task_status_terminal("failed") && task_status_terminal("killed"));
         assert!(!task_status_terminal("running"));
     }
 
     #[test]
-    fn an_unanswered_interrupt_is_overdue_after_the_timeout() {
+    fn the_last_background_task_ending_with_no_turn_starts_the_grace_and_a_turn_cancels_it() {
+        let now = tokio::time::Instant::now();
+        let timeouts = TurnTimeouts::default();
+        let mut turn = Turn::default();
+        turn.background_changed(vec!["b1".into()], now);
+        assert_eq!(turn.background_deadline(&timeouts), None);
+        turn.task_ended("b1", now);
+        assert_eq!(
+            turn.background_deadline(&timeouts),
+            Some(now + timeouts.background_grace)
+        );
+        turn.background_changed(Vec::new(), now);
+        turn.started();
+        assert_eq!(turn.background_deadline(&timeouts), None);
+        // Inside a turn the turn's own end decides.
+        turn.background_changed(vec!["b2".into()], now);
+        turn.background_changed(Vec::new(), now);
+        assert_eq!(turn.background_deadline(&timeouts), None);
+    }
+
+    #[test]
+    fn an_interrupt_is_given_up_on_only_after_the_stream_goes_quiet() {
         let start = tokio::time::Instant::now();
+        let timeouts = TurnTimeouts::default();
         let mut turn = Turn::default();
         turn.input_sent();
-        assert!(!turn.interrupt_overdue(start + INTERRUPT_TIMEOUT));
+        assert_eq!(turn.interrupt_deadline(&timeouts), None);
         turn.interrupting = Some(start);
-        assert!(!turn.interrupt_overdue(start + INTERRUPT_TIMEOUT / 2));
-        assert!(turn.interrupt_overdue(start + INTERRUPT_TIMEOUT));
+        assert_eq!(
+            turn.interrupt_deadline(&timeouts),
+            Some(start + timeouts.interrupt)
+        );
+        let later = start + timeouts.interrupt / 2;
+        turn.heard(later);
+        assert_eq!(
+            turn.interrupt_deadline(&timeouts),
+            Some(later + timeouts.interrupt),
+            "a line after the interrupt re-arms it"
+        );
+        turn.ended = Some(Ended::default());
         turn.abandon();
         assert!(!turn.busy());
-        assert!(turn.interrupting.is_none());
+        assert!(turn.interrupting.is_none() && turn.ended.is_none());
+    }
+
+    #[test]
+    fn a_late_line_after_an_abandoned_interrupt_turns_running_back_on() {
+        use dovetail_driver::SessionState::{Idle, Running};
+        let mut turn = Turn::default();
+        turn.state(Running);
+        turn.abandon();
+        assert!(turn.active());
+        assert!(turn.busy());
+        turn.abandon();
+        turn.end();
+        assert!(turn.busy(), "a late result: its idle follows");
+        assert!(turn.state(Idle));
+        assert!(!turn.busy());
+    }
+
+    #[test]
+    fn without_states_a_stray_line_does_not_hold_the_session() {
+        let mut turn = Turn::default();
+        assert!(!turn.active());
+        assert!(!turn.busy());
+    }
+
+    #[test]
+    fn an_idle_written_before_a_fresh_input_was_read_keeps_it() {
+        use dovetail_driver::SessionState::{Idle, Running};
+        let mut turn = Turn::default();
+        turn.state(Running);
+        turn.input_sent();
+        turn.input_replayed();
+        turn.end();
+        turn.ended = Some(Ended::default());
+        // The idle after that result is read only after the next input went out.
+        turn.input_sent();
+        assert!(!turn.state(Idle), "a stale idle ends nothing");
+        assert!(turn.busy());
+        assert_eq!(turn.queued, 1);
+        assert_eq!(turn.ended, None);
+        turn.state(Running);
+        turn.input_replayed();
+        turn.end();
+        assert!(turn.state(Idle));
+        assert!(!turn.busy());
     }
 }

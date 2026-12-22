@@ -20,4 +20,6 @@ With the variable set, a stream-json session writes `{"type":"system","subtype":
 - `running` / `requires_action` mark a turn open.
 - Streams without the event (agy, older Claude Code) keep the input count of stream rule 2.
 - Background tasks are tracked by id, and a terminal `task_notification` removes its task even if no list follows.
-- An interrupt with no `result` after 15 s ends the turn (`state::INTERRUPT_TIMEOUT`): Claude Code answers an interrupt within a second.
+- An interrupt is given up on (the turn ends, "Interrupted (the session did not confirm it)") after 15 s with no `result` and no line from the stream (`state::TurnTimeouts::interrupt`, counted from the later of the interrupt and the last line). Claude Code answers once the tool it is in gives way, which a long tool call can delay; a session still writing is never given up on, and any later line of the turn (text, a tool, a result) shows it working again until its `idle`.
+- An `idle` read while an input sent since the last `result` or `running` is pending was written before Claude Code read that input: it neither drops the input nor raises a finished-turn item.
+- When the last background task ends with no turn running, the work ends (finished-turn item) if Claude Code has not started a turn within 5 s (`state::TurnTimeouts::background_grace`).

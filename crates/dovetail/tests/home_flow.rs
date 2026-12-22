@@ -73,6 +73,7 @@ impl Run {
             gh: None,
             launch_cwd: None,
             initial_prompt,
+            turn_timeouts: Default::default(),
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), Config::default(), options)
