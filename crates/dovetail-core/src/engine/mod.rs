@@ -109,6 +109,9 @@ pub struct CoreOptions {
     pub initial_prompt: Option<String>,
     /// When a session's turn is taken as over without its word (task #62). Tests shorten them.
     pub turn_timeouts: crate::sessions::state::TurnTimeouts,
+    /// The `systemctl` run to set a running session's memory cap when `config.toml` changes
+    /// (task #59); `None` for `systemctl` on `PATH`. Tests give a fake one.
+    pub systemctl: Option<std::ffi::OsString>,
 }
 
 /// What `:upgrade` runs its build with and installs over.
@@ -411,6 +414,10 @@ pub(crate) enum Input {
         run: u64,
         report: crate::preview::PreviewReport,
     },
+    /// Something changed `config.toml` on disk (task #59).
+    ConfigChanged,
+    /// The changes to `config.toml` have settled: read it again.
+    ConfigCheck,
     /// A `!` shell command finished running (task #44).
     ShellFinished {
         agent: AgentId,
@@ -608,6 +615,7 @@ impl Core {
             }
         }
         self.reconcile(restored).await;
+        self.watch_config();
         self.resume_upgrade();
         self.start_queued().await;
         if self.tracking.project.registered().is_some()
@@ -736,6 +744,8 @@ impl Core {
                     self.emit(Event::App(AppEvent::TerminalReturned { error }));
                 }
                 Input::OomKills { cgroup, count } => self.on_oom_kills(cgroup, count),
+                Input::ConfigChanged => self.config_changed(),
+                Input::ConfigCheck => self.reload_config().await,
                 Input::HandoffReady => self.finish_handoff().await,
                 Input::Preview { agent, run, report } => self.on_preview(&agent, run, report),
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
@@ -1047,6 +1057,7 @@ impl Core {
             previews: self.visual.previews.list(),
             variants: self.db.load_variants().await?,
             effort_limit: self.config.max_efforts,
+            reading_width: self.config.reading_width,
             agy_usage: self.activity.agy_usage.clone(),
             cross_project_needs_you,
             started_at_home: self.tracking.project.is_home(),

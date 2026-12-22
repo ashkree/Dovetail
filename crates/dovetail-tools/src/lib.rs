@@ -3,6 +3,7 @@
 
 pub mod agents;
 pub mod catalog;
+pub mod config;
 pub mod env;
 pub mod error;
 pub mod research;
@@ -25,6 +26,7 @@ pub use socket::{SocketRequest, SocketRequestBody, SocketResponse, SocketRespons
 use serde::{Deserialize, Serialize};
 
 use canvas::CanvasTool;
+use config::ConfigTool;
 use coordination::CoordinationTool;
 use design::DesignTool;
 use effort::EffortTool;
@@ -60,6 +62,8 @@ pub enum Tool {
     Design(DesignTool),
     /// Tools in the `home` suite.
     Home(HomeTool),
+    /// Tools in the `config` suite.
+    Config(ConfigTool),
 }
 
 impl Tool {
@@ -75,6 +79,7 @@ impl Tool {
             Tool::Canvas(t) => t.name(),
             Tool::Design(t) => t.name(),
             Tool::Home(t) => t.name(),
+            Tool::Config(t) => t.name(),
         }
     }
 
@@ -152,6 +157,7 @@ impl Tool {
             "home_project_summary" => Tool::Home(HomeTool::ProjectSummary(args(name, arguments)?)),
             "home_open_project" => Tool::Home(HomeTool::OpenProject(args(name, arguments)?)),
             "home_create_project" => Tool::Home(HomeTool::CreateProject(args(name, arguments)?)),
+            "config_propose" => Tool::Config(ConfigTool::Propose(args(name, arguments)?)),
             other => return Err(ToolError::Unknown(other.to_owned())),
         };
         Ok(tool)
@@ -175,6 +181,7 @@ impl Tool {
             Tool::Canvas(t) => t.validate(role),
             Tool::Design(t) => t.validate(role),
             Tool::Home(t) => t.validate(role),
+            Tool::Config(t) => t.validate(role),
         }
     }
 }

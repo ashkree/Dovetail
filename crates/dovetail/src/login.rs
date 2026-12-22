@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use dovetail_core::settings::config::Config;
+use dovetail_core::settings::edit;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::settings::profile;
 
@@ -141,7 +142,7 @@ fn add_to_config(file: &Path, name: &str, dir: &Path) -> Result<()> {
         Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
     };
     let written = profile::display_dir(dir);
-    let Some(out) = profile::add_profile_text(&text, name, &written) else {
+    let Some(out) = edit::add_profile(&text, name, &written) else {
         bail!(
             "could not add the profile to {} by itself; add this under [profiles] and run \
              again:\n  {name} = \"{written}\"",
@@ -152,29 +153,7 @@ fn add_to_config(file: &Path, name: &str, dir: &Path) -> Result<()> {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
     }
-    write_atomic(file, &out)
-}
-
-/// Writes through a temp file in the same folder, then renames it over `file`, so a crash
-/// never leaves the user's config half written. Keeps the file's permissions.
-fn write_atomic(file: &Path, text: &str) -> Result<()> {
-    let tmp = file.with_file_name(format!(
-        ".{}.dovetail-{}.tmp",
-        file.file_name()
-            .map_or_else(|| "config".into(), |n| n.to_string_lossy()),
-        std::process::id()
-    ));
-    let result = (|| {
-        std::fs::write(&tmp, text)?;
-        if let Ok(meta) = std::fs::metadata(file) {
-            std::fs::set_permissions(&tmp, meta.permissions())?;
-        }
-        std::fs::rename(&tmp, file)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result.with_context(|| format!("writing {}", file.display()))
+    edit::write_atomic(file, &out).with_context(|| format!("writing {}", file.display()))
 }
 
 /// Creates a folder readable by its owner only (it will hold credentials).

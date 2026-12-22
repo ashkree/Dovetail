@@ -134,6 +134,16 @@ To make every project without a `profile` in its recipe use one named profile, s
 - `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_SECURESTORAGE_CONFIG_DIR` in your environment override every profile's login, so leave them unset.
 - A new profile starts without your `~/.claude` settings, skills and plugins. Copy over what you want; Dovetail itself needs none of them.
 
+## Changing config.toml while Dovetail runs
+
+`~/.config/dovetail/config.toml` is read again whenever it changes; no restart is needed for most settings (task #59).
+
+- **Your own edits** apply when you save. If the file does not parse, the running settings stay and the status bar says what is wrong until you fix it.
+- **Agents** (the coordinator, effort leads and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; `[mcp.*]` (a command Dovetail will run) and profile changes (which account is billed) carry a warning. `y` writes the file, keeping your comments, and reloads it; `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
+- **Applies now:** `max_slices`, `max_efforts`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
+- **New or resumed sessions:** `default_model`, `side_chat_model`, `[suites]`, `default_mcps`, `default_skills`, `[mcp.*]`, and `[home]`'s model, effort and profile.
+- **Needs a restart:** `claude`, `[profiles]`, `default_profile`, and `[home].driver`.
+
 ## Dev builds inside a slice
 
 A slice working on Dovetail builds and runs its own `dovetail` from its worktree. That dev build must never touch your live state. The recipe's `[env]` gives every slice its own directories:

@@ -4,7 +4,9 @@
 use dovetail_api::research::ProposalKind;
 use dovetail_api::{
     Snapshot,
-    activity::inbox::{InboxId, InboxItem, InboxKind, START_SLICE_PERMISSION},
+    activity::inbox::{
+        CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind, START_SLICE_PERMISSION,
+    },
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -21,6 +23,67 @@ use crate::fmt;
 use crate::keymap::action::Action;
 use crate::layout::region::BufferKind;
 use crate::render::{markdown, reading_column};
+
+/// A config change in full (task #59): the warnings first, then each change and how it takes
+/// effect, then the exact lines of `config.toml` that change.
+fn config_change_lines(
+    input: &serde_json::Value,
+    width: usize,
+    theme: &crate::theme::Theme,
+) -> Vec<Line<'static>> {
+    let list = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default()
+    };
+    let text = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(|s| s.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut out = Vec::new();
+    for caution in list("cautions") {
+        if let Some(caution) = caution.as_str() {
+            out.extend(fmt::wrapped_lines(
+                &format!("⚠ {caution}"),
+                width,
+                theme.fg(theme.needs_you),
+            ));
+        }
+    }
+    for change in list("changes") {
+        out.extend(fmt::wrapped_lines(
+            &format!(
+                "{}: {} → {} · {}",
+                text(&change, "key"),
+                text(&change, "before"),
+                text(&change, "after"),
+                text(&change, "applies")
+            ),
+            width,
+            theme.fg(theme.body),
+        ));
+    }
+    out.push(Line::default());
+    for line in input
+        .get("diff")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .lines()
+    {
+        let color = if line.starts_with('-') {
+            theme.error
+        } else {
+            theme.ok
+        };
+        out.extend(fmt::wrapped_lines(line, width, theme.fg(color)));
+    }
+    out.push(Line::default());
+    out
+}
 
 /// The inbox detail buffer.
 #[derive(Default)]
@@ -87,6 +150,9 @@ fn lines(cx: &ViewCx, item: &InboxItem, width: usize) -> Vec<Line<'static>> {
             {
                 out.extend(markdown::render(brief, width, theme));
                 out.push(Line::default());
+            }
+            if tool == CONFIG_CHANGE_PERMISSION {
+                out.extend(config_change_lines(input, width, theme));
             }
             if let Some(reason) = reason {
                 plain(&mut out, reason, theme.dim());

@@ -51,16 +51,11 @@ pub fn spawn_home(
     blocked: Option<String>,
 ) -> Result<(CoreLink, HomeHandle), CoreError> {
     let db = Db::open(&paths, None)?;
-    // The accounts a project may pick; without a readable config.toml, none.
-    let config = Config::load(&paths).unwrap_or_else(|e| {
-        tracing::warn!("Home: reading config.toml: {e}");
-        Config::default()
-    });
     let (command_tx, command_rx) = mpsc::channel::<Command>();
     let (message_tx, message_rx) = mpsc::channel::<ServerMsg>();
     let thread = std::thread::Builder::new()
         .name("dovetail-home".into())
-        .spawn(move || run(&db, &paths, &config, blocked, &command_rx, &message_tx))
+        .spawn(move || run(&db, &paths, blocked, &command_rx, &message_tx))
         .map_err(CoreError::Thread)?;
     Ok((
         CoreLink {
@@ -69,6 +64,15 @@ pub fn spawn_home(
         },
         HomeHandle { thread },
     ))
+}
+
+/// `config.toml` as it is now: read at each use, so an edit while Home is open counts (task
+/// #59). The accounts a project may pick; without a readable config.toml, none.
+fn current_config(paths: &Paths) -> Config {
+    Config::load(paths).unwrap_or_else(|e| {
+        tracing::warn!("Home: reading config.toml: {e}");
+        Config::default()
+    })
 }
 
 /// `project` as Home lists it, with its counts (zero, logged, when they cannot be read).
@@ -108,7 +112,6 @@ fn project_op(db: &Db, paths: &Paths, config: &Config, op: ProjectOp) -> Event {
 fn run(
     db: &Db,
     paths: &Paths,
-    config: &Config,
     blocked: Option<String>,
     commands: &mpsc::Receiver<Command>,
     out: &mpsc::Sender<ServerMsg>,
@@ -133,6 +136,7 @@ fn run(
                 tracing::warn!("Home: scanning cross-project needs you: {e}");
                 Vec::new()
             });
+        let config = current_config(paths);
         Snapshot {
             seq,
             now_ms: now_ms(),
@@ -140,6 +144,7 @@ fn run(
             projects: projects.iter().map(|p| summary(db, paths, p)).collect(),
             warnings,
             effort_limit: config.max_efforts,
+            reading_width: config.reading_width,
             cross_project_needs_you,
             started_at_home: true,
             ..Snapshot::default()
@@ -154,7 +159,7 @@ fn run(
         if ProjectOp::matches(&command) {
             if let Some(op) = ProjectOp::parse(command) {
                 seq += 1;
-                let event = project_op(db, paths, config, op);
+                let event = project_op(db, paths, &current_config(paths), op);
                 out.send(ServerMsg::Event { seq, event }).ok()?;
             }
             continue;

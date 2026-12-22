@@ -16,7 +16,7 @@ pub enum Role {
     SideChat,
     /// Reading mode's Ask (ADR 0018): no suites; it reads the research files.
     Ask,
-    /// The persistent Home greeter assistant: Core and Home suites only (task #48).
+    /// The persistent Home greeter assistant: Core, Home and Config suites (task #48, #59).
     Home,
 }
 
@@ -57,6 +57,7 @@ impl Role {
                 Suite::Research,
                 Suite::Canvas,
                 Suite::Design,
+                Suite::Config,
             ],
             Role::EffortLead => &[
                 Suite::Core,
@@ -66,11 +67,12 @@ impl Role {
                 Suite::Coordination,
                 Suite::Research,
                 Suite::Canvas,
+                Suite::Config,
             ],
             Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Design],
             Role::SideChat => &[Suite::Core],
             Role::Ask => &[],
-            Role::Home => &[Suite::Core, Suite::Home],
+            Role::Home => &[Suite::Core, Suite::Home, Suite::Config],
         }
     }
 }
@@ -99,6 +101,8 @@ pub enum Suite {
     Design,
     /// Read-only project inspection and confirmed open/create actions for the Home greeter (task #48).
     Home,
+    /// Changes to Dovetail's `config.toml`, each approved by the user (task #59).
+    Config,
 }
 
 impl Suite {
@@ -113,6 +117,7 @@ impl Suite {
         Suite::Canvas,
         Suite::Design,
         Suite::Home,
+        Suite::Config,
     ];
 
     /// The name in `config.toml` and [`crate::env::SUITES`], also the tools' prefix.
@@ -127,6 +132,7 @@ impl Suite {
             Suite::Canvas => "canvas",
             Suite::Design => "design",
             Suite::Home => "home",
+            Suite::Config => "config",
         }
     }
 
@@ -344,6 +350,11 @@ pub const TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "home_create_project",
         suite: Suite::Home,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "config_propose",
+        suite: Suite::Config,
         old_name: None,
     },
 ];

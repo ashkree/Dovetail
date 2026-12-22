@@ -593,6 +593,21 @@ fn tool_defs() -> Vec<ToolDef> {
                 }, "required": ["name", "kind"]})
             },
         },
+        ToolDef {
+            name: "config_propose",
+            description: "Propose changes to Dovetail's config.toml; the user approves the exact \
+                diff y/n in Needs you, and you get a message saying what applied live and what \
+                needs a restart.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "changes": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
+                        "key": {"type": "string", "description": "Dotted key: max_slices, memory.slice_gb, suites.slice, mcp.<name>."},
+                        "value": {"description": "New value (an object becomes a table); null removes the key."}
+                    }, "required": ["key", "value"]}},
+                    "why": {"type": "string", "description": "Why, in a line, for the user."}
+                }, "required": ["changes", "why"]})
+            },
+        },
     ]
 }
 
@@ -642,14 +657,15 @@ mod tests {
             slice.contains(&"core_log_decision".to_owned())
                 && slice.contains(&"design_declare_variants".to_owned())
         );
-        assert!(
-            !slice.iter().any(|n| n.contains("slice")
-                || n.starts_with("tasks_")
-                || n.starts_with("efforts_"))
-        );
+        assert!(!slice.iter().any(|n| n.contains("slice")
+            || n.starts_with("tasks_")
+            || n.starts_with("efforts_")
+            || n.starts_with("config_")));
         let coordinator = names(Role::Coordinator.default_suites());
         assert_eq!(coordinator.len(), TOOLS.len() - 4 + 11, "{coordinator:?}");
         assert!(!coordinator.iter().any(|n| n.starts_with("home_")));
+        assert!(coordinator.contains(&"config_propose".to_owned()));
+        assert!(names(Role::EffortLead.default_suites()).contains(&"config_propose".to_owned()));
         let home = names(Role::Home.default_suites());
         assert_eq!(
             home,
@@ -661,6 +677,7 @@ mod tests {
                 "home_project_summary",
                 "home_open_project",
                 "home_create_project",
+                "config_propose",
                 "ask_user",
                 "report_status",
                 "log_decision",

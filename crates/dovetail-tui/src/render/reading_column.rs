@@ -6,8 +6,17 @@ use ratatui::layout::Rect;
 
 use crate::theme::READING_PADDING;
 
-/// Default reading width in columns (configurable later through `config.toml`).
+/// Default reading width in columns, when `config.toml` gives none.
 pub const DEFAULT_WIDTH: u16 = 120;
+
+/// The conversation's reading width: `config.toml`'s `reading_width` from the snapshot, or
+/// [`DEFAULT_WIDTH`] when it is unset (0).
+pub fn width(snap: &dovetail_api::Snapshot) -> u16 {
+    match snap.reading_width {
+        0 => DEFAULT_WIDTH,
+        width => width,
+    }
+}
 
 /// Widest reading mode's text gets, in columns.
 pub const READING_TEXT_WIDTH: u16 = 96;

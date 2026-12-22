@@ -1,6 +1,8 @@
 //! Settings domain: user configuration, worktree recipes, Claude profiles, and filesystem paths.
 
 pub mod config;
+pub mod edit;
+pub(crate) mod live;
 pub mod paths;
 pub mod portable;
 pub mod profile;

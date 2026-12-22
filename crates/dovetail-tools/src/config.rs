@@ -1,0 +1,58 @@
+//! The `config` suite: `config_propose`, a change to Dovetail's `config.toml` the user approves
+//! (task #59).
+
+use serde::{Deserialize, Serialize};
+
+use crate::catalog::Role;
+use crate::error::{ToolError, text};
+
+/// Tools in the `config` suite.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfigTool {
+    /// `config_propose`: ask the user to change `config.toml`.
+    Propose(ProposeConfig),
+}
+
+impl ConfigTool {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            ConfigTool::Propose(_) => "config_propose",
+        }
+    }
+
+    pub(crate) fn validate(&self, _role: Role) -> Result<(), ToolError> {
+        match self {
+            ConfigTool::Propose(p) => {
+                text("why", &p.why)?;
+                if p.changes.is_empty() {
+                    return Err(ToolError::Empty("changes"));
+                }
+                for change in &p.changes {
+                    text("key", &change.key)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// `config_propose`: changes to `~/.config/dovetail/config.toml`. They wait in Needs you; the
+/// file is written, keeping the user's comments, only on the user's yes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProposeConfig {
+    /// The changes, applied in order.
+    pub changes: Vec<ConfigChange>,
+    /// Why, in a line, for the user.
+    pub why: String,
+}
+
+/// One change: a dotted key and its new value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConfigChange {
+    /// The dotted key, such as `max_slices`, `memory.slice_gb` or `mcp.context7`.
+    pub key: String,
+    /// The new value as JSON (an object becomes a table); `null` removes the key.
+    #[serde(default)]
+    pub value: serde_json::Value,
+}

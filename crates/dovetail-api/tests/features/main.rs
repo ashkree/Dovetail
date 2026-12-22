@@ -107,6 +107,7 @@ fn hello_and_a_full_snapshot_roundtrip() {
             &Default::default(),
         )],
         effort_limit: 4,
+        reading_width: 100,
         cross_project_needs_you: vec![dovetail_api::project::CrossProjectNeedsYou {
             project_id: ProjectId("market-sizing".into()),
             project_name: "Market sizing".into(),

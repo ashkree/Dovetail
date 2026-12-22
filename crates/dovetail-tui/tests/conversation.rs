@@ -66,6 +66,26 @@ fn a_wide_pane_centres_the_reading_column_at_120_columns() {
     assert_eq!(at, 2 + 2 + 17, "{line}");
 }
 
+/// Task #59: `config.toml`'s `reading_width` arrives in the snapshot and sets the column.
+#[test]
+fn the_reading_column_takes_its_width_from_the_snapshot() {
+    let mut snap = world();
+    snap.conversations
+        .insert(agent_id("coordinator"), rich_conversation(NOW_MS));
+    snap.agents[0].status = AgentStatus::Idle;
+    snap.reading_width = 80;
+    let mut app = app_with(snap);
+    app.on_key(key('h'), 0);
+    let screen = render(&mut app, 260, 40);
+    let line = screen
+        .lines()
+        .find(|l| l.contains("What's blocking slice-7?"))
+        .expect("prompt line");
+    // As above, with an 80 column centred in 154: (154 - 80) / 2 = 37 in.
+    let at = line.chars().take_while(|c| *c != 'W').count();
+    assert_eq!(at, 2 + 2 + 37, "{line}");
+}
+
 #[test]
 fn rendering_shows_labels_blank_rows_and_folded_tool_lines() {
     let mut app = reading_app();

@@ -28,6 +28,9 @@
 //! ```
 //!
 //! Every field is optional.
+//!
+//! The file is read again whenever it changes (task #59, `settings::live`); agents propose
+//! changes with `config_propose`, written through `settings::edit` once the user approves.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -318,7 +321,10 @@ mod tests {
             [Suite::Core, Suite::Coordination, Suite::Design]
         );
         assert_eq!(defaults.for_role(Role::SideChat), [Suite::Core]);
-        assert_eq!(defaults.for_role(Role::Home), [Suite::Core, Suite::Home]);
+        assert_eq!(
+            defaults.for_role(Role::Home),
+            [Suite::Core, Suite::Home, Suite::Config]
+        );
         let partial = Config::parse("[suites]\nslice = [\"core\"]\n")
             .unwrap()
             .suites;

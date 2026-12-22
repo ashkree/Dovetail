@@ -22,6 +22,8 @@ pub(crate) struct AppState {
     pub(crate) editor_pending: Option<PathBuf>,
     /// `:upgrade`: the background build, the "Upgrade ready" item, the wait for idle (ADR 0014).
     pub(crate) upgrade: upgrade::flow::UpgradeState,
+    /// The watch on `config.toml` (task #59).
+    pub(crate) config_watch: crate::settings::live::ConfigWatch,
 }
 
 impl Core {

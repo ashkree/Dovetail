@@ -89,6 +89,13 @@ thread_local! {
 }
 
 thread_local! {
+    /// Taken by the next `Harness::start*` on this test's thread: the fake `systemctl` that
+    /// sets running sessions' memory caps (task #59).
+    pub static SYSTEMCTL: std::cell::RefCell<Option<std::ffi::OsString>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// Taken by the next `Harness::start*` on this test's thread: the fake browser opener for
     /// `AppCommand::OpenExternal`.
     pub static OPENER: std::cell::RefCell<Option<std::ffi::OsString>> =
@@ -215,6 +222,7 @@ impl Harness {
             turn_timeouts: TURN_TIMEOUTS
                 .with(|t| t.borrow_mut().take())
                 .unwrap_or_default(),
+            systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");
@@ -272,6 +280,7 @@ impl Harness {
             launch_cwd: None,
             initial_prompt: None,
             turn_timeouts: Default::default(),
+            systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
         };
         let (link, core) = dovetail_core::spawn(
             Resolution::Registered(project),
@@ -594,6 +603,7 @@ impl Harness {
             launch_cwd: None,
             initial_prompt: None,
             turn_timeouts: Default::default(),
+            systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");

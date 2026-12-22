@@ -123,6 +123,10 @@ pub struct Snapshot {
     /// running count, never enforced.
     #[serde(default)]
     pub effort_limit: u32,
+    /// Width of the conversation reading column, in terminal columns, from `config.toml`'s
+    /// `reading_width` (0: the TUI's default).
+    #[serde(default)]
+    pub reading_width: u16,
     /// Unresolved inbox items and claimed criteria across all registered non-Tangents projects,
     /// scanned read-only for Home.
     #[serde(default)]

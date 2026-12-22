@@ -21,7 +21,7 @@ use crate::input::chat::{self, ChatInput, ChatKeyOutcome};
 use crate::keymap::action::Action;
 use crate::layout::region::BufferKind;
 use crate::render::markdown;
-use crate::render::reading_column::{self, DEFAULT_WIDTH};
+use crate::render::reading_column;
 use crate::render::transcript::{self, TranscriptCodeBlock, Turn};
 use crate::theme::Theme;
 
@@ -102,7 +102,6 @@ pub struct ConversationBuffer {
     previous: Option<AgentId>,
     views: HashMap<AgentId, AgentView>,
     chat: Option<ChatInput>,
-    reading_width: u16,
     layout: Layout,
     /// [`BufferKind::Conversation`] in the main region, [`BufferKind::SidePanel`] inside the
     /// side panel.
@@ -120,7 +119,6 @@ impl Default for ConversationBuffer {
             previous: None,
             views: HashMap::new(),
             chat: None,
-            reading_width: DEFAULT_WIDTH,
             layout: Layout::default(),
             kind: BufferKind::Conversation,
             heading_suffix: None,
@@ -638,7 +636,7 @@ impl Buffer for ConversationBuffer {
         self.render_bar(frame, chat_area, focused && chatting, name, theme);
 
         let Some(agent) = agent else { return };
-        let column = reading_column::column(body, self.reading_width);
+        let column = reading_column::column(body, reading_column::width(cx.snap));
         let tail = cx.snap.conversations.get(&agent.id);
         let entries = tail.map_or(&[][..], |t| t.entries.as_slice());
         let streaming = (agent.status == AgentStatus::Working)

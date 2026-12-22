@@ -4,6 +4,7 @@
 use dovetail_api::tracking::task::TaskId;
 use dovetail_tools::{
     SocketResponseBody, Tool,
+    config::ConfigTool,
     coordination::CoordinationTool,
     project::{
         ProjectTool,
@@ -162,6 +163,7 @@ impl Core {
                 return;
             }
             Tool::Home(tool) => self.handle_home_tool(tool).await,
+            Tool::Config(ConfigTool::Propose(proposal)) => self.propose_config(&agent, proposal),
         };
         let _ = reply.send(answer);
     }

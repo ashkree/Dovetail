@@ -4,9 +4,10 @@
 use dovetail_api::{
     Command, Snapshot,
     activity::inbox::{
-        CLOSE_EFFORT_PERMISSION, InboxId, InboxItem, InboxKind, PermissionAnswer,
-        RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-        START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
+        PermissionAnswer, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
+        UPGRADE_READY_PERMISSION,
     },
     agents::agent::AgentId,
     agents::conversation::EntryKind,
@@ -108,6 +109,26 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
             }
             text
         }),
+        // `memory.slice_gb, max_slices · More room for the refactor`
+        CONFIG_CHANGE_PERMISSION => {
+            let keys: Vec<&str> = input
+                .get("changes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|c| c.get("key").and_then(|k| k.as_str()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(
+                [Some(keys.join(", ").as_str()), field("why")]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            )
+        }
         // `slice-4 · could not list processes: …`
         RELEASE_TAKEOVER_PERMISSION => field("session").map(|s| match field("reason") {
             Some(why) => format!("{s} · {why}"),

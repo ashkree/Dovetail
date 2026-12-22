@@ -131,6 +131,12 @@ pub const REOPEN_EFFORT_PERMISSION: &str = "Reopen effort";
 /// Its input is `{task, title, evidence}`.
 pub const TASK_DONE_PERMISSION: &str = "Mark task done";
 
+/// The `tool` of the Permission item raised by `config_propose` (task #59): `y` writes the
+/// changes to `config.toml` and reloads it, `d` leaves the file. Its input is `{why, diff,
+/// changes: [{key, before, after, applies}], cautions: [..]}`: the changed lines (`- old`,
+/// `+ new`), each change and how it takes effect, and the warnings to read first.
+pub const CONFIG_CHANGE_PERMISSION: &str = "Change config";
+
 /// A permission rule Claude Code offers for "always allow".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuleSuggestion {

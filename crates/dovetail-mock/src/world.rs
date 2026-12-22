@@ -602,6 +602,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         previews: Vec::new(),
         variants: Vec::new(),
         effort_limit: 4,
+        reading_width: 0,
         // What Home lists besides the open project: one waiting item in `notes-site`.
         cross_project_needs_you: vec![CrossProjectNeedsYou {
             project_id: ProjectId("notes-site".into()),

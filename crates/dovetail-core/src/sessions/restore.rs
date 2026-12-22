@@ -20,9 +20,9 @@ use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::{
-        CLOSE_EFFORT_PERMISSION, InboxEvent, InboxItem, InboxKind, RELEASE_TAKEOVER_PERMISSION,
-        REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION, START_SLICE_PERMISSION,
-        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxEvent, InboxItem, InboxKind,
+        RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
+        START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
 };
 use dovetail_api::agents::{
@@ -205,6 +205,7 @@ impl Core {
                         CLOSE_EFFORT_PERMISSION,
                         REOPEN_EFFORT_PERMISSION,
                         TASK_DONE_PERMISSION,
+                        CONFIG_CHANGE_PERMISSION,
                     ]
                     .contains(&tool.as_str())
                     {

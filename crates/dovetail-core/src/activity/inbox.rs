@@ -74,6 +74,11 @@ pub(crate) enum Waiter {
     /// An unfiled coordinator finding (stored in `state.db` with no task): `y` files it under a
     /// task the user picks ([`dovetail_api::research::ResearchCommand::FileUnfiled`]), `d` deletes it.
     UnfiledFinding { finding: i64 },
+    /// A `config_propose` call (task #59): `y` writes the changes to `config.toml` and reloads
+    /// it, `d` leaves the file, and the proposer gets a message either way.
+    ConfigChange {
+        changes: Vec<dovetail_tools::config::ConfigChange>,
+    },
 }
 
 impl Waiter {
@@ -292,6 +297,10 @@ impl Core {
             self.answer_status_proposal(id, answer).await;
             return;
         }
+        if matches!(entry.waiter, Waiter::ConfigChange { .. }) {
+            self.answer_config_proposal(id, answer).await;
+            return;
+        }
         if !matches!(entry.item.kind, InboxKind::Permission { .. }) {
             self.fail("that item is not a permission request");
             return;
@@ -491,6 +500,10 @@ impl Core {
                     );
                 }
             }
+            Waiter::ConfigChange { .. } => self.tell_agent(
+                &agent,
+                "config_propose dropped: the user dismissed your proposal".into(),
+            ),
             Waiter::UpgradeReady => self.upgrade_item_gone(),
             Waiter::UnfiledFinding { finding } => self.drop_unfiled_finding(finding).await,
             Waiter::None | Waiter::Question { .. } | Waiter::RestoredQuestion { .. } => {}

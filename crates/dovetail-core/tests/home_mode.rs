@@ -69,6 +69,7 @@ fn home_mode_snapshot_populates_cross_project_needs_you_and_forwards_open_prompt
         launch_cwd: Some(dir.path().to_path_buf()),
         initial_prompt: None,
         turn_timeouts: Default::default(),
+        systemctl: None,
     };
     let (link, core) =
         dovetail_core::spawn(Resolution::Home, paths.clone(), Config::default(), options)
@@ -186,6 +187,7 @@ fn test_options(
         launch_cwd,
         initial_prompt,
         turn_timeouts: Default::default(),
+        systemctl: None,
     }
 }
 

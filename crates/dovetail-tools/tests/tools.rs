@@ -578,9 +578,12 @@ fn home_role_and_suite_gate_home_tools_and_roundtrip() {
     assert_eq!(Role::from_env_value("home"), Role::Home);
     assert_eq!(Suite::Home.as_str(), "home");
     assert_eq!(Suite::from_name("home"), Some(Suite::Home));
-    assert_eq!(Role::Home.default_suites(), &[Suite::Core, Suite::Home]);
+    assert_eq!(
+        Role::Home.default_suites(),
+        &[Suite::Core, Suite::Home, Suite::Config]
+    );
 
-    // Home gets core + home tools only.
+    // Home gets core, home and config tools only.
     let home_suites = Role::Home.default_suites();
     for allowed in [
         "core_ask_user",
@@ -697,4 +700,56 @@ fn home_role_and_suite_gate_home_tools_and_roundtrip() {
         .validate(Role::Home),
         Err(ToolError::Empty("name"))
     );
+}
+
+/// Task #59: `config_propose` goes to coordinators, effort leads and Home, never to slices or
+/// side chats; it parses, and needs a reason and at least one keyed change.
+#[test]
+fn config_propose_is_for_the_leading_roles_only() {
+    use dovetail_tools::Suite;
+    use dovetail_tools::config::{ConfigChange, ConfigTool, ProposeConfig};
+
+    for role in [Role::Coordinator, Role::EffortLead, Role::Home] {
+        assert!(
+            Tool::allowed("config_propose", role.default_suites()),
+            "{role:?}"
+        );
+    }
+    for role in [Role::Slice, Role::SideChat, Role::Ask] {
+        assert!(
+            !Tool::allowed("config_propose", role.default_suites()),
+            "{role:?}"
+        );
+    }
+    assert_eq!(Suite::from_name("config"), Some(Suite::Config));
+
+    let call = Tool::parse(
+        "config_propose",
+        json!({"changes": [{"key": "memory.slice_gb", "value": 4}], "why": "big builds"}),
+    )
+    .unwrap();
+    assert_eq!(
+        call,
+        Tool::Config(ConfigTool::Propose(ProposeConfig {
+            changes: vec![ConfigChange {
+                key: "memory.slice_gb".into(),
+                value: json!(4),
+            }],
+            why: "big builds".into(),
+        }))
+    );
+    assert!(call.validate(Role::Coordinator).is_ok());
+    let bad = |args| {
+        Tool::parse("config_propose", args)
+            .unwrap()
+            .validate(Role::Coordinator)
+            .is_err()
+    };
+    assert!(bad(json!({"changes": [], "why": "x"})));
+    assert!(bad(
+        json!({"changes": [{"key": " ", "value": 1}], "why": "x"})
+    ));
+    assert!(bad(
+        json!({"changes": [{"key": "max_slices", "value": 1}], "why": " "})
+    ));
 }

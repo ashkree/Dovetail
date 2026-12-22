@@ -423,6 +423,7 @@ mod tests {
                 "canvas_remove_card",
                 "canvas_move_card",
                 "design_declare_variants",
+                "config_propose",
             ],
             &core_old,
             &[
@@ -446,6 +447,7 @@ mod tests {
                 "home_project_summary",
                 "home_open_project",
                 "home_create_project",
+                "config_propose",
             ],
             &core_old,
             &messaging,
