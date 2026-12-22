@@ -1,23 +1,24 @@
 ---
 source: crates/dovetail-tui/tests/side_panel.rs
+assertion_line: 85
 expression: "render(&mut app, 200, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                                                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ inbox ───────────────────────────────────────────────────────────────────┐
-│                                                                                                                          ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUAL_KEY=dev cargo test -p api get… 10:15 │
-│                                                                                                                          ││   ? slice-4  Which route prefix should the handler use?            10:12 │
-│   ── You · 10:08 ─────────────────────────────────────────────────────────────────────────────────────────────────────   ││   ✓ slice-4  Handler wired; tests next.                            10:09 │
-│                                                                                                                          ││                                                                          │
-│   Make sure slice-4 doesn't touch the 500 path.                                                                          ││                                                                          │
-│                                                                                                                          ││                                                                          │
-│                                                                                                                          ││                                                                          │
+┌ coordinator ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ overview ────────────────────────────────────────────────────────────────┐
+│                                                                                                                          ││ Needs you 3                                                              │
+│                                                                                                                          ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo test -p api get_decision          │
+│   ── You · 10:08 ─────────────────────────────────────────────────────────────────────────────────────────────────────   ││   permission · Bash · slice-7                                            │
+│                                                                                                                          ││ ? Which route prefix should the handler use?                             │
+│   Make sure slice-4 doesn't touch the 500 path.                                                                          ││   question · slice-4                                                     │
+│                                                                                                                          ││ ✓ Handler wired; tests next.                                             │
+│                                                                                                                          ││   finished turn · slice-4                                                │
 │   ── coordinator · 10:08 ─────────────────────────────────────────────────────────────────────────────────────────────   ││                                                                          │
-│                                                                                                                          ││                                                                          │
-│   Told slice-4 to stay out of src/decision.rs until slice-7 hands it back.                                               ││                                                                          │
-│                                                                                                                          ││                                                                          │
-│                                                                                                                          ││ y allow · A always · d deny · D reason · r reply · x dismiss · ⏎ open    │
+│                                                                                                                          ││ Running now 2                                                            │
+│   Told slice-4 to stay out of src/decision.rs until slice-7 hands it back.                                               ││ ▾ business-surface                                                       │
+│                                                                                                                          ││   ⠋ #1 business surface                                               0s │
+│                                                                                                                          ││ ⏎ open · ⇥ section · o effort · y d r answer                             │
 │   ── You · 10:14 ─────────────────────────────────────────────────────────────────────────────────────────────────────   │└──────────────────────────────────────────────────────────────────────────┘
 │                                                                                                                          │┌ side-1 · 1/2 ⇥ ──────────────────────────────────────────────────────────┐
 │   What's blocking slice-7?                                                                                               ││                                                                          │

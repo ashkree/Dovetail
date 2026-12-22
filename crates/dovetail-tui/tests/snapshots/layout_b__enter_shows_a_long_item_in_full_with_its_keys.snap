@@ -1,36 +1,37 @@
 ---
 source: crates/dovetail-tui/tests/layout_b.rs
+assertion_line: 262
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ inbox item ─────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│ ? slice-4  Question  10:14                                              ││   ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:13 │
-│                                                                         ││ ▸ ? slice-4  Should the new route … 10:14 │
-│ Should the new route live under /v2/decisions or stay under /api? The   ││   ✗ slice-7  Claude Code exited wi… 10:12 │
-│ old clients still call /api, and moving it means a redirect.            ││   ✓ slice-4  Handler wired to the … 10:11 │
+┌ inbox item ─────────────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────┐
+│ ? slice-4  Question  10:14                                              ││ Needs you 4                               │
+│                                                                         ││ ? Should the new route live under         │
+│ Should the new route live under /v2/decisions or stay under /api? The   ││   /v2/decisions or stay under /api?       │
+│ old clients still call /api, and moving it means a redirect.            ││   question · slice-4                      │
+│                                                                         ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo    │
+│ • /v2 matches the OpenAPI spec draft                                    ││   test -p api get_decision -- --nocaptur… │
+│                                                                         ││   permission · Bash · slice-7             │
+│ • /api keeps the gateway config as it is                                ││ ✗ Claude Code exited with status 1: the   │
+│                                                                         ││   session ran out of memory while compil… │
+│ I'd go with /v2 and add the redirect in the same PR.                    ││   error · slice-7                         │
+│                                                                         ││ ✓ Handler wired to the registry and the   │
+│                                                                         ││   route tests pass.                       │
+│                                                                         ││   finished turn · slice-4                 │
 │                                                                         ││                                           │
-│ • /v2 matches the OpenAPI spec draft                                    ││                                           │
+│                                                                         ││ Running now 2                             │
+│                                                                         ││ ▾ business-surface                        │
+│                                                                         ││   ⠋ #1 business surface                0s │
+│                                                                         ││     slice-4 · Dovetailing…                │
+│                                                                         ││   ⚠ #2 get_decision 500                   │
+│                                                                         ││     slice-7 · waits on you                │
 │                                                                         ││                                           │
-│ • /api keeps the gateway config as it is                                ││                                           │
-│                                                                         ││ y allow · d deny · r reply · x dismiss    │
-│ I'd go with /v2 and add the redirect in the same PR.                    │└───────────────────────────────────────────┘
-│                                                                         │┌ tasks 4 · agents 3 ───────────────────────┐
-│                                                                         ││ ◐ ◆ coordinator                   working │
-│                                                                         ││ ▾ ● business-surface            2 running │
-│                                                                         ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│                                                                         ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│                                                                         ││         ⎇ dovetail/slice-4                │
-│                                                                         ││         ✓ write route tests               │
-│                                                                         ││         ◐ wire handler to registry        │
-│                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
-│                                                                         ││       ✓ ◇ rebase                     done │
-│                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│                                                                         ││   ○ #3 idea: eval key flow P2             │
-│ r reply · ⏎ open agent · esc back                                       ││ ⏎ open · o fold · s p m A · dd archive    │
+│                                                                         ││ Idle 1                                    │
+│                                                                         ││ · unsorted · 1 open task                  │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│ r reply · ⏎ open agent · esc back                                       ││ ⏎ open · ⇥ section · o effort             │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                            ctx 62%

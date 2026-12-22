@@ -20,7 +20,7 @@ use crate::buffers::mcp::McpStep;
 use crate::keymap::action::Action;
 use crate::keymap::command::{self, RoundArg};
 use crate::keymap::mode::Mode;
-use crate::layout::region::{BufferKind, RegionId, Regions};
+use crate::layout::region::{BufferKind, RegionId};
 
 /// The next mode in the cycle auto, acceptEdits, manual (Decision 15, permission mode).
 fn next_mode(mode: PermissionMode) -> PermissionMode {
@@ -40,19 +40,17 @@ fn mode_name(mode: PermissionMode) -> &'static str {
 }
 
 impl App {
-    /// Focuses the side region showing the inbox (the top one by default, ADR 0008).
-    /// Focuses the inbox; when no region shows it, it goes back where the default layout has it.
+    /// Focuses the side panel (task #69) on its first Needs you row; when no region shows the
+    /// panel, it goes back on top of the side column.
     pub(super) fn focus_inbox(&mut self) {
-        let region = match self.regions.side_showing(BufferKind::Inbox) {
+        let region = match self.regions.side_showing(BufferKind::Overview) {
             Some(region) => region,
             None => {
-                let Some(region) = Regions::default_side_of(BufferKind::Inbox) else {
-                    return;
-                };
-                self.regions.show(region, BufferKind::Inbox);
-                region
+                self.regions.show(RegionId::SideTop, BufferKind::Overview);
+                RegionId::SideTop
             }
         };
+        self.buffers.overview.select_needs_you(&self.snap);
         self.regions.set_focus(region);
     }
 
@@ -79,7 +77,7 @@ impl App {
             return Some(agent.clone());
         }
         let from_tree = match self.regions.focused_buffer() {
-            BufferKind::Tree => self.buffers.tree.selected_agent(&cx!(self)),
+            BufferKind::Overview => self.buffers.overview.selected_agent(&self.snap),
             BufferKind::Efforts => self.buffers.efforts.selected_agent(&cx!(self)),
             _ => None,
         };
@@ -91,10 +89,10 @@ impl App {
     }
 
     /// The agent `<leader>sm` and `<leader>sx` act on: like [`chat_target`](Self::chat_target),
-    /// except that with the inbox focused it is the selected item's agent.
+    /// except that on a Needs you item it is the item's agent.
     pub(super) fn focused_agent(&self) -> Option<AgentId> {
         let item = match self.regions.focused_buffer() {
-            BufferKind::Inbox => self.buffers.inbox.selected(&self.snap),
+            BufferKind::Overview => self.buffers.overview.selected_item(&self.snap),
             BufferKind::InboxDetail => self.buffers.inbox_detail.current(&self.snap),
             _ => None,
         };
@@ -144,17 +142,12 @@ impl App {
         self.mode = Mode::Insert;
     }
 
-    /// The task in focus: the one under the tree cursor, the selected inbox item's, the open
+    /// The task in focus: the one under the side panel's or the efforts tree's cursor, the open
     /// conversation's agent's, or the open task detail.
     pub(super) fn focused_task(&self) -> Option<TaskId> {
         let task_of = |agent: &AgentId| self.snap.agents.iter().find(|a| &a.id == agent)?.task;
         match self.regions.focused_buffer() {
-            BufferKind::Tree => self.buffers.tree.selected_task(&cx!(self)),
-            BufferKind::Inbox => self
-                .buffers
-                .inbox
-                .selected(&self.snap)
-                .and_then(|item| task_of(&item.agent)),
+            BufferKind::Overview => self.buffers.overview.selected_task(&self.snap),
             BufferKind::Conversation => self.buffers.conversation.agent().and_then(task_of),
             BufferKind::TaskDetail => self.buffers.task_detail.task(),
             BufferKind::InboxDetail => self
@@ -180,7 +173,7 @@ impl App {
     /// falling back to the app's [`focused_effort`](Self::focused_effort).
     pub fn selected_effort(&self) -> Option<EffortId> {
         let from_focus = match self.regions.focused_buffer() {
-            BufferKind::Tree => self.buffers.tree.selected_effort(&cx!(self)),
+            BufferKind::Overview => self.buffers.overview.selected_effort(&self.snap),
             BufferKind::Efforts => self.buffers.efforts.selected_effort(&cx!(self)),
             BufferKind::EffortDetail => self.buffers.effort_detail.effort(),
             _ => self
@@ -241,7 +234,7 @@ impl App {
         if self.reading_mode() {
             self.leave_reading_mode();
         }
-        self.buffers.inbox.select_item(&self.snap, id);
+        self.buffers.overview.select_item(&self.snap, id);
         self.buffers.inbox_detail.show(id);
         self.regions.show(RegionId::Main, BufferKind::InboxDetail);
         self.regions.set_focus(RegionId::Main);

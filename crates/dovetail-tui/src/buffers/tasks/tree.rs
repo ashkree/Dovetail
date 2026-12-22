@@ -1,5 +1,5 @@
-//! The sidebar task tree: project-level agents pinned at the top, followed by efforts with
-//! their tasks, agents, branches and to-do items.
+//! The tree engine of the efforts tree: keyed rows, cursor, folds and scroll ([`TreeView`]),
+//! and the agent rows with their branches, to-do items and subagents.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,7 +9,7 @@ use dovetail_api::{
         Agent, AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock,
         TodoStatus,
     },
-    tracking::effort::{CriterionState, EffortId, UNSORTED_EFFORT, UNSORTED_EFFORT_NAME},
+    tracking::effort::EffortId,
     tracking::task::{PLevel, Task, TaskChange, TaskCommand, TaskId, TaskStatus},
 };
 use ratatui::Frame;
@@ -20,17 +20,14 @@ use ratatui::widgets::Paragraph;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::super::{
-    Buffer, Effect, InputTarget, ViewCx, footer, next_p_level, next_status, pane, pick_right,
-    scroll_to, spans_width, spread_fit, status_glyph, status_word, step, title,
+    Effect, InputTarget, ViewCx, next_p_level, next_status, pick_right, scroll_to, spans_width,
+    spread_fit, status_glyph, status_word, step,
 };
-use super::efforts::{
-    EffortGroup, default_focused_effort, effort_groups, effort_lead, resolve_effort, running_slices,
-};
+use super::efforts::resolve_effort;
 use crate::chrome::activity;
 use crate::chrome::usage;
 use crate::fmt;
 use crate::keymap::action::Action;
-use crate::layout::region::BufferKind;
 use crate::render::working;
 use crate::theme::Theme;
 
@@ -144,11 +141,6 @@ impl TreeView {
     /// Folds or unfolds row `i`.
     pub(super) fn set_fold(&mut self, rows: &[Row], i: usize, open: bool) {
         self.folds.insert(rows[i].key.clone(), open);
-    }
-
-    /// Removes any manual fold override for `key`, returning it to its default fold state.
-    pub(super) fn clear_fold(&mut self, key: &RowKey) {
-        self.folds.remove(key);
     }
 
     fn move_selection(
@@ -566,241 +558,6 @@ impl TreeView {
     }
 }
 
-/// The task tree buffer.
-#[derive(Default)]
-pub struct TreeBuffer {
-    view: TreeView,
-}
-
-impl TreeBuffer {
-    /// Whether the last draw put a spinner on screen, so the UI must keep animating.
-    pub fn shows_working(&self) -> bool {
-        self.view.shows_working()
-    }
-
-    /// Forgets the spinner; the next draw says again.
-    pub fn clear_working(&mut self) {
-        self.view.clear_working();
-    }
-
-    /// The agent under the cursor: an agent row, or a to-do item's creator.
-    pub fn selected_agent(&self, cx: &ViewCx) -> Option<AgentId> {
-        self.view.selected_agent(&self.rows(cx))
-    }
-
-    /// The effort the cursor is on or under.
-    pub fn selected_effort(&self, cx: &ViewCx) -> Option<EffortId> {
-        self.view.selected_effort(&self.rows(cx), cx.snap)
-    }
-
-    /// The task the cursor is on or under.
-    pub fn selected_task(&self, cx: &ViewCx) -> Option<TaskId> {
-        self.view.selected_task(&self.rows(cx), cx.snap)
-    }
-
-    fn rows(&self, cx: &ViewCx) -> Vec<Row> {
-        let snap = cx.snap;
-        let mut rows = Vec::new();
-        let waiting = agents_waiting(snap);
-
-        for agent in snap
-            .agents
-            .iter()
-            // A tangent belongs to Tangents, not this project: it shows in the side panel.
-            // Effort leads show directly under their effort row.
-            .filter(|a| {
-                a.task.is_none()
-                    && a.effort_id.is_none()
-                    && a.parent.is_none()
-                    && !matches!(a.kind, AgentKind::Tangent | AgentKind::Home)
-            })
-        {
-            self.view
-                .agent_rows(cx, agent, 0, Detail::Compact, &mut rows);
-        }
-
-        let active_effort = cx.focused_effort.or_else(|| default_focused_effort(snap));
-
-        for group in effort_groups(snap) {
-            // D54: hide Unsorted in SideBottom when it has no open tasks.
-            if group.id == UNSORTED_EFFORT && !group.has_open_tasks() {
-                continue;
-            }
-            let key = RowKey::Effort(group.id);
-            let is_focused = active_effort == Some(group.id);
-            let open = self.view.is_expanded(&key, is_focused);
-            let lead = effort_lead(snap, group.id);
-            rows.push(compact_effort_row(cx, &group, lead, open, is_focused));
-            if !open {
-                continue;
-            }
-            if let Some(lead) = lead {
-                self.view
-                    .agent_rows(cx, lead, 1, Detail::Compact, &mut rows);
-            }
-            for task in &group.tasks {
-                self.task_rows(cx, task, &waiting, &mut rows);
-            }
-        }
-        rows
-    }
-
-    fn task_rows(&self, cx: &ViewCx, task: &Task, waiting: &HashSet<TaskId>, rows: &mut Vec<Row>) {
-        let theme = cx.theme;
-        let key = RowKey::Task(task.id);
-        let open = self.view.is_expanded(&key, true);
-        let done = task.status == TaskStatus::Done;
-        let (glyph, color) = task_glyph(task, !done && waiting.contains(&task.id), theme);
-        let mut left = vec![
-            Span::styled(glyph, theme.fg(color)),
-            Span::raw(" "),
-            Span::styled(format!("#{} ", task.id.0), theme.dim()),
-            task_title(task, theme),
-        ];
-        if let Some(p) = task.p_level {
-            left.push(Span::styled(format!(" {}", p_label(p)), theme.dim()));
-        }
-        if task.coordinator_created {
-            left.push(Span::styled(" ✦", theme.accent()));
-        }
-        if let Some(parent) = task.follow_up_of {
-            left.push(Span::styled(format!(" ↳#{}", parent.0), theme.dim()));
-        }
-        if !task.related.is_empty() {
-            left.push(Span::styled(
-                format!(" ↔ {}", task.related.len()),
-                theme.dim(),
-            ));
-        }
-        let right = task
-            .pr
-            .map(|pr| vec![vec![Span::styled(format!("PR #{pr}"), theme.dim())]])
-            .unwrap_or_default();
-        let sessions = if done {
-            Vec::new()
-        } else {
-            task_sessions(cx.snap, task.id)
-        };
-        rows.push(Row {
-            fold: (!sessions.is_empty()).then_some(open),
-            right,
-            ..Row::plain(key, 1, left)
-        });
-        if open {
-            for agent in sessions {
-                self.view.agent_rows(cx, agent, 2, Detail::Compact, rows);
-            }
-        }
-    }
-}
-
-/// A compact effort header row for the sidebar tree: accent marker when focused, effort name,
-/// short criteria count (`2/4`) or task count for Unsorted, and running slice indicator when > 0.
-fn compact_effort_row(
-    cx: &ViewCx,
-    group: &EffortGroup,
-    lead: Option<&Agent>,
-    open: bool,
-    focused: bool,
-) -> Row {
-    let theme = cx.theme;
-    let closed = group.closed();
-    let mut left = Vec::new();
-    if focused {
-        left.push(Span::styled("● ", theme.accent()));
-    }
-    let name = match group.effort.filter(|_| group.id != UNSORTED_EFFORT) {
-        Some(effort) => effort.name.clone(),
-        None => UNSORTED_EFFORT_NAME.to_owned(),
-    };
-    let name_style = if focused {
-        theme.accent()
-    } else if closed || group.id == UNSORTED_EFFORT {
-        theme.dim().add_modifier(Modifier::BOLD)
-    } else {
-        theme.body().add_modifier(Modifier::BOLD)
-    };
-    left.push(Span::styled(name, name_style));
-    // When folded, surface an active effort lead's attention/working state on the effort row.
-    if !open && let Some(lead) = lead {
-        match lead.status {
-            AgentStatus::NeedsYou => {
-                left.push(Span::styled(" ●", theme.fg(theme.needs_you)));
-            }
-            AgentStatus::Working => {
-                left.push(Span::styled(" ◐", theme.fg(theme.working)));
-            }
-            _ => {}
-        }
-    }
-
-    let running = running_slices(cx.snap, &group.tasks);
-    let running_full = (running > 0)
-        .then(|| Span::styled(format!(" · {running} running"), theme.fg(theme.working)));
-    let running_short =
-        (running > 0).then(|| Span::styled(format!(" ◐{running}"), theme.fg(theme.working)));
-
-    let right = if group.id == UNSORTED_EFFORT {
-        let n = group.tasks.len();
-        let full_count = Span::styled(
-            format!("{n} task{}", if n == 1 { "" } else { "s" }),
-            theme.dim(),
-        );
-        let short_count = Span::styled(format!("{n}"), theme.dim());
-        let mut versions = Vec::new();
-        let mut v0 = vec![full_count.clone()];
-        v0.extend(running_full.clone());
-        versions.push(v0);
-        if let Some(rs) = &running_short {
-            versions.push(vec![short_count.clone(), rs.clone()]);
-        }
-        versions.push(vec![short_count]);
-        versions
-    } else {
-        let criteria = group.effort.map_or(&[][..], |e| &e.criteria[..]);
-        let met = criteria
-            .iter()
-            .filter(|c| c.state == CriterionState::Met)
-            .count();
-        let total = criteria.len();
-        let criteria_span = (total > 0).then(|| {
-            let style = if met == total {
-                theme.fg(theme.ok)
-            } else {
-                theme.dim()
-            };
-            Span::styled(format!("{met}/{total}"), style)
-        });
-        let mut versions = Vec::new();
-        if let Some(c) = &criteria_span {
-            if let Some(rf) = &running_full {
-                versions.push(vec![c.clone(), rf.clone()]);
-            }
-            if let Some(rs) = &running_short {
-                versions.push(vec![c.clone(), rs.clone()]);
-            }
-            versions.push(vec![c.clone()]);
-        } else if running > 0 {
-            versions.push(vec![Span::styled(
-                format!("{running} running"),
-                theme.fg(theme.working),
-            )]);
-            versions.push(vec![Span::styled(
-                format!("◐{running}"),
-                theme.fg(theme.working),
-            )]);
-        }
-        versions
-    };
-
-    let fold = (!group.tasks.is_empty() || lead.is_some()).then_some(open);
-    Row {
-        fold,
-        right,
-        ..Row::plain(RowKey::Effort(group.id), 0, left)
-    }
-}
-
 /// A task's own sessions, the ones its row folds over. Reading mode's Ask lives in its column
 /// only (ADR 0018), and subagents show under their parent.
 pub(super) fn task_sessions(snap: &Snapshot, task: TaskId) -> Vec<&Agent> {
@@ -884,21 +641,6 @@ pub(super) fn task_glyph(
         TaskStatus::InProgress => ("◐", theme.working),
         _ => ("○", theme.dim),
     }
-}
-
-/// The open tasks and the live sessions, for the pane title.
-pub(crate) fn counts(snap: &Snapshot) -> (usize, usize) {
-    let tasks = snap
-        .tasks
-        .iter()
-        .filter(|t| !matches!(t.status, TaskStatus::Done | TaskStatus::Archived))
-        .count();
-    let agents = snap
-        .agents
-        .iter()
-        .filter(|a| a.kind.is_session() && a.status != AgentStatus::Done)
-        .count();
-    (tasks, agents)
 }
 
 /// Fewest characters of a status line worth showing; below this it is dropped.
@@ -1106,66 +848,6 @@ fn agent_line(
         vec![short_word],
     ]);
     (left, right, spinner_versions)
-}
-
-impl Buffer for TreeBuffer {
-    fn kind(&self) -> BufferKind {
-        BufferKind::Tree
-    }
-
-    fn render(&mut self, cx: &ViewCx, frame: &mut Frame, area: Rect, focused: bool) {
-        let (tasks, agents) = counts(cx.snap);
-        let inner = pane(
-            frame,
-            area,
-            title(
-                &format!("tasks {tasks} · agents {agents}"),
-                focused,
-                cx.theme,
-            ),
-            focused,
-            cx.theme,
-        );
-        let rows = self.rows(cx);
-        self.view.draw(cx, frame, inner, &rows, focused);
-        footer(
-            frame,
-            inner,
-            &[
-                "⏎ open · o fold · s status · p P-level · m move · A effort · X close · O reopen · dd archive",
-                "⏎ open · o fold · s p m A · X O · dd archive",
-                "⏎ open · o fold · s p m A · dd archive",
-                "⏎ open · o fold · dd archive",
-            ],
-            cx.theme,
-        );
-    }
-
-    fn on_action(&mut self, action: Action, cx: &ViewCx, effects: &mut Vec<Effect>) -> bool {
-        let rows = self.rows(cx);
-        if action == Action::TreeOpen
-            && let Some(i) = self.view.resolve(&rows)
-            && let RowKey::Effort(id) = rows[i].key
-        {
-            self.view.clear_fold(&rows[i].key);
-            effects.push(Effect::OpenEffort(id));
-            return true;
-        }
-        self.view.on_action(&rows, action, cx, effects)
-    }
-
-    fn search_rows(&self, cx: &ViewCx) -> Vec<String> {
-        TreeView::search_rows(&self.rows(cx))
-    }
-
-    fn current_row(&self, cx: &ViewCx) -> usize {
-        self.view.resolve(&self.rows(cx)).unwrap_or(0)
-    }
-
-    fn goto_row(&mut self, row: usize, cx: &ViewCx, effects: &mut Vec<Effect>) {
-        let rows = self.rows(cx);
-        self.view.goto_row(&rows, row, cx, effects);
-    }
 }
 
 pub(super) fn update(id: TaskId, change: TaskChange) -> Effect {

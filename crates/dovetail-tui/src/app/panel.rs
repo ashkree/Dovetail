@@ -1,16 +1,17 @@
-//! The side panel (decided 2026-11-11): side chats in the side column, in place of the task
-//! tree, while the coordinator's conversation stays full height on the left (Layout B,
-//! ADR 0006 and ADR 0008). The inbox stays on top, so what needs you is still in view.
+//! The side chats panel (decided 2026-11-11): side chats in the side column, below the side
+//! panel (task #69), while the coordinator's conversation stays full height on the left
+//! (Layout B, ADR 0006 and ADR 0008). The side panel stays on top, so what needs you is still in
+//! view.
 
 use dovetail_api::agents::agent::AgentId;
 
 use super::{App, ChatSite};
 use crate::buffers::ConversationBuffer;
 use crate::keymap::mode::Mode;
-use crate::layout::region::{BufferKind, RegionId, Regions};
+use crate::layout::region::{BufferKind, RegionId};
 
-/// The side region the panel takes when it opens: the task tree's (ADR 0008 puts the inbox on
-/// top, and it stays).
+/// The side region the side chats take when they open: below the side panel, which stays on
+/// top (ADR 0008).
 pub const PANEL_REGION: RegionId = RegionId::SideBottom;
 
 impl App {
@@ -30,16 +31,15 @@ impl App {
     }
 
     /// `<leader>?`: opens the panel on its side chat and focuses it, or closes it and gives its
-    /// region back to the buffer the default layout has there (the tree).
+    /// room back to the side panel.
     pub(super) fn toggle_side_panel(&mut self) {
         match self.panel_region() {
-            Some(region) => {
+            Some(_) => {
                 if self.chat_site == ChatSite::Panel {
                     self.buffers.panel.conversation_mut().park_chat();
                     self.chat_site = ChatSite::Main;
                 }
-                let back = Regions::default().buffer(region);
-                self.regions.show(region, back);
+                self.regions.close_side_bottom();
             }
             None => {
                 if self.focus_mode {

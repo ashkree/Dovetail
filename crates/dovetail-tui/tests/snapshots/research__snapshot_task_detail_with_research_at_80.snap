@@ -1,44 +1,45 @@
 ---
 source: crates/dovetail-tui/tests/research.rs
+assertion_line: 426
 expression: "render(&mut app, 80, 50)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌ task · #1 ───────────────────────────┐┌ inbox ───────────────────────────────┐
-│ business surface                     ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│ P1 · Now · in progress · PR #1231    ││   ? slice-4  Which route pref… 10:12 │
-│                                      ││   ✓ slice-4  Handler wired; t… 10:09 │
-│ Notes                                ││                                      │
-│                                      ││                                      │
-│ (no notes)                           ││                                      │
-│                                      ││                                      │
-│ Agents                               ││                                      │
-│                                      ││                                      │
+┌ task · #1 ───────────────────────────┐┌ overview ────────────────────────────┐
+│ business surface                     ││ Needs you 3                          │
+│ P1 · Now · in progress · PR #1231    ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│                                      ││   cargo test -p api get_decision     │
+│ Notes                                ││   permission · Bash · slice-7        │
+│                                      ││ ? Which route prefix should the      │
+│ (no notes)                           ││   handler use?                       │
+│                                      ││   question · slice-4                 │
+│ Agents                               ││ ✓ Handler wired; tests next.         │
+│                                      ││   finished turn · slice-4            │
 │ ◐ ◆ slice-4  working  ⎇ dovetail/sli ││                                      │
-│ ✓ ◇ rebase  done                     ││                                      │
-│ ◐ ◇ explore callers  working         ││                                      │
+│ ✓ ◇ rebase  done                     ││ Running now 2                        │
+│ ◐ ◇ explore callers  working         ││ ▾ business-surface                   │
+│                                      ││   ⠋ #1 business surface           0s │
+│ Research                             ││     slice-4 · Dovetailing…           │
+│                                      ││   ⚠ #2 get_decision 500              │
+│ 2 rounds · 3 findings · 2 sources    ││     slice-7 · waits on you           │
 │                                      ││                                      │
-│ Research                             ││                                      │
+│ ◆ Report  written Nov 1 09:45        ││ Idle 1                               │
+│                                      ││ · unsorted · 1 open task             │
+│ Round 1 · closed · 2 findings · Oct  ││                                      │
+│     per seat or flat?                ││                                      │
+│   F1   01 seat-plans  · 1 source     ││                                      │
+│   F2   02 flat-plans  · 1 source     ││                                      │
 │                                      ││                                      │
-│ 2 rounds · 3 findings · 2 sources    ││ y allow · d deny · r reply · x dism… │
-│                                      │└──────────────────────────────────────┘
-│ ◆ Report  written Nov 1 09:45        │┌ tasks 4 · agents 3 ──────────────────┐
-│                                      ││ ◐ ◆ coordinator              working │
-│ Round 1 · closed · 2 findings · Oct  ││ ▾ ● business-surface       2 running │
-│     per seat or flat?                ││ ▾ ⚠ #2 get_decision 500 P0           │
-│   F1   01 seat-plans  · 1 source     ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│   F2   02 flat-plans  · 1 source     ││         ⎇ dovetail/slice-7           │
-│                                      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│ Round 2 · open · 0 findings · Nov 1  ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│     what does churn look like?       ││         ⎇ dovetail/slice-4           │
-│                                      ││         ✓ write route tests          │
-│ Quick findings                       ││         ◐ wire handler to registry   │
-│   F3   01 churn-note  · 1 source     ││         ○ update OpenAPI spec ⊘ blo… │
-│                                      ││       ✓ ◇ rebase                done │
-│ Sources (2)                          ││       ◐ ◇ explore c… 12 tools · Grep │
-│   S1   web    https://example.com/p… ││   ○ #3 idea: eval key flow P2        │
-│   S2   search seat pricing churn     ││ ▸ unsorted                   2 tasks │
+│ Round 2 · open · 0 findings · Nov 1  ││                                      │
+│     what does churn look like?       ││                                      │
+│                                      ││                                      │
+│ Quick findings                       ││                                      │
+│   F3   01 churn-note  · 1 source     ││                                      │
+│                                      ││                                      │
+│ Sources (2)                          ││                                      │
+│   S1   web    https://example.com/p… ││                                      │
+│   S2   search seat pricing churn     ││                                      │
 │                                      ││                                      │
 │ Decisions                            ││                                      │
 │                                      ││                                      │
@@ -49,6 +50,6 @@ expression: "render(&mut app, 80, 50)"
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
-│ ⇥ row · ⏎ read · e edit · esc back   ││ ⏎ open · o fold · dd archive         │
+│ ⇥ row · ⏎ read · e edit · esc back   ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                    ctx 62%

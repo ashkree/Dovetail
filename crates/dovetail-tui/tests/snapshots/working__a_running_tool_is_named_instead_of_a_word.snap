@@ -1,34 +1,35 @@
 ---
 source: crates/dovetail-tui/tests/working.rs
+assertion_line: 80
 expression: screen
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ─────────────────────────────────────────────┐┌ inbox ───────────────────────────────┐
-│                                                          ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│   What I checked                                         ││   ? slice-4  Which route pref… 10:12 │
-│                                                          ││   ✓ slice-4  Handler wired; t… 10:09 │
-│   • the handler in crates/api/src/routes.rs              ││                                      │
+┌ coordinator ─────────────────────────────────────────────┐┌ overview ────────────────────────────┐
+│                                                          ││ Needs you 3                          │
+│  ▎What I checked                                         ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│                                                          ││   cargo test -p api get_decision     │
+│  ▎• the handler in crates/api/src/routes.rs              ││   permission · Bash · slice-7        │
+│                                                          ││ ? Which route prefix should the      │
+│  ▎• the eval path, which fails before it logs            ││   handler use?                       │
+│                                                          ││   question · slice-4                 │
+│  ▎• the CI config                                        ││ ✓ Handler wired; tests next.         │
+│                                                          ││   finished turn · slice-4            │
+│  ▎rust  [copy]                                           ││                                      │
+│  ▎  let key = std::env::var("FS_EVAL_VIRTUAL_KEY")?;     ││ Running now 2                        │
+│                                                          ││ ▾ business-surface                   │
+│  ▎Slice   │ State                                        ││   ✓ #1 business surface              │
+│  ▎────────┼────────                                      ││     slice-4 · turn finished          │
+│  ▎slice-4 │ editing                                      ││   ⚠ #2 get_decision 500              │
+│  ▎slice-7 │ blocked                                      ││     slice-7 · waits on you           │
 │                                                          ││                                      │
-│   • the eval path, which fails before it logs            ││                                      │
+│  ▎│ Merge order: #1231 first, then the 500 fix.▌         ││ Idle 1                               │
+│                                                          ││ · unsorted · 1 open task             │
+│   ⠋ Reading plan.md… 1m 05s                              ││                                      │
 │                                                          ││                                      │
-│   • the CI config                                        ││ y allow · d deny · r reply · x dism… │
-│                                                          │└──────────────────────────────────────┘
-│   rust  [copy]                                           │┌ tasks 4 · agents 3 ──────────────────┐
-│     let key = std::env::var("FS_EVAL_VIRTUAL_KEY")?;     ││ ◐ ◆ coordinator              working │
-│                                                          ││ ▾ ● business-surface       2 running │
-│   Slice   │ State                                        ││ ▾ ⚠ #2 get_decision 500 P0           │
-│   ────────┼────────                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│   slice-4 │ editing                                      ││         ⎇ dovetail/slice-7           │
-│   slice-7 │ blocked                                      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                                          ││   ▾ ○ ◆ slice-4  edits      idle 71% │
-│   │ Merge order: #1231 first, then the 500 fix.▌         ││         ⎇ dovetail/slice-4           │
-│                                                          ││         ✓ write route tests          │
-│   ⠋ Reading plan.md… 1m 05s                              ││         ◐ wire handler to registry   │
-│                                                          ││         ○ update OpenAPI spec ⊘ blo… │
-└──────────────────────────────────────────────────────────┘│       ✓ ◇ rebase                done │
-┌ chat › coordinator ──────────────────────────────────────┐│       ○ ◇ explore callers       idle │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry …   ││ ⏎ open · o fold · dd archive         │
+└──────────────────────────────────────────────────────────┘│                                      │
+┌ chat › coordinator ──────────────────────────────────────┐│                                      │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry …   ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                        ctx 62%

@@ -415,34 +415,52 @@ pub fn press(app: &mut App, keys: &str) -> Vec<Command> {
     app.take_commands()
 }
 
-/// Moves the tree cursor onto the row whose text contains `needle`.
+/// Opens the efforts tree (where tasks are edited) and moves its cursor onto the row whose
+/// text contains `needle`.
 pub fn select(app: &mut App, needle: &str) {
+    if app.main_buffer() != dovetail_tui::layout::region::BufferKind::Efforts {
+        app.run(dovetail_tui::keymap::Action::ShowEfforts);
+    }
+    move_to(app, needle, "efforts tree");
+}
+
+/// Focuses the side panel and moves its cursor onto the row whose text contains `needle`.
+pub fn select_panel(app: &mut App, needle: &str) {
+    if app.focus() != dovetail_tui::layout::region::RegionId::SideTop {
+        app.run(dovetail_tui::keymap::Action::FocusLeft);
+        app.run(dovetail_tui::keymap::Action::FocusRight);
+    }
+    move_to(app, needle, "side panel");
+}
+
+fn move_to(app: &mut App, needle: &str, what: &str) {
     app.on_key(key('g'), 0);
     app.on_key(key('g'), 1);
-    for _ in 0..40 {
+    for _ in 0..60 {
         if row_text(app).contains(needle) {
             return;
         }
         app.on_key(key('j'), 2);
     }
-    panic!("no tree row containing {needle:?}");
+    panic!("no {what} row containing {needle:?}");
 }
 
-/// The text of the tree row that has the highlight (found by drawing and reading the row the
-/// selection background sits on).
+/// The text of the highlighted row in the focused region (found by drawing and reading the
+/// cells the selection background sits on).
 pub fn row_text(app: &mut App) -> String {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).expect("terminal");
     terminal.draw(|f| app.draw(f)).expect("draw");
     let buffer = terminal.backend().buffer();
-    // The tree sits in the side column; read from its left edge.
-    let side = dovetail_tui::layout::region::layout(buffer.area, false, true).side_top;
-    for y in 0..buffer.area.height {
-        if buffer[(side.x + 3, y)].bg != ratatui::style::Color::Reset {
-            return (side.x..side.x + 45.min(side.width))
-                .map(|x| buffer[(x, y)].symbol())
-                .collect();
+    let selection = dovetail_tui::theme::Theme::default().selection;
+    // The last row is the status bar.
+    for y in 0..buffer.area.height.saturating_sub(1) {
+        let cells: Vec<u16> = (0..buffer.area.width)
+            .filter(|&x| buffer[(x, y)].bg == selection)
+            .collect();
+        if let (Some(&first), Some(&last)) = (cells.first(), cells.last()) {
+            return (first..=last).map(|x| buffer[(x, y)].symbol()).collect();
         }
     }
     String::new()

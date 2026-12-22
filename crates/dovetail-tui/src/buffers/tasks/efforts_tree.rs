@@ -125,6 +125,18 @@ impl EffortsTreeBuffer {
         if let Some(p) = task.p_level {
             left.push(Span::styled(format!(" {}", p_label(p)), theme.dim()));
         }
+        if task.coordinator_created {
+            left.push(Span::styled(" ✦", theme.accent()));
+        }
+        if let Some(parent) = task.follow_up_of {
+            left.push(Span::styled(format!(" ↳#{}", parent.0), theme.dim()));
+        }
+        if !task.related.is_empty() {
+            left.push(Span::styled(
+                format!(" ↔ {}", task.related.len()),
+                theme.dim(),
+            ));
+        }
         let drift = task.criterion.is_none()
             && group.id != UNSORTED_EFFORT
             && group.effort.is_some_and(|e| !e.criteria.is_empty());

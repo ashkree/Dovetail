@@ -16,7 +16,7 @@ use ratatui::widgets::Paragraph;
 use super::super::{
     Buffer, Effect, ViewCx, body_height, footer, pane, tangents_title, title, unfiled_title,
 };
-use super::list::{
+use super::items::{
     answer_action, input_summary, item_label, kind_color, last_message, source_name,
 };
 use crate::fmt;

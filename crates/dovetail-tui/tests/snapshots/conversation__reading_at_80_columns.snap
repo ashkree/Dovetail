@@ -1,44 +1,45 @@
 ---
 source: crates/dovetail-tui/tests/conversation.rs
+assertion_line: 42
 expression: "render(&mut reading_app(), 80, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ─────────────────────────┐┌ inbox ───────────────────────────────┐
-│                                      ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│  ▎It needs a key. slice-7 can only   ││   ? slice-4  Which route pref… 10:12 │
-│  ▎reach the eval path with           ││   ✓ slice-4  Handler wired; t… 10:09 │
-│  ▎FS_EVAL_VIRTUAL_KEY set, and the   ││                                      │
-│  ▎file src/decision.rs reads it      ││                                      │
-│  ▎once at start-up.                  ││                                      │
-│                                      ││                                      │
-│  ▎What I checked                     ││                                      │
-│                                      ││                                      │
+┌ coordinator ─────────────────────────┐┌ overview ────────────────────────────┐
+│                                      ││ Needs you 3                          │
+│  ▎It needs a key. slice-7 can only   ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│  ▎reach the eval path with           ││   cargo test -p api get_decision     │
+│  ▎FS_EVAL_VIRTUAL_KEY set, and the   ││   permission · Bash · slice-7        │
+│  ▎file src/decision.rs reads it      ││ ? Which route prefix should the      │
+│  ▎once at start-up.                  ││   handler use?                       │
+│                                      ││   question · slice-4                 │
+│  ▎What I checked                     ││ ✓ Handler wired; tests next.         │
+│                                      ││   finished turn · slice-4            │
 │  ▎• the handler in                   ││                                      │
-│  ▎  crates/api/src/routes.rs         ││                                      │
-│                                      ││ y allow · d deny · r reply · x dism… │
-│  ▎• the eval path, which fails       │└──────────────────────────────────────┘
-│  ▎  before it logs                   │┌ tasks 4 · agents 3 ──────────────────┐
-│                                      ││ ○ ◆ coordinator                 idle │
-│  ▎• the CI config                    ││ ▾ ● business-surface       2 running │
-│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
-│  ▎rust  [copy]                       ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│  ▎  let key = std::env::var("FS_EV   ││         ⎇ dovetail/slice-7           │
-│  ▎  ↳ AL_VIRTUAL_KEY")?;             ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│  ▎Slice   │ State                    ││         ⎇ dovetail/slice-4           │
-│  ▎────────┼────────                  ││         ✓ write route tests          │
-│  ▎slice-4 │ editing                  ││         ◐ wire handler to registry   │
-│  ▎slice-7 │ blocked                  ││         ○ update OpenAPI spec ⊘ blo… │
-│                                      ││       ✓ ◇ rebase                done │
-│  ▎│ Merge order: #1231 first, then   ││       ◐ ◇ explore c… 12 tools · Grep │
-│  ▎│ the 500 fix.                     ││   ○ #3 idea: eval key flow P2        │
-│                                      ││ ▸ unsorted                   2 tasks │
+│  ▎  crates/api/src/routes.rs         ││ Running now 2                        │
+│                                      ││ ▾ business-surface                   │
+│  ▎• the eval path, which fails       ││   ⠋ #1 business surface           0s │
+│  ▎  before it logs                   ││     slice-4 · Dovetailing…           │
+│                                      ││   ⚠ #2 get_decision 500              │
+│  ▎• the CI config                    ││     slice-7 · waits on you           │
+│                                      ││                                      │
+│  ▎rust  [copy]                       ││ Idle 1                               │
+│  ▎  let key = std::env::var("FS_EV   ││ · unsorted · 1 open task             │
+│  ▎  ↳ AL_VIRTUAL_KEY")?;             ││                                      │
+│                                      ││                                      │
+│  ▎Slice   │ State                    ││                                      │
+│  ▎────────┼────────                  ││                                      │
+│  ▎slice-4 │ editing                  ││                                      │
+│  ▎slice-7 │ blocked                  ││                                      │
+│                                      ││                                      │
+│  ▎│ Merge order: #1231 first, then   ││                                      │
+│  ▎│ the 500 fix.                     ││                                      │
+│                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
 └──────────────────────────────────────┘│                                      │
 ┌ chat › coordinator ──────────────────┐│                                      │
-│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · o fold · dd archive         │
+│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business                                                      ctx 62%

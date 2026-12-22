@@ -162,7 +162,9 @@ fn slices_over_the_cap_queue_until_one_is_archived() {
     let queued = |s: &dovetail_api::Snapshot| -> Vec<String> {
         s.slice_queue.iter().map(|q| q.name.clone()).collect()
     };
-    h.wait_for("the queue in the snapshot", |s| queued(s) == ["second", "third"]);
+    h.wait_for("the queue in the snapshot", |s| {
+        queued(s) == ["second", "third"]
+    });
     h.send(Command::Agent(AgentCommand::CloseSlice {
         agent: AgentId("slice-first".into()),
     }));

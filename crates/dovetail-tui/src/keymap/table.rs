@@ -185,8 +185,7 @@ const fn bind(mode: Mode, scope: Scope, keys: &'static str, action: Action) -> B
 
 const N: Mode = Mode::Normal;
 const G: Scope = Scope::Global;
-const TREE: Scope = Scope::Buffer(BufferKind::Tree);
-const INBOX: Scope = Scope::Buffer(BufferKind::Inbox);
+const OVERVIEW: Scope = Scope::Buffer(BufferKind::Overview);
 const ACTIVITY: Scope = Scope::Buffer(BufferKind::Activity);
 const MESSAGES: Scope = Scope::Buffer(BufferKind::Messages);
 const DETAIL: Scope = Scope::Buffer(BufferKind::TaskDetail);
@@ -361,21 +360,15 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, ASK, "dd", Action::CloseAsk),
     bind(Mode::Insert, ASK, "<PageDown>", Action::PageDown),
     bind(Mode::Insert, ASK, "<PageUp>", Action::PageUp),
-    // Task tree (Decision 24, ADR 0035).
-    bind(N, TREE, "<CR>", Action::TreeOpen),
-    bind(N, TREE, "o", Action::TreeToggleFold),
-    bind(N, TREE, "a", Action::QuickCapture),
-    bind(N, TREE, "A", Action::EffortNew),
-    bind(N, TREE, "m", Action::EffortMoveTask),
-    bind(N, TREE, "L", Action::StartEffortLead),
-    bind(N, TREE, "X", Action::EffortClose),
-    bind(N, TREE, "O", Action::EffortReopen),
-    bind(N, TREE, "e", Action::TaskEditTitle),
-    bind(N, TREE, "s", Action::TaskCycleStatus),
-    bind(N, TREE, "p", Action::TaskCyclePLevel),
-    bind(N, TREE, "dd", Action::TaskArchive),
-    // On a slice row `e` opens its worktree (the tree resolves the row kind); `y` copies its path.
-    bind(N, TREE, "y", Action::CopySliceWorktreePath),
+    // The side panel (task #69): Enter opens the row, Tab jumps to the next section; the inbox
+    // answer keys are in `INBOX_ANSWERS`.
+    bind(N, OVERVIEW, "<CR>", Action::PanelOpen),
+    bind(N, OVERVIEW, "<Tab>", Action::PanelNextSection),
+    bind(N, OVERVIEW, "<S-Tab>", Action::PanelPrevSection),
+    bind(N, OVERVIEW, "o", Action::PanelOpenEffort),
+    bind(N, OVERVIEW, "s", Action::PanelStart),
+    // On a running slice, `e` opens its worktree in the editor.
+    bind(N, OVERVIEW, "e", Action::OpenSliceWorktree),
     // Efforts tree (ADR 0032 §3, ADR 0035): the task tree's keys, plus `h`/`l` to fold and unfold.
     // Where there is nothing to fold or no parent to go to, `h`/`l` keep their region focus (B2).
     bind(N, EFFORTS, "<Esc>", Action::BackToConversation),
@@ -444,8 +437,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, CONFIRM, "<Left>", Action::ConfirmPrev),
 ];
 
-/// The inbox answer keys (Decision 17), bound in both the inbox list and an inbox item in full
-/// (Normal mode). Enter opens the item from the list, and its agent from the item.
+/// The inbox answer keys (Decision 17), bound in both the overview (on its Needs you
+/// items) and an inbox item in full (Normal mode). Enter opens the item from the overview, and
+/// its agent from the item.
 pub const INBOX_ANSWERS: &[(&str, Action)] = &[
     ("y", Action::InboxAllow),
     ("A", Action::InboxAllowAlways),
@@ -470,9 +464,11 @@ pub const HOME_ACTIONS: &[(&str, Action)] = &[
 /// The whole built-in table: [`BINDINGS`], [`INBOX_ANSWERS`] in each inbox scope and
 /// [`HOME_ACTIONS`] on the home screen.
 pub fn default_bindings() -> Vec<Binding> {
-    let answers = [INBOX, INBOX_DETAIL].into_iter().flat_map(|scope| {
+    // In the side panel Enter opens whatever row the cursor is on (`PanelOpen`).
+    let answers = [OVERVIEW, INBOX_DETAIL].into_iter().flat_map(|scope| {
         INBOX_ANSWERS
             .iter()
+            .filter(move |&&(keys, _)| !(scope == OVERVIEW && keys == "<CR>"))
             .map(move |&(keys, action)| bind(N, scope, keys, action))
     });
     let home = HOME_ACTIONS
@@ -759,7 +755,7 @@ impl Resolver {
 mod tests {
     use super::*;
 
-    const TREE_SCOPES: [Scope; 2] = [TREE, G];
+    const TREE_SCOPES: [Scope; 2] = [EFFORTS, G];
 
     fn keys(text: &str) -> Vec<Key> {
         Key::parse_sequence(text).expect("valid sequence")
@@ -836,18 +832,27 @@ mod tests {
     }
 
     #[test]
-    fn dd_is_bound_in_the_tree_only() {
+    fn dd_is_bound_in_the_tree_and_d_denies_in_the_side_panel() {
         let map = Keymap::default_map();
         let mut r = Resolver::default();
         assert_eq!(
             feed_all(&mut r, &map, &TREE_SCOPES, "dd", 0),
             Resolved::Action(Action::TaskArchive)
         );
-        // In the inbox `d` is deny, complete on the first key.
-        let inbox = [INBOX, G];
+        // In the side panel `d` is deny, complete on the first key.
+        let inbox = [OVERVIEW, G];
         assert_eq!(
             feed_all(&mut r, &map, &inbox, "d", 0),
             Resolved::Action(Action::InboxDeny)
+        );
+        // Enter opens whatever row the cursor is on, Tab jumps to the next section.
+        assert_eq!(
+            feed_all(&mut r, &map, &inbox, "<CR>", 0),
+            Resolved::Action(Action::PanelOpen)
+        );
+        assert_eq!(
+            feed_all(&mut r, &map, &inbox, "<Tab>", 0),
+            Resolved::Action(Action::PanelNextSection)
         );
     }
 
@@ -951,7 +956,7 @@ mod tests {
     fn buffer_local_bindings_win_over_global_ones() {
         let map = Keymap::new(&[
             bind(N, G, "x", Action::MoveDown),
-            bind(N, TREE, "x", Action::TaskArchive),
+            bind(N, EFFORTS, "x", Action::TaskArchive),
         ])
         .expect("valid table");
         let mut r = Resolver::default();

@@ -1,0 +1,52 @@
+---
+source: crates/dovetail-tui/tests/overview.rs
+assertion_line: 154
+expression: "lines.join(\"\\n\")"
+---
+┌ overview ─────────────────────────────────────────┐
+│ Needs you 4                                       │
+│ ? Merge the auth refactor?                        │
+│   question · slice-7                              │
+│ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo test -p    │
+│   api get_decision                                │
+│   permission · Bash · slice-7                     │
+│ ? Which route prefix should the handler use?      │
+│   question · slice-4                              │
+│ ✓ Handler wired; tests next.                      │
+│   finished turn · slice-4                         │
+│                                                   │
+│ Running now 2                                     │
+│ ◇ coordinator: 2 helpers running                  │
+│ ▾ business-surface                                │
+│   ⠋ #1 business surface                  0s  opus │
+│     slice-4 · Dovetailing…                        │
+│   ⚠ #2 get_decision 500                           │
+│     slice-7 · waits on you                        │
+│                                                   │
+│ Queued 2                                          │
+│ ○ #7 parser rewrite                 slot · parser │
+│ ○ #6 wire the CLI                             now │
+│                                                   │
+│ Idle 2                                            │
+│ · eval-keys                                   1/2 │
+│ · unsorted · 1 open task                          │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│                                                   │
+│ ⏎ open · ⇥ section · o effort · y d r answer      │
+└───────────────────────────────────────────────────┘
+                                             ctx 62%

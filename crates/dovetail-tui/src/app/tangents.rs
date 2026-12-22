@@ -99,8 +99,9 @@ impl App {
         self.open_overlay(Overlay::Picker(Picker::new(title, items), purpose));
     }
 
-    /// `a` on a tangent: attach it to the task in focus (the open task detail, else the tree's
-    /// selection), after a y/n; with no task in focus, pick one.
+    /// `a` on a tangent: attach it to the task in focus (the open task detail, else the efforts
+    /// tree's selection when it is open, else the side panel's), after a y/n; with no task in
+    /// focus, pick one.
     pub(super) fn attach_tangent(&mut self, tangent: TaskId) {
         if self
             .snap
@@ -111,10 +112,10 @@ impl App {
             self.note = Some("Tangents is open, so the tangent is here already".into());
             return;
         }
-        let target = if self.regions.buffer(RegionId::Main) == BufferKind::TaskDetail {
-            self.buffers.task_detail.task()
-        } else {
-            self.buffers.tree.selected_task(&cx!(self))
+        let target = match self.regions.buffer(RegionId::Main) {
+            BufferKind::TaskDetail => self.buffers.task_detail.task(),
+            BufferKind::Efforts => self.buffers.efforts.selected_task(&cx!(self)),
+            _ => self.buffers.overview.selected_task(&self.snap),
         };
         let target = target.and_then(|id| self.snap.tasks.iter().find(|t| t.id == id));
         match target {

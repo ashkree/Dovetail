@@ -184,7 +184,7 @@ pub struct App {
     task_detail_return: BufferKind,
     /// Where `Esc` from `EffortDetail` returns (`Conversation` or `Efforts`).
     effort_detail_return: BufferKind,
-    /// The effort currently in focus (expanded by default in `SideBottom`).
+    /// The effort currently in focus (the efforts tree's heading and `:effort` commands act on it).
     focused_effort: Option<EffortId>,
     note: Option<String>,
     outbox: Vec<Command>,
@@ -310,7 +310,7 @@ impl App {
     /// line under a conversation or row in the tree drawn last frame. Only then does the UI animate.
     pub fn animating(&self) -> bool {
         self.activity.busy(self.now_ms).is_some()
-            || self.buffers.tree.shows_working()
+            || self.buffers.overview.shows_working()
             || self.buffers.efforts.shows_working()
             || self.buffers.conversation.shows_working()
             || self.buffers.panel.conversation().shows_working()

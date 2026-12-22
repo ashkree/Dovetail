@@ -1,5 +1,5 @@
-//! Keys in, commands out: the mode machine and the tree and inbox keys, driven through `App`
-//! the way the event loop drives it.
+//! Keys in, commands out: the mode machine, the efforts tree's keys and the side panel's
+//! Needs you keys, driven through `App` the way the event loop drives it.
 
 mod support;
 
@@ -83,16 +83,17 @@ fn an_unknown_command_shows_a_note_and_leaves_command_mode() {
 #[test]
 fn focus_moves_with_h_l_and_ctrl_j_k() {
     let mut app = app_with(world());
-    // Inbox on top, tree below (ADR 0008); focus starts on the tree.
-    assert_eq!(app.focus(), RegionId::SideBottom);
-    app.on_key(ctrl('k'), 0);
-    assert_eq!(app.focus(), RegionId::SideTop);
-    app.on_key(key('h'), 1);
+    // Focus starts on the conversation; the side panel has the whole side column (task #69).
     assert_eq!(app.focus(), RegionId::Main);
-    app.on_key(key('l'), 2);
+    app.on_key(key('l'), 0);
     assert_eq!(app.focus(), RegionId::SideTop);
-    app.on_key(ctrl('j'), 3);
-    assert_eq!(app.focus(), RegionId::SideBottom);
+    // Nothing below the panel: Ctrl-j stays.
+    app.on_key(ctrl('j'), 1);
+    assert_eq!(app.focus(), RegionId::SideTop);
+    app.on_key(key('h'), 2);
+    assert_eq!(app.focus(), RegionId::Main);
+    app.on_key(key('l'), 3);
+    assert_eq!(app.focus(), RegionId::SideTop);
 }
 
 #[test]
@@ -105,14 +106,15 @@ fn leader_n_jumps_to_the_inbox() {
 #[test]
 fn j_and_k_never_leave_a_list() {
     let mut app = app_with(world());
+    app.on_key(key('l'), 0);
     for _ in 0..80 {
         app.on_key(key('j'), 0);
     }
-    assert_eq!(app.focus(), RegionId::SideBottom);
+    assert_eq!(app.focus(), RegionId::SideTop);
     for _ in 0..80 {
         app.on_key(key('k'), 0);
     }
-    assert_eq!(app.focus(), RegionId::SideBottom);
+    assert_eq!(app.focus(), RegionId::SideTop);
 }
 
 #[test]
@@ -129,7 +131,7 @@ fn a_half_typed_leader_opens_the_popup_then_waits_and_esc_drops_it() {
     assert!(app.which_key().is_empty());
     // `n` alone is not bound, so nothing moves.
     app.on_key(key('n'), 6_000);
-    assert_eq!(app.focus(), RegionId::SideBottom);
+    assert_eq!(app.focus(), RegionId::Main);
 }
 
 #[test]
@@ -212,6 +214,8 @@ fn o_folds_an_effort_and_hides_its_tasks() {
 #[test]
 fn a_adds_a_task_by_title() {
     let mut app = app_with(world());
+    // `a` in the efforts tree.
+    press(&mut app, " e");
     press(&mut app, "a");
     assert_eq!(app.mode(), Mode::Insert);
     type_keys(&mut app, "write the docs");
@@ -257,6 +261,7 @@ fn landing_on_a_coordinator_created_task_marks_it_seen() {
     snap.tasks[2].coordinator_created = true;
     let mut app = app_with(snap);
     let mut commands = Vec::new();
+    press(&mut app, " e");
     app.on_key(key('g'), 0);
     app.on_key(key('g'), 1);
     app.take_commands();
@@ -367,8 +372,7 @@ fn r_replies_to_a_question_and_x_dismisses_a_finished_turn() {
 #[test]
 fn r_on_a_finished_turn_sends_the_agent_a_normal_prompt() {
     let mut app = app_with(world());
-    in_inbox(&mut app);
-    app.on_key(key('G'), 0);
+    select_panel(&mut app, "Handler wired");
     app.on_key(key('r'), 1);
     type_keys(&mut app, "go on");
     app.on_key(enter(), 50);
@@ -398,33 +402,13 @@ fn x_does_not_dismiss_a_permission_request() {
 #[test]
 fn opening_an_agent_from_the_inbox_clears_its_finished_turn() {
     let mut app = app_with(world());
-    in_inbox(&mut app);
-    app.on_key(key('G'), 0);
+    select_panel(&mut app, "Handler wired");
     app.on_key(enter(), 1);
     assert_eq!(app.open_agent(), Some(&agent_id("slice-4")));
     assert_eq!(
         app.take_commands(),
         vec![Command::Inbox(InboxCommand::Dismiss { item: InboxId(3) })]
     );
-}
-
-#[test]
-fn the_inbox_orders_permissions_then_questions_newest_first_then_the_rest() {
-    let mut snap = world();
-    snap.inbox.push(InboxItem {
-        title: None,
-        id: InboxId(4),
-        agent: agent_id("slice-7"),
-        at_ms: NOW_MS - 20 * 60_000,
-        kind: InboxKind::Question {
-            text: "Which key?".into(),
-        },
-    });
-    let ids: Vec<u64> = dovetail_tui::buffers::inbox_order(&snap)
-        .iter()
-        .map(|i| i.id.0)
-        .collect();
-    assert_eq!(ids, vec![1, 2, 4, 3]);
 }
 
 #[test]

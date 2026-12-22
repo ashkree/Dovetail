@@ -1,12 +1,16 @@
 ---
 source: crates/dovetail-tui/tests/layout_b.rs
+assertion_line: 156
 expression: all
 ---
-┌ inbox ────────────────────────────────────┐
-│ ▸ ⚠ slice-7  Write · /w/a.txt       10:15 │
-│   ⚠ slice-4  Remove worktree · dov… 10:15 │
-│   ⚠ coordinator  start slice demo-… 10:15 │
-│                                           │
+┌ overview ─────────────────────────────────┐
+│ Needs you 3                               │
+│ ⚠ Write · /w/a.txt                        │
+│   permission · Write · slice-7            │
+│ ⚠ Remove worktree · dovetail/demo-1 · 1   │
+│   unpushed commit · no uncommitted chang… │
+│   remove worktree · slice-4               │
+│ ⚠ start slice demo-1 on #1 business       │
 ----
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────
@@ -41,14 +45,14 @@ expression: all
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────
 ┌ inbox item ─────────────────────────────────────────────────────────────┐
-│ ⚠ coordinator  Start slice  10:15                                       │
+│ ⚠ slice-4  Remove worktree  10:15                                       │
 │                                                                         │
-│ start slice demo-1 on #1 business surface                               │
+│ dovetail/demo-1 · 1 unpushed commit · no uncommitted changes            │
 │                                                                         │
-│ reply ok                                                                │
 │                                                                         │
-│ “It needs a key. slice-7 can only reach the eval path with              │
-│ FS_EVAL_VIRTUAL_KEY set.”                                               │
+│                                                                         │
+│                                                                         │
+│                                                                         │
 │                                                                         │
 │                                                                         │
 │                                                                         │

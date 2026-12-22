@@ -558,7 +558,7 @@ impl App {
             SwitchKey::Project(id) => self.pick_project(id),
             SwitchKey::Inbox(id) => {
                 self.focus_inbox();
-                self.buffers.inbox.select_item(&self.snap, id);
+                self.buffers.overview.select_item(&self.snap, id);
             }
             SwitchKey::Command(name) => {
                 if let Some(agent) = self.chat_target() {

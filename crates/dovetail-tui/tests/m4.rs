@@ -212,7 +212,10 @@ fn leader_s_m_cycles_the_mode_of_the_agent_under_the_cursor() {
 fn the_mode_cycle_runs_auto_accept_edits_manual_and_around() {
     for (agent, expect) in [("coordinator", "acceptEdits"), ("slice-7", "auto")] {
         let mut app = app_with(world());
-        select(&mut app, agent);
+        // The coordinator's conversation is in focus at start; slices are picked in the tree.
+        if agent != "coordinator" {
+            select(&mut app, agent);
+        }
         leader(&mut app, "sm");
         let note = app.note().expect("a note").to_string();
         assert!(note.ends_with(expect), "{agent}: {note}");
@@ -240,6 +243,7 @@ fn on_a_subagent_the_mode_applies_to_its_session_with_a_note() {
 #[test]
 fn the_badge_follows_the_mode_the_core_reports() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     let screen = render(&mut app, 120, 40);
     assert!(screen.contains(" edits "));
     assert!(screen.contains(" manual "));
@@ -264,6 +268,7 @@ fn the_badge_follows_the_mode_the_core_reports() {
 #[test]
 fn context_fill_shows_in_the_status_bar_and_the_tree_with_amber_and_red() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     let screen = render(&mut app, 120, 40);
     let bar = screen.lines().last().expect("status bar");
     assert!(bar.contains("ctx 62%"), "{bar}");
@@ -280,6 +285,7 @@ fn context_fill_shows_in_the_status_bar_and_the_tree_with_amber_and_red() {
 #[test]
 fn subagents_show_no_context_fill() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     let screen = render(&mut app, 120, 40);
     let line = screen.lines().find(|l| l.contains("rebase")).expect("row");
     assert!(!line.contains('%'), "{line}");
@@ -313,7 +319,7 @@ fn leader_t_opens_capture_and_enter_saves_with_its_tokens() {
     assert_eq!(app.mode(), Mode::Normal);
     assert_eq!(
         app.focus(),
-        RegionId::SideBottom,
+        RegionId::Main,
         "saving returns to where you were"
     );
 }
@@ -431,6 +437,7 @@ fn tab_saves_and_opens_the_detail_once_the_core_announces_the_task() {
 #[test]
 fn the_tree_a_key_opens_the_same_capture() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     press(&mut app, "a");
     assert_eq!(app.mode(), Mode::Insert);
     type_keys(&mut app, "write the docs");
@@ -507,7 +514,7 @@ fn esc_closes_the_switcher_and_changes_nothing() {
     leader(&mut app, "ss");
     app.on_key(esc(), 50);
     assert_eq!(app.mode(), Mode::Normal);
-    assert_eq!(app.focus(), RegionId::SideBottom);
+    assert_eq!(app.focus(), RegionId::Main);
     assert!(!render(&mut app, 120, 40).contains("Preview"));
 }
 
@@ -590,7 +597,7 @@ fn enter_on_a_task_opens_its_detail_and_esc_goes_back() {
     assert!(screen.contains("Notes"));
     assert!(screen.contains("slice-4"), "its agents are listed");
     app.on_key(esc(), 9);
-    assert!(render(&mut app, 120, 40).contains("coordinator ·"));
+    assert!(render(&mut app, 120, 40).contains("efforts ·"));
     assert!(!render(&mut app, 120, 40).contains("task · #1"));
 }
 
@@ -701,6 +708,7 @@ fn the_feeds_search_too() {
 #[test]
 fn slash_n_and_shift_n_step_through_the_tree() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     type_keys(&mut app, "/slice");
     app.on_key(enter(), 50);
     let note = app.note().expect("a note").to_string();
@@ -717,6 +725,7 @@ fn slash_n_and_shift_n_step_through_the_tree() {
 #[test]
 fn search_wraps_and_reports_no_match() {
     let mut app = app_with(world());
+    leader(&mut app, "e");
     type_keys(&mut app, "/slice-7");
     app.on_key(enter(), 50);
     assert!(row_text(&mut app).contains("slice-7"));
@@ -1052,6 +1061,7 @@ fn with_decisions() -> Snapshot {
 #[test]
 fn a_related_task_shows_a_count_chip_in_the_tree_and_its_title_in_the_detail() {
     let mut app = app_with(with_decisions());
+    leader(&mut app, "e");
     let screen = render(&mut app, 120, 40);
     let row = screen
         .lines()

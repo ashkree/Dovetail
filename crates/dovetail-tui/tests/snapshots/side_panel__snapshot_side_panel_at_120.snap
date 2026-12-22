@@ -1,21 +1,22 @@
 ---
 source: crates/dovetail-tui/tests/side_panel.rs
+assertion_line: 79
 expression: "render(&mut app, 120, 34)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
-│                                                                         ││   ? slice-4  Which route prefix sh… 10:12 │
-│   ── You · 10:08 ────────────────────────────────────────────────────   ││   ✓ slice-4  Handler wired; tests … 10:09 │
-│                                                                         ││                                           │
-│   Make sure slice-4 doesn't touch the 500 path.                         ││                                           │
-│                                                                         ││                                           │
-│                                                                         ││                                           │
-│   ── coordinator · 10:08 ────────────────────────────────────────────   ││                                           │
-│                                                                         ││                                           │
-│   Told slice-4 to stay out of src/decision.rs until slice-7 hands it    ││ y allow · d deny · r reply · x dismiss    │
+┌ coordinator ────────────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────┐
+│                                                                         ││ Needs you 3                               │
+│                                                                         ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo    │
+│   ── You · 10:08 ────────────────────────────────────────────────────   ││   test -p api get_decision                │
+│                                                                         ││   permission · Bash · slice-7             │
+│   Make sure slice-4 doesn't touch the 500 path.                         ││ ? Which route prefix should the handler   │
+│                                                                         ││   use?                                    │
+│                                                                         ││   question · slice-4                      │
+│   ── coordinator · 10:08 ────────────────────────────────────────────   ││ ✓ Handler wired; tests next.              │
+│                                                                         ││   finished turn · slice-4                 │
+│   Told slice-4 to stay out of src/decision.rs until slice-7 hands it    ││ ⏎ open · ⇥ section · o effort             │
 │   back.                                                                 │└───────────────────────────────────────────┘
 │                                                                         │┌ side-1 · 1/2 ⇥ ───────────────────────────┐
 │                                                                         ││                                           │

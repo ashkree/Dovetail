@@ -10,14 +10,14 @@ use support::*;
 fn normal_to_insert_and_back_by_submit_and_by_esc() {
     let mut app = app_with(world());
     assert_eq!(app.mode(), Mode::Normal);
-    app.on_key(key('a'), 0);
+    type_keys(&mut app, " t");
     assert_eq!(app.mode(), Mode::Insert);
     type_keys(&mut app, "x");
     app.on_key(enter(), 50);
     assert_eq!(app.mode(), Mode::Normal);
     assert_eq!(app.take_commands().len(), 1, "submit sends the new task");
 
-    app.on_key(key('a'), 100);
+    type_keys(&mut app, " t");
     assert_eq!(app.mode(), Mode::Insert);
     app.on_key(esc(), 101);
     assert_eq!(app.mode(), Mode::Normal);
@@ -78,7 +78,7 @@ fn a_command_prompt_is_not_left_by_normal_mode_keys() {
 #[test]
 fn an_insert_prompt_is_not_left_by_a_colon() {
     let mut app = app_with(world());
-    app.on_key(key('a'), 0);
+    type_keys(&mut app, " t");
     type_keys(&mut app, ":q");
     assert_eq!(app.mode(), Mode::Insert, "':' is text while typing a title");
     app.on_key(esc(), 50);

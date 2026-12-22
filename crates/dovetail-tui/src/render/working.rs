@@ -51,7 +51,7 @@ fn spinner_line(
 }
 
 /// The spinner, the label and, when given, the elapsed time: the one picture of "working" that
-/// the chat's line and the task tree's rows share.
+/// the chat's line and the trees' rows share.
 pub fn spinner_spans(
     theme: &Theme,
     label: &str,

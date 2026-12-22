@@ -6,6 +6,7 @@ pub mod home;
 pub mod inbox;
 mod list;
 pub mod mcp;
+pub mod overview;
 pub mod reading;
 pub mod tasks;
 
@@ -32,10 +33,10 @@ pub use chat::feed::{ActivityBuffer, MessagesBuffer};
 pub use chat::side_panel::{SidePanelBuffer, side_chats};
 pub use home::HomeBuffer;
 pub use inbox::inbox_detail::InboxDetailBuffer;
-pub use inbox::list::{InboxBuffer, ordered as inbox_order};
-pub(crate) use inbox::list::{input_summary, tangents_title, unfiled_title};
+pub(crate) use inbox::items::{input_summary, tangents_title, unfiled_title};
 pub(crate) use list::ListCursor;
 pub use mcp::McpBuffer;
+pub use overview::OverviewBuffer;
 pub use reading::ask::{AskBuffer, ask_agent};
 pub use reading::library::{self, LibraryBuffer};
 pub use reading::reader::{self, ReadTarget, ReaderBuffer};
@@ -43,7 +44,7 @@ pub use reading::tangents::TangentsBuffer;
 pub use tasks::effort_detail::EffortDetailBuffer;
 pub use tasks::efforts_tree::EffortsTreeBuffer;
 pub use tasks::task_detail::{self, TaskDetailBuffer};
-pub use tasks::tree::{TreeBuffer, p_label};
+pub use tasks::tree::p_label;
 
 use crate::keymap::Action;
 use crate::layout::region::BufferKind;
@@ -61,7 +62,7 @@ pub struct ViewCx<'a> {
     pub tz: &'a TimeZone,
     /// When each working indicator began.
     pub activity: &'a crate::chrome::activity::Activity,
-    /// The effort currently in focus (used by the sidebar tree for default fold state).
+    /// The effort currently in focus.
     pub focused_effort: Option<EffortId>,
 }
 
@@ -116,7 +117,7 @@ pub enum Effect {
     OpenTask(TaskId),
     /// Show an effort's detail.
     OpenEffort(EffortId),
-    /// Focus an effort (expands it in the sidebar tree and tracks it on the app).
+    /// Focus an effort (tracks it on the app).
     FocusEffort(EffortId),
     /// Show an inbox item in full.
     OpenInboxItem(InboxId),
@@ -224,10 +225,8 @@ pub trait Buffer {
 
 /// All buffer instances, one per kind.
 pub struct Buffers {
-    /// The task tree.
-    pub tree: TreeBuffer,
-    /// Needs you.
-    pub inbox: InboxBuffer,
+    /// The side panel: Needs you, Running now, Queued and Idle (task #69).
+    pub overview: OverviewBuffer,
     /// A conversation.
     pub conversation: ConversationBuffer,
     /// A task's detail.
@@ -262,8 +261,7 @@ impl Buffers {
     /// Fresh buffers.
     pub fn new() -> Self {
         Self {
-            tree: TreeBuffer::default(),
-            inbox: InboxBuffer::default(),
+            overview: OverviewBuffer::default(),
             conversation: ConversationBuffer::default(),
             task_detail: TaskDetailBuffer::default(),
             inbox_detail: InboxDetailBuffer::default(),
@@ -284,8 +282,7 @@ impl Buffers {
     /// The buffer of a kind.
     pub fn get_mut(&mut self, kind: BufferKind) -> &mut dyn Buffer {
         match kind {
-            BufferKind::Tree => &mut self.tree,
-            BufferKind::Inbox => &mut self.inbox,
+            BufferKind::Overview => &mut self.overview,
             BufferKind::Conversation => &mut self.conversation,
             BufferKind::TaskDetail => &mut self.task_detail,
             BufferKind::InboxDetail => &mut self.inbox_detail,

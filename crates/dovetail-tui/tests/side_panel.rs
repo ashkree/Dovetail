@@ -86,7 +86,7 @@ fn snapshot_side_panel_at_200() {
 }
 
 #[test]
-fn leader_question_mark_toggles_the_panel_in_place_of_the_tree() {
+fn leader_question_mark_opens_side_chats_under_the_overview_and_closes_them() {
     let mut app = app_with(with_side_chats());
     assert!(!app.side_panel_open());
     press(&mut app, " ?");
@@ -94,22 +94,15 @@ fn leader_question_mark_toggles_the_panel_in_place_of_the_tree() {
     assert_eq!(app.focus(), RegionId::SideBottom);
     assert_eq!(app.panel_agent(), Some(&agent_id("side-1")));
     let screen = render(&mut app, 120, 34);
-    // The conversation stays on the left, the inbox on top, the panel below it.
+    // The conversation stays on the left, the overview on top, the side chats below it.
     assert!(screen.contains("┌ coordinator "), "{screen}");
-    assert!(screen.contains("┌ inbox "), "{screen}");
+    assert!(screen.contains("┌ overview "), "{screen}");
     assert!(screen.contains("┌ side-1 "), "{screen}");
-    assert!(
-        !screen.contains("business-surface"),
-        "the tree gives way: {screen}"
-    );
     press(&mut app, " ?");
     assert!(!app.side_panel_open());
     let screen = render(&mut app, 120, 34);
-    assert!(
-        screen.contains("business-surface"),
-        "the tree is back: {screen}"
-    );
     assert!(!screen.contains("┌ side-1 "), "{screen}");
+    assert_eq!(app.focus(), RegionId::SideTop);
 }
 
 #[test]

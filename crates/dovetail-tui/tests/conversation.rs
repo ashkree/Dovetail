@@ -106,9 +106,11 @@ fn bold_italic_and_code_get_their_own_colours_on_screen() {
     terminal.draw(|f| app.draw(f)).expect("draw");
     let theme = dovetail_tui::Theme::default();
     let buffer = terminal.backend().buffer();
+    // The conversation only: the side panel may quote the same words.
+    let main = dovetail_tui::layout::region::layout(buffer.area, false, true, false).main;
     let find = |needle: &str| {
         for y in 0..buffer.area.height {
-            let row: String = (0..buffer.area.width)
+            let row: String = (main.x..main.x + main.width)
                 .map(|x| buffer[(x, y)].symbol())
                 .collect();
             if let Some(at) = row.find(needle) {

@@ -27,7 +27,7 @@ impl App {
             self.input.is_some() || self.confirm.is_some() || self.waiting_notice().is_some();
         // Each conversation says again, as it draws, whether a spinner is on screen.
         self.buffers.conversation.clear_working();
-        self.buffers.tree.clear_working();
+        self.buffers.overview.clear_working();
         self.buffers.efforts.clear_working();
         self.buffers.panel.conversation_mut().clear_working();
         self.buffers.ask.conversation_mut().clear_working();
@@ -42,7 +42,7 @@ impl App {
         } else {
             // Focus mode gives the conversation the whole width and hides the tab row.
             let full = self.focus_mode;
-            let mut areas = layout(screen, prompting, !full);
+            let mut areas = layout(screen, prompting, !full, self.regions.side_split());
             if full {
                 areas = areas.focused();
             }

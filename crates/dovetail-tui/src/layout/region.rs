@@ -10,10 +10,8 @@ use ratatui::layout::{Constraint, Layout as RatLayout, Rect};
 /// Kinds of buffer. Each has its own state and its own buffer-local keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BufferKind {
-    /// The task tree.
-    Tree,
-    /// Needs you.
-    Inbox,
+    /// The side panel: Needs you, Running now, Queued and Idle (task #69).
+    Overview,
     /// One agent's conversation.
     Conversation,
     /// One task's detail.
@@ -47,9 +45,9 @@ pub enum BufferKind {
 /// A slot in the layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RegionId {
-    /// Side column, top.
+    /// Side column, top: the whole column unless something is shown below it.
     SideTop,
-    /// Side column, bottom.
+    /// Side column, bottom: only while a buffer is shown there (the side chats).
     SideBottom,
     /// The main region, left, full height.
     Main,
@@ -62,7 +60,7 @@ pub enum RegionId {
 }
 
 impl RegionId {
-    /// Whether the region is in the side column (inbox over tree, on the right).
+    /// Whether the region is in the side column (on the right).
     pub fn is_side(self) -> bool {
         matches!(self, RegionId::SideTop | RegionId::SideBottom)
     }
@@ -79,7 +77,7 @@ impl RegionId {
 /// Which arrangement of regions is on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Preset {
-    /// Layout B: conversation left, inbox over tree right (Decision 15).
+    /// Layout B: conversation left, the side panel right (Decision 15, task #69).
     #[default]
     LayoutB,
     /// Reading mode: library, reading column, Ask (ADR 0018).
@@ -90,7 +88,8 @@ pub enum Preset {
 #[derive(Debug, Clone)]
 pub struct Regions {
     side_top: BufferKind,
-    side_bottom: BufferKind,
+    /// `None` while the top region has the whole side column.
+    side_bottom: Option<BufferKind>,
     main: BufferKind,
     focus: RegionId,
     /// The side region focus last left from, for `l` to return to.
@@ -101,15 +100,17 @@ pub struct Regions {
 }
 
 impl Default for Regions {
-    /// Layout B (Decision 15, placement per ADR 0006 and ADR 0008): conversation on the left,
-    /// inbox over tree on the right. Focus starts on the tree.
+    /// Layout B (Decision 15; task #69 replaced ADR 0008's inbox over tree with one panel):
+    /// conversation on the left, the side panel on the right. Focus starts on the conversation:
+    /// the panel lists no coordinator row, so `i` and Ctrl-C reach the coordinator, and `l`
+    /// goes to the panel.
     fn default() -> Self {
         Self {
-            side_top: BufferKind::Inbox,
-            side_bottom: BufferKind::Tree,
+            side_top: BufferKind::Overview,
+            side_bottom: None,
             main: BufferKind::Conversation,
-            focus: RegionId::SideBottom,
-            last_side: RegionId::SideBottom,
+            focus: RegionId::Main,
+            last_side: RegionId::SideTop,
             preset: Preset::LayoutB,
             reading_focus: RegionId::Library,
         }
@@ -117,11 +118,12 @@ impl Default for Regions {
 }
 
 impl Regions {
-    /// The buffer a region shows. Reading mode's columns always show their own buffers.
+    /// The buffer a region shows. Reading mode's columns always show their own buffers; the
+    /// bottom side region, while it shows nothing, is the top one's.
     pub fn buffer(&self, region: RegionId) -> BufferKind {
         match region {
             RegionId::SideTop => self.side_top,
-            RegionId::SideBottom => self.side_bottom,
+            RegionId::SideBottom => self.side_bottom.unwrap_or(self.side_top),
             RegionId::Main => self.main,
             RegionId::Library => BufferKind::Library,
             RegionId::Reader => BufferKind::Reader,
@@ -146,16 +148,27 @@ impl Regions {
             .find(|&region| self.buffer(region) == kind)
     }
 
-    /// Where the default layout puts a buffer, if it puts it in a side region.
-    pub fn default_side_of(kind: BufferKind) -> Option<RegionId> {
-        Regions::default().side_showing(kind)
+    /// Whether the side column is split in two: something shows below the top region.
+    pub fn side_split(&self) -> bool {
+        self.side_bottom.is_some()
+    }
+
+    /// Gives the bottom side region back to the top one; focus there moves up.
+    pub fn close_side_bottom(&mut self) {
+        self.side_bottom = None;
+        if self.focus == RegionId::SideBottom {
+            self.focus = RegionId::SideTop;
+        }
+        if self.last_side == RegionId::SideBottom {
+            self.last_side = RegionId::SideTop;
+        }
     }
 
     /// Makes a region show another buffer. Reading mode's columns are fixed.
     pub fn show(&mut self, region: RegionId, kind: BufferKind) {
         match region {
             RegionId::SideTop => self.side_top = kind,
-            RegionId::SideBottom => self.side_bottom = kind,
+            RegionId::SideBottom => self.side_bottom = Some(kind),
             RegionId::Main => self.main = kind,
             RegionId::Library | RegionId::Reader | RegionId::Ask => {}
         }
@@ -216,9 +229,9 @@ impl Regions {
         }
     }
 
-    /// `Ctrl-j`: down within the side column.
+    /// `Ctrl-j`: down within the side column, when it is split.
     pub fn focus_down(&mut self) {
-        if self.preset == Preset::LayoutB && self.focus == RegionId::SideTop {
+        if self.preset == Preset::LayoutB && self.focus == RegionId::SideTop && self.side_split() {
             self.set_focus(RegionId::SideBottom);
         }
     }
@@ -297,9 +310,9 @@ const TABS_HEIGHT: u16 = 3;
 pub struct Areas {
     /// The boxed screens bar (task #20): [`TABS_HEIGHT`] rows, none while hidden.
     pub tabs: Rect,
-    /// Side column, top (the inbox by default).
+    /// Side column, top (the side panel), the whole column unless it is split.
     pub side_top: Rect,
-    /// Side column, bottom (the task tree by default).
+    /// Side column, bottom (the side chats, while open); no width while the column is whole.
     pub side_bottom: Rect,
     /// Conversation.
     pub main: Rect,
@@ -331,9 +344,10 @@ impl Areas {
 }
 
 /// Splits the screen. The side column (right) is about 38 % wide but never narrower than 40
-/// columns (when the screen allows) so tree rows stay readable; the top region (inbox) takes
-/// 40 % of it and the bottom region (tree) the rest (ADR 0008). The conversation takes the rest, on the left.
-pub fn layout(screen: Rect, with_prompt: bool, with_tabs: bool) -> Areas {
+/// columns (when the screen allows) so its rows stay readable. `split`: the top region takes
+/// 40 % of it and the bottom region the rest (ADR 0008); otherwise the top region has it all.
+/// The conversation takes the rest, on the left.
+pub fn layout(screen: Rect, with_prompt: bool, with_tabs: bool, split: bool) -> Areas {
     let rows = RatLayout::vertical([
         Constraint::Length(if with_tabs { TABS_HEIGHT } else { 0 }),
         Constraint::Min(3),
@@ -344,12 +358,22 @@ pub fn layout(screen: Rect, with_prompt: bool, with_tabs: bool) -> Areas {
     let side_width = (screen.width * 38 / 100).max(40).min(screen.width / 2);
     let columns =
         RatLayout::horizontal([Constraint::Min(10), Constraint::Length(side_width)]).split(rows[1]);
-    let left = RatLayout::vertical([Constraint::Percentage(40), Constraint::Percentage(60)])
-        .split(columns[1]);
+    let (side_top, side_bottom) = if split {
+        let left = RatLayout::vertical([Constraint::Percentage(40), Constraint::Percentage(60)])
+            .split(columns[1]);
+        (left[0], left[1])
+    } else {
+        let none = Rect {
+            width: 0,
+            height: 0,
+            ..columns[1]
+        };
+        (columns[1], none)
+    };
     Areas {
         tabs: rows[0],
-        side_top: left[0],
-        side_bottom: left[1],
+        side_top,
+        side_bottom,
         main: columns[0],
         status: rows[2],
         prompt: with_prompt.then_some(rows[3]),
@@ -385,19 +409,43 @@ mod tests {
     #[test]
     fn l_returns_to_the_side_region_you_came_from() {
         let mut regions = Regions::default();
-        regions.focus_up();
-        assert_eq!(regions.focus(), RegionId::SideTop);
+        regions.show(RegionId::SideBottom, BufferKind::SidePanel);
+        regions.focus_right();
+        regions.focus_down();
+        assert_eq!(regions.focus(), RegionId::SideBottom);
         regions.focus_left();
         assert_eq!(regions.focus(), RegionId::Main);
         regions.focus_right();
+        assert_eq!(regions.focus(), RegionId::SideBottom);
+    }
+
+    #[test]
+    fn the_side_panel_has_the_whole_column_until_something_shows_below_it() {
+        let mut regions = Regions::default();
+        assert_eq!(regions.focused_buffer(), BufferKind::Conversation);
+        regions.focus_right();
+        assert_eq!(regions.focused_buffer(), BufferKind::Overview);
+        assert!(!regions.side_split());
+        // Nothing below: Ctrl-j stays.
+        regions.focus_down();
         assert_eq!(regions.focus(), RegionId::SideTop);
+        regions.show(RegionId::SideBottom, BufferKind::SidePanel);
+        regions.focus_down();
+        assert_eq!(regions.focused_buffer(), BufferKind::SidePanel);
+        regions.close_side_bottom();
+        assert_eq!(regions.focus(), RegionId::SideTop);
+        assert!(!regions.side_split());
+        let whole = layout(Rect::new(0, 0, 100, 30), false, false, false);
+        assert_eq!((whole.side_top.height, whole.side_bottom.width), (29, 0));
     }
 
     #[test]
     fn l_and_h_do_nothing_where_there_is_nowhere_to_go() {
         let mut regions = Regions::default();
         regions.focus_right();
-        assert_eq!(regions.focus(), RegionId::SideBottom);
+        assert_eq!(regions.focus(), RegionId::SideTop);
+        regions.focus_right();
+        assert_eq!(regions.focus(), RegionId::SideTop);
         regions.focus_left();
         regions.focus_left();
         assert_eq!(regions.focus(), RegionId::Main);
@@ -408,7 +456,6 @@ mod tests {
     #[test]
     fn reading_mode_keeps_layout_b_focus_and_moves_between_its_columns() {
         let mut regions = Regions::default();
-        regions.focus_up();
         regions.set_preset(Preset::Reading);
         assert_eq!(regions.focus(), RegionId::Library);
         regions.focus_right();
@@ -421,8 +468,8 @@ mod tests {
         regions.focus_left();
         assert_eq!(regions.focus(), RegionId::Reader);
         regions.set_preset(Preset::LayoutB);
-        assert_eq!(regions.focus(), RegionId::SideTop);
-        assert_eq!(regions.buffer(RegionId::SideBottom), BufferKind::Tree);
+        assert_eq!(regions.focus(), RegionId::Main);
+        assert_eq!(regions.buffer(RegionId::SideTop), BufferKind::Overview);
     }
 
     #[test]
@@ -439,24 +486,24 @@ mod tests {
     #[test]
     fn a_region_can_show_any_buffer() {
         let mut regions = Regions::default();
-        regions.show(RegionId::Main, BufferKind::Inbox);
-        assert_eq!(regions.buffer(RegionId::Main), BufferKind::Inbox);
+        regions.show(RegionId::Main, BufferKind::Overview);
+        assert_eq!(regions.buffer(RegionId::Main), BufferKind::Overview);
     }
 
     #[test]
     fn layout_fills_the_screen_and_reserves_the_tabs_box_and_prompt_rows() {
         let screen = Rect::new(0, 0, 100, 30);
-        let a = layout(screen, false, true);
+        let a = layout(screen, false, true, true);
         assert_eq!((a.tabs.y, a.tabs.height), (0, 3));
         assert_eq!(a.main.y, 3);
         assert_eq!(a.side_top.height + a.side_bottom.height, 26);
         assert_eq!(a.main.height, 26);
         assert_eq!(a.prompt, None);
-        let b = layout(screen, true, true);
+        let b = layout(screen, true, true, true);
         assert_eq!(b.main.height, 25);
         assert_eq!(b.prompt.map(|p| p.y), Some(29));
         // Hidden tabs give the rows back.
-        let c = layout(screen, false, false);
+        let c = layout(screen, false, false, true);
         assert_eq!((c.tabs.height, c.main.y, c.main.height), (0, 0, 29));
     }
 
@@ -488,6 +535,6 @@ mod tests {
         assert_eq!(regions.focus(), RegionId::Main);
         regions.show(RegionId::Main, BufferKind::Conversation);
         regions.focus_right();
-        assert_eq!(regions.focus(), RegionId::SideBottom);
+        assert_eq!(regions.focus(), RegionId::SideTop);
     }
 }

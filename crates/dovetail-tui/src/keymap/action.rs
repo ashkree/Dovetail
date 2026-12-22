@@ -100,8 +100,8 @@ pub enum Action {
     PickAgent,
     /// Open a side chat: ask for its question, or take it from `:ask <question>` (ADR 0011).
     NewSideChat,
-    /// Show or hide the side panel (`<leader>?`): side chats in the side column, in place of
-    /// the task tree, beside the conversation.
+    /// Show or hide the side panel (`<leader>?`): side chats in the side column, below the
+    /// overview, beside the conversation.
     ToggleSidePanel,
     /// Show the next side chat in the panel (`Tab`).
     NextSideChat,
@@ -230,6 +230,18 @@ pub enum Action {
     ResearchNext,
     /// Task detail `Shift-Tab`: select the previous research row.
     ResearchPrev,
+    // --- the side panel (task #69) ---
+    /// `Enter`: open the row: an inbox item in full, a running agent's chat, a queued task; on
+    /// an effort heading, fold or unfold it.
+    PanelOpen,
+    /// `Tab`: the first row of the next section.
+    PanelNextSection,
+    /// `Shift-Tab`: the first row of the previous section.
+    PanelPrevSection,
+    /// `o`: open the row's effort.
+    PanelOpenEffort,
+    /// `s`: start a slice on a queued task.
+    PanelStart,
     // --- tree ---
     /// Open the selected agent's conversation, or the selected task's detail.
     TreeOpen,
@@ -348,7 +360,7 @@ pub enum Group {
     Views,
     /// Starting, switching and steering agents.
     Agents,
-    /// The task tree, the board and the task detail.
+    /// The efforts tree, the task detail and the side panel's overview.
     Tasks,
     /// Projects.
     Projects,
@@ -409,7 +421,7 @@ registry! {
     FocusRight: Move, "focus the side column (right)";
     FocusDown: Move, "focus the region below";
     FocusUp: Move, "focus the region above";
-    FocusInbox: Move, "focus the inbox";
+    FocusInbox: Move, "focus the side panel's Needs you";
     EnterCommand: App, "open the command palette";
     Quit: App, "quit (asks first while a turn runs)";
     ForceQuit: App, "quit without asking";
@@ -497,6 +509,11 @@ registry! {
     ResearchOpen: Tasks, "read the research row";
     ResearchNext: Tasks, "next research row";
     ResearchPrev: Tasks, "previous research row";
+    PanelOpen: Views, "open the row (an effort heading: fold or unfold)";
+    PanelNextSection: Move, "next section";
+    PanelPrevSection: Move, "previous section";
+    PanelOpenEffort: Views, "open the row's effort";
+    PanelStart: Agents, "start a slice on the queued task";
     TreeOpen: Tasks, "open the agent or task";
     TreeToggleFold: Tasks, "fold or unfold";
     TaskEditTitle: Tasks, "edit the task's title (on a slice: open its worktree in the editor)";

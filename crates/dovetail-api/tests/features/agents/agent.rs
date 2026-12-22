@@ -2,8 +2,8 @@
 
 use crate::common::{Case, agent, entry, id, roundtrip, run, subagent, todo};
 use dovetail_api::agent::{
-    Agent, AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock,
-    SlashCommand, TodoItem, TodoListId, TodoStatus,
+    Agent, AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, PermissionMode, QueuedSlice,
+    SessionLock, SlashCommand, TodoItem, TodoListId, TodoStatus,
 };
 use dovetail_api::app::AppEvent;
 use dovetail_api::conversation::EntryKind;
@@ -95,6 +95,13 @@ pub fn cases() -> Vec<Case> {
                     }),
                 ),
                 (4, Event::Agent(AgentEvent::Removed(a))),
+                (
+                    5,
+                    Event::Agent(AgentEvent::QueueChanged(vec![QueuedSlice {
+                        name: "parser".into(),
+                        task: Some(TaskId(12)),
+                    }])),
+                ),
             ],
         ),
         Case::new(

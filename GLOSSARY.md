@@ -85,7 +85,7 @@ A session the user opens for a question or some research: it cannot change files
 _Avoid_: scratch session, helper
 
 **Side panel**:
-The pane in the side column, in place of the task tree, that shows side chats and tangents (later also the grilling helper) beside the coordinator's conversation; `<leader>?` toggles it.
+The pane in the side column, below the overview, that shows side chats and tangents (later also the grilling helper) beside the coordinator's conversation; `<leader>?` toggles it.
 _Avoid_: drawer, sidebar
 
 **Ask**:
@@ -177,6 +177,10 @@ _Avoid_: prompt, chat
 **Needs you**:
 The inbox tier holding everything waiting on the user, including each agent's latest finished turn. A task shows as needs you while one of its agents has an item here.
 _Avoid_: alerts, notifications
+
+**Overview**:
+The side column's list of what needs the user, what runs, what waits for a slot and which efforts are idle, in four sections: Needs you, Running now, Queued, Idle (task #69). The full board is the efforts tree.
+_Avoid_: sidebar, dashboard
 
 **Activity**:
 The inbox tier holding what asks nothing of the user, such as PR pushes, CI status and messages between agents. It is a separate feed.

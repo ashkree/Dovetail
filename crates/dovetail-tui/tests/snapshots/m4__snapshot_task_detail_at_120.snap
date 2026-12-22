@@ -1,36 +1,37 @@
 ---
 source: crates/dovetail-tui/tests/m4.rs
+assertion_line: 931
 expression: "render(&mut app, 120, 32)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ task · #1 ──────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│ business surface                                                        ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
-│ P1 · Now · in progress · PR #1231                                       ││   ? slice-4  Which route prefix sh… 10:12 │
-│ waits for #2 get_decision 500                                           ││   ✓ slice-4  Handler wired; tests … 10:09 │
+┌ task · #1 ──────────────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────┐
+│ business surface                                                        ││ Needs you 3                               │
+│ P1 · Now · in progress · PR #1231                                       ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo    │
+│ waits for #2 get_decision 500                                           ││   test -p api get_decision                │
+│                                                                         ││   permission · Bash · slice-7             │
+│ Notes                                                                   ││ ? Which route prefix should the handler   │
+│                                                                         ││   use?                                    │
+│ Eval lives in apps/backend.                                             ││   question · slice-4                      │
+│ Never log the key.                                                      ││ ✓ Handler wired; tests next.              │
+│                                                                         ││   finished turn · slice-4                 │
+│ Agents                                                                  ││                                           │
+│                                                                         ││ Running now 2                             │
+│ ◐ ◆ slice-4  working  ⎇ dovetail/slice-4                                ││ ▾ business-surface                        │
+│ ✓ ◇ rebase  done                                                        ││   ⠋ #1 business surface                0s │
+│ ◐ ◇ explore callers  working                                            ││     slice-4 · Dovetailing…                │
+│                                                                         ││   ⚠ #2 get_decision 500                   │
+│ Decisions                                                               ││     slice-7 · waits on you                │
 │                                                                         ││                                           │
-│ Notes                                                                   ││                                           │
+│ (none yet · a to add one)                                               ││ Idle 1                                    │
+│                                                                         ││ · unsorted · 1 open task                  │
 │                                                                         ││                                           │
-│ Eval lives in apps/backend.                                             ││                                           │
-│ Never log the key.                                                      ││                                           │
-│                                                                         ││ y allow · d deny · r reply · x dismiss    │
-│ Agents                                                                  │└───────────────────────────────────────────┘
-│                                                                         │┌ tasks 4 · agents 3 ───────────────────────┐
-│ ◐ ◆ slice-4  working  ⎇ dovetail/slice-4                                ││ ◐ ◆ coordinator                   working │
-│ ✓ ◇ rebase  done                                                        ││ ▾ ● business-surface            2 running │
-│ ◐ ◇ explore callers  working                                            ││ ▾ ⚠ #2 get_decision 500 P0                │
-│                                                                         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│ Decisions                                                               ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│ (none yet · a to add one)                                               ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│                                                                         ││         ⎇ dovetail/slice-4                │
-│                                                                         ││         ✓ write route tests               │
-│                                                                         ││         ◐ wire handler to registry        │
-│                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
-│                                                                         ││       ✓ ◇ rebase                     done │
-│                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│                                                                         ││   ○ #3 idea: eval key flow P2             │
-│ s b p cycle · R relate · a decision · esc back                          ││ ⏎ open · o fold · s p m A · dd archive    │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│ s b p cycle · R relate · a decision · esc back                          ││ ⏎ open · ⇥ section · o effort             │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                            ctx 62%

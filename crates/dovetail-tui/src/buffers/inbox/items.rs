@@ -1,5 +1,5 @@
-//! Needs you: permission requests, questions, finished turns and errors, one line each. Enter
-//! opens an item's full text in the inbox detail.
+//! What an inbox item says and how it is answered, shared by the side panel's Needs you
+//! section and the inbox detail.
 
 use dovetail_api::{
     Command, Snapshot,
@@ -13,65 +13,11 @@ use dovetail_api::{
     agents::conversation::EntryKind,
 };
 use dovetail_api::{activity::inbox::InboxCommand, research::ProposalKind};
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::text::Span;
-use ratatui::widgets::Paragraph;
 
-use super::super::{
-    Buffer, Effect, InputTarget, ListCursor, ViewCx, body_height, footer, pane, spread, title,
-};
+use super::super::{Effect, InputTarget};
 use crate::fmt;
 use crate::keymap::action::Action;
-use crate::layout::region::BufferKind;
 use crate::overlay::switcher::TANGENT_MARKER;
-
-/// Inbox items in display order: permission requests first, then questions, errors and finished
-/// turns; newest first within each.
-pub fn ordered(snap: &Snapshot) -> Vec<&InboxItem> {
-    let mut items: Vec<&InboxItem> = snap.inbox.iter().collect();
-    items.sort_by_key(|i| (rank(&i.kind), std::cmp::Reverse((i.at_ms, i.id))));
-    items
-}
-
-fn rank(kind: &InboxKind) -> u8 {
-    match kind {
-        InboxKind::Permission { .. }
-        | InboxKind::Proposal { .. }
-        | InboxKind::UnfiledFinding { .. }
-        | InboxKind::NewTangents { .. } => 0,
-        InboxKind::Question { .. } => 1,
-        InboxKind::Error { .. } => 2,
-        InboxKind::FinishedTurn { .. } => 3,
-    }
-}
-
-/// The inbox buffer.
-#[derive(Default)]
-pub struct InboxBuffer {
-    cursor: ListCursor<InboxId>,
-}
-
-impl InboxBuffer {
-    /// Index of the selected item, or of the item nearest where it was.
-    fn resolve(&self, items: &[&InboxItem]) -> Option<usize> {
-        self.cursor.resolve(items, |item, k| item.id == *k)
-    }
-
-    /// The selected item.
-    pub fn selected<'a>(&self, snap: &'a Snapshot) -> Option<&'a InboxItem> {
-        let items = ordered(snap);
-        self.resolve(&items).map(|i| items[i])
-    }
-
-    /// Moves the cursor to an item, if it is still there.
-    pub fn select_item(&mut self, snap: &Snapshot, id: InboxId) {
-        let items = ordered(snap);
-        if let Some(i) = items.iter().position(|item| item.id == id) {
-            self.cursor.select_key(id, i);
-        }
-    }
-}
 
 pub(crate) fn last_message(snap: &Snapshot, agent: &AgentId) -> Option<String> {
     snap.conversations
@@ -426,126 +372,15 @@ pub(crate) fn answer_action(action: Action, item: &InboxItem, effects: &mut Vec<
     true
 }
 
-impl Buffer for InboxBuffer {
-    fn kind(&self) -> BufferKind {
-        BufferKind::Inbox
-    }
-
-    fn render(&mut self, cx: &ViewCx, frame: &mut Frame, area: Rect, focused: bool) {
-        let theme = cx.theme;
-        let items = ordered(cx.snap);
-        let inner = pane(frame, area, title("inbox", focused, theme), focused, theme);
-        let width = usize::from(inner.width);
-        let selected = self.cursor.sync(&items, |item, k| item.id == *k, |i| i.id);
-
-        // One line per item; the full text opens with Enter.
-        let body_height = body_height(inner);
-        if let Some(i) = selected {
-            self.cursor.scroll_into_view(i, items.len(), body_height);
-        } else {
-            self.cursor.clamp_offset(items.len(), body_height);
-        }
-        for (n, (i, item)) in items
-            .iter()
-            .enumerate()
-            .skip(self.cursor.offset())
-            .take(body_height)
-            .enumerate()
-        {
-            let color = kind_color(item, theme);
-            let (glyph, _) = item_label(item);
-            let is_selected = selected == Some(i);
-            let left = vec![
-                Span::styled(
-                    if is_selected { "▸ " } else { "  " },
-                    theme.fg(theme.needs_you),
-                ),
-                Span::styled(glyph, theme.fg(color)),
-                Span::raw(" "),
-                Span::styled(source_name(cx.snap, item).to_string(), theme.fg(color)),
-                Span::styled(format!("  {}", row_title(cx.snap, item)), theme.body()),
-            ];
-            let right = vec![Span::styled(fmt::hhmm(item.at_ms, cx.tz), theme.dim())];
-            let rect = Rect {
-                y: inner.y + n as u16,
-                height: 1,
-                ..inner
-            };
-            frame.render_widget(Paragraph::new(spread(left, right, width)), rect);
-            if is_selected && focused {
-                frame.buffer_mut().set_style(rect, theme.selected());
-            }
-        }
-        footer(
-            frame,
-            inner,
-            &[
-                "y allow · A always · d deny · D reason · r reply · x dismiss · ⏎ open",
-                "y allow · A always · d deny · D reason · ⏎ open",
-                "y allow · d deny · r reply · x dismiss",
-            ],
-            theme,
-        );
-    }
-
-    fn on_action(&mut self, action: Action, cx: &ViewCx, effects: &mut Vec<Effect>) -> bool {
-        let items = ordered(cx.snap);
-        if self
-            .cursor
-            .handle_nav(action, &items, |item, k| item.id == *k, |i| i.id)
-        {
-            return true;
-        }
-        let Some(item) = self.resolve(&items).map(|i| items[i]) else {
-            effects.push(Effect::Note("the inbox is empty".into()));
-            return true;
-        };
-        match (action, &item.kind) {
-            // A finished turn's full text is its conversation; opening it clears the item
-            // (ADR 0001).
-            (Action::InboxOpen, InboxKind::FinishedTurn { .. }) => {
-                effects.push(Effect::OpenAgent(item.agent.clone()))
-            }
-            (Action::InboxOpen, InboxKind::UnfiledFinding { .. }) => {
-                effects.push(Effect::PickFileTarget(item.id))
-            }
-            (Action::InboxOpen, InboxKind::NewTangents { .. }) => {
-                effects.push(Effect::OpenTangents)
-            }
-            (Action::InboxOpen, _) => effects.push(Effect::OpenInboxItem(item.id)),
-            _ => return answer_action(action, item, effects),
-        }
-        true
-    }
-
-    fn search_rows(&self, cx: &ViewCx) -> Vec<String> {
-        ordered(cx.snap)
-            .iter()
-            .map(|item| {
-                let name = source_name(cx.snap, item);
-                let (_, label) = item_label(item);
-                let body = match &item.kind {
-                    InboxKind::Permission { tool, input, .. } => {
-                        input_summary(cx.snap, tool, input)
-                    }
-                    InboxKind::Question { text, .. } | InboxKind::Error { text } => text.clone(),
-                    InboxKind::FinishedTurn { preview } => preview.clone(),
-                    InboxKind::Proposal { text, .. } => text.clone(),
-                    kind @ InboxKind::UnfiledFinding { .. } => unfiled_title(kind),
-                    InboxKind::NewTangents { count } => tangents_title(*count),
-                };
-                format!("{name} {label} {body}")
-            })
-            .collect()
-    }
-
-    fn current_row(&self, cx: &ViewCx) -> usize {
-        self.resolve(&ordered(cx.snap)).unwrap_or(0)
-    }
-
-    fn goto_row(&mut self, row: usize, cx: &ViewCx, _effects: &mut Vec<Effect>) {
-        let items = ordered(cx.snap);
-        self.cursor.select_index(&items, row, |i| i.id);
+/// What `Enter` on an item does: a finished turn opens its conversation (which clears it,
+/// ADR 0001), an unfiled finding asks where to file it, new tangents list them, anything else
+/// shows the item in full.
+pub(crate) fn open_effect(item: &InboxItem) -> Effect {
+    match &item.kind {
+        InboxKind::FinishedTurn { .. } => Effect::OpenAgent(item.agent.clone()),
+        InboxKind::UnfiledFinding { .. } => Effect::PickFileTarget(item.id),
+        InboxKind::NewTangents { .. } => Effect::OpenTangents,
+        _ => Effect::OpenInboxItem(item.id),
     }
 }
 

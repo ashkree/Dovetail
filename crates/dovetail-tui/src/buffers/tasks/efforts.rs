@@ -1,5 +1,5 @@
-//! Shared effort-tree grouping and ordering used by both the sidebar tree (`TreeBuffer`) and
-//! the full-width efforts tree (`EffortsTreeBuffer`).
+//! Shared effort grouping and ordering used by the efforts tree (`EffortsTreeBuffer`) and the
+//! side panel (`OverviewBuffer`).
 
 use std::collections::HashSet;
 
@@ -11,10 +11,10 @@ use dovetail_api::{
 };
 
 /// One effort with the tasks that show under it.
-pub(super) struct EffortGroup<'a> {
-    pub(super) id: EffortId,
+pub(crate) struct EffortGroup<'a> {
+    pub(crate) id: EffortId,
     /// `None` for Unsorted when the snapshot does not list it.
-    pub(super) effort: Option<&'a Effort>,
+    pub(crate) effort: Option<&'a Effort>,
     pub(super) tasks: Vec<&'a Task>,
 }
 
@@ -23,13 +23,6 @@ impl EffortGroup<'_> {
     pub(super) fn closed(&self) -> bool {
         self.effort
             .is_some_and(|e| e.status == EffortStatus::Closed)
-    }
-
-    /// Whether the effort holds any non-done, non-archived task.
-    pub(super) fn has_open_tasks(&self) -> bool {
-        self.tasks
-            .iter()
-            .any(|t| !matches!(t.status, TaskStatus::Done | TaskStatus::Archived))
     }
 }
 
@@ -55,7 +48,7 @@ pub(crate) fn default_focused_effort(snap: &Snapshot) -> Option<EffortId> {
 
 /// Non-archived tasks belonging to `id` in display order. Tasks whose effort the snapshot does
 /// not list belong to [`UNSORTED_EFFORT`].
-pub(super) fn effort_tasks(snap: &Snapshot, id: EffortId) -> Vec<&Task> {
+pub(crate) fn effort_tasks(snap: &Snapshot, id: EffortId) -> Vec<&Task> {
     let listed: HashSet<EffortId> = snap.efforts.iter().map(|e| e.id).collect();
     let mut tasks: Vec<&Task> = snap
         .tasks
@@ -84,7 +77,7 @@ pub(super) fn effort_tasks(snap: &Snapshot, id: EffortId) -> Vec<&Task> {
 /// The efforts in display order: open ones, then closed ones, each in id order, then Unsorted
 /// when it holds a task. A task whose effort the snapshot does not list shows under Unsorted, so
 /// none is ever hidden. Archived tasks never show.
-pub(super) fn effort_groups(snap: &Snapshot) -> Vec<EffortGroup<'_>> {
+pub(crate) fn effort_groups(snap: &Snapshot) -> Vec<EffortGroup<'_>> {
     let mut efforts: Vec<&Effort> = snap
         .efforts
         .iter()

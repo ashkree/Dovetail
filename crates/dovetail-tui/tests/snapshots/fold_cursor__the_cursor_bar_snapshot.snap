@@ -1,28 +1,29 @@
 ---
 source: crates/dovetail-tui/tests/fold_cursor.rs
+assertion_line: 157
 expression: "render(&mut app, 80, 24)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ─────────────────────────┐┌ inbox ───────────────────────────────┐
-│                                      ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│                                      ││   ? slice-4  Which route pref… 10:12 │
-│   ── You · 10:14 ─────────────────   ││   ✓ slice-4  Handler wired; t… 10:09 │
-│                                      ││                                      │
-│   what changed?                      ││                                      │
-│                                      ││ y allow · d deny · r reply · x dism… │
-│                                      │└──────────────────────────────────────┘
-│  ▎── coordinator · 10:14 ─────────   │┌ tasks 4 · agents 3 ──────────────────┐
-│                                      ││ ○ ◆ coordinator                 idle │
-│  ▎Two things.                        ││ ▾ ● business-surface       2 running │
-│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
-│                                      ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│                                      ││         ⎇ dovetail/slice-7           │
-│                                      ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-└──────────────────────────────────────┘│         ⎇ dovetail/slice-4           │
-┌ chat › coordinator ──────────────────┐│         ✓ write route tests          │
-│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · o fold · dd archive         │
+┌ coordinator ─────────────────────────┐┌ overview ────────────────────────────┐
+│                                      ││ Needs you 3                          │
+│                                      ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│   ── You · 10:14 ─────────────────   ││   cargo test -p api get_decision     │
+│                                      ││   permission · Bash · slice-7        │
+│   what changed?                      ││ ? Which route prefix should the      │
+│                                      ││   handler use?                       │
+│                                      ││   question · slice-4                 │
+│  ▎── coordinator · 10:14 ─────────   ││ ✓ Handler wired; tests next.         │
+│                                      ││   finished turn · slice-4            │
+│  ▎Two things.                        ││                                      │
+│                                      ││ Running now 2                        │
+│                                      ││ ▾ business-surface                   │
+│                                      ││   ⠋ #1 business surface           0s │
+│                                      ││     slice-4 · Dovetailing…           │
+│                                      ││   ⚠ #2 get_decision 500              │
+└──────────────────────────────────────┘│     slice-7 · waits on you           │
+┌ chat › coordinator ──────────────────┐│                                      │
+│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business                                                      ctx 62%

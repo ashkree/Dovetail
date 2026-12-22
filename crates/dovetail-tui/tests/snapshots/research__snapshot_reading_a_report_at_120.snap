@@ -1,34 +1,35 @@
 ---
 source: crates/dovetail-tui/tests/research.rs
+assertion_line: 452
 expression: "render(&mut app, 120, 30)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ task · #1 · report ─────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
-│    Per seat or flat?                                                    ││   ? slice-4  Which route prefix sh… 10:12 │
-│                                                                         ││   ✓ slice-4  Handler wired; tests … 10:09 │
-│    Recommendation: per seat [F1][S1]. Confidence: medium.               ││                                           │
+┌ task · #1 · report ─────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────┐
+│                                                                         ││ Needs you 3                               │
+│    Per seat or flat?                                                    ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo    │
+│                                                                         ││   test -p api get_decision                │
+│    Recommendation: per seat [F1][S1]. Confidence: medium.               ││   permission · Bash · slice-7             │
+│                                                                         ││ ? Which route prefix should the handler   │
+│    Evidence                                                             ││   use?                                    │
+│                                                                         ││   question · slice-4                      │
+│    • Churn is lower on seat plans [F1, S2].                             ││ ✓ Handler wired; tests next.              │
+│                                                                         ││   finished turn · slice-4                 │
+│    • Flat plans leave money behind [3].                                 ││                                           │
+│                                                                         ││ Running now 2                             │
+│    A long paragraph so that the reading column has something to wrap    ││ ▾ business-surface                        │
+│    at narrow widths: pricing research is mostly reading, and reading    ││   ⠋ #1 business surface                0s │
+│    wants calm lines of text that do not run across a whole wide         ││     slice-4 · Dovetailing…                │
+│    terminal.                                                            ││   ⚠ #2 get_decision 500                   │
+│                                                                         ││     slice-7 · waits on you                │
 │                                                                         ││                                           │
-│    Evidence                                                             ││                                           │
+│                                                                         ││ Idle 1                                    │
+│                                                                         ││ · unsorted · 1 open task                  │
 │                                                                         ││                                           │
-│    • Churn is lower on seat plans [F1, S2].                             ││ y allow · d deny · r reply · x dismiss    │
-│                                                                         │└───────────────────────────────────────────┘
-│    • Flat plans leave money behind [3].                                 │┌ tasks 4 · agents 3 ───────────────────────┐
-│                                                                         ││ ◐ ◆ coordinator                   working │
-│    A long paragraph so that the reading column has something to wrap    ││ ▾ ● business-surface            2 running │
-│    at narrow widths: pricing research is mostly reading, and reading    ││ ▾ ⚠ #2 get_decision 500 P0                │
-│    wants calm lines of text that do not run across a whole wide         ││   ▾ ⚠ ◆ slice-7  manual     needs you 85% │
-│    terminal.                                                            ││         ⎇ dovetail/slice-7                │
-│                                                                         ││ ▾ ⚠ #1 business surface P1       PR #1231 │
-│                                                                         ││   ▾ ◐ ◆ slice-4  edits        working 71% │
-│                                                                         ││         ⎇ dovetail/slice-4                │
-│                                                                         ││         ✓ write route tests               │
-│                                                                         ││         ◐ wire handler to registry        │
-│                                                                         ││         ○ update OpenAPI spec ⊘ blocked   │
-│                                                                         ││       ✓ ◇ rebase                     done │
-│                                                                         ││       ◐ ◇ explore callers 12 tools · Grep │
-│ j k scroll · gg G · e edit file · / search · esc back                   ││ ⏎ open · o fold · s p m A · dd archive    │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│ j k scroll · gg G · e edit file · / search · esc back                   ││ ⏎ open · ⇥ section · o effort             │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                                            ctx 62%

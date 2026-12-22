@@ -213,13 +213,7 @@ fn the_morning_item_opens_the_list_to_file_start_or_drop_each_tangent() {
     assert!(inbox.contains("2 new tangents"), "{inbox}");
 
     // Enter on the item shows the tangents list in the main region.
-    press(&mut app, " n");
-    for _ in 0..5 {
-        if screen(&mut app).contains("▸ ↗ coordinator") {
-            break;
-        }
-        press(&mut app, "j");
-    }
+    select_panel(&mut app, "2 new tangents");
     app.on_key(enter(), 10);
     let list = screen(&mut app);
     assert!(list.contains("↗ tangents · 2 new of 2"), "{list}");

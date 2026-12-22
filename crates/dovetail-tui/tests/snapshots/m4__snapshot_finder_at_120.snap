@@ -1,13 +1,14 @@
 ---
 source: crates/dovetail-tui/tests/m4.rs
+assertion_line: 911
 expression: "render(&mut app, 120, 38)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ────────────────────────────────────────────────────────────┐┌ inbox ────────────────────────────────────┐
-│                                                                         ││ ▸ ⚠ slice-7  Bash · FS_EVAL_VIRTUA… 10:15 │
-│                                                                         ││   ? slice-4  Which route prefix sh… 10:12 │
+┌ coordinator ────────────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────┐
+│                                                                         ││ Needs you 3                               │
+│                                                                         ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo    │
 │ ┌ Find ────────────────────────────────────────────┐┌ Task ────────────────────────────────────────────────────────┐ │
 │ │›                                            13/13││ business surface                                             │ │
 │ │                                                  ││ P1 · Now · in progress · PR #1231                            │ │
@@ -18,8 +19,8 @@ expression: "render(&mut app, 120, 38)"
 │ │ ○ docs sweep                             Later P0││                                                              │ │
 │ │ ✓ release notes                            Now P2││ Agents                                                       │ │
 │ │Agents                                            ││                                                              │ │
-│ │ ◐ slice-4                   dovetail/slice-4  now││ ◐ ◆ slice-4  working  ⎇ dovetail/slice-4                     │─┘
-│ │ ✓   └ rebase                dovetail/slice-4  now││ ✓ ◇ rebase  done                                             │─┐
+│ │ ◐ slice-4                   dovetail/slice-4  now││ ◐ ◆ slice-4  working  ⎇ dovetail/slice-4                     │ │
+│ │ ✓   └ rebase                dovetail/slice-4  now││ ✓ ◇ rebase  done                                             │ │
 │ │ ◐   └ explore callers       dovetail/slice-4  now││ ◐ ◇ explore callers  working                                 │ │
 │ │ ⚠ slice-7                   dovetail/slice-7  now││                                                              │ │
 │ │ ◐ coordinator                                 now││ Decisions                                                    │ │
@@ -34,9 +35,9 @@ expression: "render(&mut app, 120, 38)"
 │ │                                                  ││                                                              │ │
 │ │                                                  ││                                                              │ │
 │ └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────┘ │
-│                                                                         ││ ▸ unsorted                        2 tasks │
+│                                                                         ││                                           │
 └─────────────────────────────────────────────────────────────────────────┘│                                           │
 ┌ chat › coordinator ─────────────────────────────────────────────────────┐│                                           │
-│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · o fold · s p m A · dd archive    │
+│   › i or ^j to type · ]] [[ turns · zc zo fold entry · zC zO turn       ││ ⏎ open · ⇥ section · o effort             │
 └─────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
  INSERT   business  Ctrl-C interrupt                                                                            ctx 62%

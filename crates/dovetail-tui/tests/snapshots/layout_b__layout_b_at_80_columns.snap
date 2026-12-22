@@ -1,32 +1,33 @@
 ---
 source: crates/dovetail-tui/tests/layout_b.rs
+assertion_line: 17
 expression: "render(&mut app, 80, 28)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                           │
 └──────────────────────────────────────────────────────────────────────────────┘
-┌ coordinator ─────────────────────────┐┌ inbox ───────────────────────────────┐
-│                                      ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│   Told slice-4 to stay out of        ││   ? slice-4  Which route pref… 10:12 │
-│   src/decision.rs until slice-7      ││   ✓ slice-4  Handler wired; t… 10:09 │
-│   hands it back.                     ││                                      │
+┌ coordinator ─────────────────────────┐┌ overview ────────────────────────────┐
+│                                      ││ Needs you 3                          │
+│   Told slice-4 to stay out of        ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│   src/decision.rs until slice-7      ││   cargo test -p api get_decision     │
+│   hands it back.                     ││   permission · Bash · slice-7        │
+│                                      ││ ? Which route prefix should the      │
+│                                      ││   handler use?                       │
+│  ▎── You · 10:14 ─────────────────   ││   question · slice-4                 │
+│                                      ││ ✓ Handler wired; tests next.         │
+│  ▎What's blocking slice-7?           ││   finished turn · slice-4            │
 │                                      ││                                      │
+│                                      ││ Running now 2                        │
+│   ── coordinator · 10:14 ◐ ───────   ││ ▾ business-surface                   │
+│                                      ││   ⠋ #1 business surface           0s │
+│   It needs a key. slice-7 can only   ││     slice-4 · Dovetailing…           │
+│   reach the eval path with           ││   ⚠ #2 get_decision 500              │
+│   FS_EVAL_VIRTUAL_KEY set.▌          ││     slice-7 · waits on you           │
 │                                      ││                                      │
-│   ── You · 10:14 ─────────────────   ││                                      │
-│                                      ││ y allow · d deny · r reply · x dism… │
-│   What's blocking slice-7?           │└──────────────────────────────────────┘
-│                                      │┌ tasks 4 · agents 3 ──────────────────┐
-│                                      ││ ◐ ◆ coordinator              working │
-│   ── coordinator · 10:14 ◐ ───────   ││ ▾ ● business-surface       2 running │
-│                                      ││ ▾ ⚠ #2 get_decision 500 P0           │
-│   It needs a key. slice-7 can only   ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│   reach the eval path with           ││         ⎇ dovetail/slice-7           │
-│   FS_EVAL_VIRTUAL_KEY set.▌          ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                      ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│   ⠋ Mortising… 0s                    ││         ⎇ dovetail/slice-4           │
-│                                      ││         ✓ write route tests          │
-└──────────────────────────────────────┘│         ◐ wire handler to registry   │
-┌ chat › coordinator ──────────────────┐│         ○ update OpenAPI spec ⊘ blo… │
-│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · o fold · dd archive         │
+│   ⠋ Mortising… 0s                    ││ Idle 1                               │
+│                                      ││ · unsorted · 1 open task             │
+└──────────────────────────────────────┘│                                      │
+┌ chat › coordinator ──────────────────┐│                                      │
+│   › i or ^j to type · ]] [[ turns…   ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                    ctx 62%

@@ -1,28 +1,29 @@
 ---
 source: crates/dovetail-tui/tests/m4.rs
+assertion_line: 945
 expression: "render(&mut app, 100, 24)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading                                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ messages between agents ─────────────────────────────────┐┌ inbox ───────────────────────────────┐
-│ 10:07  slice-4 → coordinator  Understood; working on th… ││ ▸ ⚠ slice-7  Bash · FS_EVAL_V… 10:15 │
-│ 09:55  coordinator → slice-4  Stay out of src/decision.… ││   ? slice-4  Which route pref… 10:12 │
-│                                                          ││   ✓ slice-4  Handler wired; t… 10:09 │
+┌ messages between agents ─────────────────────────────────┐┌ overview ────────────────────────────┐
+│ 10:07  slice-4 → coordinator  Understood; working on th… ││ Needs you 3                          │
+│ 09:55  coordinator → slice-4  Stay out of src/decision.… ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev     │
+│                                                          ││   cargo test -p api get_decision     │
+│                                                          ││   permission · Bash · slice-7        │
+│                                                          ││ ? Which route prefix should the      │
+│                                                          ││   handler use?                       │
+│                                                          ││   question · slice-4                 │
+│                                                          ││ ✓ Handler wired; tests next.         │
+│                                                          ││   finished turn · slice-4            │
 │                                                          ││                                      │
+│                                                          ││ Running now 2                        │
+│                                                          ││ ▾ business-surface                   │
+│                                                          ││   ⠋ #1 business surface           0s │
+│                                                          ││     slice-4 · Dovetailing…           │
+│                                                          ││   ⚠ #2 get_decision 500              │
+│                                                          ││     slice-7 · waits on you           │
 │                                                          ││                                      │
-│                                                          ││ y allow · d deny · r reply · x dism… │
-│                                                          │└──────────────────────────────────────┘
-│                                                          │┌ tasks 4 · agents 3 ──────────────────┐
-│                                                          ││ ◐ ◆ coordinator              working │
-│                                                          ││ ▾ ● business-surface       2 running │
-│                                                          ││ ▾ ⚠ #2 get_decision 500 P0           │
-│                                                          ││   ▾ ⚠ ◆ slice-7  manual    needs you │
-│                                                          ││         ⎇ dovetail/slice-7           │
-│                                                          ││ ▾ ⚠ #1 business surface P1  PR #1231 │
-│                                                          ││   ▾ ◐ ◆ slice-4  edits   working 71% │
-│                                                          ││         ⎇ dovetail/slice-4           │
-│                                                          ││         ✓ write route tests          │
-│ ⏎ open agent · / search · esc back                       ││ ⏎ open · o fold · dd archive         │
+│ ⏎ open agent · / search · esc back                       ││ ⏎ open · ⇥ section · o effort        │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
  NORMAL   business  Ctrl-C interrupt                                                        ctx 62%

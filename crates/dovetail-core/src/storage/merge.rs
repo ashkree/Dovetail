@@ -342,6 +342,7 @@ const RULES: &[TableRule] = &[
             ("created_ms", Keep),
             ("resolved_ms", With(inbox_resolved_ms)),
             ("answer", With(inbox_answer)),
+            ("title", Keep),
         ],
     },
     TableRule {

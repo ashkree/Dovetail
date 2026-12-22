@@ -500,7 +500,8 @@ mod tests {
                     title: "alpha from the core".into(),
                     status: TaskStatus::Todo,
                     p_level: None,
-                    bucket: None,
+                    // In the Now bucket, so the side panel lists it under Queued.
+                    bucket: Some(dovetail_api::tracking::task::Bucket::Now),
                     order: 0,
                     deps: vec![],
                     notes: String::new(),
@@ -528,7 +529,7 @@ mod tests {
         assert!(screen.contains("alpha from the core"), "{screen}");
     }
 
-    /// `e` on a slice row in the tree lends the terminal to the core's editor and takes it back:
+    /// `e` on a slice row in the side panel lends the terminal to the core's editor and takes it back:
     /// the terminal is released before `OpenEditor` goes out, the input thread reads no key
     /// while the editor runs, and the terminal is reclaimed (and the next key read) only once
     /// `TerminalReturned` arrives.
@@ -619,14 +620,18 @@ mod tests {
         };
         snap.agents
             .push(session("coordinator", AgentKind::Coordinator, None));
-        snap.agents.push(session(
-            "slice-4",
-            AgentKind::Slice,
-            Some(WorktreeRef {
-                path: path.to_path_buf(),
-                branch: "dovetail/slice-4".into(),
-            }),
-        ));
+        // Working, so the side panel lists it under Running now.
+        snap.agents.push(Agent {
+            status: AgentStatus::Working,
+            ..session(
+                "slice-4",
+                AgentKind::Slice,
+                Some(WorktreeRef {
+                    path: path.to_path_buf(),
+                    branch: "dovetail/slice-4".into(),
+                }),
+            )
+        });
         app.on_server(ServerMsg::Snapshot(snap));
 
         let (tx, rx) = mpsc::channel::<Msg>();
