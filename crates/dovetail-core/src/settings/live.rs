@@ -97,7 +97,13 @@ impl Core {
             Ok(p) => p,
             Err(e) => return error(e.to_string()),
         };
-        self.raise_proposal(agent, proposal.changes, proposal.why, &prepared);
+        self.raise_proposal(
+            agent,
+            proposal.changes,
+            proposal.why,
+            &prepared,
+            proposal.title.as_deref(),
+        );
         ok(
             "Proposed the change to config.toml; it waits for the user's answer, and you will \
             get a message saying what applied.",
@@ -111,6 +117,7 @@ impl Core {
         changes: Vec<dovetail_tools::config::ConfigChange>,
         why: String,
         prepared: &Prepared,
+        title: Option<&str>,
     ) {
         let kind = config_item(
             why.trim(),
@@ -119,7 +126,7 @@ impl Core {
             &prepared.cautions,
             false,
         );
-        self.raise(
+        self.raise_titled(
             agent,
             kind,
             Waiter::ConfigChange {
@@ -128,6 +135,7 @@ impl Core {
                 diff: prepared.diff.clone(),
                 cautions: prepared.cautions.clone(),
             },
+            title,
         );
     }
 
@@ -210,7 +218,8 @@ impl Core {
             );
         }
         if prepared.diff != diff || prepared.cautions != cautions {
-            self.raise_proposal(agent, changes, why, &prepared);
+            // Asked again with the new diff; the panel falls back to the item's first sentence.
+            self.raise_proposal(agent, changes, why, &prepared, None);
             return "config_propose: config.toml changed while your proposal waited, so the diff \
                     the user approved no longer matches. Nothing was written; the user was asked \
                     again with the new diff."

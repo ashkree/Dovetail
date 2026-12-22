@@ -101,6 +101,10 @@ pub struct ResearchPropose {
     /// Options considered and rejected.
     #[serde(default)]
     pub alternatives: Vec<Alternative>,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 impl ResearchPropose {

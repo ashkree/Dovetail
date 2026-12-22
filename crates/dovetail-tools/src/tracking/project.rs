@@ -76,6 +76,10 @@ pub struct StartSlice {
     /// an agy family (`claude-opus-5-5`, `gemini-3.8-flash`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<DriverKind>,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// `project_archive_slice`: archive a slice by name (task #9). Clean, pushed work goes at once; unsaved

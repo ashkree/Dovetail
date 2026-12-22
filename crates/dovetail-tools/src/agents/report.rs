@@ -60,6 +60,10 @@ impl ReportTool {
 pub struct AskUser {
     /// The question, self-contained.
     pub question: String,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// `core_report_status`: the agent's one-line status.

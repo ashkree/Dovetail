@@ -806,6 +806,7 @@ fn a_proposed_effort_close_waits_for_the_user_and_changes_nothing_before() {
     let status = |s: &Snapshot| effort_named(s, "providers").map(|e| e.status);
     let propose = |reopen: bool| {
         Tool::Effort(EffortTool::ProposeClose(ProposeClose {
+            title: None,
             effort,
             why: "every criterion is met".into(),
             reopen,
@@ -960,6 +961,7 @@ fn a_proposed_task_done_waits_for_the_user() {
     let socket = h.socket();
     let propose = |evidence: &str| {
         Tool::Task(TaskTool::ProposeDone(ProposeDone {
+            title: None,
             task,
             evidence: evidence.into(),
         }))
@@ -1024,6 +1026,7 @@ fn a_task_done_proposal_respects_a_live_slice() {
         tool(
             COORDINATOR,
             Tool::Task(TaskTool::ProposeDone(ProposeDone {
+                title: None,
                 task: TaskId(1),
                 evidence: "PR merged".into(),
             })),
@@ -1091,6 +1094,7 @@ fn effort_proposals_join_go_stale_and_refuse_unsorted() {
         tool(
             agent,
             Tool::Effort(EffortTool::ProposeClose(ProposeClose {
+                title: None,
                 effort: id,
                 why: "met".into(),
                 reopen,

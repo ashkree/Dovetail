@@ -29,6 +29,26 @@ pub struct InboxItem {
     pub at_ms: i64,
     /// What it asks for.
     pub kind: InboxKind,
+    /// A short gist (about 60 characters) the raising agent wrote for the side panel's Needs you
+    /// list (task #69). `None` for items raised without one: Claude Code's own permission
+    /// requests, finished turns, errors and rows from before it existed; those fall back to the
+    /// first sentence of what the item says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// Longest inbox title kept, in characters; the core cuts longer ones.
+pub const TITLE_MAX: usize = 80;
+
+/// An agent-written inbox title, trimmed to one line and cut at [`TITLE_MAX`] characters;
+/// `None` when blank.
+pub fn clean_title(title: Option<&str>) -> Option<String> {
+    let line = title?.lines().map(str::trim).find(|l| !l.is_empty())?;
+    if line.chars().count() <= TITLE_MAX {
+        return Some(line.to_owned());
+    }
+    let cut: String = line.chars().take(TITLE_MAX - 1).collect();
+    Some(format!("{}…", cut.trim_end()))
 }
 
 /// What an inbox item asks for.

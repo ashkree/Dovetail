@@ -46,6 +46,7 @@ impl Core {
             effort: id,
             why,
             reopen,
+            title,
         } = proposal;
         if id == UNSORTED_EFFORT {
             return error("Unsorted is always open: it cannot be closed or reopened");
@@ -70,7 +71,7 @@ impl Core {
                 if reopen { "Reopening" } else { "Closing" }
             ));
         }
-        self.raise_effort_offer(agent, id, &name, why.trim(), reopen);
+        self.raise_effort_offer(agent, id, &name, why.trim(), reopen, title.as_deref());
         ok(format!(
             "Proposed {what} effort {name}; it waits for the user's answer, and you will get a message."
         ))
@@ -150,6 +151,7 @@ impl Core {
         name: &str,
         why: &str,
         reopen: bool,
+        title: Option<&str>,
     ) {
         let tool = if reopen {
             REOPEN_EFFORT_PERMISSION
@@ -167,7 +169,7 @@ impl Core {
             reopen,
             others: Vec::new(),
         };
-        self.raise(agent, kind, waiter);
+        self.raise_titled(agent, kind, waiter, title);
     }
 
     /// After the user approves a criterion: when none of the open effort's criteria is left
@@ -192,6 +194,7 @@ impl Core {
             &effort.name,
             "All criteria met",
             false,
+            None,
         );
     }
 
@@ -238,13 +241,14 @@ impl Core {
             reason: None,
             suggestions: Vec::new(),
         };
-        self.raise(
+        self.raise_titled(
             agent,
             kind,
             Waiter::TaskDone {
                 task: id,
                 others: Vec::new(),
             },
+            proposal.title.as_deref(),
         );
         ok(format!(
             "Proposed marking task #{} done; it waits for the user's answer, and you will get a message.",

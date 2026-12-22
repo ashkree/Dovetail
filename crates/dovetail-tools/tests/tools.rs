@@ -59,6 +59,7 @@ fn an_old_blocking_ask_user_and_inbox_payload_still_parse() {
     assert_eq!(
         tool,
         Ok(Tool::Report(ReportTool::AskUser(AskUser {
+            title: None,
             question: "Which port?".into()
         })))
     );
@@ -410,6 +411,7 @@ fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
             json!({"effort": 2, "why": "all met", "reopen": true}),
             Tool::Effort(EffortTool::ProposeClose(
                 dovetail_tools::effort::ProposeClose {
+                    title: None,
                     effort: EffortId(2),
                     why: "all met".into(),
                     reopen: true,
@@ -731,6 +733,7 @@ fn config_propose_is_for_the_leading_roles_only() {
     assert_eq!(
         call,
         Tool::Config(ConfigTool::Propose(ProposeConfig {
+            title: None,
             changes: vec![ConfigChange {
                 key: "memory.slice_gb".into(),
                 value: json!(4),

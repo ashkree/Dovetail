@@ -114,12 +114,13 @@ impl Core {
             EntryKind::Notice,
             format!("Question for you (also in Needs you): {}", ask.question),
         );
-        self.raise(
+        self.raise_titled(
             agent,
             kind,
             Waiter::Question {
                 question: ask.question,
             },
+            ask.title.as_deref(),
         );
         ok(
             "Question sent; the answer will arrive as a new message. Carry on with \

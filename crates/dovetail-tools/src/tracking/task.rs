@@ -238,4 +238,8 @@ pub struct ProposeDone {
     pub task: TaskId,
     /// What shows it is done: a merged pull request, a passing test, a finding.
     pub evidence: String,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }

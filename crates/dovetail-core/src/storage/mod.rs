@@ -103,6 +103,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0022_slice_queue_model.sql"),
     migration!("state", "0023_agent_driver.sql"),
     migration!("state", "0024_agent_effort.sql"),
+    migration!("state", "0025_inbox_title.sql"),
 ];
 
 /// Errors from the database layer.
@@ -2425,6 +2426,7 @@ mod tests {
         let tangents_db = Db::open(&paths, Some("tangents")).unwrap();
         tangents_db
             .insert_inbox(InboxItem {
+                title: None,
                 id: InboxId(1),
                 agent: AgentId("coordinator".into()),
                 at_ms: 9000,
@@ -2440,6 +2442,7 @@ mod tests {
         let alpha_db = Db::open(&paths, Some("alpha")).unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                title: None,
                 id: InboxId(1),
                 agent: AgentId("coordinator".into()),
                 at_ms: 2000,
@@ -2451,6 +2454,7 @@ mod tests {
             .unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                title: None,
                 id: InboxId(2),
                 agent: AgentId("coordinator".into()),
                 at_ms: 2500,
@@ -2466,6 +2470,7 @@ mod tests {
             .unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                title: None,
                 id: InboxId(3),
                 agent: AgentId("coordinator".into()),
                 at_ms: 2600,

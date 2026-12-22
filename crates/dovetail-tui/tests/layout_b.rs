@@ -94,6 +94,7 @@ fn a_coordinator_item_marks_no_task() {
     let mut snap = world();
     snap.inbox.clear();
     snap.inbox.push(dovetail_api::activity::inbox::InboxItem {
+        title: None,
         id: dovetail_api::activity::inbox::InboxId(7),
         agent: agent_id("coordinator"),
         at_ms: NOW_MS,
@@ -174,6 +175,7 @@ fn dovetail_permission_items_read_as_plain_lines() {
     let mut snap = world();
     snap.inbox.clear();
     let item = |id, agent: &str, tool: &str, input, suggestions| InboxItem {
+        title: None,
         id: InboxId(id),
         agent: agent_id(agent),
         at_ms: NOW_MS,
@@ -253,6 +255,7 @@ fn long_items() -> dovetail_api::Snapshot {
     let mut snap = world();
     snap.inbox.clear();
     let item = |id: u64, agent: &str, kind| InboxItem {
+        title: None,
         id: InboxId(id),
         agent: agent_id(agent),
         at_ms: NOW_MS - id as i64 * 60_000,

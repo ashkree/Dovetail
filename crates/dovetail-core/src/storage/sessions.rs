@@ -485,15 +485,17 @@ pub(super) fn insert_inbox(conn: &mut Connection, item: &InboxItem) -> Result<()
     };
     let payload = serde_json::to_string(&item.kind).map_err(|e| DbError::Corrupt(e.to_string()))?;
     conn.execute(
-        "INSERT OR REPLACE INTO inbox_items (id, agent_id, kind, payload, blocking, created_ms) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT OR REPLACE INTO inbox_items \
+         (id, agent_id, kind, payload, blocking, created_ms, title) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             item.id.0 as i64,
             item.agent.0,
             kind,
             payload,
             blocking,
-            item.at_ms
+            item.at_ms,
+            item.title
         ],
     )?;
     Ok(())
@@ -636,7 +638,7 @@ pub(super) fn load_queue(conn: &mut Connection) -> Result<Vec<QueuedSlice>, DbEr
 
 pub(super) fn load_open_inbox(conn: &mut Connection) -> Result<Vec<InboxItem>, DbError> {
     let mut stmt = conn.prepare(
-        "SELECT id, agent_id, payload, created_ms FROM inbox_items \
+        "SELECT id, agent_id, payload, created_ms, title FROM inbox_items \
          WHERE resolved_ms IS NULL ORDER BY id",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -645,11 +647,12 @@ pub(super) fn load_open_inbox(conn: &mut Connection) -> Result<Vec<InboxItem>, D
             r.get::<_, String>(1)?,
             r.get::<_, String>(2)?,
             r.get::<_, i64>(3)?,
+            r.get::<_, Option<String>>(4)?,
         ))
     })?;
     let mut items = Vec::new();
     for row in rows {
-        let (id, agent, payload, at_ms) = row?;
+        let (id, agent, payload, at_ms, title) = row?;
         let kind: InboxKind = serde_json::from_str(&payload)
             .map_err(|e| DbError::Corrupt(format!("inbox item {id}: {e}")))?;
         items.push(InboxItem {
@@ -657,6 +660,7 @@ pub(super) fn load_open_inbox(conn: &mut Connection) -> Result<Vec<InboxItem>, D
             agent: AgentId(agent),
             at_ms,
             kind,
+            title,
         });
     }
     Ok(items)

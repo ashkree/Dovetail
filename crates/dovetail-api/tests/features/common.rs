@@ -271,6 +271,7 @@ pub fn decision() -> Decision {
 
 pub fn question(id: u64, agent: &str) -> InboxItem {
     InboxItem {
+        title: None,
         id: InboxId(id),
         agent: AgentId(agent.into()),
         at_ms: 1_000,
@@ -305,6 +306,7 @@ pub fn inbox_items() -> Vec<InboxItem> {
         .into_iter()
         .enumerate()
         .map(|(n, kind)| InboxItem {
+            title: None,
             id: InboxId(n as u64),
             agent: id("slice-a"),
             at_ms: 7,

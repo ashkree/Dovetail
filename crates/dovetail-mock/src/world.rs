@@ -392,6 +392,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
 
     let inbox = vec![
         InboxItem {
+            title: None,
             id: InboxId(1),
             agent: agent_id("inbox-keys"),
             at_ms: now_ms - 40_000,
@@ -406,6 +407,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             },
         },
         InboxItem {
+            title: None,
             id: InboxId(2),
             agent: agent_id(COORDINATOR),
             at_ms: now_ms - 90_000,
@@ -416,6 +418,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         },
         // The morning's item (ADR 0017): the two seeded tangents wait for triage.
         InboxItem {
+            title: None,
             id: InboxId(3),
             agent: agent_id(COORDINATOR),
             at_ms: now_ms - 120_000,

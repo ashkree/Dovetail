@@ -1416,6 +1416,7 @@ impl MockCore {
             self.append(agent, EntryKind::Notice, notice);
         }
         let item = InboxItem {
+            title: None,
             id: InboxId(self.next_inbox),
             agent: agent.clone(),
             at_ms: self.state.now_ms,

@@ -757,6 +757,7 @@ pub fn start_on(
     effort: Option<dovetail_api::model::ReasoningEffort>,
 ) -> Tool {
     Tool::Project(ProjectTool::StartSlice(StartSlice {
+        title: None,
         repo: None,
         model: model.map(str::to_owned),
         effort,
@@ -834,6 +835,7 @@ pub fn ask(h: &Harness, question: &str) -> (String, bool) {
         tool(
             COORDINATOR,
             Tool::Report(ReportTool::AskUser(AskUser {
+                title: None,
                 question: question.into(),
             })),
         ),
@@ -875,6 +877,7 @@ pub fn pending_start(h: &mut Harness) {
         tool(
             COORDINATOR,
             Tool::Project(ProjectTool::StartSlice(StartSlice {
+                title: None,
                 repo: None,
                 model: None,
                 effort: None,

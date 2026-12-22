@@ -45,6 +45,10 @@ pub struct ProposeConfig {
     pub changes: Vec<ConfigChange>,
     /// Why, in a line, for the user.
     pub why: String,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// One change: a dotted key and its new value.

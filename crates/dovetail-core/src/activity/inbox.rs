@@ -10,7 +10,7 @@ use dovetail_api::activity::{
     ActivityKind,
     inbox::{
         InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, RuleSuggestion,
-        TASK_DONE_PERMISSION,
+        TASK_DONE_PERMISSION, clean_title,
     },
 };
 use dovetail_api::agents::agent::AgentId;
@@ -177,11 +177,24 @@ fn session_only(mut raw: Value) -> Value {
 impl Core {
     /// Puts an item in Needs you, stores it, and updates the agent's status.
     pub(crate) fn raise(&mut self, agent: &AgentId, kind: InboxKind, waiter: Waiter) -> InboxId {
+        self.raise_titled(agent, kind, waiter, None)
+    }
+
+    /// [`raise`](Self::raise) with the short title the raising agent wrote (task #69); it is
+    /// cleaned with [`clean_title`].
+    pub(crate) fn raise_titled(
+        &mut self,
+        agent: &AgentId,
+        kind: InboxKind,
+        waiter: Waiter,
+        title: Option<&str>,
+    ) -> InboxId {
         let item = InboxItem {
             id: InboxId(self.activity.next_inbox),
             agent: agent.clone(),
             at_ms: now_ms(),
             kind,
+            title: clean_title(title),
         };
         self.activity.next_inbox += 1;
         let id = item.id;

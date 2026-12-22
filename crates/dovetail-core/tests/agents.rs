@@ -93,6 +93,7 @@ fn slices_cannot_call_coordinator_tools_and_bad_names_are_refused() {
     let socket = h.socket();
     let start = |name: &str| {
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             repo: None,
             model: None,
             effort: None,
@@ -193,6 +194,7 @@ fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_messa
         tool(
             COORDINATOR,
             Tool::Project(ProjectTool::StartSlice(StartSlice {
+                title: None,
                 repo: None,
                 model: None,
                 effort: None,
@@ -222,6 +224,7 @@ fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_messa
         tool(
             COORDINATOR,
             Tool::Project(ProjectTool::StartSlice(StartSlice {
+                title: None,
                 repo: None,
                 model: None,
                 effort: None,

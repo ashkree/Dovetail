@@ -30,6 +30,12 @@ pub(super) fn tools_list(suites: &[Suite]) -> Vec<Value> {
     current.chain(old).collect()
 }
 
+/// The `title` every tool that raises a Needs you item takes (task #69): the short gist the
+/// side panel lists, so the user knows at a glance what each item is about.
+fn title_property() -> Value {
+    json!({"type": "string", "maxLength": 80, "description": "What the user is asked, as a gist of about 60 characters, read first in Needs you: \"Merge the auth refactor?\", \"Allow slice parser on #12\"."})
+}
+
 struct ToolDef {
     name: &'static str,
     description: &'static str,
@@ -47,11 +53,13 @@ fn tool_defs() -> Vec<ToolDef> {
                 the user's inbox and conversation, and the answer arrives later as a new user \
                 message. Keep working \
                 on anything that does not depend on it, or end your turn if nothing is left. \
-                Make the question self-contained, with the options you see.",
+                Make the question self-contained, with the options you see. `title` is the \
+                gist the user reads first in Needs you, about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
+                    "title": title_property(),
                     "question": {"type": "string", "description": "The question, self-contained, with the options if there are any."}
-                }, "required": ["question"]})
+                }, "required": ["title", "question"]})
             },
         },
         ToolDef {
@@ -124,9 +132,11 @@ fn tool_defs() -> Vec<ToolDef> {
                 SendMessage), the session's `model` (optional, default `sonnet` on `claude`, \
                 or an agy family such as `claude-opus-5-5` or `gemini-3.8-flash` on `agy`), and \
                 `effort` for the work. An unknown model is `denied`; if the model or effort did not take, \
-                you are told in a message.",
+                you are told in a message. `title` is the gist the user reads first in Needs you \
+                when the start waits for approval, about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
+                    "title": title_property(),
                     "task": {"type": "integer", "description": "Id of an existing task."},
                     "name": {"type": "string", "description": "Short slice name, used for the branch and worktree."},
                     "brief": {"type": "string", "description": "The slice's first prompt."},
@@ -134,7 +144,7 @@ fn tool_defs() -> Vec<ToolDef> {
                     "driver": {"type": "string", "enum": ["claude", "agy"], "description": "Optional, default claude. Set to `agy` to run the slice on agy (note: an agy slice cannot receive SendMessage)."},
                     "model": {"type": "string", "description": "Optional (default sonnet on claude, or agy's default on agy). The model the slice runs on: a Claude alias/id, or an agy family (`claude-opus-5-5`, `gemini-3.8-flash`)."},
                     "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The slice's effort level. Left out, the driver's default applies."}
-                }, "required": ["task", "name", "brief"]})
+                }, "required": ["title", "task", "name", "brief"]})
             },
         },
         ToolDef {
@@ -226,12 +236,14 @@ fn tool_defs() -> Vec<ToolDef> {
             name: "tasks_propose_done",
             description: "Ask the user to mark a task done (not while its slice is still in \
                 progress). The user answers y/n in Needs you and you get a message; give \
-                evidence they can check.",
+                evidence they can check. `title` is the gist the user reads first in Needs you, \
+                about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
+                    "title": title_property(),
                     "task": {"type": "integer", "description": "The task's id."},
                     "evidence": {"type": "string", "description": "What shows it is done: merged PR, passing test, finding."}
-                }, "required": ["task", "evidence"]})
+                }, "required": ["title", "task", "evidence"]})
             },
         },
         ToolDef {
@@ -322,13 +334,15 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "efforts_propose_close",
             description: "Ask the user to close an effort, or with `reopen` to reopen a closed \
-                one. The user answers y/n in Needs you and you get a message; say why.",
+                one. The user answers y/n in Needs you and you get a message; say why. `title` \
+                is the gist the user reads first in Needs you, about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
+                    "title": title_property(),
                     "effort": {"type": "integer", "description": "The effort's id."},
                     "why": {"type": "string", "description": "Why it should be closed (or reopened): what is met or what changed."},
                     "reopen": {"type": "boolean", "default": false, "description": "Propose reopening a closed effort instead."}
-                }, "required": ["effort", "why"]})
+                }, "required": ["title", "effort", "why"]})
             },
         },
         ToolDef {
@@ -521,9 +535,11 @@ fn tool_defs() -> Vec<ToolDef> {
                 task in Unsorted (or a new round), and a decision is logged with its evidence; \
                 either way the answer arrives later as a message. A `decision` needs \
                 `evidence`: the finding and source ids it rests on, like [\"F3\", \"S12\"]. Use \
-                this instead of settling a research question in prose or with `core_log_decision`.",
+                this instead of settling a research question in prose or with `core_log_decision`. \
+                `title` is the gist the user reads first in Needs you, about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
+                    "title": title_property(),
                     "task": {"type": "integer", "description": "Id of the research task."},
                     "kind": {"type": "string", "enum": ["idea", "decision"]},
                     "text": {"type": "string", "description": "The idea, or the decision in one line."},
@@ -534,7 +550,7 @@ fn tool_defs() -> Vec<ToolDef> {
                             "option": {"type": "string"},
                             "why_not": {"type": "string"}
                         }, "required": ["option"]}}
-                }, "required": ["task", "kind", "text"]})
+                }, "required": ["title", "task", "kind", "text"]})
             },
         },
         ToolDef {
@@ -597,15 +613,17 @@ fn tool_defs() -> Vec<ToolDef> {
             name: "config_propose",
             description: "Propose changes to Dovetail's config.toml; the user approves the exact \
                 diff y/n in Needs you, and you get a message saying what applied live and what \
-                needs a restart.",
+                needs a restart. `title` is the gist the user reads first in Needs you, about 60 \
+                characters.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "changes": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
                         "key": {"type": "string", "description": "Dotted key: max_slices, memory.slice_gb, suites.slice, mcp.<name>."},
                         "value": {"description": "New value (an object becomes a table); null removes the key."}
                     }, "required": ["key", "value"]}},
-                    "why": {"type": "string", "description": "Why, in a line, for the user."}
-                }, "required": ["changes", "why"]})
+                    "why": {"type": "string", "description": "Why, in a line, for the user."},
+                    "title": title_property()
+                }, "required": ["title", "changes", "why"]})
             },
         },
     ]

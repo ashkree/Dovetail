@@ -231,6 +231,7 @@ pub fn world() -> Snapshot {
 
     let inbox = vec![
         InboxItem {
+            title: None,
             id: InboxId(1),
             agent: agent_id("slice-7"),
             at_ms: NOW_MS,
@@ -245,6 +246,7 @@ pub fn world() -> Snapshot {
             },
         },
         InboxItem {
+            title: None,
             id: InboxId(2),
             agent: agent_id("slice-4"),
             at_ms: NOW_MS - 3 * MIN,
@@ -253,6 +255,7 @@ pub fn world() -> Snapshot {
             },
         },
         InboxItem {
+            title: None,
             id: InboxId(3),
             agent: agent_id("slice-4"),
             at_ms: NOW_MS - 6 * MIN,

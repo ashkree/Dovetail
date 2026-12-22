@@ -261,7 +261,7 @@ impl Core {
             why: args.why.filter(|w| !w.trim().is_empty()),
             alternatives: args.alternatives,
         };
-        self.raise(agent, item, Waiter::Proposal);
+        self.raise_titled(agent, item, Waiter::Proposal, args.title.as_deref());
         ok(format!(
             "pending: the user is asked to accept this {0}; nothing is written until they do. \
              The answer arrives as a message: \"research_propose accepted ...\" or \

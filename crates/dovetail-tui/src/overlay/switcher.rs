@@ -911,6 +911,7 @@ mod tests {
             ..Snapshot::default()
         };
         snap.inbox.push(InboxItem {
+            title: None,
             id: InboxId(1),
             agent: AgentId("quiet".into()),
             at_ms: 0,

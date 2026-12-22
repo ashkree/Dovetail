@@ -412,6 +412,7 @@ fn opening_an_agent_from_the_inbox_clears_its_finished_turn() {
 fn the_inbox_orders_permissions_then_questions_newest_first_then_the_rest() {
     let mut snap = world();
     snap.inbox.push(InboxItem {
+        title: None,
         id: InboxId(4),
         agent: agent_id("slice-7"),
         at_ms: NOW_MS - 20 * 60_000,
@@ -525,6 +526,7 @@ fn a_turn_that_finishes_while_its_conversation_has_focus_stays_in_needs_you() {
     event(
         &mut app,
         Event::Inbox(InboxEvent::Upserted(InboxItem {
+            title: None,
             id: InboxId(10),
             agent: agent_id("coordinator"),
             at_ms: NOW_MS,

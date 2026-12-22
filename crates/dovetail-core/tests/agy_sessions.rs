@@ -604,6 +604,7 @@ fn agy_models_event_leaves_claude_options_untouched_and_adds_agy_options() {
     let (text, is_error) = call_coordinator(
         &h,
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             task: TaskId(1),
             name: "agy-slice".into(),
             brief: "go".into(),
@@ -683,6 +684,7 @@ fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_def
     let (err_text, is_error) = call_coordinator(
         &h,
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             task: TaskId(1),
             name: "bad".into(),
             brief: "go".into(),
@@ -697,6 +699,7 @@ fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_def
     let (text, is_error) = call_coordinator(
         &h,
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             task: TaskId(1),
             name: "agy-wt".into(),
             brief: "work in worktree".into(),
@@ -775,6 +778,7 @@ fn queued_agy_slice_preserves_driver_across_queue() {
     let (text, is_error) = call_coordinator(
         &h,
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             task: TaskId(1),
             name: "first".into(),
             brief: "go".into(),
@@ -789,6 +793,7 @@ fn queued_agy_slice_preserves_driver_across_queue() {
     let (text, is_error) = call_coordinator(
         &h,
         Tool::Project(ProjectTool::StartSlice(StartSlice {
+            title: None,
             task: TaskId(1),
             name: "second-agy".into(),
             brief: "go agy".into(),

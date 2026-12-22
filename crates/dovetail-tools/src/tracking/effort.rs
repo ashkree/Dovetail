@@ -173,4 +173,8 @@ pub struct ProposeClose {
     /// Propose reopening a closed effort instead.
     #[serde(default)]
     pub reopen: bool,
+    /// A short gist of what the user is asked, about 60 characters, shown in the side panel's
+    /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }

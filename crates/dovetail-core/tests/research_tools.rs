@@ -101,6 +101,7 @@ fn propose(
     evidence: &[&str],
 ) -> (String, bool) {
     app.call(Tool::Research(ResearchTool::Propose(ResearchPropose {
+        title: None,
         task,
         kind,
         text: text.into(),

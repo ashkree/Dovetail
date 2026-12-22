@@ -29,6 +29,7 @@ coordinator_gb = 4
 
 fn propose(changes: &[(&str, Value)]) -> Tool {
     Tool::Config(ConfigTool::Propose(ProposeConfig {
+        title: None,
         changes: changes
             .iter()
             .map(|(key, value)| ConfigChange {

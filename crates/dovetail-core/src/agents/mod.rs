@@ -285,6 +285,7 @@ impl Core {
         start: StartSlice,
     ) -> SocketResponseBody {
         let driver = start.driver.unwrap_or(DriverKind::Claude);
+        let title = start.title.clone();
         if driver == DriverKind::Agy && start.model.is_none() && start.effort.is_some() {
             return error("denied: `effort` on an agy slice requires `model`");
         }
@@ -330,7 +331,7 @@ impl Core {
                 "model": request.model_choice.as_ref().map(|c| &c.model),
                 "effort": request.model_choice.as_ref().and_then(|c| c.effort),
             });
-            self.raise(
+            self.raise_titled(
                 agent,
                 InboxKind::Permission {
                     tool: START_SLICE_PERMISSION.into(),
@@ -339,6 +340,7 @@ impl Core {
                     suggestions: Vec::new(),
                 },
                 Waiter::StartSlice { request },
+                title.as_deref(),
             );
             // The call returns at once; the answer comes as a message (decided
             // 2026-11-06, ADR 0004).

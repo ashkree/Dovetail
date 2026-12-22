@@ -42,6 +42,7 @@ fn home_mode_snapshot_populates_cross_project_needs_you_and_forwards_open_prompt
     let alpha_db = Db::open(&paths, Some("alpha")).unwrap();
     alpha_db
         .insert_inbox(InboxItem {
+            title: None,
             id: InboxId(1),
             agent: AgentId("coordinator".into()),
             at_ms: 5_000,
@@ -564,6 +565,7 @@ fn home_mcp_tools_gating_list_summary_open_and_create() {
         .unwrap();
     alpha_db
         .insert_inbox(InboxItem {
+            title: None,
             id: InboxId(1),
             agent: AgentId(COORDINATOR.into()),
             at_ms: 9_000,

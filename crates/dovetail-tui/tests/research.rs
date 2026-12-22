@@ -749,6 +749,7 @@ fn colon_research_kind_sets_the_kind_of_the_selected_task() {
 
 fn unfiled_item(id: u64) -> InboxItem {
     InboxItem {
+        title: None,
         id: InboxId(id),
         agent: agent_id("coordinator"),
         at_ms: NOW_MS,

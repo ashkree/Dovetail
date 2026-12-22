@@ -158,6 +158,7 @@ fn a_research_project_runs_no_slices_and_has_no_worktrees_or_git() {
     );
     // `project_start_slice` from the coordinator.
     let (text, is_error) = app.call(Tool::Project(ProjectTool::StartSlice(StartSlice {
+        title: None,
         repo: None,
         model: None,
         effort: None,
