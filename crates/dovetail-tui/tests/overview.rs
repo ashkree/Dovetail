@@ -67,6 +67,8 @@ fn panel_world() -> Snapshot {
             .into_iter()
             .enumerate()
             .map(|(i, state)| Criterion {
+                claim_title: None,
+                claimed_ms: None,
                 id: CriterionId(30 + i as i64),
                 effort: EVAL_KEYS,
                 text: format!("criterion {i}"),
@@ -133,7 +135,7 @@ fn rows_sit_in_needs_you_running_queued_and_idle_in_that_order() {
     let order = [
         "Needs you 4",
         "Merge the auth refactor?",
-        "Running now 2",
+        "Running now 3",
         "coordinator: 2 helpers running",
         "▾ business-surface",
         "#1 business surface",
@@ -326,7 +328,7 @@ fn enter_folds_an_effort_and_o_opens_its_view() {
     assert!(line(&folded, "business-surface").contains('▸'));
     assert!(!folded.iter().any(|l| l.contains("#1 business surface")));
     assert!(
-        line(&folded, "Running now").contains('2'),
+        line(&folded, "Running now").contains('3'),
         "the count stays"
     );
     app.on_key(enter(), 1);

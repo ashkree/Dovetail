@@ -1,6 +1,6 @@
 ---
 source: crates/dovetail-tui/tests/overview.rs
-assertion_line: 154
+assertion_line: 162
 expression: "lines.join(\"\\n\")"
 ---
 ┌ overview ─────────────────────────────────────────┐
@@ -15,7 +15,7 @@ expression: "lines.join(\"\\n\")"
 │ ✓ Handler wired; tests next.                      │
 │   finished turn · slice-4                         │
 │                                                   │
-│ Running now 2                                     │
+│ Running now 3                                     │
 │ ◇ coordinator: 2 helpers running                  │
 │ ▾ business-surface                                │
 │   ⠋ #1 business surface                  0s  opus │

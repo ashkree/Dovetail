@@ -89,7 +89,13 @@ impl<K> ListCursor<K> {
     /// Adjusts `offset` so `index` is visible in a window of `height` rows, and clamps `offset`
     /// to `len`.
     pub fn scroll_into_view(&mut self, index: usize, len: usize, height: usize) {
-        self.offset = scroll_to(self.offset, index, index, height).min(len.saturating_sub(height));
+        self.scroll_span_into_view(index, index, len, height);
+    }
+
+    /// Like [`scroll_into_view`](Self::scroll_into_view) for a selection drawn over lines
+    /// `first..=last` of `len` lines (a row of several lines; the offset counts lines).
+    pub fn scroll_span_into_view(&mut self, first: usize, last: usize, len: usize, height: usize) {
+        self.offset = scroll_to(self.offset, first, last, height).min(len.saturating_sub(height));
     }
 
     /// Clamps `offset` to a list of `len` rows in a window of `height` rows.

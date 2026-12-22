@@ -10,7 +10,7 @@ use ratatui::layout::{Constraint, Layout as RatLayout, Rect};
 /// Kinds of buffer. Each has its own state and its own buffer-local keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BufferKind {
-    /// The side panel: Needs you, Running now, Queued and Idle (task #69).
+    /// The overview: Needs you, Running now, Queued and Idle (task #69).
     Overview,
     /// One agent's conversation.
     Conversation,
@@ -77,7 +77,7 @@ impl RegionId {
 /// Which arrangement of regions is on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Preset {
-    /// Layout B: conversation left, the side panel right (Decision 15, task #69).
+    /// Layout B: conversation left, the overview right (Decision 15, task #69).
     #[default]
     LayoutB,
     /// Reading mode: library, reading column, Ask (ADR 0018).
@@ -101,7 +101,7 @@ pub struct Regions {
 
 impl Default for Regions {
     /// Layout B (Decision 15; task #69 replaced ADR 0008's inbox over tree with one panel):
-    /// conversation on the left, the side panel on the right. Focus starts on the conversation:
+    /// conversation on the left, the overview on the right. Focus starts on the conversation:
     /// the panel lists no coordinator row, so `i` and Ctrl-C reach the coordinator, and `l`
     /// goes to the panel.
     fn default() -> Self {
@@ -310,7 +310,7 @@ const TABS_HEIGHT: u16 = 3;
 pub struct Areas {
     /// The boxed screens bar (task #20): [`TABS_HEIGHT`] rows, none while hidden.
     pub tabs: Rect,
-    /// Side column, top (the side panel), the whole column unless it is split.
+    /// Side column, top (the overview), the whole column unless it is split.
     pub side_top: Rect,
     /// Side column, bottom (the side chats, while open); no width while the column is whole.
     pub side_bottom: Rect,

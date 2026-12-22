@@ -3,7 +3,7 @@ source: crates/dovetail-tui/tests/discoverability.rs
 assertion_line: 30
 expression: "popup_text(&CONVERSATION, \"<leader>\")"
 ---
-[Move] n    focus the side panel's Needs you
+[Move] n    focus the overview's Needs you
 [Move] ␣    find any task, agent or inbox item
 [Views] z    focus mode: hide the side column
 [Views] a    activity feed

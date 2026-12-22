@@ -100,7 +100,7 @@ impl App {
     }
 
     /// `a` on a tangent: attach it to the task in focus (the open task detail, else the efforts
-    /// tree's selection when it is open, else the side panel's), after a y/n; with no task in
+    /// tree's selection when it is open, else the overview's), after a y/n; with no task in
     /// focus, pick one.
     pub(super) fn attach_tangent(&mut self, tangent: TaskId) {
         if self

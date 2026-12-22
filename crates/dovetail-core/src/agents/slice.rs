@@ -287,7 +287,6 @@ impl Core {
             let Some(queued) = self.agents.queue.pop_front() else {
                 return;
             };
-            self.queue_changed();
             self.persist("the slice queue", self.db.dequeue_slice(queued.id));
             let request = SliceRequest {
                 task: queued.task,
@@ -300,7 +299,11 @@ impl Core {
             };
             let name = request.name.clone();
             let by_coordinator = request.by_coordinator;
-            if let Err(e) = self.start_slice(request).await {
+            let started = self.start_slice(request).await;
+            // Only now, with the slice's agent registered: told earlier, a client would briefly
+            // list its task as unstarted.
+            self.queue_changed();
+            if let Err(e) = started {
                 if by_coordinator {
                     self.tell_coordinator(format!("queued slice {name} could not start: {e}"));
                 }
@@ -750,7 +753,11 @@ impl Core {
                     "uncommitted": report.uncommitted,
                     "unpushed_commits": report.unpushed_commits,
                 });
-                self.raise(
+                let title = format!(
+                    "Remove {}'s worktree and lose its unpushed work?",
+                    self.name_of(&agent)
+                );
+                self.raise_titled(
                     &agent,
                     InboxKind::Permission {
                         tool: dovetail_api::activity::inbox::REMOVE_WORKTREE_PERMISSION.into(),
@@ -763,6 +770,7 @@ impl Core {
                         suggestions: Vec::new(),
                     },
                     Waiter::RemoveWorktree,
+                    Some(&title),
                 );
                 let name = self.name_of(&agent);
                 self.archive_outcome(&agent, &name, ArchiveOutcome::Waiting);

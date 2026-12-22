@@ -29,7 +29,7 @@ coordinator_gb = 4
 
 fn propose(changes: &[(&str, Value)]) -> Tool {
     Tool::Config(ConfigTool::Propose(ProposeConfig {
-        title: None,
+        title: Some("Allow more slices?".into()),
         changes: changes
             .iter()
             .map(|(key, value)| ConfigChange {
@@ -414,8 +414,17 @@ fn an_approval_over_a_changed_file_asks_again_with_the_new_diff() {
             id != first && i["diff"].as_str().unwrap().contains("- max_slices = 4")
         })
     });
-    // Approving what the user now sees writes it.
+    // Asked again under the title the proposer gave.
     let (second, _) = config_item(&h.snap).unwrap();
+    let title = |id| {
+        h.snap
+            .inbox
+            .iter()
+            .find(|i| i.id == id)
+            .and_then(|i| i.title.clone())
+    };
+    assert_eq!(title(second).as_deref(), Some("Allow more slices?"));
+    // Approving what the user now sees writes it.
     answer(&h, second, true);
     h.wait_for_note("the user approved; config.toml is written");
     assert!(

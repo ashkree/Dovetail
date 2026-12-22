@@ -12,6 +12,8 @@ use dovetail_api::{Command, Event, ServerMsg, Snapshot};
 pub fn cases() -> Vec<Case> {
     let mut claimed = effort(2, "guest-checkout");
     claimed.criteria.push(Criterion {
+        claim_title: None,
+        claimed_ms: None,
         id: CriterionId(3),
         effort: EffortId(2),
         text: "pay as guest".into(),

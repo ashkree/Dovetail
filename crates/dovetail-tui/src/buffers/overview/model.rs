@@ -1,4 +1,4 @@
-//! What the side panel lists (task #69): its four sections, worked out from the snapshot alone,
+//! What the overview lists (task #69): its four sections, worked out from the snapshot alone,
 //! so the assignment is tested without drawing.
 //!
 //! - **Needs you**: inbox items, newest first, then claimed criteria waiting for approval.
@@ -220,24 +220,28 @@ pub fn entries<'a>(snap: &'a Snapshot, folded: &HashSet<EffortId>) -> Vec<Entry<
     let mut out = Vec::new();
     let task = |id: Option<TaskId>| id.and_then(|id| snap.tasks.iter().find(|t| t.id == id));
 
-    // Needs you.
+    // Needs you: inbox items and claimed criteria together, newest first.
     let mut items: Vec<&InboxItem> = snap.inbox.iter().collect();
     items.sort_by_key(|i| std::cmp::Reverse((i.at_ms, i.id)));
-    let claims: Vec<(&Effort, &Criterion)> = snap
-        .efforts
-        .iter()
-        .filter(|e| e.status == EffortStatus::Open)
-        .flat_map(|e| e.criteria.iter().map(move |c| (e, c)))
-        .filter(|(_, c)| c.state == CriterionState::Claimed)
+    let mut needs: Vec<(i64, Entry)> = items
+        .into_iter()
+        .map(|i| (i.at_ms, Entry::Item(i)))
+        .chain(
+            snap.efforts
+                .iter()
+                .filter(|e| e.status == EffortStatus::Open)
+                .flat_map(|e| e.criteria.iter().map(move |c| (e, c)))
+                .filter(|(_, c)| c.state == CriterionState::Claimed)
+                // A claim from before claims had a time counts as the oldest.
+                .map(|(e, c)| (c.claimed_ms.unwrap_or(0), Entry::Criterion(e, c))),
+        )
         .collect();
+    // Ties keep the order above (items by id, then criteria) so the list does not jump.
+    needs.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     section(
         &mut out,
         Section::NeedsYou,
-        items
-            .into_iter()
-            .map(Entry::Item)
-            .chain(claims.into_iter().map(|(e, c)| Entry::Criterion(e, c)))
-            .collect(),
+        needs.into_iter().map(|(_, e)| e).collect(),
     );
 
     // Running now.
@@ -353,11 +357,12 @@ fn section<'a>(out: &mut Vec<Entry<'a>>, section: Section, rows: Vec<Entry<'a>>)
         return;
     }
     let count = match section {
-        // A folded effort still counts its agents.
+        // One per agent, a folded effort's too, and one for the coordinator's helpers row.
         Section::Running => rows
             .iter()
             .map(|r| match r {
                 Entry::Effort { agents, .. } => *agents,
+                Entry::Helpers { .. } => 1,
                 _ => 0,
             })
             .sum(),
@@ -571,6 +576,28 @@ mod tests {
         );
     }
 
+    /// With only helpers running, the heading counts their row, never "Running now 0".
+    #[test]
+    fn the_helpers_row_counts_in_the_running_heading() {
+        let mut snap = world();
+        snap.agents.retain(|a| a.kind == AgentKind::Coordinator);
+        let mut sub = agent(
+            "coordinator:toolu_1",
+            AgentKind::Subagent { background: true },
+            AgentStatus::Working,
+            None,
+        );
+        sub.parent = Some(AgentId("coordinator".into()));
+        snap.agents.push(sub);
+        let rows = entries(&snap, &HashSet::new());
+        assert!(
+            rows.iter()
+                .any(|e| matches!(e, Entry::Header(Section::Running, 1))),
+            "{:?}",
+            rows.iter().map(Entry::key).collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn a_folded_effort_hides_its_agents_but_keeps_its_count() {
         let snap = world();
@@ -596,17 +623,28 @@ mod tests {
     }
 
     #[test]
-    fn claimed_criteria_wait_in_needs_you_after_the_inbox() {
+    fn claimed_criteria_sort_by_age_with_the_inbox_items() {
         let mut snap = world();
-        snap.efforts[0].criteria.push(Criterion {
-            id: CriterionId(7),
+        let claim = |id, at| Criterion {
+            claim_title: None,
+            claimed_ms: at,
+            id: CriterionId(id),
             effort: EffortId(2),
             text: "Login works".into(),
             state: CriterionState::Claimed,
             evidence: Some("PR #3".into()),
-        });
+        };
+        // The item is at 5: one claim is newer, one older, one has no time (oldest).
+        snap.efforts[0].criteria = vec![claim(7, Some(9)), claim(8, Some(2)), claim(9, None)];
         let keys = keys(&snap);
-        assert_eq!(keys[1], RowKey::Item(InboxId(1)));
-        assert_eq!(keys[2], RowKey::Criterion(CriterionId(7)));
+        assert_eq!(
+            keys[1..5],
+            [
+                RowKey::Criterion(CriterionId(7)),
+                RowKey::Item(InboxId(1)),
+                RowKey::Criterion(CriterionId(8)),
+                RowKey::Criterion(CriterionId(9)),
+            ]
+        );
     }
 }

@@ -147,6 +147,7 @@ impl Core {
             return;
         };
         let agent = entry.item.agent;
+        let title = entry.item.title;
         match entry.waiter {
             Waiter::ConfigHeld => self.answer_held_edit(id, yes).await,
             Waiter::ConfigChange {
@@ -159,7 +160,7 @@ impl Core {
                     let because = message.map(|m| format!(": {m}")).unwrap_or_default();
                     format!("config_propose: the user declined; config.toml is unchanged{because}")
                 } else {
-                    self.write_config(&agent, changes, why, &diff, &cautions)
+                    self.write_config(&agent, changes, why, &diff, &cautions, title.as_deref())
                         .await
                 };
                 self.tell_agent(&agent, text);
@@ -171,7 +172,7 @@ impl Core {
 
     /// Writes approved changes over the file as it is now, then reloads it. The answer for the
     /// proposer. The user approved `diff` and `cautions`: if the file changed so that they no
-    /// longer hold, nothing is written and the user is asked again.
+    /// longer hold, nothing is written and the user is asked again, under the same `title`.
     async fn write_config(
         &mut self,
         agent: &AgentId,
@@ -179,6 +180,7 @@ impl Core {
         why: String,
         diff: &str,
         cautions: &[Caution],
+        title: Option<&str>,
     ) -> String {
         const FAILED: &str = "config_propose: the user approved, but";
         let text = match self.config_text() {
@@ -218,8 +220,8 @@ impl Core {
             );
         }
         if prepared.diff != diff || prepared.cautions != cautions {
-            // Asked again with the new diff; the panel falls back to the item's first sentence.
-            self.raise_proposal(agent, changes, why, &prepared, None);
+            // Asked again with the new diff, under the title the proposer gave.
+            self.raise_proposal(agent, changes, why, &prepared, title);
             return "config_propose: config.toml changed while your proposal waited, so the diff \
                     the user approved no longer matches. Nothing was written; the user was asked \
                     again with the new diff."

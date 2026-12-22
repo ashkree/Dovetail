@@ -90,4 +90,7 @@ pub struct ClaimCriterion {
     pub criterion: CriterionId,
     /// What shows it is met: a pull request, a test, a finding.
     pub evidence: String,
+    /// The gist the user reads first in Needs you, about 60 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }

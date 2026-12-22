@@ -225,7 +225,7 @@ pub trait Buffer {
 
 /// All buffer instances, one per kind.
 pub struct Buffers {
-    /// The side panel: Needs you, Running now, Queued and Idle (task #69).
+    /// The overview: Needs you, Running now, Queued and Idle (task #69).
     pub overview: OverviewBuffer,
     /// A conversation.
     pub conversation: ConversationBuffer,

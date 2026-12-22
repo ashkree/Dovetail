@@ -235,6 +235,8 @@ pub fn rich_effort() -> Effort {
         },
         criteria: vec![
             Criterion {
+                claim_title: None,
+                claimed_ms: None,
                 id: CriterionId(3),
                 effort: EffortId(7),
                 text: "Fees compared for 3 providers".into(),
@@ -242,6 +244,8 @@ pub fn rich_effort() -> Effort {
                 evidence: Some("finding 41".into()),
             },
             Criterion {
+                claim_title: None,
+                claimed_ms: None,
                 id: CriterionId(4),
                 effort: EffortId(7),
                 text: "EU tax handling known".into(),

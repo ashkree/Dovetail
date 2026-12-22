@@ -165,3 +165,36 @@ pub struct RuleSuggestion {
     /// The suggestion as Claude Code sent it, to echo back.
     pub raw: serde_json::Value,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_is_trimmed_to_its_first_line() {
+        assert_eq!(
+            clean_title(Some("  Merge it?  \nmore")).as_deref(),
+            Some("Merge it?")
+        );
+        assert_eq!(
+            clean_title(Some("\n  \nSecond line")).as_deref(),
+            Some("Second line")
+        );
+    }
+
+    #[test]
+    fn a_blank_or_missing_title_is_none() {
+        assert_eq!(clean_title(None), None);
+        assert_eq!(clean_title(Some("   \n\t ")), None);
+    }
+
+    #[test]
+    fn a_long_title_is_cut_at_the_limit_with_an_ellipsis() {
+        let exact = "x".repeat(TITLE_MAX);
+        assert_eq!(clean_title(Some(&exact)), Some(exact.clone()));
+        let long = "é".repeat(TITLE_MAX + 20);
+        let cut = clean_title(Some(&long)).unwrap();
+        assert_eq!(cut.chars().count(), TITLE_MAX);
+        assert!(cut.ends_with('…'));
+    }
+}

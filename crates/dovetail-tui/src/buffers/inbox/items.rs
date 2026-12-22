@@ -1,4 +1,4 @@
-//! What an inbox item says and how it is answered, shared by the side panel's Needs you
+//! What an inbox item says and how it is answered, shared by the overview's Needs you
 //! section and the inbox detail.
 
 use dovetail_api::{

@@ -31,7 +31,7 @@ pub(super) fn tools_list(suites: &[Suite]) -> Vec<Value> {
 }
 
 /// The `title` every tool that raises a Needs you item takes (task #69): the short gist the
-/// side panel lists, so the user knows at a glance what each item is about.
+/// overview lists, so the user knows at a glance what each item is about.
 fn title_property() -> Value {
     json!({"type": "string", "maxLength": 80, "description": "What the user is asked, as a gist of about 60 characters, read first in Needs you: \"Merge the auth refactor?\", \"Allow slice parser on #12\"."})
 }
@@ -365,14 +365,16 @@ fn tool_defs() -> Vec<ToolDef> {
             name: "coordination_claim_criterion",
             description: "Say an acceptance criterion of an effort is met, with the evidence: \
                 a pull request, a test that passes, a finding. The criterion becomes claimed \
-                and waits in the user's inbox; only the user can approve it as met, or send it \
-                back. Claim only what you can show. Fails for an unknown criterion, one already \
+                and waits in Needs you; only the user can approve it as met, or send it \
+                back. Claim only what you can show. `title` is the gist the user reads first in \
+                Needs you, about 60 characters. Fails for an unknown criterion, one already \
                 met, or empty evidence.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "criterion": {"type": "integer", "description": "The criterion's id."},
-                    "evidence": {"type": "string", "description": "What shows it is met, specific enough for the user to check: PR number, test name, finding id."}
-                }, "required": ["criterion", "evidence"]})
+                    "evidence": {"type": "string", "description": "What shows it is met, specific enough for the user to check: PR number, test name, finding id."},
+                    "title": title_property()
+                }, "required": ["criterion", "evidence", "title"]})
             },
         },
         ToolDef {
@@ -648,6 +650,34 @@ mod tests {
         );
         for def in defs {
             assert_eq!((def.schema)()["type"], "object", "{}", def.name);
+        }
+    }
+
+    /// Every tool that puts something in Needs you asks for its short title (task #69).
+    #[test]
+    fn every_raising_tool_requires_a_title() {
+        let raising = [
+            "core_ask_user",
+            "project_start_slice",
+            "tasks_propose_done",
+            "efforts_propose_close",
+            "research_propose",
+            "config_propose",
+            "coordination_claim_criterion",
+        ];
+        let defs = tool_defs();
+        for name in raising {
+            let def = defs
+                .iter()
+                .find(|d| d.name == name)
+                .unwrap_or_else(|| panic!("no tool {name}"));
+            let schema = (def.schema)();
+            assert_eq!(schema["properties"]["title"], title_property(), "{name}");
+            let required = schema["required"].as_array().expect("required");
+            assert!(
+                required.iter().any(|r| r == "title"),
+                "{name}: {required:?}"
+            );
         }
     }
 

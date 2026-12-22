@@ -471,6 +471,8 @@ mod tests {
                 status: EffortStatus::Open,
                 where_was_i: WhereWasI::default(),
                 criteria: vec![Criterion {
+                    claim_title: None,
+                    claimed_ms: None,
                     id: CriterionId(5),
                     effort: EffortId(2),
                     text: "pay as guest end to end".into(),
@@ -561,6 +563,8 @@ mod tests {
                 },
                 criteria: vec![
                     Criterion {
+                        claim_title: None,
+                        claimed_ms: None,
                         id: CriterionId(1),
                         effort: EffortId(2),
                         text: "pay as guest".into(),
@@ -568,6 +572,8 @@ mod tests {
                         evidence: Some("PR #41".into()),
                     },
                     Criterion {
+                        claim_title: None,
+                        claimed_ms: None,
                         id: CriterionId(2),
                         effort: EffortId(2),
                         text: "receipt sent".into(),

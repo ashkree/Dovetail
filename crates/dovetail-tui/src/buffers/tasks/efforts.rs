@@ -1,5 +1,5 @@
 //! Shared effort grouping and ordering used by the efforts tree (`EffortsTreeBuffer`) and the
-//! side panel (`OverviewBuffer`).
+//! overview (`OverviewBuffer`).
 
 use std::collections::HashSet;
 

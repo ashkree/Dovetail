@@ -10,6 +10,7 @@
 
 use dovetail_api::Event;
 use dovetail_api::activity::ActivityKind;
+use dovetail_api::activity::inbox::clean_title;
 use dovetail_api::agents::{agent::AgentId, conversation::EntryKind};
 use dovetail_api::tracking::{
     effort::{
@@ -21,7 +22,7 @@ use dovetail_api::tracking::{
 use dovetail_tools::{SocketResponseBody, coordination::ClaimCriterion, effort::EffortTool};
 
 use crate::engine::Core;
-use crate::storage::{CriterionStep, DbError};
+use crate::storage::{CriterionStep, DbError, now_ms};
 use crate::tools::{error, ok};
 use crate::tracking::read;
 
@@ -150,7 +151,14 @@ impl Core {
     pub(crate) async fn claim_criterion(&mut self, id: CriterionId, evidence: String) {
         let result = self
             .db
-            .step_criterion(id, CriterionStep::Claim { evidence })
+            .step_criterion(
+                id,
+                CriterionStep::Claim {
+                    evidence,
+                    title: None,
+                    at_ms: now_ms(),
+                },
+            )
             .await;
         if let Some(effort) = self.effort_changed(result) {
             self.criterion_activity(&effort, id, "claimed met");
@@ -172,6 +180,8 @@ impl Core {
                 id,
                 CriterionStep::Claim {
                     evidence: claim.evidence,
+                    title: clean_title(claim.title.as_deref()),
+                    at_ms: now_ms(),
                 },
             )
             .await;

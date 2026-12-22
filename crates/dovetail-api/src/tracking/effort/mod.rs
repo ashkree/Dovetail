@@ -111,6 +111,12 @@ pub struct Criterion {
     /// someone has claimed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<String>,
+    /// The claimant's short title for the claim in Needs you (task #69); `None` shows `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_title: Option<String>,
+    /// When it was last claimed, so it sorts by age with the inbox items in Needs you.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_ms: Option<i64>,
 }
 
 /// Where an acceptance criterion stands.

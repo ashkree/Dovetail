@@ -752,6 +752,7 @@ fn an_agent_claims_a_criterion_and_only_the_user_approves_it() {
     let state_of = move |s: &Snapshot| effort_named(s, "providers").map(|e| e.criteria[0].state);
     let claim = |evidence: &str| {
         Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+            title: None,
             criterion,
             evidence: evidence.into(),
         }))
@@ -772,6 +773,7 @@ fn an_agent_claims_a_criterion_and_only_the_user_approves_it() {
     let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, claim("  "))));
     assert!(is_error && text.contains("evidence"), "{text}");
     let unknown = Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+        title: None,
         criterion: dovetail_api::effort::CriterionId(999),
         evidence: "x".into(),
     }));
@@ -2173,6 +2175,7 @@ fn effort_lead_starts_with_priming_prompt_guards_defaults_and_closes_cleanly() {
         tool(
             "effort-providers",
             Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+                title: None,
                 criterion: criterion_id,
                 evidence: "fee table".into(),
             })),
@@ -2559,6 +2562,7 @@ fn efforts_mcp_tools_manage_efforts_criteria_where_was_i_and_tasks() {
     let (_, is_error) = call(
         COORDINATOR,
         Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+            title: None,
             criterion: c1,
             evidence: "PR #41".into(),
         })),

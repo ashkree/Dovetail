@@ -40,7 +40,7 @@ fn mode_name(mode: PermissionMode) -> &'static str {
 }
 
 impl App {
-    /// Focuses the side panel (task #69) on its first Needs you row; when no region shows the
+    /// Focuses the overview (task #69) on its first Needs you row; when no region shows the
     /// panel, it goes back on top of the side column.
     pub(super) fn focus_inbox(&mut self) {
         let region = match self.regions.side_showing(BufferKind::Overview) {
@@ -63,7 +63,7 @@ impl App {
     }
 
     /// Who `i` talks to (plan A11): the agent in the main region when it has focus, the agent
-    /// selected in a tree (the side column's or the efforts tree) when it has focus, the side chat
+    /// selected in the overview or the efforts tree when it has focus, the side chat
     /// shown when the side panel has focus, otherwise the coordinator.
     pub(super) fn chat_target(&self) -> Option<AgentId> {
         if self.regions.focus() == RegionId::Main
@@ -142,7 +142,7 @@ impl App {
         self.mode = Mode::Insert;
     }
 
-    /// The task in focus: the one under the side panel's or the efforts tree's cursor, the open
+    /// The task in focus: the one under the overview's or the efforts tree's cursor, the open
     /// conversation's agent's, or the open task detail.
     pub(super) fn focused_task(&self) -> Option<TaskId> {
         let task_of = |agent: &AgentId| self.snap.agents.iter().find(|a| &a.id == agent)?.task;

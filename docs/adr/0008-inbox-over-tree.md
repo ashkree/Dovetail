@@ -1,5 +1,7 @@
 # Inbox over tree in the side column
 
+**Status: Superseded** by ADR 0036 (one overview in the side column, task #69).
+
 Refines ADR 0006 (and through it Decision 15, Layout B) on placement only. The side column on the right now stacks the **inbox on top** (40 %) and the **task tree below** (60 %). Before, it was tree over inbox, 60/40. The side column's width rule (about 38 %, at least 40 columns), the conversation full height on the left, the 120-column centred reading column and the chat padding stay as they were.
 
 Why: what needs you is the first thing to read, so it goes at the top of the column (task #14).

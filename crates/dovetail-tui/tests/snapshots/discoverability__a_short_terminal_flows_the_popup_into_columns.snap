@@ -6,7 +6,7 @@ expression: "render(&mut app, 100, 18)"
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────┐
 │ ␣c session · ␣e effor┌ ␣ ────────────────────────────────────────────────────────────────────────┐
 └──────────────────────│ Move                                       ⇥   back to the previous agent │
-┌ coordinator ─────────│ n   focus the side panel's Needs you       s…  +agents                    │
+┌ coordinator ─────────│ n   focus the overview's Needs you         s…  +agents                    │
 │                      │ ␣   find any task, agent or inbox item     M   MCP servers of the session │
 │                      │ Views                                      Tasks                          │
 │  ▎── coordinator · 10│ z   focus mode: hide the side column       t   capture a task             │

@@ -65,7 +65,7 @@ fn efforts_where(conn: &Connection, only: Option<EffortId>) -> Result<Vec<Effort
         });
     }
     let mut stmt = conn.prepare(
-        "SELECT id, effort_id, text, state, evidence FROM criteria \
+        "SELECT id, effort_id, text, state, evidence, claim_title, claimed_ms FROM criteria \
          WHERE ?1 IS NULL OR effort_id = ?1 ORDER BY id",
     )?;
     let rows = stmt.query_map([only], |r| {
@@ -75,16 +75,20 @@ fn efforts_where(conn: &Connection, only: Option<EffortId>) -> Result<Vec<Effort
             r.get::<_, String>(2)?,
             r.get::<_, String>(3)?,
             r.get::<_, Option<String>>(4)?,
+            r.get::<_, Option<String>>(5)?,
+            r.get::<_, Option<i64>>(6)?,
         ))
     })?;
     for row in rows {
-        let (id, effort, text, state, evidence) = row?;
+        let (id, effort, text, state, evidence, claim_title, claimed_ms) = row?;
         let criterion = Criterion {
             id: CriterionId(id),
             effort: EffortId(effort),
             text,
             state: from_text("criterion state", &state)?,
             evidence,
+            claim_title,
+            claimed_ms,
         };
         if let Some(owner) = efforts.iter_mut().find(|e| e.id.0 == effort) {
             owner.criteria.push(criterion);
@@ -318,6 +322,10 @@ pub enum CriterionStep {
     Claim {
         /// What the claim rests on.
         evidence: String,
+        /// The claimant's short title for Needs you; `None` shows the criterion's text.
+        title: Option<String>,
+        /// When it was claimed.
+        at_ms: i64,
     },
     /// The user approves it: it becomes met.
     Approve,
@@ -346,7 +354,11 @@ pub(crate) fn step_criterion(
     let state: CriterionState = from_text("criterion state", &state)?;
     let refused = |what: &str| Err(DbError::Refused(format!("criterion {} {what}", id.0)));
     match step {
-        CriterionStep::Claim { evidence } => {
+        CriterionStep::Claim {
+            evidence,
+            title,
+            at_ms,
+        } => {
             if state == CriterionState::Met {
                 return refused("is already met");
             }
@@ -354,8 +366,9 @@ pub(crate) fn step_criterion(
                 return refused("cannot be claimed without evidence");
             }
             tx.execute(
-                "UPDATE criteria SET state = 'claimed', evidence = ?2 WHERE id = ?1",
-                params![id.0, evidence.trim()],
+                "UPDATE criteria SET state = 'claimed', evidence = ?2, claim_title = ?3, \
+                 claimed_ms = ?4 WHERE id = ?1",
+                params![id.0, evidence.trim(), title, at_ms],
             )?;
         }
         CriterionStep::Approve => {

@@ -301,6 +301,11 @@ fn archive_slice_with_unpushed_work_asks_the_user_and_keeps_it() {
             .map(|i| i.id)
     };
     h.wait_for("the Permission item", |s| asked(s).is_some());
+    let item = h.snap.inbox.iter().find(|i| Some(i.id) == asked(&h.snap));
+    assert_eq!(
+        item.and_then(|i| i.title.as_deref()),
+        Some("Remove wip's worktree and lose its unpushed work?")
+    );
     assert!(
         wt.exists(),
         "unsaved work is not removed without the user's yes"

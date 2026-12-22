@@ -86,6 +86,8 @@ fn effort_upsert_inserts_then_replaces_by_id() {
     let mut changed = effort(2, "guest-pay");
     changed.where_was_i.next_step = "Order email".into();
     changed.criteria.push(Criterion {
+        claim_title: None,
+        claimed_ms: None,
         id: CriterionId(5),
         effort: EffortId(2),
         text: "Pay as guest end to end".into(),

@@ -542,6 +542,8 @@ fn home_mcp_tools_gating_list_summary_open_and_create() {
             crit_id,
             dovetail_core::storage::CriterionStep::Claim {
                 evidence: "cargo test".into(),
+                title: None,
+                at_ms: 0,
             },
         )
         .wait()

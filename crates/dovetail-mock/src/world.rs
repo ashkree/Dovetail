@@ -665,6 +665,8 @@ const SESSION_MEMORY: EffortId = EffortId(4);
 fn efforts() -> Vec<Effort> {
     let criterion =
         |id: i64, effort: EffortId, text: &str, state, evidence: Option<&str>| Criterion {
+            claim_title: None,
+            claimed_ms: None,
             id: CriterionId(id),
             effort,
             text: text.into(),

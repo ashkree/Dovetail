@@ -158,6 +158,7 @@ fn a_criterion_claim_is_for_slices_and_the_coordinator_with_evidence() {
     )
     .unwrap();
     let claim = Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
+        title: None,
         criterion: CriterionId(3),
         evidence: "PR #41, test guest_pays".into(),
     }));

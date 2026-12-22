@@ -230,7 +230,7 @@ pub enum Action {
     ResearchNext,
     /// Task detail `Shift-Tab`: select the previous research row.
     ResearchPrev,
-    // --- the side panel (task #69) ---
+    // --- the overview (task #69) ---
     /// `Enter`: open the row: an inbox item in full, a running agent's chat, a queued task; on
     /// an effort heading, fold or unfold it.
     PanelOpen,
@@ -360,7 +360,7 @@ pub enum Group {
     Views,
     /// Starting, switching and steering agents.
     Agents,
-    /// The efforts tree, the task detail and the side panel's overview.
+    /// The efforts tree, the task detail and the overview.
     Tasks,
     /// Projects.
     Projects,
@@ -421,7 +421,7 @@ registry! {
     FocusRight: Move, "focus the side column (right)";
     FocusDown: Move, "focus the region below";
     FocusUp: Move, "focus the region above";
-    FocusInbox: Move, "focus the side panel's Needs you";
+    FocusInbox: Move, "focus the overview's Needs you";
     EnterCommand: App, "open the command palette";
     Quit: App, "quit (asks first while a turn runs)";
     ForceQuit: App, "quit without asking";

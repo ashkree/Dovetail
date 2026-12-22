@@ -55,9 +55,10 @@ src/
     mod.rs            Buffer trait, Effect, Buffers container, pane/title/footer/body_height helpers
     list.rs           shared ListCursor<K> for ID-keyed list selection and viewport scroll
     mcp.rs            dedicated MCP servers buffer (server list, details, tools, OAuth paste)
-    tasks/            tree (and the TreeView both trees share), efforts_tree, task_detail, task_research
+    tasks/            efforts (grouping), tree (the TreeView engine), efforts_tree, task_detail, task_research
     chat/             conversation, side_panel, feed (ActivityBuffer, MessagesBuffer)
-    inbox/            list (InboxBuffer), inbox_detail
+    inbox/            items (what an item says, how it is answered), inbox_detail
+    overview/         the side column (OverviewBuffer): Needs you, Running now, Queued, Idle
     reading/          library, reader, ask, tangents
   render/           pure line/span builders (no terminal I/O)
     mod.rs            submodules

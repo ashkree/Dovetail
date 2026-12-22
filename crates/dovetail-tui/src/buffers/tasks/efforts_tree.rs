@@ -29,8 +29,7 @@ use crate::keymap::action::Action;
 use crate::layout::region::BufferKind;
 use crate::theme::Theme;
 
-/// Tasks sit one level in from their effort, so each level has its own column (the side
-/// column's tree draws its bucket headers and tasks at one indent).
+/// Tasks sit one level in from their effort, so each level has its own column.
 const TASK_DEPTH: usize = 2;
 
 /// Cells the task status word takes, so titles line up: the longest word, `in progress`.

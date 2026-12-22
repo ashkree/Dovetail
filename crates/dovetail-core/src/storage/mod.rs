@@ -104,6 +104,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0023_agent_driver.sql"),
     migration!("state", "0024_agent_effort.sql"),
     migration!("state", "0025_inbox_title.sql"),
+    migration!("state", "0026_criterion_claim.sql"),
 ];
 
 /// Errors from the database layer.
@@ -1481,6 +1482,37 @@ mod tests {
         );
     }
 
+    /// Migration 0025: an inbox item's title is stored and loads back; an untitled one stays
+    /// untitled.
+    #[test]
+    fn inbox_titles_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let db = Db::open(&paths, Some("p")).unwrap();
+        use dovetail_api::activity::inbox::InboxKind;
+        let item = |id, title: Option<&str>| InboxItem {
+            title: title.map(Into::into),
+            id: InboxId(id),
+            agent: AgentId("slice-a".into()),
+            at_ms: 1000 + id as i64,
+            kind: InboxKind::Question {
+                text: "Merge it? The tests pass.".into(),
+            },
+        };
+        db.insert_inbox(item(1, Some("Merge the auth refactor?")))
+            .wait()
+            .unwrap();
+        db.insert_inbox(item(2, None)).wait().unwrap();
+        drop(db);
+        let reopened = Db::open(&paths, Some("p")).unwrap();
+        let mut loaded = reopened.load_open_inbox().wait().unwrap();
+        loaded.sort_by_key(|i| i.id.0);
+        assert_eq!(
+            loaded,
+            vec![item(1, Some("Merge the auth refactor?")), item(2, None)]
+        );
+    }
+
     /// Migration 0017 on a database from empty: Unsorted is there, and a new task lands in it.
     #[test]
     fn a_new_project_starts_with_the_unsorted_effort() {
@@ -1800,6 +1832,8 @@ mod tests {
         ));
         let empty = CriterionStep::Claim {
             evidence: "  ".into(),
+            title: None,
+            at_ms: 0,
         };
         assert!(matches!(
             db.step_criterion(id, empty).wait(),
@@ -1808,10 +1842,18 @@ mod tests {
 
         let claim = |evidence: &str| CriterionStep::Claim {
             evidence: evidence.into(),
+            title: Some("Route tests pass".into()),
+            at_ms: 42,
         };
         let claimed = db.step_criterion(id, claim("PR #41")).wait().unwrap();
         assert_eq!(claimed.criteria[0].state, CriterionState::Claimed);
         assert_eq!(claimed.criteria[0].evidence.as_deref(), Some("PR #41"));
+        // The claim's title and time are kept for Needs you (migration 0026).
+        assert_eq!(
+            claimed.criteria[0].claim_title.as_deref(),
+            Some("Route tests pass")
+        );
+        assert_eq!(claimed.criteria[0].claimed_ms, Some(42));
 
         // Sent back: open again, the evidence stays on record until the next claim.
         let returned = db.step_criterion(id, CriterionStep::Return).wait().unwrap();
@@ -2506,6 +2548,8 @@ mod tests {
                 claimed_id,
                 CriterionStep::Claim {
                     evidence: "check.sh passed".into(),
+                    title: None,
+                    at_ms: 0,
                 },
             )
             .wait()

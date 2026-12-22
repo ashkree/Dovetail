@@ -39,6 +39,8 @@ fn effort(id: EffortId, name: &str, kind: EffortKind, goal: &str) -> Effort {
 
 fn criterion(id: i64, effort: EffortId, text: &str, state: CriterionState) -> Criterion {
     Criterion {
+        claim_title: None,
+        claimed_ms: None,
         id: CriterionId(id),
         effort,
         text: text.into(),

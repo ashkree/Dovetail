@@ -360,7 +360,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(N, ASK, "dd", Action::CloseAsk),
     bind(Mode::Insert, ASK, "<PageDown>", Action::PageDown),
     bind(Mode::Insert, ASK, "<PageUp>", Action::PageUp),
-    // The side panel (task #69): Enter opens the row, Tab jumps to the next section; the inbox
+    // The overview (task #69): Enter opens the row, Tab jumps to the next section; the inbox
     // answer keys are in `INBOX_ANSWERS`.
     bind(N, OVERVIEW, "<CR>", Action::PanelOpen),
     bind(N, OVERVIEW, "<Tab>", Action::PanelNextSection),
@@ -464,7 +464,7 @@ pub const HOME_ACTIONS: &[(&str, Action)] = &[
 /// The whole built-in table: [`BINDINGS`], [`INBOX_ANSWERS`] in each inbox scope and
 /// [`HOME_ACTIONS`] on the home screen.
 pub fn default_bindings() -> Vec<Binding> {
-    // In the side panel Enter opens whatever row the cursor is on (`PanelOpen`).
+    // In the overview Enter opens whatever row the cursor is on (`PanelOpen`).
     let answers = [OVERVIEW, INBOX_DETAIL].into_iter().flat_map(|scope| {
         INBOX_ANSWERS
             .iter()
@@ -839,7 +839,7 @@ mod tests {
             feed_all(&mut r, &map, &TREE_SCOPES, "dd", 0),
             Resolved::Action(Action::TaskArchive)
         );
-        // In the side panel `d` is deny, complete on the first key.
+        // In the overview `d` is deny, complete on the first key.
         let inbox = [OVERVIEW, G];
         assert_eq!(
             feed_all(&mut r, &map, &inbox, "d", 0),

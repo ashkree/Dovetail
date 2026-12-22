@@ -71,7 +71,7 @@ The sketch shows the tree over the inbox on the left; the app mirrors it (conver
 ```
 
 - **Right:** the overview (task #69, decisions #100–#103), one list in four sections, each hidden when empty and headed with its count:
-  - **Needs you**, newest first: each item's title (the raising agent's short `title`, else the first sentence of the summary), wrapped to two lines and cut with `…` only past them, then a dim line with the kind and who it is from; no age. Claimed criteria wait here too, titled by their text.
+  - **Needs you**, newest first: each item's title (the raising agent's short `title`, else the first sentence of the summary), wrapped to two lines and cut with `…` only past them, then a dim line with the kind and who it is from; no age. Claimed criteria wait here too, sorted with the items by when they were claimed and titled by the claimant's `title`, else their text.
   - **Running now**, grouped by effort (Unsorted last): each slice or effort lead that is working, setting up, waiting on you or has just finished its turn, as `#N task title` with its elapsed time and model on the right, and a second line with its name and status line. The coordinator's background subagents are one row, `coordinator: N helpers running`. A narrow panel drops the model first, then the elapsed time.
   - **Queued**: slices waiting for a slot under `max_slices`, then Now-bucket tasks nobody has started.
   - **Idle**: open efforts with nothing running, one line each with criteria progress (`2/4`); Unsorted's leftover open tasks are one line with a count.

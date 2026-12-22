@@ -21,7 +21,7 @@ expression: screen
 │                                                                         ││ ▾ business-surface                        │
 │                                                                         │┌ ␣ ────────────────────────────────────────┐
 │  ▎── You · 10:14 ────────────────────────────────────────────────────   ││ Move                                      │
-│                                                                         ││ n   focus the side panel's Needs you      │
+│                                                                         ││ n   focus the overview's Needs you        │
 │  ▎What's blocking slice-7?                                              ││ ␣   find any task, agent or inbox item    │
 │                                                                         ││ Views                                     │
 │                                                                         ││ z   focus mode: hide the side column      │

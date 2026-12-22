@@ -1,4 +1,4 @@
-//! The side panel (task #69): one pane in the side column that shows at a glance what needs
+//! The overview (task #69): one pane in the side column that shows at a glance what needs
 //! the user and what is running. Four sections, from [`model`]: Needs you, Running now, Queued
 //! and Idle. One cursor runs through them all; `Tab` jumps to the next section.
 
@@ -26,8 +26,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::inbox::items::{answer_action, kind_color, open_effect, row_title, source_name};
 use super::{
-    Buffer, Effect, ListCursor, ViewCx, body_height, clip_spans, footer, pane, scroll_to,
-    spans_width, title,
+    Buffer, Effect, ListCursor, ViewCx, body_height, clip_spans, footer, pane, spans_width, title,
 };
 use crate::chrome::{activity, usage};
 use crate::fmt;
@@ -46,14 +45,12 @@ const ELAPSED_MIN_WIDTH: usize = 32;
 /// Longest model name shown, in cells.
 const MODEL_MAX: usize = 10;
 
-/// The side panel buffer.
+/// The overview buffer.
 #[derive(Default)]
 pub struct OverviewBuffer {
     cursor: ListCursor<RowKey>,
     /// Running now efforts the user folded.
     folded: HashSet<EffortId>,
-    /// First line in view.
-    offset: usize,
     /// The last draw showed a working agent's timer, so the UI must keep redrawing.
     shows_working: bool,
 }
@@ -270,6 +267,9 @@ impl Buffer for OverviewBuffer {
             theme,
         );
         let width = usize::from(inner.width);
+        // Folds of efforts that are gone (deleted, or merged away) are forgotten.
+        self.folded
+            .retain(|id| cx.snap.efforts.iter().any(|e| e.id == *id));
         let rows = self.entries(cx.snap);
         if rows.is_empty() {
             frame.render_widget(
@@ -309,10 +309,13 @@ impl Buffer for OverviewBuffer {
             } else {
                 first
             };
-            self.offset = scroll_to(self.offset, first, last, height);
+            self.cursor
+                .scroll_span_into_view(first, last, lines.len(), height);
+        } else {
+            self.cursor.clamp_offset(lines.len(), height);
         }
-        self.offset = self.offset.min(lines.len().saturating_sub(height));
-        for (n, (i, line)) in lines.into_iter().skip(self.offset).take(height).enumerate() {
+        let offset = self.cursor.offset();
+        for (n, (i, line)) in lines.into_iter().skip(offset).take(height).enumerate() {
             let rect = Rect {
                 y: inner.y + n as u16,
                 height: 1,
@@ -400,7 +403,12 @@ fn search_text(snap: &Snapshot, row: &Entry) -> String {
             item_kind(item),
             source_name(snap, item)
         ),
-        Entry::Criterion(effort, c) => format!("{} {}", c.text, effort.name),
+        Entry::Criterion(effort, c) => format!(
+            "{} {} {}",
+            c.claim_title.as_deref().unwrap_or_default(),
+            c.text,
+            effort.name
+        ),
         Entry::Helpers { .. } => "coordinator helpers".into(),
         Entry::Effort { effort, .. } => effort_name(*effort).to_owned(),
         Entry::Agent { agent, task, .. } => format!("{} {}", agent_title(agent, *task), agent.name),
@@ -452,7 +460,7 @@ fn effort_name(effort: Option<&Effort>) -> &str {
     effort.map_or(UNSORTED_EFFORT_NAME, |e| e.name.as_str())
 }
 
-/// `#12 Redesign the side panel`, or the agent's name when it has no task.
+/// `#12 Parse the config file`, or the agent's name when it has no task.
 fn agent_title(agent: &Agent, task: Option<&Task>) -> String {
     match task {
         Some(t) => format!("#{} {}", t.id.0, t.title),
@@ -548,18 +556,19 @@ fn row_lines(
         Entry::Item(item) => {
             let color = kind_color(item, theme);
             let (glyph, _) = super::inbox::items::item_label(item);
-            let mut out: Vec<Line<'static>> = title_lines(&item_title(snap, item), width - 2)
-                .into_iter()
-                .enumerate()
-                .map(|(n, text)| {
-                    let lead = if n == 0 {
-                        Span::styled(format!("{glyph} "), theme.fg(color))
-                    } else {
-                        Span::raw("  ")
-                    };
-                    line(vec![lead, Span::styled(text, theme.body())], vec![], width)
-                })
-                .collect();
+            let mut out: Vec<Line<'static>> =
+                title_lines(&item_title(snap, item), width.saturating_sub(2))
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, text)| {
+                        let lead = if n == 0 {
+                            Span::styled(format!("{glyph} "), theme.fg(color))
+                        } else {
+                            Span::raw("  ")
+                        };
+                        line(vec![lead, Span::styled(text, theme.body())], vec![], width)
+                    })
+                    .collect();
             out.push(line(
                 vec![
                     Span::raw("  "),
@@ -574,18 +583,21 @@ fn row_lines(
             out
         }
         Entry::Criterion(effort, c) => {
-            let mut out: Vec<Line<'static>> = title_lines(&c.text, width - 2)
-                .into_iter()
-                .enumerate()
-                .map(|(n, text)| {
-                    let lead = if n == 0 {
-                        Span::styled("⚑ ", theme.fg(theme.needs_you))
-                    } else {
-                        Span::raw("  ")
-                    };
-                    line(vec![lead, Span::styled(text, theme.body())], vec![], width)
-                })
-                .collect();
+            let mut out: Vec<Line<'static>> = title_lines(
+                c.claim_title.as_deref().unwrap_or(&c.text),
+                width.saturating_sub(2),
+            )
+            .into_iter()
+            .enumerate()
+            .map(|(n, text)| {
+                let lead = if n == 0 {
+                    Span::styled("⚑ ", theme.fg(theme.needs_you))
+                } else {
+                    Span::raw("  ")
+                };
+                line(vec![lead, Span::styled(text, theme.body())], vec![], width)
+            })
+            .collect();
             let evidence = c
                 .evidence
                 .as_deref()

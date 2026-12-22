@@ -225,6 +225,8 @@ const RULES: &[TableRule] = &[
             ("state", Keep),
             ("evidence", Keep),
             ("created_ms", Keep),
+            ("claim_title", Keep),
+            ("claimed_ms", Keep),
         ],
     },
     // `sort_order` is moved past the into project's, so imported tasks sort after its own.
