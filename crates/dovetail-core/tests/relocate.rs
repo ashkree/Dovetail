@@ -82,14 +82,18 @@ fn table_counts(paths: &Paths) -> Vec<(String, i64)> {
 /// the reply): the snapshot shows a reply before its row is stored, and a count taken sooner
 /// would see the row appear later and mistake it for the move's doing.
 fn wait_for_conversation_rows(paths: &Paths, rows: i64) {
-    poll_until("the conversation to be stored", Duration::from_secs(10), || {
-        let counts = table_counts(paths);
-        let (_, n) = counts
-            .iter()
-            .find(|(name, _)| name == "conversation_entries")
-            .expect("state.db has a conversation_entries table");
-        *n >= rows
-    });
+    poll_until(
+        "the conversation to be stored",
+        Duration::from_secs(10),
+        || {
+            let counts = table_counts(paths);
+            let (_, n) = counts
+                .iter()
+                .find(|(name, _)| name == "conversation_entries")
+                .expect("state.db has a conversation_entries table");
+            *n >= rows
+        },
+    );
 }
 
 fn git_status_ok(dir: &Path) -> bool {

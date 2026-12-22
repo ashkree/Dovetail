@@ -594,9 +594,9 @@ fn handoff_after_the_session_exited_asks_the_resumed_session() {
     h.send(Command::Journal(JournalCommand::Handoff));
     poll_until("the handoff prompt", Duration::from_secs(5), || {
         h.drain(Duration::from_millis(20));
-        fake.sent().iter().any(
-            |s| matches!(s, Sent::User(t) if t.contains("fresh coordinator session")),
-        )
+        fake.sent()
+            .iter()
+            .any(|s| matches!(s, Sent::User(t) if t.contains("fresh coordinator session")))
     });
     let specs = fake.started_specs();
     assert!(
