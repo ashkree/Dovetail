@@ -1085,16 +1085,25 @@ impl Core {
             return;
         }
         log_stream_event(&agent, &event);
+        // A line of the session's own turn: it takes up any input waiting, and shows a turn
+        // given up on still runs (task #62).
         if matches!(
             event,
-            DriverEvent::TextDelta { .. } | DriverEvent::Assistant(_) | DriverEvent::ToolResult(_)
+            DriverEvent::Init(_)
+                | DriverEvent::UserMessage {
+                    is_replay: true,
+                    message_origin: None,
+                    ..
+                }
+                | DriverEvent::TextDelta { .. }
+                | DriverEvent::Assistant(_)
+                | DriverEvent::ToolResult(_)
         ) {
             let mut revived = false;
             if let Some(live) = self.sessions.live.get_mut(&agent) {
                 revived = live.turn.active();
             }
             if revived {
-                // A late line of a turn given up on (task #62).
                 self.refresh_status(&agent);
             }
         }
@@ -1586,18 +1595,24 @@ impl Core {
             return;
         };
         let stopped = live.turn.state(session_state, tokio::time::Instant::now());
-        // Only an idle after a `result` finishes a turn; one with no turn seen ends nothing.
-        let ended = if stopped {
-            live.turn.ended.take()
-        } else {
-            None
-        };
+        self.settled(agent, stopped);
+    }
+
+    /// The session's turn work was settled (an `idle`, an input never taken up): when that
+    /// stopped a running turn, its tool line goes and the turn its `result` ended is finished.
+    /// Only a settle after a `result` finishes a turn; one with no turn seen ends nothing.
+    fn settled(&mut self, agent: &AgentId, stopped: bool) {
         if stopped {
             // The tool line belongs to a turn that is over.
             self.set_running_tool(agent, None);
-        }
-        if let Some(ended) = ended {
-            self.turn_over(agent, None, ended);
+            let ended = self
+                .sessions
+                .live
+                .get_mut(agent)
+                .and_then(|l| l.turn.ended.take());
+            if let Some(ended) = ended {
+                self.turn_over(agent, None, ended);
+            }
         }
         self.refresh_status(agent);
     }
@@ -1704,16 +1719,9 @@ impl Core {
                 continue;
             };
             tracing::warn!(agent = %agent.0, "an input was never taken up: the session is idle");
+            // The turn before it ended at the stale `idle`, unannounced: finished now.
             let stopped = live.turn.pickup_missed();
-            // The turn before it ended at the stale `idle`, unannounced.
-            let ended = live.turn.ended.take();
-            if stopped {
-                self.set_running_tool(&agent, None);
-            }
-            if let Some(ended) = ended.filter(|_| stopped) {
-                self.turn_over(&agent, None, ended);
-            }
-            self.refresh_status(&agent);
+            self.settled(&agent, stopped);
         }
     }
 

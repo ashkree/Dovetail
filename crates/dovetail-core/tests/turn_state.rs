@@ -673,3 +673,110 @@ fn an_input_sent_while_idle_and_never_taken_up_ends_idle() {
     let h = run(steps, 0.01);
     assert_eq!(stored_status(h), AgentStatus::Idle);
 }
+
+/// Past the pickup deadline, counted from the stream's last line.
+fn past_pickup() -> Step {
+    Step::Wait(TIMEOUTS.input_pickup.as_millis() as u64 + 500)
+}
+
+#[test]
+fn a_running_inside_the_pickup_deadline_keeps_the_session_working() {
+    // The input is taken up late (a slow hook), but in time.
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        Step::Wait(TIMEOUTS.input_pickup.as_millis() as u64 * 2 / 3),
+        state("running"),
+        past_pickup(),
+        Step::Check("still working past the deadline", working),
+        init(),
+        echo("B"),
+        say("m2", "two"),
+        result(0.02),
+        state("idle"),
+    ]);
+    let h = run(steps, 0.02);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_input_taken_up_without_a_running_stays_working_through_a_quiet_tool() {
+    // The echo and the turn's lines show B taken up; then a long tool writes nothing.
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        init(),
+        echo("B"),
+        bash("t2"),
+        past_pickup(),
+        Step::Check("still working through the quiet tool", working),
+        tool_done("t2"),
+        say("m2", "two"),
+        result(0.02),
+        state("idle"),
+    ]);
+    let h = run(steps, 0.02);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_line_after_a_missed_pickup_shows_working_again() {
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        past_pickup(),
+        Step::Check("idle once B is taken as dropped", idle),
+        say("m2", "B was taken up after all"),
+        Step::Check("working at a line of the turn", working),
+        result(0.02),
+        Step::Check("working until the idle", working),
+        state("idle"),
+    ]);
+    let h = run(steps, 0.02);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_running_after_a_missed_pickup_shows_working_again() {
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        past_pickup(),
+        Step::Check("idle once B is taken as dropped", idle),
+        state("running"),
+        Step::Check("working at a late running", working),
+        init(),
+        echo("B"),
+        say("m2", "two"),
+        result(0.02),
+        state("idle"),
+    ]);
+    let h = run(steps, 0.02);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn lines_that_take_nothing_up_still_push_the_pickup_deadline() {
+    // Subagent lines are not the session's own turn, but the stream is not quiet: the
+    // deadline counts from the last of them, so it passes only once they stop.
+    let gap = TIMEOUTS.input_pickup.as_millis() as u64 / 2;
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        Step::Wait(gap),
+        subagent_says("toolu_agent", "s1", "one"),
+        Step::Wait(gap),
+        subagent_says("toolu_agent", "s2", "two"),
+        Step::Wait(gap),
+        subagent_says("toolu_agent", "s3", "three"),
+        Step::Check("working while the stream writes", working),
+        past_pickup(),
+        Step::Check("idle once the stream went quiet", idle),
+    ]);
+    let h = run(steps, 0.01);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}

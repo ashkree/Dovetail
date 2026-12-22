@@ -99,9 +99,13 @@ pub struct TurnTimeouts {
     /// to start the turn Claude Code starts for the task's end, before its work is taken as
     /// over without one.
     pub background_grace: std::time::Duration,
-    /// How long an input sent to an idle session may wait to be taken up (a `running`, a
-    /// `result`) before it is taken as dropped and the session as idle. Counted from the later
-    /// of the send (or the stale `idle` read after it) and the stream's last event.
+    /// How long an input sent to an idle session may wait to be taken up (a `running`, its
+    /// echo, an `init`, a line of the session's own turn, a `result`) before it is taken as
+    /// dropped and the session as idle. Counted from the later of the send (or the stale `idle`
+    /// read after it) and the stream's last event. Claude Code can be silent a while before a
+    /// turn writes anything (a `UserPromptSubmit` hook, a cold `--resume` of a long
+    /// transcript), so this is generous: a wrong guess costs little, since the next line of
+    /// the turn shows it working again, while a dropped input shows working only this long.
     pub input_pickup: std::time::Duration,
 }
 
@@ -110,7 +114,7 @@ impl Default for TurnTimeouts {
         Self {
             interrupt: std::time::Duration::from_secs(15),
             background_grace: std::time::Duration::from_secs(5),
-            input_pickup: std::time::Duration::from_secs(10),
+            input_pickup: std::time::Duration::from_secs(30),
         }
     }
 }
@@ -156,9 +160,10 @@ pub struct Turn {
     /// When the last background task ended with no turn running: the work ends if no turn has
     /// started [`TurnTimeouts::background_grace`] later.
     pub background_ended_at: Option<tokio::time::Instant>,
-    /// The turn was given up on ([`Self::abandon`]) and no `idle` or `running` has come since:
-    /// only then may a late line or `result` of it turn running back on.
-    pub abandoned: bool,
+    /// The turn was given up on (an interrupt never answered, [`Self::abandon`]; an input never
+    /// taken up, [`Self::pickup_missed`]) and no `idle` or `running` has come since: only then
+    /// may a late line or `result` of it turn running back on.
+    pub given_up: bool,
     /// When an input was sent to a session known to be idle, or a stale `idle` was read after
     /// one: until Claude Code takes it up, the session is idle again
     /// [`TurnTimeouts::input_pickup`] after the stream goes quiet (an input it dropped).
@@ -182,6 +187,10 @@ impl Turn {
 
     /// Dovetail sent an input: a turn runs, now or after the current one.
     pub fn input_sent(&mut self, now: tokio::time::Instant) {
+        // Only an idle session can drop an input unseen. Without session states no `idle`
+        // would end the wait anyway (the input count decides, stream rule 2); mid-turn the
+        // input folds into the running turn or waits for a `running` after it, and an `idle`
+        // read before that arms the deadline itself (`state`).
         if self.states_seen && !self.running {
             self.awaiting_pickup = Some(now);
         }
@@ -201,13 +210,14 @@ impl Turn {
         self.last_event = Some(now);
     }
 
-    /// The session's own turn did something (text, a tool, a tool result). After a turn given
-    /// up on ([`Self::abandon`]) it means that turn still runs, until its `idle`. Otherwise a
-    /// line read while idle (trailing output, a replay on resume) must not hold the session
-    /// working: no further `idle` would come to end it. Returns true when this turned running
-    /// back on.
+    /// The session's own turn did something (an `init`, an input's echo, text, a tool, a tool
+    /// result). Any input waiting is taken up. After a turn given up on ([`Self::given_up`]) it
+    /// means that turn still runs, until its `idle`. Otherwise a line read while idle (trailing
+    /// output, a replay on resume) must not hold the session working: no further `idle` would
+    /// come to end it. Returns true when this turned running back on.
     pub fn active(&mut self) -> bool {
-        if !(self.states_seen && self.abandoned) {
+        self.awaiting_pickup = None;
+        if !(self.states_seen && self.given_up) {
             return false;
         }
         let revived = !self.running;
@@ -232,7 +242,7 @@ impl Turn {
         if self.states_seen {
             // A turn given up on ran after all: its `idle` follows. A `result` after a plain
             // `idle` is a stray and changes nothing.
-            if self.abandoned {
+            if self.given_up {
                 self.started();
             }
         } else {
@@ -255,7 +265,7 @@ impl Turn {
             | dovetail_driver::SessionState::RequiresAction => {
                 self.started();
                 self.sent_unseen = 0;
-                self.abandoned = false;
+                self.given_up = false;
                 self.awaiting_pickup = None;
                 false
             }
@@ -264,12 +274,12 @@ impl Turn {
                 // their own, announced by `running`. Should it never come (an input dropped),
                 // the pickup deadline ends the work.
                 self.sent_unseen = 0;
-                self.abandoned = false;
+                self.given_up = false;
                 self.awaiting_pickup = Some(now);
                 false
             }
             dovetail_driver::SessionState::Idle => {
-                self.abandoned = false;
+                self.given_up = false;
                 self.settle()
             }
         }
@@ -293,10 +303,13 @@ impl Turn {
             .map(|at| at.max(self.last_event.unwrap_or(at)) + timeouts.input_pickup)
     }
 
-    /// Claude Code never took up an input sent while it was idle: it is idle still. Returns
-    /// whether a turn was shown running.
+    /// Claude Code never took up an input sent while it was idle: it is idle still, unless a
+    /// line of the turn shows up after all ([`Self::active`]). Returns whether a turn was shown
+    /// running.
     pub fn pickup_missed(&mut self) -> bool {
-        self.settle()
+        let was = self.settle();
+        self.given_up = true;
+        was
     }
 
     /// The full list of running background tasks.
@@ -340,7 +353,7 @@ impl Turn {
     pub fn abandon(&mut self) {
         self.settle();
         self.ended = None;
-        self.abandoned = true;
+        self.given_up = true;
     }
 
     fn clear_turn(&mut self) {
@@ -553,6 +566,10 @@ mod tests {
         );
         assert!(turn.pickup_missed());
         assert!(!turn.busy());
+        assert!(turn.active(), "a line after all: the input was taken up");
+        assert!(turn.busy());
+        assert!(turn.state(Idle, start));
+        assert!(!turn.active(), "a plain idle again");
         // Sent while idle: armed at once, cleared by `running`.
         turn.input_sent(start);
         assert!(turn.pickup_deadline(&timeouts).is_some());
@@ -587,5 +604,25 @@ mod tests {
         turn.end();
         assert!(turn.state(Idle, now()));
         assert!(!turn.busy());
+    }
+
+    #[test]
+    fn a_line_of_the_turn_takes_the_input_up_and_lines_push_the_deadline() {
+        use dovetail_driver::SessionState::Idle;
+        let timeouts = TurnTimeouts::default();
+        let start = now();
+        let mut turn = Turn::default();
+        turn.state(Idle, start);
+        turn.input_sent(start);
+        let later = start + timeouts.input_pickup / 2;
+        turn.heard(later);
+        assert_eq!(
+            turn.pickup_deadline(&timeouts),
+            Some(later + timeouts.input_pickup),
+            "counted from the stream's last line"
+        );
+        assert!(!turn.active(), "already running");
+        assert_eq!(turn.pickup_deadline(&timeouts), None);
+        assert!(turn.busy());
     }
 }
