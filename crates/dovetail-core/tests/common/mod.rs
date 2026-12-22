@@ -782,12 +782,23 @@ pub fn make_task(h: &mut Harness) {
     h.wait_for("the task", |s| !s.tasks.is_empty());
 }
 
-pub fn wait_specs(fake: &FakeDriver, n: usize) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while fake.started_specs().len() < n {
-        assert!(Instant::now() < deadline, "session {n} never started");
+/// Polls `done` every 10 ms until it holds, for up to `timeout`; panics naming `what` otherwise.
+/// For state that settles on another thread (the DB thread, a driver), where the test has no
+/// event to wait on.
+pub fn poll_until(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+pub fn wait_specs(fake: &FakeDriver, n: usize) {
+    poll_until(
+        &format!("session {n} to start"),
+        Duration::from_secs(5),
+        || fake.started_specs().len() >= n,
+    );
 }
 
 pub fn call_coordinator(h: &Harness, call: Tool) -> (String, bool) {
@@ -1005,11 +1016,7 @@ pub fn error_texts(s: &Snapshot) -> Vec<String> {
 }
 
 pub fn wait_started(fake: &FakeDriver, count: usize) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while fake.started_specs().len() < count {
-        assert!(Instant::now() < deadline, "sessions did not start");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_specs(fake, count);
 }
 
 pub fn profile_errors(s: &Snapshot, needle: &str) -> usize {

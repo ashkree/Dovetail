@@ -790,9 +790,10 @@ fn home_supports_live_model_switch_fresh_and_handoff() {
             agent: AgentId(HOME_AGENT.into()),
         }))
         .unwrap();
-    // Release the replay only once the handoff prompt is in the live session: the replay ends
-    // with the session's exit, and an exit seen first would make the core resume the old session
-    // instead of asking it.
+    // Prompt-first order: release the replay only once the handoff prompt is in the live
+    // session. With the exit seen first, the core resumes the old session (same id) to ask it,
+    // which is right but starts a different sequence of sessions; the coordinator's version of
+    // that order is `handoff_after_the_session_exited_asks_the_resumed_session` in `agents.rs`.
     wait_until(&link, &mut snap, "handoff prompt sent", |_, _| {
         driver
             .sent()

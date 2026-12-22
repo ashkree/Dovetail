@@ -576,6 +576,42 @@ fn fresh_writes_handoff_and_seeds_a_new_coordinator_with_no_item() {
     h.quit();
 }
 
+/// The session's exit reaches the core before `:handoff` does (the other order of the test
+/// above, which a real session's exit can take at any time): the handoff is asked of the old
+/// session, resumed for it, and the new coordinator that follows is a fresh session, not a second
+/// resume of the old one.
+#[test]
+fn handoff_after_the_session_exited_asks_the_resumed_session() {
+    let fake = fixture("plain_turn");
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+    prompt(&h, "first");
+    h.wait_for("the first reply", |s| finished_turns(s) == 1);
+    h.wait_for("the exit", |s| {
+        s.activity.iter().any(|a| a.text == "coordinator exited")
+    });
+    let old = fake.started_specs()[0].session_id.clone();
+
+    h.send(Command::Journal(JournalCommand::Handoff));
+    poll_until("the handoff prompt", Duration::from_secs(5), || {
+        h.drain(Duration::from_millis(20));
+        fake.sent().iter().any(
+            |s| matches!(s, Sent::User(t) if t.contains("fresh coordinator session")),
+        )
+    });
+    let specs = fake.started_specs();
+    assert!(
+        specs[1].resume && specs[1].session_id == old,
+        "asked of the old session: {specs:?}"
+    );
+    poll_until("a fresh session", Duration::from_secs(5), || {
+        h.drain(Duration::from_millis(20));
+        fake.started_specs()
+            .iter()
+            .any(|s| !s.resume && s.session_id != old)
+    });
+    h.quit();
+}
+
 #[test]
 fn fresh_session_starts_a_new_coordinator_with_no_seed_and_no_item() {
     let fake = fixture("plain_turn");

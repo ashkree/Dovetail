@@ -207,11 +207,23 @@ impl Drop for Shared {
     fn drop(&mut self) {
         // Closing the channel ends the thread's loop; then wait for it to close the connections.
         // Skipped when the last handle is dropped on the DB thread itself (a job owning a `Db`).
+        //
+        // This blocks until the queued backlog is written and the WAL checkpointed, with no
+        // timeout: don't drop the last handle on an async executor that serves other work or on
+        // the TUI's event loop. In the app the last handle drops on the dedicated `dovetail-core`
+        // thread as the core ends (the TUI is waiting for that thread anyway); the CLI commands
+        // are synchronous.
         drop(self.requests.take());
         if let Some(thread) = self.thread.take()
             && thread.thread().id() != std::thread::current().id()
+            && let Err(payload) = thread.join()
         {
-            let _ = thread.join();
+            let why = payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "non-string panic payload".to_owned());
+            tracing::error!("the database thread panicked: {why}");
         }
     }
 }
