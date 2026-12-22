@@ -1898,12 +1898,9 @@ fn a_vanished_working_dir_stops_the_coordinator_from_starting() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start_on(fake.clone(), paths);
     prompt(&h, "hello");
-    h.drain(Duration::from_millis(300));
-    assert!(
-        h.failures.iter().any(|f| f.contains("does not exist")),
-        "{:?}",
-        h.failures
-    );
+    h.wait_until("the refusal to start", |h| {
+        h.failures.iter().any(|f| f.contains("does not exist"))
+    });
     assert!(fake.started_specs().is_empty());
     assert!(!wd.exists());
     h.quit();

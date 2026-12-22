@@ -17,7 +17,7 @@ use dovetail_core::settings::config::Config;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
 use dovetail_core::tracking::projects::Resolution;
-use dovetail_driver::FakeDriver;
+use dovetail_driver::{FakeDriver, Sent};
 
 #[test]
 fn home_mode_snapshot_populates_cross_project_needs_you_and_forwards_open_prompt() {
@@ -781,12 +781,21 @@ fn home_supports_live_model_switch_fresh_and_handoff() {
     });
 
     // 3. :handoff on AgentId("home") asks for handoff and launches a fresh Home session.
-    driver.resume();
     link.commands
         .send(Command::Journal(JournalCommand::HandoffAgent {
             agent: AgentId(HOME_AGENT.into()),
         }))
         .unwrap();
+    // Release the replay only once the handoff prompt is in the live session: the replay ends
+    // with the session's exit, and an exit seen first would make the core resume the old session
+    // instead of asking it.
+    wait_until(&link, &mut snap, "handoff prompt sent", |_, _| {
+        driver
+            .sent()
+            .iter()
+            .any(|m| matches!(m, Sent::User(t) if t.contains("fresh coordinator session")))
+    });
+    driver.resume();
     wait_until(
         &link,
         &mut snap,

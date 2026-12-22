@@ -30,7 +30,7 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll};
 
 use dovetail_api::activity::{
@@ -189,10 +189,31 @@ impl Conns {
 /// by [`Db`]'s typed methods, each of which sends its result back on its own reply channel.
 type Job = Box<dyn FnOnce(&mut Conns, i64) + Send>;
 
-/// A handle to the DB thread. Clone it freely; the thread ends when the last handle is dropped.
+/// A handle to the DB thread. Clone it freely; the thread ends when the last handle is dropped,
+/// and dropping that handle waits for it, so the connections are closed (the WAL checkpointed)
+/// before the caller goes on.
 #[derive(Debug, Clone)]
 pub struct Db {
-    requests: mpsc::Sender<Job>,
+    shared: Arc<Shared>,
+}
+
+#[derive(Debug)]
+struct Shared {
+    requests: Option<mpsc::Sender<Job>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        // Closing the channel ends the thread's loop; then wait for it to close the connections.
+        // Skipped when the last handle is dropped on the DB thread itself (a job owning a `Db`).
+        drop(self.requests.take());
+        if let Some(thread) = self.thread.take()
+            && thread.thread().id() != std::thread::current().id()
+        {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Db {
@@ -226,7 +247,7 @@ impl Db {
         let registry = open_connection(&paths.registry_db(), REGISTRY_MIGRATIONS)?;
         let (requests, inbox) = mpsc::channel::<Job>();
         let mut conns = Conns { registry, state };
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("dovetail-db".into())
             .spawn(move || {
                 for job in inbox {
@@ -237,7 +258,12 @@ impl Db {
                 path: PathBuf::from("dovetail-db"),
                 source,
             })?;
-        Ok(Self { requests })
+        Ok(Self {
+            shared: Arc::new(Shared {
+                requests: Some(requests),
+                thread: Some(thread),
+            }),
+        })
     }
 
     pub(crate) fn run<T: Send + 'static>(
@@ -246,9 +272,11 @@ impl Db {
     ) -> Pending<T> {
         let (reply, pending) = oneshot::channel();
         // If the thread is gone the job is dropped with its reply, and the caller sees `Closed`.
-        let _ = self.requests.send(Box::new(move |conns, now| {
-            let _ = reply.send(f(conns, now));
-        }));
+        if let Some(requests) = &self.shared.requests {
+            let _ = requests.send(Box::new(move |conns, now| {
+                let _ = reply.send(f(conns, now));
+            }));
+        }
         Pending(pending)
     }
 

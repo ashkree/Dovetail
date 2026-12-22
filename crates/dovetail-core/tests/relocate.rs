@@ -78,6 +78,20 @@ fn table_counts(paths: &Paths) -> Vec<(String, i64)> {
         .collect()
 }
 
+/// Waits until the DB thread has written the conversation the first turn produced (the prompt and
+/// the reply): the snapshot shows a reply before its row is stored, and a count taken sooner
+/// would see the row appear later and mistake it for the move's doing.
+fn wait_for_conversation_rows(paths: &Paths, rows: i64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while table_counts(paths)
+        .iter()
+        .any(|(name, n)| name == "conversation_entries" && *n < rows)
+    {
+        assert!(Instant::now() < deadline, "the conversation was not stored");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn git_status_ok(dir: &Path) -> bool {
     std::process::Command::new("git")
         .arg("-C")
@@ -158,6 +172,7 @@ fn moving_a_repo_with_idle_slices_keeps_the_project_and_repairs_everything() {
     wait_specs_while(&mut h, 1);
     h.wait_for("the reply", |s| finished_turns(s) > 0);
     assert_eq!(fake.started_specs()[0].add_dirs, vec![repo.clone()]);
+    wait_for_conversation_rows(&paths, 2);
     let before = table_counts(&paths);
 
     let new = dir.path().canonicalize().unwrap().join("moved/shop");
