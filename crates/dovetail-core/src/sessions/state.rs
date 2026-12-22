@@ -99,6 +99,10 @@ pub struct TurnTimeouts {
     /// to start the turn Claude Code starts for the task's end, before its work is taken as
     /// over without one.
     pub background_grace: std::time::Duration,
+    /// How long an input sent to an idle session may wait to be taken up (a `running`, a
+    /// `result`) before it is taken as dropped and the session as idle. Counted from the later
+    /// of the send (or the stale `idle` read after it) and the stream's last event.
+    pub input_pickup: std::time::Duration,
 }
 
 impl Default for TurnTimeouts {
@@ -106,6 +110,7 @@ impl Default for TurnTimeouts {
         Self {
             interrupt: std::time::Duration::from_secs(15),
             background_grace: std::time::Duration::from_secs(5),
+            input_pickup: std::time::Duration::from_secs(10),
         }
     }
 }
@@ -151,6 +156,13 @@ pub struct Turn {
     /// When the last background task ended with no turn running: the work ends if no turn has
     /// started [`TurnTimeouts::background_grace`] later.
     pub background_ended_at: Option<tokio::time::Instant>,
+    /// The turn was given up on ([`Self::abandon`]) and no `idle` or `running` has come since:
+    /// only then may a late line or `result` of it turn running back on.
+    pub abandoned: bool,
+    /// When an input was sent to a session known to be idle, or a stale `idle` was read after
+    /// one: until Claude Code takes it up, the session is idle again
+    /// [`TurnTimeouts::input_pickup`] after the stream goes quiet (an input it dropped).
+    pub awaiting_pickup: Option<tokio::time::Instant>,
 }
 
 /// How the last `result` ended, for the end of the session's work at `idle`.
@@ -169,7 +181,10 @@ impl Turn {
     }
 
     /// Dovetail sent an input: a turn runs, now or after the current one.
-    pub fn input_sent(&mut self) {
+    pub fn input_sent(&mut self, now: tokio::time::Instant) {
+        if self.states_seen && !self.running {
+            self.awaiting_pickup = Some(now);
+        }
         self.started();
         self.queued += 1;
         self.sent_unseen += 1;
@@ -186,15 +201,17 @@ impl Turn {
         self.last_event = Some(now);
     }
 
-    /// The session's own turn did something (text, a tool, a tool result). With session states
-    /// that means a turn runs, even one Dovetail took as over (an interrupt given up on). Without
-    /// them the input count decides, and a stray line must not hold the session working.
-    /// Returns true when this turned running back on.
+    /// The session's own turn did something (text, a tool, a tool result). After a turn given
+    /// up on ([`Self::abandon`]) it means that turn still runs, until its `idle`. Otherwise a
+    /// line read while idle (trailing output, a replay on resume) must not hold the session
+    /// working: no further `idle` would come to end it. Returns true when this turned running
+    /// back on.
     pub fn active(&mut self) -> bool {
-        let revived = self.states_seen && !self.running;
-        if self.states_seen {
-            self.started();
+        if !(self.states_seen && self.abandoned) {
+            return false;
         }
+        let revived = !self.running;
+        self.started();
         revived
     }
 
@@ -213,41 +230,73 @@ impl Turn {
             self.queued = self.queued.saturating_sub(1);
         }
         if self.states_seen {
-            // A turn ran, if late (an interrupt given up on): its `idle` follows.
-            self.started();
+            // A turn given up on ran after all: its `idle` follows. A `result` after a plain
+            // `idle` is a stray and changes nothing.
+            if self.abandoned {
+                self.started();
+            }
         } else {
             self.running = self.queued > 0;
         }
         self.sent_unseen = 0;
+        self.awaiting_pickup = None;
         self.clear_turn();
     }
 
     /// `session_state_changed`. Returns true when this ends a running session's turn work.
-    pub fn state(&mut self, state: dovetail_driver::SessionState) -> bool {
+    pub fn state(
+        &mut self,
+        state: dovetail_driver::SessionState,
+        now: tokio::time::Instant,
+    ) -> bool {
         self.states_seen = true;
         match state {
             dovetail_driver::SessionState::Running
             | dovetail_driver::SessionState::RequiresAction => {
                 self.started();
                 self.sent_unseen = 0;
+                self.abandoned = false;
+                self.awaiting_pickup = None;
                 false
             }
             dovetail_driver::SessionState::Idle if self.sent_unseen > 0 => {
                 // Written before Claude Code read the inputs sent since: they start a turn of
-                // their own, and the turn before ended with this idle, unannounced.
+                // their own, announced by `running`. Should it never come (an input dropped),
+                // the pickup deadline ends the work.
                 self.sent_unseen = 0;
-                self.ended = None;
+                self.abandoned = false;
+                self.awaiting_pickup = Some(now);
                 false
             }
             dovetail_driver::SessionState::Idle => {
-                let was = self.running;
-                // Nothing is queued once Claude Code is idle; any input it did not echo is gone.
-                self.running = false;
-                self.queued = 0;
-                self.clear_turn();
-                was
+                self.abandoned = false;
+                self.settle()
             }
         }
+    }
+
+    /// Nothing runs: the turn is over and nothing is queued (any input Claude Code did not echo
+    /// is gone). Returns whether a turn was running.
+    fn settle(&mut self) -> bool {
+        let was = self.running;
+        self.running = false;
+        self.queued = 0;
+        self.sent_unseen = 0;
+        self.awaiting_pickup = None;
+        self.clear_turn();
+        was
+    }
+
+    /// When an input waiting to be taken up is taken as dropped.
+    pub fn pickup_deadline(&self, timeouts: &TurnTimeouts) -> Option<tokio::time::Instant> {
+        self.awaiting_pickup
+            .map(|at| at.max(self.last_event.unwrap_or(at)) + timeouts.input_pickup)
+    }
+
+    /// Claude Code never took up an input sent while it was idle: it is idle still. Returns
+    /// whether a turn was shown running.
+    pub fn pickup_missed(&mut self) -> bool {
+        self.settle()
     }
 
     /// The full list of running background tasks.
@@ -289,11 +338,9 @@ impl Turn {
     /// The interrupt was never answered: nothing is running as far as Dovetail can tell. Any
     /// later line of the turn turns it back on ([`Self::active`], [`Self::end`]).
     pub fn abandon(&mut self) {
-        self.running = false;
-        self.queued = 0;
-        self.sent_unseen = 0;
+        self.settle();
         self.ended = None;
-        self.clear_turn();
+        self.abandoned = true;
     }
 
     fn clear_turn(&mut self) {
@@ -346,6 +393,10 @@ impl StatusInputs {
 mod tests {
     use super::*;
 
+    fn now() -> tokio::time::Instant {
+        tokio::time::Instant::now()
+    }
+
     #[test]
     fn modes_round_trip_through_the_cli_names() {
         for mode in [
@@ -373,23 +424,23 @@ mod tests {
     fn with_states_a_result_keeps_running_until_idle_and_idle_drops_unechoed_inputs() {
         use dovetail_driver::SessionState::{Idle, Running};
         let mut turn = Turn::default();
-        assert!(!turn.state(Running));
-        turn.input_sent();
-        turn.input_sent();
+        assert!(!turn.state(Running, now()));
+        turn.input_sent(now());
+        turn.input_sent(now());
         turn.input_replayed();
         turn.end();
         assert!(turn.busy(), "a result alone does not end the work");
-        assert!(turn.state(Idle));
+        assert!(turn.state(Idle, now()));
         assert!(!turn.busy());
         assert_eq!(turn.queued, 0);
-        assert!(!turn.state(Idle), "a second idle ends nothing");
+        assert!(!turn.state(Idle, now()), "a second idle ends nothing");
     }
 
     #[test]
     fn without_states_the_input_count_decides() {
         let mut turn = Turn::default();
-        turn.input_sent();
-        turn.input_sent();
+        turn.input_sent(now());
+        turn.input_sent(now());
         turn.input_replayed();
         turn.end();
         assert!(turn.busy(), "one input still waits");
@@ -437,7 +488,7 @@ mod tests {
         let start = tokio::time::Instant::now();
         let timeouts = TurnTimeouts::default();
         let mut turn = Turn::default();
-        turn.input_sent();
+        turn.input_sent(now());
         assert_eq!(turn.interrupt_deadline(&timeouts), None);
         turn.interrupting = Some(start);
         assert_eq!(
@@ -461,15 +512,52 @@ mod tests {
     fn a_late_line_after_an_abandoned_interrupt_turns_running_back_on() {
         use dovetail_driver::SessionState::{Idle, Running};
         let mut turn = Turn::default();
-        turn.state(Running);
+        turn.state(Running, now());
         turn.abandon();
         assert!(turn.active());
         assert!(turn.busy());
         turn.abandon();
         turn.end();
         assert!(turn.busy(), "a late result: its idle follows");
-        assert!(turn.state(Idle));
+        assert!(turn.state(Idle, now()));
         assert!(!turn.busy());
+    }
+
+    #[test]
+    fn after_a_plain_idle_late_lines_and_results_change_nothing() {
+        use dovetail_driver::SessionState::{Idle, Running};
+        let mut turn = Turn::default();
+        turn.state(Running, now());
+        turn.input_sent(now());
+        turn.end();
+        assert!(turn.state(Idle, now()));
+        assert!(!turn.active());
+        turn.end();
+        assert!(!turn.busy());
+    }
+
+    #[test]
+    fn an_input_never_taken_up_after_a_stale_idle_times_out() {
+        use dovetail_driver::SessionState::{Idle, Running};
+        let timeouts = TurnTimeouts::default();
+        let start = now();
+        let mut turn = Turn::default();
+        turn.state(Running, start);
+        turn.end();
+        turn.input_sent(start);
+        assert_eq!(turn.pickup_deadline(&timeouts), None, "sent while running");
+        assert!(!turn.state(Idle, start));
+        assert_eq!(
+            turn.pickup_deadline(&timeouts),
+            Some(start + timeouts.input_pickup)
+        );
+        assert!(turn.pickup_missed());
+        assert!(!turn.busy());
+        // Sent while idle: armed at once, cleared by `running`.
+        turn.input_sent(start);
+        assert!(turn.pickup_deadline(&timeouts).is_some());
+        turn.state(Running, start);
+        assert_eq!(turn.pickup_deadline(&timeouts), None);
     }
 
     #[test]
@@ -483,21 +571,21 @@ mod tests {
     fn an_idle_written_before_a_fresh_input_was_read_keeps_it() {
         use dovetail_driver::SessionState::{Idle, Running};
         let mut turn = Turn::default();
-        turn.state(Running);
-        turn.input_sent();
+        turn.state(Running, now());
+        turn.input_sent(now());
         turn.input_replayed();
         turn.end();
         turn.ended = Some(Ended::default());
         // The idle after that result is read only after the next input went out.
-        turn.input_sent();
-        assert!(!turn.state(Idle), "a stale idle ends nothing");
+        turn.input_sent(now());
+        assert!(!turn.state(Idle, now()), "a stale idle ends nothing");
         assert!(turn.busy());
         assert_eq!(turn.queued, 1);
-        assert_eq!(turn.ended, None);
-        turn.state(Running);
+        assert!(turn.awaiting_pickup.is_some());
+        turn.state(Running, now());
         turn.input_replayed();
         turn.end();
-        assert!(turn.state(Idle));
+        assert!(turn.state(Idle, now()));
         assert!(!turn.busy());
     }
 }

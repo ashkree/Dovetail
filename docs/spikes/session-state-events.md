@@ -23,3 +23,9 @@ With the variable set, a stream-json session writes `{"type":"system","subtype":
 - An interrupt is given up on (the turn ends, "Interrupted (the session did not confirm it)") after 15 s with no `result` and no line from the stream (`state::TurnTimeouts::interrupt`, counted from the later of the interrupt and the last line). Claude Code answers once the tool it is in gives way, which a long tool call can delay; a session still writing is never given up on, and any later line of the turn (text, a tool, a result) shows it working again until its `idle`.
 - An `idle` read while an input sent since the last `result` or `running` is pending was written before Claude Code read that input: it neither drops the input nor raises a finished-turn item.
 - When the last background task ends with no turn running, the work ends (finished-turn item) if Claude Code has not started a turn within 5 s (`state::TurnTimeouts::background_grace`).
+
+### Final rules (second fix pass, 2026-12-22)
+
+- Only a turn given up on can be revived. `abandon()` sets a flag; while it is set, a main-session text, assistant or tool line, or a late `result`, turns running back on. Any `idle` or `running` clears it. After a plain `idle`, late lines and stray `result`s change nothing (no further `idle` would come to end them).
+- Subagent lines (`parent_tool_use_id` set) never touch the parent's turn state.
+- An input sent while the session is idle, or followed by a stale `idle`, waits for Claude Code to take it up (`running` or a `result`). If the stream is quiet for 10 s (`state::TurnTimeouts::input_pickup`) without that, the input is taken as dropped and the session goes idle; the turn before it gets its finished-turn item then.

@@ -816,7 +816,7 @@ impl Core {
         live.session
             .send(input)
             .map_err(|source| SessionError::Driver { name, source })?;
-        live.turn.input_sent();
+        live.turn.input_sent(tokio::time::Instant::now());
         self.add_entry_tagged(id, shown, shown_text, attachments, tag);
         self.refresh_status(id);
         Ok(())
@@ -908,7 +908,7 @@ impl Core {
             if live.session.send(UserInput::text(note.as_str())).is_err() {
                 break;
             }
-            live.turn.input_sent();
+            live.turn.input_sent(tokio::time::Instant::now());
             sent += 1;
         }
         for note in &notes[..sent] {
@@ -1088,14 +1088,15 @@ impl Core {
         if matches!(
             event,
             DriverEvent::TextDelta { .. } | DriverEvent::Assistant(_) | DriverEvent::ToolResult(_)
-        ) && self
-            .sessions
-            .live
-            .get_mut(&agent)
-            .is_some_and(|live| live.turn.active())
-        {
-            // A late line of a turn given up on (task #62).
-            self.refresh_status(&agent);
+        ) {
+            let mut revived = false;
+            if let Some(live) = self.sessions.live.get_mut(&agent) {
+                revived = live.turn.active();
+            }
+            if revived {
+                // A late line of a turn given up on (task #62).
+                self.refresh_status(&agent);
+            }
         }
         match event {
             DriverEvent::Init(init) => self.on_init(&agent, init),
@@ -1546,7 +1547,8 @@ impl Core {
         };
         // With session states, `idle` says when the work is over (`on_session_state`).
         let states = live.turn.states_seen;
-        if states {
+        // A stray `result` while idle ends nothing: no `idle` follows it.
+        if states && live.turn.running {
             live.turn.ended = Some(ended);
         }
         if let Some(cost) = result.total_cost_usd {
@@ -1583,7 +1585,7 @@ impl Core {
         let Some(live) = self.sessions.live.get_mut(agent) else {
             return;
         };
-        let stopped = live.turn.state(session_state);
+        let stopped = live.turn.state(session_state, tokio::time::Instant::now());
         // Only an idle after a `result` finishes a turn; one with no turn seen ends nothing.
         let ended = if stopped {
             live.turn.ended.take()
@@ -1647,6 +1649,7 @@ impl Core {
                 [
                     l.turn.interrupt_deadline(timeouts),
                     l.turn.background_deadline(timeouts),
+                    l.turn.pickup_deadline(timeouts),
                 ]
             })
             .flatten()
@@ -1663,11 +1666,14 @@ impl Core {
         let due = |at: Option<tokio::time::Instant>| at.is_some_and(|at| at <= now);
         let mut interrupts = Vec::new();
         let mut backgrounds = Vec::new();
+        let mut pickups = Vec::new();
         for (id, live) in &self.sessions.live {
             if due(live.turn.interrupt_deadline(&timeouts)) {
                 interrupts.push(id.clone());
             } else if due(live.turn.background_deadline(&timeouts)) {
                 backgrounds.push(id.clone());
+            } else if due(live.turn.pickup_deadline(&timeouts)) {
+                pickups.push(id.clone());
             }
         }
         for agent in interrupts {
@@ -1691,6 +1697,22 @@ impl Core {
             };
             live.turn.background_ended_at = None;
             self.turn_over(&agent, None, state::Ended::default());
+            self.refresh_status(&agent);
+        }
+        for agent in pickups {
+            let Some(live) = self.sessions.live.get_mut(&agent) else {
+                continue;
+            };
+            tracing::warn!(agent = %agent.0, "an input was never taken up: the session is idle");
+            let stopped = live.turn.pickup_missed();
+            // The turn before it ended at the stale `idle`, unannounced.
+            let ended = live.turn.ended.take();
+            if stopped {
+                self.set_running_tool(&agent, None);
+            }
+            if let Some(ended) = ended.filter(|_| stopped) {
+                self.turn_over(&agent, None, ended);
+            }
             self.refresh_status(&agent);
         }
     }

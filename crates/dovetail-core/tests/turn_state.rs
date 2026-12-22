@@ -36,6 +36,7 @@ enum Step {
 const TIMEOUTS: TurnTimeouts = TurnTimeouts {
     interrupt: std::time::Duration::from_millis(1500),
     background_grace: std::time::Duration::from_millis(1500),
+    input_pickup: std::time::Duration::from_millis(1500),
 };
 
 fn init() -> Step {
@@ -66,6 +67,19 @@ fn say(id: &str, text: &str) -> Step {
 fn bash(id: &str) -> Step {
     Step::Out(format!(
         r#"{{"type":"assistant","message":{{"id":"m-{id}","content":[{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"sleep 20"}}}}]}},"parent_tool_use_id":null}}"#
+    ))
+}
+
+fn tool_done(id: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}]}},"parent_tool_use_id":null}}"#
+    ))
+}
+
+/// A subagent's assistant line (it carries the spawning tool's id).
+fn subagent_says(parent: &str, id: &str, text: &str) -> Step {
+    Step::Out(format!(
+        r#"{{"type":"assistant","message":{{"id":"{id}","content":[{{"type":"text","text":"{text}"}}]}},"parent_tool_use_id":"{parent}"}}"#
     ))
 }
 
@@ -568,5 +582,94 @@ fn the_last_background_task_ending_with_no_turn_after_it_finishes_the_work() {
     h.wait_for("the finished turn after the grace", |s| {
         finished_turns(s) == 1
     });
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+/// A plain turn: prompt `A`, one reply, its result, `idle`.
+fn plain_turn(cost: f64) -> Vec<Step> {
+    vec![
+        Step::Prompt("A"),
+        state("running"),
+        init(),
+        echo("A"),
+        say("m1", "one"),
+        result(cost),
+        state("idle"),
+        Step::Check("idle after the turn", idle),
+    ]
+}
+
+#[test]
+fn late_lines_after_a_plain_idle_leave_the_session_idle() {
+    // Trailing output, or lines replayed on resume: no `idle` would follow to end a revival.
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        say("m9", "late"),
+        bash("t9"),
+        tool_done("t9"),
+        Step::Check("still idle after late lines", idle),
+    ]);
+    let h = run(steps, 0.01);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn a_late_result_after_a_plain_idle_leaves_the_session_idle() {
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        result(0.02),
+        Step::Check("still idle after a late result", idle),
+    ]);
+    let h = run(steps, 0.02);
+    assert_eq!(finished_turns(&h.snap), 1);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn subagent_lines_after_idle_leave_the_session_idle() {
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        subagent_says("toolu_agent", "s1", "still going"),
+        Step::Check("still idle after a subagent line", idle),
+    ]);
+    let h = run(steps, 0.01);
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_input_dropped_after_a_stale_idle_ends_idle() {
+    // The idle is read after B went out, so it is taken as written before B was read; Claude
+    // Code then never takes B up. Only the pickup deadline can end the work.
+    let h = run(
+        vec![
+            Step::Prompt("A"),
+            state("running"),
+            init(),
+            echo("A"),
+            say("m1", "one"),
+            result(0.01),
+            Step::Prompt("B"),
+            state("idle"),
+            Step::Check("B keeps the session working", working),
+            Step::Wait(TIMEOUTS.input_pickup.as_millis() as u64 + 500),
+            Step::Check("idle once B is taken as dropped", idle),
+        ],
+        0.01,
+    );
+    assert_eq!(finished_turns(&h.snap), 1, "the turn before B is finished");
+    assert_eq!(stored_status(h), AgentStatus::Idle);
+}
+
+#[test]
+fn an_input_sent_while_idle_and_never_taken_up_ends_idle() {
+    let mut steps = plain_turn(0.01);
+    steps.extend([
+        Step::Prompt("B"),
+        Step::Check("B shows working", working),
+        Step::Wait(TIMEOUTS.input_pickup.as_millis() as u64 + 500),
+        Step::Check("idle once B is taken as dropped", idle),
+    ]);
+    let h = run(steps, 0.01);
     assert_eq!(stored_status(h), AgentStatus::Idle);
 }

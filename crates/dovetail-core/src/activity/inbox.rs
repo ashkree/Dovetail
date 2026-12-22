@@ -539,7 +539,7 @@ impl Core {
                 name: agent.0.clone(),
                 source,
             })?;
-        live.turn.input_sent();
+        live.turn.input_sent(tokio::time::Instant::now());
         self.add_entry(
             agent,
             dovetail_api::agents::conversation::EntryKind::User,
