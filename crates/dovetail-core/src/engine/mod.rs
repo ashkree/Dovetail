@@ -112,6 +112,8 @@ pub struct CoreOptions {
     /// The `systemctl` run to set a running session's memory cap when `config.toml` changes
     /// (task #59); `None` for `systemctl` on `PATH`. Tests give a fake one.
     pub systemctl: Option<std::ffi::OsString>,
+    /// How long one `systemctl set-property` may take; `None` for 5 seconds. Tests shorten it.
+    pub systemctl_timeout: Option<std::time::Duration>,
 }
 
 /// What `:upgrade` runs its build with and installs over.

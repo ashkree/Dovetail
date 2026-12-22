@@ -87,6 +87,7 @@ pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result
         initial_prompt,
         turn_timeouts: Default::default(),
         systemctl: None,
+        systemctl_timeout: None,
     };
     let (link, core) =
         engine::spawn(resolution, paths.clone(), config, options).context("starting the core")?;

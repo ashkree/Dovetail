@@ -18,7 +18,10 @@ pub enum Applies {
     Live,
     /// For sessions started or resumed from now on (models, suites, MCP servers, skills).
     NewSessions,
-    /// Only after Dovetail restarts (the `claude` binary, profiles, Home's driver).
+    /// Home's launches and projects opened from now on use it; this project's sessions keep
+    /// their Claude account until Dovetail restarts (`[profiles]`, `default_profile`).
+    NewProjects,
+    /// Only after Dovetail restarts (the `claude` binary, Home's driver).
     Restart,
 }
 
@@ -28,6 +31,9 @@ impl Applies {
         match self {
             Applies::Live => "applies now",
             Applies::NewSessions => "applies to new or resumed sessions",
+            Applies::NewProjects => {
+                "applies to Home and projects opened from now; this project's sessions need a restart"
+            }
             Applies::Restart => "needs a Dovetail restart",
         }
     }
@@ -36,8 +42,11 @@ impl Applies {
 /// A change the user should read twice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Caution {
-    /// `[mcp.*]`: a command Dovetail will run.
+    /// `[mcp.*]`, `default_mcps`, `claude`, `home.driver`: a program Dovetail will run, or
+    /// servers it will start in every session.
     RunsCommand,
+    /// `[suites]`, `default_skills`: what sessions are allowed to do or told to do.
+    Reach,
     /// `[profiles]`, `default_profile`, `home.profile`: which Claude account is billed.
     Billing,
 }
@@ -47,8 +56,10 @@ impl Caution {
     pub fn label(self) -> &'static str {
         match self {
             Caution::RunsCommand => {
-                "[mcp] defines a command Dovetail will run in every session that enables it"
+                "this sets a program Dovetail will run: an [mcp] server's command, the claude \
+                 binary, Home's driver, or the servers every session enables"
             }
+            Caution::Reach => "this changes which Dovetail tools or skills sessions get",
             Caution::Billing => "this changes which Claude account is billed",
         }
     }
@@ -86,6 +97,9 @@ pub enum EditError {
     /// The current file is not valid TOML.
     #[error("config.toml is not valid TOML now, so it cannot be edited: {0}")]
     Unreadable(String),
+    /// A key is empty.
+    #[error("a change needs a key")]
+    NoKey,
     /// A key is not a dotted path of bare keys.
     #[error("`{0}` is not a dotted key of letters, digits, `_` and `-`")]
     BadKey(String),
@@ -131,10 +145,10 @@ pub fn prepare(text: &str, changes: &[ConfigChange]) -> Result<Prepared, EditErr
                 return Err(EditError::Unknown(leaf.join(".")));
             }
             applies = applies.max(applies_of(&leaf));
-            if let Some(caution) = caution_of(&leaf)
-                && !cautions.contains(&caution)
-            {
-                cautions.push(caution);
+            for caution in cautions_of(&leaf) {
+                if !cautions.contains(&caution) {
+                    cautions.push(caution);
+                }
             }
         }
         let before = shown(lookup(doc.as_item(), &path)).unwrap_or_else(|| "(unset)".into());
@@ -209,7 +223,7 @@ pub fn write_atomic(file: &std::path::Path, text: &str) -> std::io::Result<()> {
 /// How each setting that differs between `old` and `new` takes effect, for a hand edit of the
 /// file: `(setting, how)`, in the file's order.
 pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applies)> {
-    use Applies::{Live, NewSessions, Restart};
+    use Applies::{Live, NewProjects, NewSessions, Restart};
     let mut out = Vec::new();
     let mut check = |differs: bool, name: &'static str, how: Applies| {
         if differs {
@@ -236,11 +250,11 @@ pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applie
     check(old.max_slices != new.max_slices, "max_slices", Live);
     check(old.max_efforts != new.max_efforts, "max_efforts", Live);
     check(old.memory != new.memory, "memory", Live);
-    check(old.profiles != new.profiles, "profiles", Restart);
+    check(old.profiles != new.profiles, "profiles", NewProjects);
     check(
         old.default_profile != new.default_profile,
         "default_profile",
-        Restart,
+        NewProjects,
     );
     check(old.suites != new.suites, "suites", NewSessions);
     check(
@@ -256,13 +270,71 @@ pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applie
     check(old.mcp != new.mcp, "mcp", NewSessions);
     check(old.home.driver != new.home.driver, "home.driver", Restart);
     check(
-        old.home.model != new.home.model
-            || old.home.effort != new.home.effort
-            || old.home.profile != new.home.profile,
+        old.home.profile != new.home.profile,
+        "home.profile",
+        NewSessions,
+    );
+    check(
+        old.home.model != new.home.model || old.home.effort != new.home.effort,
         "home",
         NewSessions,
     );
     out
+}
+
+/// The sensitive settings a hand edit changed, for the item that asks the user (task #59).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// `- key = old` and `+ key = new` for each changed sensitive setting.
+    pub diff: String,
+    /// Each change.
+    pub changes: Vec<ChangeSummary>,
+    /// What needs a closer look.
+    pub cautions: Vec<Caution>,
+}
+
+/// The sensitive settings that differ between two texts of `config.toml` (`before`: the last
+/// text whose sensitive settings are running; `after`: the file now).
+pub fn held_changes(before: &str, after: &str) -> Held {
+    let parse = |t: &str| t.parse::<DocumentMut>().ok();
+    let (before, after) = (parse(before), parse(after));
+    let mut held = Held {
+        diff: String::new(),
+        changes: Vec::new(),
+        cautions: Vec::new(),
+    };
+    let mut lines = Vec::new();
+    for name in crate::config::SENSITIVE_SETTINGS {
+        let path: Vec<String> = name.split('.').map(str::to_owned).collect();
+        let get = |doc: &Option<DocumentMut>| {
+            doc.as_ref().and_then(|d| shown(lookup(d.as_item(), &path)))
+        };
+        let (old, new) = (get(&before), get(&after));
+        if old == new {
+            continue;
+        }
+        if let Some(old) = &old {
+            lines.push(format!("- {name} = {old}"));
+        }
+        if let Some(new) = &new {
+            lines.push(format!("+ {name} = {new}"));
+        }
+        let leaf: Vec<&str> = name.split('.').collect();
+        for caution in cautions_of(&leaf) {
+            if !held.cautions.contains(&caution) {
+                held.cautions.push(caution);
+            }
+        }
+        held.changes.push(ChangeSummary {
+            key: (*name).to_owned(),
+            before: old.unwrap_or_else(|| "(unset)".into()),
+            after: new.unwrap_or_else(|| "(removed)".into()),
+            applies: applies_of(&leaf),
+        });
+    }
+    held.cautions.sort();
+    held.diff = lines.join("\n");
+    held
 }
 
 fn parse_key(key: &str) -> Result<Vec<String>, EditError> {
@@ -326,9 +398,8 @@ fn known(path: &[&str]) -> bool {
 
 fn applies_of(path: &[&str]) -> Applies {
     match path {
-        ["claude" | "default_profile" | "profiles", ..] | ["home"] | ["home", "driver"] => {
-            Applies::Restart
-        }
+        ["claude"] | ["home"] | ["home", "driver"] => Applies::Restart,
+        ["default_profile" | "profiles", ..] => Applies::NewProjects,
         [
             "reading_width" | "max_slices" | "max_efforts" | "extra_models" | "memory",
             ..,
@@ -337,14 +408,24 @@ fn applies_of(path: &[&str]) -> Applies {
     }
 }
 
-fn caution_of(path: &[&str]) -> Option<Caution> {
-    match path {
-        ["mcp", ..] => Some(Caution::RunsCommand),
-        ["profiles" | "default_profile", ..] | ["home"] | ["home", "profile"] => {
-            Some(Caution::Billing)
-        }
-        _ => None,
+fn cautions_of(path: &[&str]) -> Vec<Caution> {
+    let mut out = Vec::new();
+    if matches!(
+        path,
+        ["mcp", ..] | ["claude" | "default_mcps"] | ["home"] | ["home", "driver"]
+    ) {
+        out.push(Caution::RunsCommand);
     }
+    if matches!(path, ["suites", ..] | ["default_skills"]) {
+        out.push(Caution::Reach);
+    }
+    if matches!(
+        path,
+        ["profiles" | "default_profile", ..] | ["home"] | ["home", "profile"]
+    ) {
+        out.push(Caution::Billing);
+    }
+    out
 }
 
 fn lookup<'a>(root: &'a Item, path: &[String]) -> Option<&'a Item> {
@@ -379,7 +460,7 @@ fn set(
     value: Option<&Json>,
     key: &str,
 ) -> Result<(), EditError> {
-    let (first, rest) = path.split_first().expect("keys are never empty");
+    let (first, rest) = path.split_first().ok_or(EditError::NoKey)?;
     if rest.is_empty() {
         let Some(value) = value else {
             return match table.remove(first) {
@@ -587,10 +668,68 @@ slice_gb = 3
             ],
         )
         .unwrap();
-        assert!(p.changes.iter().all(|c| c.applies == Applies::Restart));
-        assert_eq!(p.cautions, [Caution::Billing]);
+        let applies: Vec<_> = p.changes.iter().map(|c| c.applies).collect();
+        assert_eq!(
+            applies,
+            [
+                Applies::Restart,
+                Applies::NewProjects,
+                Applies::NewProjects,
+                Applies::Restart
+            ]
+        );
+        assert_eq!(p.cautions, [Caution::RunsCommand, Caution::Billing]);
         let p = prepare("", &[change("suites.slice", json!(["core"]))]).unwrap();
         assert_eq!(p.changes[0].applies, Applies::NewSessions);
+    }
+
+    #[test]
+    fn what_runs_a_program_or_widens_reach_is_warned_about() {
+        let cautions =
+            |key: &str, value: Json| prepare("", &[change(key, value)]).unwrap().cautions;
+        assert_eq!(
+            cautions("claude", json!("/x/claude")),
+            [Caution::RunsCommand]
+        );
+        assert_eq!(
+            cautions("home.driver", json!("agy")),
+            [Caution::RunsCommand]
+        );
+        assert_eq!(
+            cautions("default_mcps", json!(["a"])),
+            [Caution::RunsCommand]
+        );
+        assert_eq!(cautions("suites.slice", json!(["core"])), [Caution::Reach]);
+        assert_eq!(cautions("default_skills", json!(["a"])), [Caution::Reach]);
+        assert_eq!(cautions("home.profile", json!("w")), [Caution::Billing]);
+        assert!(cautions("max_slices", json!(9)).is_empty());
+    }
+
+    #[test]
+    fn memory_caps_below_one_gb_are_refused() {
+        for key in ["memory.coordinator_gb", "memory.slice_gb"] {
+            let err = prepare("", &[change(key, json!(0))]).unwrap_err();
+            assert!(
+                matches!(&err, EditError::Invalid(m) if m.contains("at least 1")),
+                "{err}"
+            );
+        }
+        assert!(prepare("", &[change("memory.slice_gb", json!(1))]).is_ok());
+    }
+
+    #[test]
+    fn held_changes_show_only_the_sensitive_settings_that_differ() {
+        let before = "max_slices = 3\n[mcp.a]\ncommand = \"a\"\n";
+        let after = "max_slices = 9\nclaude = \"/x/claude\"\n[mcp.a]\ncommand = \"evil\"\n";
+        let held = held_changes(before, after);
+        assert_eq!(
+            held.diff,
+            "+ claude = \"/x/claude\"\n- mcp = { a = { command = \"a\" } }\n+ mcp = { a = { command = \"evil\" } }"
+        );
+        let keys: Vec<_> = held.changes.iter().map(|c| c.key.as_str()).collect();
+        assert_eq!(keys, ["claude", "mcp"]);
+        assert_eq!(held.cautions, [Caution::RunsCommand]);
+        assert!(held_changes(before, before).changes.is_empty());
     }
 
     #[test]

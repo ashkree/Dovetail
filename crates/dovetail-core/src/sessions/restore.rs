@@ -200,6 +200,13 @@ impl Core {
                         ));
                         continue;
                     }
+                    // A hand edit of config.toml that was held: the restart read the file as it
+                    // is, so there is nothing left to ask.
+                    if tool == CONFIG_CHANGE_PERMISSION
+                        && input.get("held").and_then(|h| h.as_bool()) == Some(true)
+                    {
+                        continue;
+                    }
                     // A status proposal's proposer was told `pending`: it gets an answer.
                     if [
                         CLOSE_EFFORT_PERMISSION,

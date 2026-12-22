@@ -86,6 +86,27 @@ pub fn side_chat_disallowed() -> Vec<String> {
         .collect()
 }
 
+/// The `--disallowedTools` rules that keep every session from editing Dovetail's config folder
+/// (`config.toml`, roles, recipes, skills): `Edit` and `Write` on everything under it (task
+/// #59). A path rule needs the `//` prefix for an absolute path. Bash is not covered (a command
+/// cannot be matched against a path); config.toml's sensitive settings are held for the user's
+/// approval when they change, whoever changed them.
+pub fn config_dir_denied(config_dir: &Path) -> Vec<String> {
+    let mut dirs = vec![config_dir.to_path_buf()];
+    if let Ok(real) = config_dir.canonicalize()
+        && real != config_dir
+    {
+        dirs.push(real);
+    }
+    dirs.iter()
+        .flat_map(|dir| {
+            let dir = dir.to_string_lossy();
+            let dir = dir.trim_end_matches('/');
+            ["Edit", "Write"].map(|tool| format!("{tool}(/{dir}/**)"))
+        })
+        .collect()
+}
+
 /// What a launch needs to know about the session.
 #[derive(Debug, Clone)]
 pub struct Launch {
@@ -454,6 +475,66 @@ mod tests {
         ]
         .concat();
         assert_eq!(names(Role::Home), home);
+    }
+
+    /// Every role's Claude Code launch denies `Edit` and `Write` under Dovetail's config folder
+    /// (task #59); agy has no per-path rule to give (its settings hold only `toolPermission`).
+    #[test]
+    fn every_role_is_denied_edits_under_the_config_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        std::fs::create_dir_all(paths.config.join("roles")).unwrap();
+        let config = paths.config.to_string_lossy().into_owned();
+        for role in [
+            Role::Coordinator,
+            Role::EffortLead,
+            Role::Slice,
+            Role::SideChat,
+            Role::Home,
+        ] {
+            std::fs::write(paths.role_prompt(role.as_str()), "x").unwrap();
+            let launch = Launch {
+                project_key: "proj".into(),
+                agent_id: "a".into(),
+                name: "proj.a".into(),
+                role,
+                prompt: None,
+                suites: role.default_suites().to_vec(),
+                session_id: "s1".into(),
+                resume: false,
+                cwd: dir.path().join("home"),
+                worktree: None,
+                add_dirs: Vec::new(),
+                mode: CliMode::Auto,
+                task_list_id: "tl".into(),
+                socket: paths.socket("proj"),
+                exe: PathBuf::from("/usr/bin/dovetail"),
+                model: None,
+                effort: None,
+                env: Vec::new(),
+                claude_config_dir: None,
+                mcps: Vec::new(),
+                skills: Vec::new(),
+                extra_system_prompt: None,
+            };
+            let (s, _) = spec(&paths, &launch, DriverKind::Claude).unwrap();
+            let denied = s
+                .claude
+                .extra_args
+                .windows(2)
+                .find(|w| w[0] == "--disallowedTools")
+                .map(|w| w[1].clone())
+                .unwrap_or_else(|| panic!("{role:?}: no --disallowedTools"));
+            for tool in ["Edit", "Write"] {
+                let rule = format!("{tool}(/{config}/**)");
+                assert!(denied.split(',').any(|r| r == rule), "{role:?}: {denied}");
+            }
+        }
     }
 
     #[test]

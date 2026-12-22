@@ -75,6 +75,7 @@ impl Run {
             initial_prompt,
             turn_timeouts: Default::default(),
             systemctl: None,
+            systemctl_timeout: None,
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), Config::default(), options)

@@ -10,8 +10,8 @@ use crate::paths::Paths;
 use crate::portable::{McpTransport, RESERVED_MCP_NAME};
 
 use super::{
-    Launch, allowed_tools, bridge_env, shell_quote, side_chat_allowed, side_chat_disallowed,
-    sync_skill_symlinks, write_json, write_json_private,
+    Launch, allowed_tools, bridge_env, config_dir_denied, shell_quote, side_chat_allowed,
+    side_chat_disallowed, sync_skill_symlinks, write_json, write_json_private,
 };
 
 pub(super) fn configure(
@@ -129,12 +129,15 @@ pub(super) fn configure(
     if matches!(launch.role, Role::SideChat | Role::Ask) {
         spec.claude.allowed_tools.extend(side_chat_allowed());
     }
+    // Every role: no file edits under Dovetail's config folder. Side chats, Ask and Home also
+    // cannot edit anything.
+    let mut denied = config_dir_denied(&paths.config);
     if matches!(launch.role, Role::SideChat | Role::Ask | Role::Home) {
-        spec.claude.extra_args.extend([
-            "--disallowedTools".to_string(),
-            side_chat_disallowed().join(","),
-        ]);
+        denied.extend(side_chat_disallowed());
     }
+    spec.claude
+        .extra_args
+        .extend(["--disallowedTools".to_string(), denied.join(",")]);
     spec.claude.worktree = launch.worktree.clone();
     spec.env = vec![
         ("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()),

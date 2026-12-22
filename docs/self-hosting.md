@@ -138,11 +138,12 @@ To make every project without a `profile` in its recipe use one named profile, s
 
 `~/.config/dovetail/config.toml` is read again whenever it changes; no restart is needed for most settings (task #59).
 
-- **Your own edits** apply when you save. If the file does not parse, the running settings stay and the status bar says what is wrong until you fix it.
-- **Agents** (the coordinator, effort leads and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; `[mcp.*]` (a command Dovetail will run) and profile changes (which account is billed) carry a warning. `y` writes the file, keeping your comments, and reloads it; `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
+- **Edits to the file** apply when you save, except the sensitive settings: `claude`, `[mcp.*]`, `[profiles]`, `default_profile`, `[home]`'s `driver` and `profile`, `default_mcps`, `default_skills` and `[suites]`. Agents can write the file too, so a change to one of those is held: everything else in the edit applies, and Needs you asks "config.toml changed: apply these sensitive changes?" with the lines and warnings. `y` applies them; `d` leaves them for the next restart and does not ask again until they change. If the file does not parse, the running settings stay and the status bar says what is wrong until you fix it. Sessions cannot edit or write anything under `~/.config/dovetail/` (a `--disallowedTools` rule on every Claude Code launch; agy has no per-path rule, and Bash is not covered).
+- **Agents** (the coordinator, effort leads and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; Warnings mark what runs a program (`[mcp.*]`, `claude`, `[home].driver`, `default_mcps`), widens what sessions get (`[suites]`, `default_skills`) or changes the billed account. `y` writes the file, keeping your comments, and reloads it, but only if the file still gives the lines you saw: if it changed meanwhile, nothing is written and you are asked again with the new lines. `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
 - **Applies now:** `max_slices`, `max_efforts`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
 - **New or resumed sessions:** `default_model`, `side_chat_model`, `[suites]`, `default_mcps`, `default_skills`, `[mcp.*]`, and `[home]`'s model, effort and profile.
-- **Needs a restart:** `claude`, `[profiles]`, `default_profile`, and `[home].driver`.
+- **Home and projects opened from now:** `[profiles]` and `default_profile`; this project's running sessions keep their account until a restart.
+- **Needs a restart:** `claude` and `[home].driver`.
 
 ## Dev builds inside a slice
 

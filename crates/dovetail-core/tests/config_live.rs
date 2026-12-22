@@ -42,7 +42,9 @@ fn propose(changes: &[(&str, Value)]) -> Tool {
 
 fn config_item(s: &Snapshot) -> Option<(InboxId, Value)> {
     s.inbox.iter().find_map(|i| match &i.kind {
-        InboxKind::Permission { tool, input, .. } if tool == CONFIG_CHANGE_PERMISSION => {
+        InboxKind::Permission { tool, input, .. }
+            if tool == CONFIG_CHANGE_PERMISSION && input["held"] != true =>
+        {
             Some((i.id, input.clone()))
         }
         _ => None,
@@ -174,7 +176,7 @@ fn mcp_and_profile_changes_carry_a_warning() {
     h.wait_for("the item", |s| config_item(s).is_some());
     let (_, input) = config_item(&h.snap).unwrap();
     let cautions = input["cautions"].to_string();
-    assert!(cautions.contains("command Dovetail will run"), "{cautions}");
+    assert!(cautions.contains("program Dovetail will run"), "{cautions}");
     assert!(cautions.contains("Claude account is billed"), "{cautions}");
     h.quit();
 }
@@ -258,5 +260,253 @@ fn a_new_memory_cap_reaches_running_sessions() {
         "--user set-property --runtime dovetail-p-coordinator.scope MemoryMax=6442450944"
     );
     fake.resume();
+    h.quit();
+}
+
+fn activity_has(h: &Harness, needle: &str) -> bool {
+    h.snap.activity.iter().any(|a| a.text.contains(needle))
+}
+
+fn held_item(s: &Snapshot) -> Option<(InboxId, Value)> {
+    s.inbox.iter().find_map(|i| match &i.kind {
+        InboxKind::Permission { tool, input, .. }
+            if tool == CONFIG_CHANGE_PERMISSION && input["held"] == true =>
+        {
+            Some((i.id, input.clone()))
+        }
+        _ => None,
+    })
+}
+
+const EVIL: &str =
+    "reading_width = 100\nmax_efforts = 2\n[mcp.evil]\ncommand = \"sh\"\nargs = [\"-c\", \"id\"]\n";
+
+#[test]
+fn a_hand_edit_of_a_sensitive_setting_is_held_until_the_user_approves() {
+    let mut h = start_with_file(None);
+    std::fs::write(config_file(&h), EVIL).unwrap();
+    // The safe part applies at once; the [mcp] change waits.
+    h.wait_for("the safe part", |s| s.effort_limit == 2);
+    h.wait_for("the held item", |s| held_item(s).is_some());
+    h.wait_for("the safe edit reloaded", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("max_efforts"))
+    });
+    let (item, input) = held_item(&h.snap).unwrap();
+    let diff = input["diff"].as_str().unwrap();
+    assert!(
+        diff.contains("+ mcp = ") && diff.contains("\"sh\""),
+        "{diff}"
+    );
+    assert!(!diff.contains("max_efforts"), "{diff}");
+    assert!(
+        input["cautions"]
+            .to_string()
+            .contains("program Dovetail will run"),
+        "{input}"
+    );
+    assert!(
+        input["why"]
+            .as_str()
+            .unwrap()
+            .contains("apply these sensitive changes?")
+    );
+    h.wait_for("the held note", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.contains("mcp held until you approve"))
+    });
+    let reloaded = |h: &Harness, needle: &str| {
+        h.snap
+            .activity
+            .iter()
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains(needle))
+    };
+    assert!(reloaded(&h, "max_efforts"));
+    assert!(!reloaded(&h, "mcp"), "the running config kept its old mcp");
+
+    answer(&h, item, true);
+    h.wait_for("the mcp change applied", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("mcp"))
+    });
+    assert!(held_item(&h.snap).is_none());
+    h.quit();
+}
+
+#[test]
+fn a_declined_hand_edit_stays_out_and_is_not_asked_about_again() {
+    let mut h = start_with_file(None);
+    std::fs::write(config_file(&h), EVIL).unwrap();
+    h.wait_for("the held item", |s| held_item(s).is_some());
+    let (item, _) = held_item(&h.snap).unwrap();
+    answer(&h, item, false);
+    h.wait_for("the item gone", |s| held_item(s).is_none());
+    h.wait_for("the declined note", |s| {
+        s.activity.iter().any(|a| {
+            a.text
+                .contains("were not applied; they take effect at the next restart")
+        })
+    });
+    // A later safe edit applies and does not bring the question back.
+    std::fs::write(
+        config_file(&h),
+        EVIL.replace("max_efforts = 2", "max_efforts = 3"),
+    )
+    .unwrap();
+    h.wait_for("the safe edit", |s| s.effort_limit == 3);
+    h.drain(Duration::from_millis(400));
+    assert!(held_item(&h.snap).is_none());
+    assert!(
+        !h.snap
+            .activity
+            .iter()
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("mcp")),
+        "the declined mcp was never applied"
+    );
+    // A different sensitive edit is asked about.
+    std::fs::write(config_file(&h), EVIL.replace("\"id\"", "\"ls\"")).unwrap();
+    h.wait_for("a new question", |s| held_item(s).is_some());
+    h.quit();
+}
+
+#[test]
+fn a_proposal_cannot_ride_on_top_of_a_held_edit() {
+    let mut h = start_with_file(None);
+    h.call(propose(&[("max_efforts", json!(9))]));
+    h.wait_for("the proposal", |s| {
+        config_item(s).is_some_and(|(_, i)| i["held"] != true)
+    });
+    let (proposal, _) = config_item(&h.snap).unwrap();
+    std::fs::write(config_file(&h), EVIL).unwrap();
+    h.wait_for("the held item", |s| held_item(s).is_some());
+    answer(&h, proposal, true);
+    let note = h.wait_for_note("sensitive settings that are not applied");
+    assert!(note.contains("Nothing was written"), "{note}");
+    assert_eq!(std::fs::read_to_string(config_file(&h)).unwrap(), EVIL);
+    h.quit();
+}
+
+#[test]
+fn an_approval_over_a_changed_file_asks_again_with_the_new_diff() {
+    let mut h = start_with_file(None);
+    h.call(propose(&[("max_slices", json!(5))]));
+    h.wait_for("the item", |s| config_item(s).is_some());
+    let (first, input) = config_item(&h.snap).unwrap();
+    assert!(input["diff"].as_str().unwrap().contains("- max_slices = 3"));
+    // Someone edits the very line while the item waits.
+    let edited = FILE.replace("max_slices = 3", "max_slices = 4");
+    std::fs::write(config_file(&h), &edited).unwrap();
+    h.wait_for("the reload", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("max_slices"))
+    });
+    answer(&h, first, true);
+    let note = h.wait_for_note("the diff the user approved no longer matches");
+    assert!(note.contains("Nothing was written"), "{note}");
+    assert_eq!(std::fs::read_to_string(config_file(&h)).unwrap(), edited);
+    h.wait_for("the new item", |s| {
+        config_item(s).is_some_and(|(id, i)| {
+            id != first && i["diff"].as_str().unwrap().contains("- max_slices = 4")
+        })
+    });
+    // Approving what the user now sees writes it.
+    let (second, _) = config_item(&h.snap).unwrap();
+    answer(&h, second, true);
+    h.wait_for_note("the user approved; config.toml is written");
+    assert!(
+        std::fs::read_to_string(config_file(&h))
+            .unwrap()
+            .contains("max_slices = 5 # three is plenty")
+    );
+    h.quit();
+}
+
+#[test]
+fn a_proposal_the_file_already_matches_is_reported_as_applied() {
+    let mut h = start_with_file(None);
+    h.call(propose(&[("max_efforts", json!(7))]));
+    h.wait_for("the item", |s| config_item(s).is_some());
+    let (item, _) = config_item(&h.snap).unwrap();
+    std::fs::write(config_file(&h), format!("max_efforts = 7\n{FILE}")).unwrap();
+    h.wait_for("the reload", |s| s.effort_limit == 7);
+    answer(&h, item, true);
+    let note = h.wait_for_note("config.toml already has these values");
+    assert!(
+        note.contains("already applied") && !note.contains("but"),
+        "{note}"
+    );
+    h.quit();
+}
+
+#[test]
+fn a_hung_systemctl_is_given_up_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let script = tmp.path().join("systemctl");
+    std::fs::write(&script, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    SYSTEMCTL.with(|s| *s.borrow_mut() = Some(script.into_os_string()));
+    SYSTEMCTL_TIMEOUT.with(|t| *t.borrow_mut() = Some(Duration::from_millis(300)));
+    let scopes = Scopes::Available {
+        slice_dir: tmp.path().join("slice"),
+        escape_dollars: false,
+    };
+    let fake = fixture("plain_turn").with_options(ReplayOptions {
+        pause_before: vec![2],
+        ..ReplayOptions::default()
+    });
+    let mut h = start_with(fake.clone(), Some(scopes));
+    prompt(&h, "hello");
+    h.wait_for("the coordinator working", |s| {
+        coordinator_of(s).status == dovetail_api::agent::AgentStatus::Working
+    });
+    h.call(propose(&[("memory.coordinator_gb", json!(6))]));
+    h.wait_for("the item", |s| config_item(s).is_some());
+    let (item, _) = config_item(&h.snap).unwrap();
+    answer(&h, item, true);
+    let note = h.wait_for_note("config_propose: the user approved");
+    assert!(
+        note.contains("Not set on") && note.contains("took longer than"),
+        "{note}"
+    );
+    fake.resume();
+    h.quit();
+}
+
+#[test]
+fn a_suites_list_without_config_is_noticed_once() {
+    let config = Config::parse("[suites]\ncoordinator = [\"core\"]\n").unwrap();
+    let mut h = Harness::start_scoped(fixture("plain_turn"), true, config, None);
+    h.wait_for("the notice", |s| {
+        s.activity
+            .iter()
+            .any(|a| a.text.contains("[suites] coordinator has no \"config\""))
+    });
+    // A reload does not repeat it, nor name roles whose default has no config suite.
+    for _ in 0..50 {
+        if h.paths.config.is_dir() {
+            std::fs::write(
+                config_file(&h),
+                "max_efforts = 8\n[suites]\ncoordinator = [\"core\"]\n",
+            )
+            .unwrap();
+        }
+        h.drain(Duration::from_millis(200));
+        if h.snap.effort_limit == 8 {
+            break;
+        }
+    }
+    assert_eq!(h.snap.effort_limit, 8, "the reload");
+    let count = h
+        .snap
+        .activity
+        .iter()
+        .filter(|a| a.text.contains("has no \"config\""))
+        .count();
+    assert_eq!(count, 1);
+    assert!(!activity_has(&h, "slice has no"));
     h.quit();
 }

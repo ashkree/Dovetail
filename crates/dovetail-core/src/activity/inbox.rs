@@ -78,7 +78,15 @@ pub(crate) enum Waiter {
     /// it, `d` leaves the file, and the proposer gets a message either way.
     ConfigChange {
         changes: Vec<dovetail_tools::config::ConfigChange>,
+        /// Why, as proposed: asked again if the file changes before `y`.
+        why: String,
+        /// The diff and warnings the user was shown; `y` writes only if they still hold.
+        diff: String,
+        cautions: Vec<crate::settings::edit::Caution>,
     },
+    /// A hand edit of `config.toml` that changes sensitive settings (task #59): `y` applies
+    /// them live, `d` leaves them for the next restart.
+    ConfigHeld,
 }
 
 impl Waiter {
@@ -297,7 +305,10 @@ impl Core {
             self.answer_status_proposal(id, answer).await;
             return;
         }
-        if matches!(entry.waiter, Waiter::ConfigChange { .. }) {
+        if matches!(
+            entry.waiter,
+            Waiter::ConfigChange { .. } | Waiter::ConfigHeld
+        ) {
             self.answer_config_proposal(id, answer).await;
             return;
         }
@@ -500,6 +511,7 @@ impl Core {
                     );
                 }
             }
+            Waiter::ConfigHeld => self.config_held_dismissed(entry.item.id),
             Waiter::ConfigChange { .. } => self.tell_agent(
                 &agent,
                 "config_propose dropped: the user dismissed your proposal".into(),

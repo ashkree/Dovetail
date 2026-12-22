@@ -1,8 +1,11 @@
 //! `config.toml` changed while Dovetail runs (task #59): an agent's `config_propose` the user
-//! approved, or the user's own edit, seen by a file watcher. The new settings replace the
+//! approved, or an edit of the file itself, seen by a file watcher. Safe settings replace the
 //! running ones at once; memory caps reach running sessions through `systemctl set-property`;
-//! what only a restart can change is said so. A file that does not parse never replaces the
-//! running config: a warning says why until it is fixed.
+//! what only a restart can change is said so. The file is also writable by agents, so an edit
+//! that changes a sensitive setting ([`SENSITIVE_SETTINGS`]: what runs, who is billed, what
+//! sessions may do) is held: the running config keeps the old values and a Needs-you item asks
+//! the user. A file that does not parse never replaces the running config: a warning says why
+//! until it is fixed.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -14,25 +17,55 @@ use dovetail_api::activity::{
     status::{StatusEvent, Warning, WarningId},
 };
 use dovetail_api::agents::agent::AgentId;
-use dovetail_tools::{SocketResponseBody, config::ProposeConfig};
+use dovetail_tools::{Role, SocketResponseBody, Suite, config::ProposeConfig};
 use serde_json::json;
 
 use crate::activity::inbox::Waiter;
 use crate::config::{Config, ConfigError};
-use crate::engine::{Core, Input};
+use crate::engine::{COORDINATOR, Core, Input};
 use crate::mcp::tools::{error, ok};
-use crate::settings::edit::{self, Applies};
+use crate::settings::edit::{self, Applies, Caution, EditError, Prepared};
 
 /// The warning shown while `config.toml` does not parse.
 const INVALID_WARNING: &str = "config-invalid";
 /// How long the watcher waits for an editor's burst of writes to settle.
 const SETTLE: Duration = Duration::from_millis(200);
 
-/// The watcher of the config folder, and whether a re-read is already due.
+/// How long one `systemctl set-property` may take before it is given up on.
+const SYSTEMCTL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The watcher of the config folder, and what it knows of the file.
 #[derive(Default)]
 pub(crate) struct ConfigWatch {
     watcher: Option<notify::RecommendedWatcher>,
     check_due: bool,
+    /// A text of the file whose sensitive settings are the running ones: what the user is shown
+    /// as "before" when a hand edit changes them.
+    baseline: String,
+    /// The sensitive hand edit waiting for the user's answer.
+    held: Option<HeldEdit>,
+    /// The sensitive hand edit the user declined: not asked about again until it changes.
+    declined: Option<Config>,
+    /// Roles already told their `[suites]` list has no `config`.
+    suites_noticed: Vec<&'static str>,
+}
+
+/// A hand edit of sensitive settings, waiting in Needs you.
+struct HeldEdit {
+    item: InboxId,
+    /// The file's config when the item was raised.
+    target: Config,
+}
+
+/// The warning for a `config.toml` that cannot be used; the running settings are kept.
+pub(crate) fn invalid_config_warning(e: &ConfigError) -> Warning {
+    Warning {
+        id: WarningId(INVALID_WARNING.into()),
+        text: format!(
+            "config.toml was not applied, the running settings are kept: {}",
+            e.to_string().lines().next().unwrap_or_default()
+        ),
+    }
 }
 
 impl Core {
@@ -64,36 +97,38 @@ impl Core {
             Ok(p) => p,
             Err(e) => return error(e.to_string()),
         };
-        let changes: Vec<_> = prepared
-            .changes
-            .iter()
-            .map(|c| {
-                json!({"key": c.key, "before": c.before, "after": c.after, "applies": c.applies.label()})
-            })
-            .collect();
-        let cautions: Vec<_> = prepared.cautions.iter().map(|c| c.label()).collect();
-        let kind = InboxKind::Permission {
-            tool: CONFIG_CHANGE_PERMISSION.into(),
-            input: json!({
-                "why": proposal.why.trim(),
-                "diff": prepared.diff,
-                "changes": changes,
-                "cautions": cautions,
-            }),
-            reason: None,
-            suggestions: Vec::new(),
-        };
-        self.raise(
-            agent,
-            kind,
-            Waiter::ConfigChange {
-                changes: proposal.changes,
-            },
-        );
+        self.raise_proposal(agent, proposal.changes, proposal.why, &prepared);
         ok(
             "Proposed the change to config.toml; it waits for the user's answer, and you will \
             get a message saying what applied.",
         )
+    }
+
+    /// Puts a proposal in Needs you, showing `prepared`.
+    fn raise_proposal(
+        &mut self,
+        agent: &AgentId,
+        changes: Vec<dovetail_tools::config::ConfigChange>,
+        why: String,
+        prepared: &Prepared,
+    ) {
+        let kind = config_item(
+            why.trim(),
+            &prepared.diff,
+            &prepared.changes,
+            &prepared.cautions,
+            false,
+        );
+        self.raise(
+            agent,
+            kind,
+            Waiter::ConfigChange {
+                changes,
+                why,
+                diff: prepared.diff.clone(),
+                cautions: prepared.cautions.clone(),
+            },
+        );
     }
 
     /// `y` or `d` on a config item.
@@ -104,36 +139,83 @@ impl Core {
             return;
         };
         let agent = entry.item.agent;
-        let Waiter::ConfigChange { changes } = entry.waiter else {
-            return;
-        };
-        let text = if let PermissionAnswer::Deny { message } = answer {
-            let because = message.map(|m| format!(": {m}")).unwrap_or_default();
-            format!("config_propose: the user declined; config.toml is unchanged{because}")
-        } else {
-            self.write_config(&changes).await
-        };
-        self.tell_agent(&agent, text);
+        match entry.waiter {
+            Waiter::ConfigHeld => self.answer_held_edit(id, yes).await,
+            Waiter::ConfigChange {
+                changes,
+                why,
+                diff,
+                cautions,
+            } => {
+                let text = if let PermissionAnswer::Deny { message } = answer {
+                    let because = message.map(|m| format!(": {m}")).unwrap_or_default();
+                    format!("config_propose: the user declined; config.toml is unchanged{because}")
+                } else {
+                    self.write_config(&agent, changes, why, &diff, &cautions)
+                        .await
+                };
+                self.tell_agent(&agent, text);
+            }
+            _ => {}
+        }
         self.refresh_status(&agent);
     }
 
     /// Writes approved changes over the file as it is now, then reloads it. The answer for the
-    /// proposer.
-    async fn write_config(&mut self, changes: &[dovetail_tools::config::ConfigChange]) -> String {
+    /// proposer. The user approved `diff` and `cautions`: if the file changed so that they no
+    /// longer hold, nothing is written and the user is asked again.
+    async fn write_config(
+        &mut self,
+        agent: &AgentId,
+        changes: Vec<dovetail_tools::config::ConfigChange>,
+        why: String,
+        diff: &str,
+        cautions: &[Caution],
+    ) -> String {
         const FAILED: &str = "config_propose: the user approved, but";
-        // The file may have changed since the proposal: the changes go over what is there now.
-        let prepared = match self.config_text() {
-            Ok(text) => edit::prepare(&text, changes).map_err(|e| e.to_string()),
-            Err(e) => Err(e.to_string()),
+        let text = match self.config_text() {
+            Ok(text) => text,
+            Err(e) => return format!("{FAILED} {e}"),
         };
-        let prepared = match prepared {
+        // The file may have changed since the proposal: the changes go over what is there now.
+        let prepared = match edit::prepare(&text, &changes) {
             Ok(p) => p,
+            Err(EditError::NoChange) => {
+                let waiting =
+                    Config::parse(&text).is_ok_and(|file| file.sensitive_differs(&self.config));
+                return if waiting {
+                    "config_propose: config.toml already has these values (nothing to write); \
+                     the sensitive ones apply once the user answers the config.toml item in \
+                     Needs you"
+                        .into()
+                } else {
+                    "config_propose: config.toml already has these values, so they are already \
+                     applied; nothing was written"
+                        .into()
+                };
+            }
             Err(e) => return format!("{FAILED} the change could not be made: {e}"),
         };
         let config = match Config::parse(&prepared.text) {
             Ok(c) => c,
             Err(e) => return format!("{FAILED} the result does not parse: {e}"),
         };
+        // Sensitive settings the file has beyond the running ones are not the user's answer to
+        // this proposal: writing on top of them would apply them too.
+        if Config::parse(&text).is_ok_and(|file| file.sensitive_differs(&self.config)) {
+            return format!(
+                "{FAILED} config.toml has edits to sensitive settings that are not applied \
+                 (waiting in Needs you, or declined). Nothing was written; answer or revert \
+                 those first, then propose again."
+            );
+        }
+        if prepared.diff != diff || prepared.cautions != cautions {
+            self.raise_proposal(agent, changes, why, &prepared);
+            return "config_propose: config.toml changed while your proposal waited, so the diff \
+                    the user approved no longer matches. Nothing was written; the user was asked \
+                    again with the new diff."
+                .into();
+        }
         let file = self.config_file();
         if let Some(dir) = file.parent()
             && let Err(e) = std::fs::create_dir_all(dir)
@@ -156,6 +238,9 @@ impl Core {
                     .join(", ")
             ),
         );
+        self.app.config_watch.baseline = prepared.text.clone();
+        self.app.config_watch.held = None;
+        self.app.config_watch.declined = None;
         let notes = self.apply_config(config).await;
         let mut text = "config_propose: the user approved; config.toml is written.".to_owned();
         for change in &prepared.changes {
@@ -184,11 +269,51 @@ impl Core {
         if self.config.max_slices > old.max_slices {
             self.start_queued().await;
         }
+        self.notice_suites_without_config();
         self.send_snapshot(false).await;
         notes
     }
 
-    /// Sets each running session's `MemoryMax` to its cap under the current config.
+    /// Once per role: a `[suites]` list that leaves out `config` where the default has it, so
+    /// that role cannot call `config_propose`.
+    pub(crate) fn notice_suites_without_config(&mut self) {
+        let lists = [
+            (
+                "coordinator",
+                Role::Coordinator,
+                &self.config.suites.coordinator,
+            ),
+            (
+                "effort_lead",
+                Role::EffortLead,
+                &self.config.suites.effort_lead,
+            ),
+        ];
+        let missing: Vec<&'static str> = lists
+            .into_iter()
+            .filter(|(name, role, list)| {
+                role.default_suites().contains(&Suite::Config)
+                    && !list.contains(&Suite::Config)
+                    && !self.app.config_watch.suites_noticed.contains(name)
+            })
+            .map(|(name, ..)| name)
+            .collect();
+        for name in missing {
+            self.app.config_watch.suites_noticed.push(name);
+            self.activity(
+                ActivityKind::Lifecycle,
+                None,
+                format!(
+                    "[suites] {name} has no \"config\": that role cannot propose changes to \
+                     config.toml. Add \"config\" to the list to allow it."
+                ),
+            );
+        }
+    }
+
+    /// Sets each running session's `MemoryMax` to its cap under the current config. Each call
+    /// gets [`SYSTEMCTL_TIMEOUT`], and they run together, so a hung `systemctl` cannot stall
+    /// the core for long.
     async fn recap_running_sessions(&mut self) -> String {
         if !matches!(
             self.sessions.scopes,
@@ -203,6 +328,7 @@ impl Core {
             .systemctl
             .clone()
             .unwrap_or_else(|| "systemctl".into());
+        let timeout = self.options.systemctl_timeout.unwrap_or(SYSTEMCTL_TIMEOUT);
         let capped: Vec<AgentId> = self
             .sessions
             .live
@@ -210,27 +336,36 @@ impl Core {
             .filter(|(_, live)| live.cgroup.is_some())
             .map(|(id, _)| id.clone())
             .collect();
-        let mut set = 0;
-        let mut failed = Vec::new();
+        let mut calls = tokio::task::JoinSet::new();
         for id in &capped {
             let unit = crate::memory::unit_name(self.tracking.project.key(), &id.0);
-            let bytes = crate::memory::cap_bytes(self.cap_gb(id));
-            let args = set_property_args(&unit, bytes);
-            match tokio::process::Command::new(&program)
-                .args(&args)
-                .stdin(std::process::Stdio::null())
-                .output()
-                .await
-            {
-                Ok(out) if out.status.success() => set += 1,
-                Ok(out) => failed.push(format!(
-                    "{} ({})",
-                    self.name_of(id),
-                    String::from_utf8_lossy(&out.stderr).trim()
-                )),
-                Err(e) => failed.push(format!("{} ({e})", self.name_of(id))),
+            let args = set_property_args(&unit, crate::memory::cap_bytes(self.cap_gb(id)));
+            let (program, name) = (program.clone(), self.name_of(id));
+            calls.spawn(async move {
+                let run = tokio::process::Command::new(&program)
+                    .args(&args)
+                    .stdin(std::process::Stdio::null())
+                    .kill_on_drop(true)
+                    .output();
+                let result = match tokio::time::timeout(timeout, run).await {
+                    Ok(Ok(out)) if out.status.success() => Ok(()),
+                    Ok(Ok(out)) => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
+                    Ok(Err(e)) => Err(e.to_string()),
+                    Err(_) => Err(format!("systemctl took longer than {timeout:?}")),
+                };
+                (name, result)
+            });
+        }
+        let mut set = 0;
+        let mut failed = Vec::new();
+        while let Some(done) = calls.join_next().await {
+            match done {
+                Ok((_, Ok(()))) => set += 1,
+                Ok((name, Err(why))) => failed.push(format!("{name} ({why})")),
+                Err(e) => failed.push(format!("a session ({e})")),
             }
         }
+        failed.sort();
         let mut note = format!("Memory caps set on {set} running session(s).");
         if !failed.is_empty() {
             note.push_str(&format!(
@@ -251,6 +386,12 @@ impl Core {
             tracing::warn!("creating {}: {e}", dir.display());
             return;
         }
+        // The text the running config came from, when the file still says the same.
+        self.app.config_watch.baseline = match self.config_text() {
+            Ok(text) if Config::parse(&text).is_ok_and(|c| c == self.config) => text,
+            _ => String::new(),
+        };
+        self.notice_suites_without_config();
         let inputs = self.inputs.clone();
         let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             let Ok(event) = res else { return };
@@ -287,44 +428,86 @@ impl Core {
     }
 
     /// Re-reads `config.toml` after a change on disk. A file that does not parse leaves the
-    /// running config as it is, with a warning; a valid one replaces it.
+    /// running config as it is, with a warning. A valid one replaces it, except for sensitive
+    /// settings that changed: those keep their running values until the user approves them.
     pub(crate) async fn reload_config(&mut self) {
         self.app.config_watch.check_due = false;
-        let parsed = self.config_text().and_then(|text| {
-            Config::parse(&text).map_err(|source| ConfigError::Parse {
-                path: self.config_file(),
-                source,
-            })
+        self.reload_config_with(None).await;
+    }
+
+    /// [`Core::reload_config`]; `approved` is a file config whose sensitive settings the user
+    /// just said yes to.
+    async fn reload_config_with(&mut self, approved: Option<&Config>) {
+        let read = self.config_text().and_then(|text| {
+            Config::parse(&text)
+                .map(|config| (text, config))
+                .map_err(|source| ConfigError::Parse {
+                    path: self.config_file(),
+                    source,
+                })
         });
-        let config = match parsed {
-            Ok(config) => config,
+        let (text, file) = match read {
+            Ok(read) => read,
             Err(e) => {
-                let text = format!(
-                    "config.toml was not applied, the running settings are kept: {}",
-                    e.to_string().lines().next().unwrap_or_default()
-                );
                 tracing::warn!("config.toml: {e}");
-                self.set_warning(INVALID_WARNING, text);
+                self.set_warning(invalid_config_warning(&e));
                 return;
             }
         };
         self.clear_warning(INVALID_WARNING);
-        if config == self.config {
+        let sensitive = file.sensitive_differs(&self.config)
+            && !approved.is_some_and(|a| !a.sensitive_differs(&file));
+        if !sensitive {
+            // Nothing is held back: the file is the running config.
+            self.forget_held_edit();
+            self.app.config_watch.baseline = text;
+            if file != self.config {
+                self.reloaded(file).await;
+            }
             return;
         }
+        let declined = self
+            .app
+            .config_watch
+            .declined
+            .as_ref()
+            .is_some_and(|d| !d.sensitive_differs(&file));
+        let waiting = self
+            .app
+            .config_watch
+            .held
+            .as_ref()
+            .is_some_and(|h| !h.target.sensitive_differs(&file));
+        if !declined && !waiting {
+            self.hold_edit(&text, &file);
+        }
+        // The rest of the file applies; the sensitive settings keep their running values.
+        let safe = file.with_sensitive_from(&self.config);
+        if safe != self.config {
+            self.reloaded(safe).await;
+        }
+    }
+
+    /// Takes `config` as the running config after a hand edit, and says what changed.
+    async fn reloaded(&mut self, config: Config) {
         let changed = edit::changed_settings(&self.config, &config);
         let notes = self.apply_config(config).await;
-        let mut parts: Vec<String> = [Applies::Live, Applies::NewSessions, Applies::Restart]
-            .into_iter()
-            .filter_map(|how| {
-                let names: Vec<&str> = changed
-                    .iter()
-                    .filter(|(_, h)| *h == how)
-                    .map(|(n, _)| *n)
-                    .collect();
-                (!names.is_empty()).then(|| format!("{} {}", names.join(", "), how.label()))
-            })
-            .collect();
+        let mut parts: Vec<String> = [
+            Applies::Live,
+            Applies::NewSessions,
+            Applies::NewProjects,
+            Applies::Restart,
+        ]
+        .into_iter()
+        .filter_map(|how| {
+            let names: Vec<&str> = changed
+                .iter()
+                .filter(|(_, h)| *h == how)
+                .map(|(n, _)| *n)
+                .collect();
+            (!names.is_empty()).then(|| format!("{} {}", names.join(", "), how.label()))
+        })
+        .collect();
         parts.extend(notes);
         self.activity(
             ActivityKind::Lifecycle,
@@ -333,12 +516,89 @@ impl Core {
         );
     }
 
-    fn set_warning(&mut self, id: &str, text: String) {
-        let warning = Warning {
-            id: WarningId(id.into()),
-            text,
+    /// Drops the pending hand-edit item (and a declined one): the file no longer has sensitive
+    /// edits to ask about.
+    fn forget_held_edit(&mut self) {
+        self.app.config_watch.declined = None;
+        if let Some(held) = self.app.config_watch.held.take() {
+            self.resolve(held.item, Some("withdrawn".into()));
+        }
+    }
+
+    /// Asks the user about the file's sensitive settings.
+    fn hold_edit(&mut self, text: &str, file: &Config) {
+        let held = edit::held_changes(&self.app.config_watch.baseline, text);
+        if held.changes.is_empty() {
+            tracing::warn!("config.toml: sensitive settings differ but no line shows how");
+            return;
+        }
+        if let Some(old) = self.app.config_watch.held.take() {
+            self.resolve(old.item, Some("replaced".into()));
+        }
+        self.app.config_watch.declined = None;
+        let names: Vec<&str> = held.changes.iter().map(|c| c.key.as_str()).collect();
+        self.activity(
+            ActivityKind::Permission,
+            None,
+            format!(
+                "config.toml changed: {} held until you approve (see Needs you)",
+                names.join(", ")
+            ),
+        );
+        let kind = config_item(
+            "config.toml changed: apply these sensitive changes?",
+            &held.diff,
+            &held.changes,
+            &held.cautions,
+            true,
+        );
+        let item = self.raise(&AgentId(COORDINATOR.into()), kind, Waiter::ConfigHeld);
+        self.app.config_watch.held = Some(HeldEdit {
+            item,
+            target: file.clone(),
+        });
+    }
+
+    /// The hand-edit item was dismissed: the same as `d`.
+    pub(crate) fn config_held_dismissed(&mut self, id: InboxId) {
+        if let Some(held) = self.app.config_watch.held.take_if(|h| h.item == id) {
+            self.app.config_watch.declined = Some(held.target);
+        }
+    }
+
+    /// `y` or `d` on the hand-edit item.
+    async fn answer_held_edit(&mut self, id: InboxId, yes: bool) {
+        let Some(held) = self.app.config_watch.held.take_if(|h| h.item == id) else {
+            return;
         };
-        match self.activity.warnings.iter_mut().find(|w| w.id.0 == id) {
+        if yes {
+            self.activity(
+                ActivityKind::Permission,
+                None,
+                "config.toml: the held sensitive changes were approved".into(),
+            );
+            // The file may have changed again since the item was raised: only what the user saw
+            // is approved, anything else is asked about afresh.
+            self.reload_config_with(Some(&held.target)).await;
+        } else {
+            self.app.config_watch.declined = Some(held.target);
+            self.activity(
+                ActivityKind::Permission,
+                None,
+                "config.toml: the held sensitive changes were not applied; they take effect at \
+                 the next restart"
+                    .into(),
+            );
+        }
+    }
+
+    fn set_warning(&mut self, warning: Warning) {
+        match self
+            .activity
+            .warnings
+            .iter_mut()
+            .find(|w| w.id == warning.id)
+        {
             Some(w) if *w == warning => return,
             Some(w) => *w = warning.clone(),
             None => self.activity.warnings.push(warning.clone()),
@@ -354,6 +614,34 @@ impl Core {
                 id.into(),
             ))));
         }
+    }
+}
+
+/// The Needs-you item for a config change: `why`, the changed lines, each change, the warnings.
+/// `held`: it is a hand edit of the file, not an agent's proposal.
+fn config_item(
+    why: &str,
+    diff: &str,
+    changes: &[edit::ChangeSummary],
+    cautions: &[Caution],
+    held: bool,
+) -> InboxKind {
+    let changes: Vec<_> = changes
+        .iter()
+        .map(|c| json!({"key": c.key, "before": c.before, "after": c.after, "applies": c.applies.label()}))
+        .collect();
+    let cautions: Vec<_> = cautions.iter().map(|c| c.label()).collect();
+    InboxKind::Permission {
+        tool: CONFIG_CHANGE_PERMISSION.into(),
+        input: json!({
+            "why": why,
+            "diff": diff,
+            "changes": changes,
+            "cautions": cautions,
+            "held": held,
+        }),
+        reason: None,
+        suggestions: Vec::new(),
     }
 }
 

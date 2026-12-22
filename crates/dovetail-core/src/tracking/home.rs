@@ -66,13 +66,38 @@ pub fn spawn_home(
     ))
 }
 
-/// `config.toml` as it is now: read at each use, so an edit while Home is open counts (task
-/// #59). The accounts a project may pick; without a readable config.toml, none.
-fn current_config(paths: &Paths) -> Config {
-    Config::load(paths).unwrap_or_else(|e| {
-        tracing::warn!("Home: reading config.toml: {e}");
-        Config::default()
-    })
+/// `config.toml` as Home last read it (task #59): read at each use, so an edit while Home is
+/// open counts. A file that does not parse keeps the last good config and shows the
+/// `config-invalid` warning, as in a project; before any good read, the defaults.
+struct ConfigReader {
+    paths: Paths,
+    last_good: Config,
+    invalid: Option<Warning>,
+}
+
+impl ConfigReader {
+    fn new(paths: &Paths) -> Self {
+        Self {
+            paths: paths.clone(),
+            last_good: Config::default(),
+            invalid: None,
+        }
+    }
+
+    /// Reads the file now.
+    fn read(&mut self) -> &Config {
+        match Config::load(&self.paths) {
+            Ok(config) => {
+                self.last_good = config;
+                self.invalid = None;
+            }
+            Err(e) => {
+                tracing::warn!("Home: reading config.toml: {e}");
+                self.invalid = Some(crate::settings::live::invalid_config_warning(&e));
+            }
+        }
+        &self.last_good
+    }
 }
 
 /// `project` as Home lists it, with its counts (zero, logged, when they cannot be read).
@@ -117,7 +142,8 @@ fn run(
     out: &mpsc::Sender<ServerMsg>,
 ) -> Option<String> {
     let mut seq = 0;
-    let snapshot = |seq: u64| -> Snapshot {
+    let mut config = ConfigReader::new(paths);
+    let snapshot = |seq: u64, config: &mut ConfigReader| -> Snapshot {
         let projects = db.list_projects().wait().unwrap_or_else(|e| {
             tracing::warn!("Home: listing projects: {e}");
             Vec::new()
@@ -136,15 +162,19 @@ fn run(
                 tracing::warn!("Home: scanning cross-project needs you: {e}");
                 Vec::new()
             });
-        let config = current_config(paths);
+        let (max_efforts, reading_width) = {
+            let c = config.read();
+            (c.max_efforts, c.reading_width)
+        };
+        warnings.extend(config.invalid.clone());
         Snapshot {
             seq,
             now_ms: now_ms(),
             project: None,
             projects: projects.iter().map(|p| summary(db, paths, p)).collect(),
             warnings,
-            effort_limit: config.max_efforts,
-            reading_width: config.reading_width,
+            effort_limit: max_efforts,
+            reading_width,
             cross_project_needs_you,
             started_at_home: true,
             ..Snapshot::default()
@@ -154,19 +184,21 @@ fn run(
         protocol: PROTOCOL_VERSION,
     })
     .ok()?;
-    out.send(ServerMsg::Snapshot(snapshot(seq))).ok()?;
+    out.send(ServerMsg::Snapshot(snapshot(seq, &mut config)))
+        .ok()?;
     for command in commands {
         if ProjectOp::matches(&command) {
             if let Some(op) = ProjectOp::parse(command) {
                 seq += 1;
-                let event = project_op(db, paths, &current_config(paths), op);
+                let event = project_op(db, paths, config.read(), op);
                 out.send(ServerMsg::Event { seq, event }).ok()?;
             }
             continue;
         }
         let event = match command {
             Command::App(AppCommand::Resync) => {
-                out.send(ServerMsg::Snapshot(snapshot(seq))).ok()?;
+                out.send(ServerMsg::Snapshot(snapshot(seq, &mut config)))
+                    .ok()?;
                 continue;
             }
             Command::App(AppCommand::Quit { .. }) => return None,
@@ -210,6 +242,32 @@ fn run(
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    #[test]
+    fn a_broken_config_keeps_the_last_good_one_and_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        std::fs::create_dir_all(&paths.config).unwrap();
+        let file = paths.config.join("config.toml");
+        let mut reader = ConfigReader::new(&paths);
+        std::fs::write(&file, "max_efforts = 7\n").unwrap();
+        assert_eq!(reader.read().max_efforts, 7);
+        assert!(reader.invalid.is_none());
+
+        std::fs::write(&file, "max_efforts = = 9\n").unwrap();
+        assert_eq!(reader.read().max_efforts, 7, "not the defaults");
+        let warning = reader.invalid.clone().expect("a warning");
+        assert_eq!(warning.id.0, "config-invalid");
+
+        std::fs::write(&file, "max_efforts = 8\n").unwrap();
+        assert_eq!(reader.read().max_efforts, 8);
+        assert!(reader.invalid.is_none());
+    }
 
     use dovetail_api::app::{AppCommand, AppEvent};
     use dovetail_api::code::worktree::WorktreeCommand;

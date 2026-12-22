@@ -96,6 +96,13 @@ thread_local! {
 }
 
 thread_local! {
+    /// Taken by the next `Harness::start*` on this test's thread: how long the core waits for
+    /// one `systemctl set-property`.
+    pub static SYSTEMCTL_TIMEOUT: std::cell::RefCell<Option<Duration>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// Taken by the next `Harness::start*` on this test's thread: the fake browser opener for
     /// `AppCommand::OpenExternal`.
     pub static OPENER: std::cell::RefCell<Option<std::ffi::OsString>> =
@@ -223,6 +230,7 @@ impl Harness {
                 .with(|t| t.borrow_mut().take())
                 .unwrap_or_default(),
             systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
+            systemctl_timeout: SYSTEMCTL_TIMEOUT.with(|g| g.borrow_mut().take()),
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");
@@ -281,6 +289,7 @@ impl Harness {
             initial_prompt: None,
             turn_timeouts: Default::default(),
             systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
+            systemctl_timeout: SYSTEMCTL_TIMEOUT.with(|g| g.borrow_mut().take()),
         };
         let (link, core) = dovetail_core::spawn(
             Resolution::Registered(project),
@@ -604,6 +613,7 @@ impl Harness {
             initial_prompt: None,
             turn_timeouts: Default::default(),
             systemctl: SYSTEMCTL.with(|g| g.borrow_mut().take()),
+            systemctl_timeout: SYSTEMCTL_TIMEOUT.with(|g| g.borrow_mut().take()),
         };
         let (link, core) =
             dovetail_core::spawn(resolution, paths.clone(), config, options).expect("core");

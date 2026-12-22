@@ -41,6 +41,23 @@ use serde::Deserialize;
 
 use crate::paths::Paths;
 
+/// The settings an agent could use to run its own code, pick the account that is billed or
+/// widen what sessions may do: `claude`, `[mcp.*]`, `[profiles]`, `default_profile`,
+/// `home.driver`, `home.profile`, `default_mcps`, `default_skills` and `[suites]`. A hand edit of
+/// the file that changes one waits for the user's `y` before it applies live (task #59); the
+/// rest applies at once. Keep in step with [`Config::with_sensitive_from`].
+pub const SENSITIVE_SETTINGS: &[&str] = &[
+    "claude",
+    "mcp",
+    "profiles",
+    "default_profile",
+    "home.driver",
+    "home.profile",
+    "default_mcps",
+    "default_skills",
+    "suites",
+];
+
 /// Dovetail's global settings, with defaults for anything left out.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
@@ -144,10 +161,23 @@ impl RoleSuites {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct MemoryCaps {
-    /// Cap for the coordinator session.
+    /// Cap for the coordinator session, at least 1.
+    #[serde(deserialize_with = "at_least_one_gb")]
     pub coordinator_gb: u32,
-    /// Cap for each slice session.
+    /// Cap for each slice session, at least 1.
+    #[serde(deserialize_with = "at_least_one_gb")]
     pub slice_gb: u32,
+}
+
+/// A memory cap of 0 GB would kill every session at once, so it is not a config.
+fn at_least_one_gb<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let gb = u32::deserialize(d)?;
+    if gb == 0 {
+        return Err(serde::de::Error::custom(
+            "a memory cap is at least 1 (GB); remove the key for the default",
+        ));
+    }
+    Ok(gb)
 }
 
 impl Default for Config {
@@ -173,6 +203,26 @@ impl Default for Config {
 }
 
 impl Config {
+    /// This config with every sensitive setting taken from `other` ([`SENSITIVE_SETTINGS`]).
+    #[must_use]
+    pub fn with_sensitive_from(mut self, other: &Config) -> Config {
+        self.claude = other.claude.clone();
+        self.profiles = other.profiles.clone();
+        self.default_profile = other.default_profile.clone();
+        self.suites = other.suites.clone();
+        self.default_mcps = other.default_mcps.clone();
+        self.default_skills = other.default_skills.clone();
+        self.mcp = other.mcp.clone();
+        self.home.driver = other.home.driver;
+        self.home.profile = other.home.profile.clone();
+        self
+    }
+
+    /// Whether any sensitive setting differs between the two.
+    pub fn sensitive_differs(&self, other: &Config) -> bool {
+        self.clone().with_sensitive_from(other) != *self
+    }
+
     /// The model the Home greeter session uses: `[home].model`, falling back to `default_model`.
     pub fn home_model(&self) -> Option<&str> {
         self.home.model.as_deref().or(self.default_model.as_deref())
@@ -379,6 +429,33 @@ mod tests {
             .memory;
         assert_eq!((both.coordinator_gb, both.slice_gb), (6, 5));
         assert!(Config::parse("[memory]\nslice_gb = \"3G\"\n").is_err());
+        for zero in ["coordinator_gb", "slice_gb"] {
+            let err = Config::parse(&format!("[memory]\n{zero} = 0\n")).unwrap_err();
+            assert!(err.message().contains("at least 1"), "{err}");
+        }
+        assert!(Config::parse("[memory]\nslice_gb = 1\n").is_ok());
+    }
+
+    #[test]
+    fn sensitive_settings_are_copied_as_a_set() {
+        let running = Config::default();
+        let file = Config::parse(
+            "max_slices = 9\nclaude = \"/c\"\ndefault_mcps = [\"a\"]\n[home]\ndriver = \"agy\"\nmodel = \"m\"\n[mcp.a]\ncommand = \"x\"\n",
+        )
+        .unwrap();
+        assert!(file.sensitive_differs(&running));
+        let safe = file.clone().with_sensitive_from(&running);
+        assert!(!safe.sensitive_differs(&running));
+        assert_eq!(
+            (safe.max_slices, safe.home.model.as_deref()),
+            (9, Some("m"))
+        );
+        assert!(safe.claude.is_none() && safe.mcp.is_empty() && safe.home.driver.is_none());
+        assert!(
+            !Config::parse("max_slices = 9\n")
+                .unwrap()
+                .sensitive_differs(&running)
+        );
     }
 
     #[test]
