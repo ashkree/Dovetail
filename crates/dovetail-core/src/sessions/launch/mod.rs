@@ -799,25 +799,75 @@ mod tests {
                 .all(|t| t.starts_with("mcp_dovetail_"))
         );
 
-        // Skills materialized under agy-skills/.agents/skills/ and added to add_dirs.
+        // Skills copied under agy-skills/.agents/skills/ and added to add_dirs.
         let skills_root = paths.run_dir("proj", "coordinator").join("agy-skills");
         assert!(s.add_dirs.contains(&skills_root));
-        assert_eq!(
-            std::fs::read_link(skills_root.join(".agents/skills/code-review")).unwrap(),
-            s1.dir
-        );
-        assert_eq!(
-            std::fs::read_link(skills_root.join(".agents/skills/rust-review")).unwrap(),
-            s2.dir
-        );
+        for skill in [&s1, &s2] {
+            let copy = skills_root.join(".agents/skills").join(&skill.name);
+            assert!(!copy.is_symlink(), "agy ignores a linked skill");
+            assert_eq!(
+                std::fs::read(copy.join("SKILL.md")).unwrap(),
+                std::fs::read(skill.dir.join("SKILL.md")).unwrap()
+            );
+        }
+    }
 
-        // Re-launch with fewer skills removes stale symlinks.
-        launch.skills = vec![s2.clone()];
-        let _ = spec(&paths, &launch, DriverKind::Agy).unwrap();
-        assert!(!skills_root.join(".agents/skills/code-review").exists());
+    #[test]
+    fn agy_skill_copies_follow_the_library_at_every_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            data: dir.path().join("data"),
+            config: dir.path().join("config"),
+            state: dir.path().join("state"),
+            runtime: dir.path().join("run"),
+        };
+        let kept = create_skill(&paths, "kept");
+        let dropped = create_skill(&paths, "dropped");
+        std::fs::create_dir(kept.dir.join("scripts")).unwrap();
+        std::fs::write(kept.dir.join("scripts/old.sh"), "old").unwrap();
+        // A link back up must not copy for ever.
+        symlink(&kept.dir, kept.dir.join("scripts/up")).unwrap();
+
+        // What an earlier version left: links into the library.
+        let skills_root = paths.run_dir("proj", "coordinator").join("agy-skills");
+        let copies = skills_root.join(".agents/skills");
+        std::fs::create_dir_all(&copies).unwrap();
+        symlink(&kept.dir, copies.join("kept")).unwrap();
+        symlink(&dropped.dir, copies.join("dropped")).unwrap();
+
+        let mut launch = base_launch(&paths, dir.path());
+        launch.skills = vec![kept.clone(), dropped.clone()];
+        let (_, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!copies.join("kept").is_symlink());
+        assert!(copies.join("kept/scripts/old.sh").is_file());
+
+        // A changed file, a removed file and a removed skill.
+        std::fs::write(kept.dir.join("SKILL.md"), "changed").unwrap();
+        std::fs::remove_file(kept.dir.join("scripts/old.sh")).unwrap();
+        launch.skills = vec![kept.clone()];
+        spec(&paths, &launch, DriverKind::Agy).unwrap();
         assert_eq!(
-            std::fs::read_link(skills_root.join(".agents/skills/rust-review")).unwrap(),
-            s2.dir
+            std::fs::read_to_string(copies.join("kept/SKILL.md")).unwrap(),
+            "changed"
         );
+        assert!(!copies.join("kept/scripts/old.sh").exists());
+        assert!(!copies.join("dropped").exists());
+
+        // A skill that cannot be copied is skipped with a warning.
+        symlink("/nonexistent", dropped.dir.join("broken")).unwrap();
+        launch.skills = vec![kept.clone(), dropped.clone()];
+        let (_, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("dropped"));
+        assert!(copies.join("kept/SKILL.md").exists());
+        assert!(!copies.join("dropped").exists());
+
+        // No skills: no folder, and the library is untouched throughout.
+        launch.skills.clear();
+        let (s, _) = spec(&paths, &launch, DriverKind::Agy).unwrap();
+        assert!(!s.add_dirs.contains(&skills_root));
+        assert!(!skills_root.exists());
+        assert!(kept.dir.join("SKILL.md").exists() && dropped.dir.join("SKILL.md").exists());
     }
 }

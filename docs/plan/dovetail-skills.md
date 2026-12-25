@@ -68,6 +68,10 @@ The prompts name the skills, because Claude Code can drop skill descriptions whe
 
 **Done when,** in scratch repos with a local remote, one Claude worker and one Gemini worker each land correctly with `land-on-main` and with neither skill, and one opens a pull request with a stand-in for `gh` that only records what it was asked. A real pull request is tried when the user names a repo for it. `bootstrap.sh` is tried on a scratch config folder with an old, an edited and a missing copy.
 
+**Progress:**
+
+- 2026-12-25, copies for Gemini: done. Each agy launch replaces its skill copies; unit and agy session tests pass.
+
 ## Step 2: the right skills for each role, and Home
 
 In `crates/dovetail-core`:
