@@ -1,6 +1,6 @@
 # Logging and usage
 
-**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Step 1 is being built. The five choices below are the user's too ("go with your picks for logging").
+**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Step 1 is on `main`, step 2 is being built. The five choices below are the user's too ("go with your picks for logging").
 
 **Goal:** answer "what is eating my Claude and Gemini limits?", and show what went wrong and which features get used, without digging through files.
 
@@ -81,7 +81,7 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 **Progress**
 
-- 2026-12-25: built, waiting for review. Turns and limits are recorded, and costs no longer count earlier turns again after a resume. A stray result does send the per-turn field, as `{}`; a missing field is what an older Claude Code looks like. Testing two apps at once also found that both creating a new database at the same moment could fail with "database is locked"; that is fixed for all of Dovetail's databases.
+- 2026-12-25: built, reviewed and on `main`. Turns and limits are recorded, and costs no longer count earlier turns again after a resume. A stray result does send the per-turn field, as `{}`; a missing field is what an older Claude Code looks like. Testing two apps at once also found that both creating a new database at the same moment could fail with "database is locked"; that is fixed for all of Dovetail's databases.
 
 ## Step 2: record features and problems, and tidy up
 

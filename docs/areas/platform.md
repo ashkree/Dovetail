@@ -17,7 +17,7 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
   - Pasting and copying: the test that uses the real clipboard is skipped, in CI too.
   - Opening links.
   - The memory limit with a real session.
-  - Take-over (continuing a session in Claude Code's own terminal). The plan wanted it tried, but the checklist has no step for it.
+  - Take-over (continuing a session in Claude Code's own terminal). The checklist tries it twice: once with a normal exit, once with the window closed.
 - **Not built:** step 6 of the [plan](../plan/native-platform.md), a check in `scripts/check.sh` that keeps system-specific code inside the crate. A few `cfg!(target_os = "macos")` lines in Core would need an exception or a move.
 - **Parked:** `agy` and previews on the Mac, and Windows. The plan keeps what was learned about Windows.
 

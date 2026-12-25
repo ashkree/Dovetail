@@ -28,6 +28,8 @@ If `dvtl` is not found, follow the `PATH` step in the README's macOS section. To
 - [ ] Ask an agent for a three-item to-do list. The items tick off while it works.
 - [ ] Copy text out of Dovetail, paste text in, and paste a screenshot.
 - [ ] Open a link from a message. It opens in the browser.
+- [ ] With the slice idle and selected, press `Space` `s` `t`. Claude Code opens in the same window with the same chat. Send it one short message, then leave with `/exit`. Dovetail comes back and shows that message.
+- [ ] Press `Space` `s` `t` again, and this time close the whole kitty window. Open Dovetail again: the slice answers a new message. If Needs you asks about a take-over lock instead, note that down.
 - [ ] Quit with `:q` and open Dovetail again. The conversation is still there.
 
 ## 3. Memory limits

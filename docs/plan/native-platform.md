@@ -1,6 +1,6 @@
 # Plan: Dovetail on macOS (`dovetail-platform`, first part)
 
-**Status: grilled 2026-12-25, waiting for the user's OK.** No code before it. Replaces the notes of tasks #77–#83 (2026-12-11).
+**Status: built and on `main` (2026-12-25).** Still to do: step 4, the user's [trial on a Mac](mac-trial.md). Step 6 is not built. Replaces the notes of tasks #77–#83 (2026-12-11).
 
 Goal: the user runs Dovetail natively on their Mac before travelling in a few days. Linux behaviour does not change. **Windows is parked** (user, 2026-12-25: the work machine runs Linux); what we learned about it is kept at the end. New features, including #72 (chat tags filter), wait until this is done.
 
