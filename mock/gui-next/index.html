@@ -80,6 +80,13 @@ aside.act .row.on,.act .row.on{box-shadow:inset 0 0 0 1.5px var(--act)}
 aside.act .strip.on{box-shadow:inset 0 0 0 1.5px var(--act)}
 .strip{display:flex;justify-content:space-between;width:100%;background:var(--raise);color:var(--bold);border-radius:var(--rad);padding:.6em 10px;margin-bottom:1.3em}
 .file{display:flex;justify-content:space-between;gap:1em;padding:.25em 10px;font-size:.92em}
+.plan{background:var(--raise);border-radius:var(--rad);padding:1em 1.1em 1.1em;margin:.2em 0 1em}
+.plan h2{font-size:1.3em;margin-bottom:.35em}.plan p{margin:0 0 .8em}.plan small{display:block}.plan td{vertical-align:top}.plan td:first-child{color:var(--dim);width:1.6em}.plan td b{font-weight:600}
+.plan .ask{margin-top:1em}.pg .plan{background:none;padding:0}.pg .plan h2{font-size:1.75em}
+.note{padding:.28em 10px;line-height:1.45;font-size:.95em}
+.dot.wait{background:none;box-shadow:inset 0 0 0 1.5px var(--act)}.dot.off{background:var(--line)}
+.row.offl .t>span{color:var(--mid)}
+.goal p{color:var(--dim);font-size:.92em;margin:.25em 0 .4em}
 /* detail */
 .back{color:var(--dim);font-size:.88em;margin-bottom:1em;min-height:36px}.back:hover{color:var(--ink)}
 h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
@@ -98,7 +105,7 @@ h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-
 .chips{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center}
 .chips button{padding:.45em .9em;border-radius:var(--rad);color:var(--mid)}.chips button:hover,.chips .on{background:var(--hover);color:var(--ink)}
 .ask{display:flex;gap:.6em;flex-wrap:wrap;margin-top:.4em}
-.btn{background:var(--raise);border-radius:var(--rad);padding:.5em 1em}.btn.p{background:var(--ac);color:var(--on);font-weight:600}
+.btn{background:var(--sel);border-radius:var(--rad);padding:.5em 1em}.btn.p{background:var(--ac);color:var(--on);font-weight:600}
 .btn.p kbd{background:#0003;color:var(--on)}
 /* finder */
 #over{position:fixed;inset:0;background:#0009;display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px;z-index:5}
@@ -147,31 +154,66 @@ header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{d
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- variants ---------- */
-/* the next open question goes here; the panel hides itself while there is none */
-const VARS=[];
-const DEF={};
+const VARS=[
+ ['Areas',[
+  ['areas','In the sidebar',{all:'Every area in the plan',on:'Only areas with something to do'}],
+  ['plan','Where the plan opens',{chat:'In the chat',page:'On its own page'}]]]];
+const DEF={areas:'all',plan:'chat'};
 const FIX={home:'split',work:'none'};
-let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars5||'{}')}}catch{}
+let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars6||'{}')}}catch{}
 /* ---------- sample data ---------- */
-const PROJ=[{id:'dovetail',n:'Dovetail',d:'Terminal app for running agents',k:/dovetail|tui|gui|mac|agent|finder|key/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
+const PROJ=[{id:'dovetail',n:'Dovetail',d:'App for running coding agents',k:/dovetail|tui|gui|mac|area|finder|key|tag|chat|filter/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
 const fresh=()=>({view:{v:'home'},prev:'coordinator',chat:'coordinator',focus:'main',cur:0,solo:false,insert:true,draft:'',homeMsgs:[],pend:null,open:{},proj:'dovetail',
- needs:[
-  {id:'n1',t:'Pick a key for filtering chats',from:'chat-tags',kind:'Question',d:'The key in the plan clashes with the one that opens Efforts. Which should filter chats?',o:[['Space F','Free today, and close to the one planned'],['Space e f','Efforts would then wait for a second key'],['No key','Reach it through the finder only']]},
-  {id:'n2',t:'Mac install script is ready to check',from:'mac-build',kind:'Finished work',d:'The script builds from source and installs into your home folder. It passed on Linux. It has not been tried on a real Mac yet.',o:[['Accept','Mark the work as done'],['Send back','Tell the agent what to change']]}],
- run:[{id:'mac-build',t:'Mac build',d:'Fixing two failing tests',m:'12m'},{id:'chat-tags',t:'Filter chats by tag',d:'Waiting for your answer',m:'4m'},{id:'docs',t:'Tidy the README',d:'Rewriting the install section',m:'1m'}],
- queue:[{id:'q1',t:'Search inside a report',d:'Starts when a slot is free'}],
+ step:0,needs:[PLAN],
  idle:[{id:'e1',t:'Reading mode',d:'3 of 4 goals met'},{id:'e2',t:'Low memory',d:'1 of 3 goals met'}],
  msgs:{coordinator:[
-  {who:'You',m:'09:12',h:'<p>Where are we with the Mac build?</p>'},
-  {who:'Coordinator',m:'09:13',w:['Read 4 files · checked the test run · 42 s','42 s',['read docs/plan/native-platform.md','read 3 test logs','checked the last build']],h:`<p><b>It builds on a Mac now.</b> Two tests still fail, and both are about how file changes are reported.</p><ul><li><b>Folders and clipboard</b> work on both systems.</li><li><b>Memory limits</b> come last. They are the one part that can wait.</li></ul><div class="tbl"><table><tr><th>Part</th><th>Linux</th><th>Mac</th></tr><tr><td>Build</td><td>Passes</td><td>Passes</td></tr><tr><td>Tests</td><td>Passes</td><td>2 failing</td></tr><tr><td>Install script</td><td>Passes</td><td>Not tried</td></tr></table></div><p>The fix is in <code>settings/live.rs</code>. I'll tell you when both pass.</p>`},
-  {who:'You',m:'09:20',h:'<p>Good. Start on the chat filter as well.</p>'},
-  {who:'Coordinator',m:'09:21',w:['Started 1 agent · 8 s','8 s',['started chat-tags in its own copy of the repo']],h:'<p>Started. It already has a question for you: <b>which key should filter chats</b>. It is at the top of the list on the right.</p>'}],
-  'mac-build':[{who:'mac-build',m:'09:31',w:['Edited 2 files · ran 13 tests · 2 failed · 3m','3m',['edit settings/live.rs','edit agents/todos.rs','run 13 tests']],h:'<p>Two tests fail because a Mac reports a saved file <b>twice</b>. I am making the check ignore the second report.</p>'}],
-  'chat-tags':[{who:'chat-tags',m:'09:24',w:['Read 6 files · 51 s','51 s',['read keymap/table.rs','read 5 more files']],h:'<p>The planned key is already taken, so I have asked you to pick one. Everything else is ready.</p>'}],
-  docs:[{who:'docs',m:'09:33',w:['Read 2 files · 9 s','9 s',['read README.md','read scripts/install.sh']],h:'<p>Rewriting the install section so that one command covers both systems.</p>'}]}});
+  {who:'You',m:'14:02',h:'<p>I want to filter chats by tag.</p>'},
+  {who:'Coordinator',m:'14:03',h:'<p>Two questions before I plan it:</p><ol><li>One tag at a time, or several?</li><li>Should search find tags too?</li></ol>'},
+  {who:'You',m:'14:05',h:'<p>One at a time. And yes, search should find them.</p>'},
+  {who:'Coordinator',m:'14:06',plan:true,h:'<p>Here is the plan. Say go and I will run it to the end.</p>'}],
+  core:[{who:'Coordinator',m:'11:20',h:'<p>Job from the Mac build: stop a Mac from reporting a saved file twice.</p>'},{who:'Core',m:'11:41',h:'<p>Fixed and landed. All tests pass on both systems. I added the trap to my notes.</p>'}],
+  screens:[],
+  platform:[{who:'Coordinator',m:'10:15',h:'<p>Job: one install script for Linux and Mac.</p>'},{who:'Platform',m:'10:52',h:'<p>Landed. It builds from source and installs into the home folder.</p>'}]}});
+/* the areas, and what each is doing at every step of the plan */
+const PLAN={id:'plan',t:'The plan is waiting for your go',from:'Coordinator',kind:'Plan',d:'Filter chats by tag: 2 areas, 3 jobs.',o:[]};
+const KEYQ={id:'n1',t:'Pick a key for the filter',from:'Screens',kind:'Question',d:'The key in the plan already opens Efforts. Which one should filter chats?',o:[['Space F','Free today, and close to the one planned'],['Space e f','Efforts would then wait for a second key'],['No key','Reach it through the finder only']]};
+const JOBS=[['core','Save the tag of each message'],['screens','Build the filter and its shortcut'],['core','Make search find tags']];
+const AREAS={
+ core:{t:'Core',look:'Storage, sessions and the rules behind them',notes:['Everything is saved through one thread, so never write from anywhere else','A Mac reports a saved file twice. Ignore the second report'],full:'38%',f:[['storage/messages.rs','+41 −6'],['search/index.rs','+28 −3']]},
+ screens:{t:'Screens',look:'Everything you see and press',notes:['Every key goes through one table','Screens never wait for storage'],full:'22%',f:[['chat/filter.rs','+96 −0'],['keymap/table.rs','+4 −1']]},
+ platform:{t:'Platform',look:'What differs between Linux and Mac',notes:['No unsafe code here','Mac clocks count in microseconds, so names need more than the time'],full:'61%',f:[],last:'Finished: one install script'},
+ reviewer:{t:'Reviewer',look:'Checks the work against the plan. It did not write any of it',notes:[],f:[]}};
+/* per step: core, screens, then which jobs are done and which goal is under way */
+const STEPS=[
+ [['off','Starts when you say go'],['off','New. Starts after Core'],[],[]],
+ [['run','Saving the tag of each message','2m'],['wait','Waits for Core to save tags'],[],[0]],
+ [['off','Finished: tags are saved'],['run','Building the filter','4m'],[0],[1]],
+ [['run','Making search find tags','1m'],['need','Waits for you to pick a key'],[0],[1,2]],
+ [['run','Making search find tags','3m'],['wait','Next, when Core hands back the code'],[0],[1,2]],
+ [['off','Finished: search finds tags'],['run','Adding your shortcut','1m'],[0,2],[1]],
+ [['off','Finished: search finds tags'],['off','Finished: the filter works'],[0,1,2],[3]],
+ [['off','Finished: search finds tags'],['off','Finished: the filter works'],[0,1,2,3],[]]];
+const EVENTS={
+ 1:[['coordinator','<p>Started. Core goes first, because the filter needs saved tags. I will only stop for things you need to decide.</p>'],['core','<p>Job 1: save the tag of each message.</p>',1]],
+ 2:[['core','<p>Landed. Every message now keeps its tag, old ones included. Notes updated, and I have handed back the code.</p>'],['screens','<p>Job 2: build the filter and its shortcut. Core has saved the tags for you.</p>',1]],
+ 3:[['screens','<p>The filter works. The planned key is already taken, so I have asked for another. My work is saved and I have handed back the code while I wait.</p>'],['coordinator','<p>One thing needs you: <b>which key should filter chats</b>. Core is getting on with search in the meantime.</p>'],['core','<p>Job 3: make search find tags.</p>',1]],
+ 5:[['core','<p>Landed. Searching for a tag finds its messages. Notes updated.</p>']],
+ 6:[['screens','<p>Landed, with your shortcut.</p>'],['reviewer','<p>Check the work against the plan.</p>',1],['reviewer','<p>Checking all three jobs, and that old chats still open.</p>']],
+ 7:[['reviewer','<p>All three jobs match the plan. No problems found.</p>'],['coordinator','<p>Done, and a fresh reviewer checked it against the plan. You can filter chats by tag now, and search finds tags too.</p><p>What I settled without asking:</p><ul><li>Old messages get their tag from the goal they belonged to.</li><li>The filter clears when you leave the chat.</li></ul><p>Both areas are off again. They keep their notes for next time.</p>']]};
+let stepT;
 let S=fresh(),seq='',seqT,toastT,F=null,cmd=null;
 /* ---------- helpers ---------- */
-const name=id=>id==='coordinator'?'Coordinator':(S.run.find(r=>r.id===id)||{t:id}).t;
+const name=id=>id==='coordinator'?'Coordinator':AREAS[id].t;
+const st=id=>id==='core'?STEPS[S.step][0]:id==='screens'?STEPS[S.step][1]:id==='reviewer'?(S.step===6?['run','Checking the work against the plan','1m']:['off','']):['off',AREAS[id].last];
+const area=id=>{const [c,d,m]=st(id);return {id,t:AREAS[id].t,c,d,r:c==='run'?'Working '+m:c==='wait'?'Waiting':c==='need'?'Needs you':'Off'}};
+const live=()=>['core','screens',...(S.step===6?['reviewer']:[])].map(area);
+/* the sample plan runs by itself, and stops where it needs the user */
+const enter=n=>{S.step=n;S.needs=n===3?[KEYQ]:[];let here=false;
+ for(const[c,h,brief]of EVENTS[n]||[]){(S.msgs[c]||(S.msgs[c]=[])).push({who:brief?'Coordinator':name(c),m:now(),h});here=here||c===S.chat}
+ return here&&S.view.v==='chat'};
+const tick=()=>{clearTimeout(stepT);if([0,3,7].includes(S.step))return;stepT=setTimeout(()=>{if(F||cmd!==null||seq)return tick();const sc=$('#sc'),low=sc&&sc.scrollHeight-sc.scrollTop-sc.clientHeight<90,end=enter(S.step+1);draw(end&&low);tick()},S.step===4?3000:5000)};
+const goPlan=()=>{if(S.step)return;enter(1);chat('coordinator');tick()};
+const change=()=>{S.chat='coordinator';S.view={v:'chat'};S.insert=true;S.focus='main';draw(true);toast('Say what to change')};
 const proj=()=>PROJ.find(p=>p.id===S.proj);
 const toast=t=>{let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>e.remove(),2600)};
 const now=()=>new Date().toTimeString().slice(0,5);
@@ -190,15 +232,16 @@ const list=()=>{const k=S.proj==='dovetail'?S.chat:S.proj;return S.msgs[k]||(S.m
 const say=(_,t,reply)=>{const l=list(),who=S.proj==='dovetail'?name(S.chat):'Coordinator';l.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who,m:now(),h:reply})};
 const act=([k,id])=>{
  if(k==='proj')openProj(id);
- else if(k==='need'){S.proj='dovetail';go({v:'need',id})}
+ else if(k==='need'){S.proj='dovetail';if(id==='plan')V.plan==='page'?go({v:'plan'}):chat('coordinator');else go({v:'need',id})}
  else if(k==='run'){S.proj='dovetail';chat(id)}
  else if(k==='task'||k==='idle')go({v:'task',id});
+ else if(k==='more')finder('','run');
  else if(k==='cmd')CMDS[id][2]();
 };
 const answer=(i,id)=>{const n=S.needs.find(x=>x.id===(id||S.view.id));if(!n||!n.o[i])return;
  S.needs=S.needs.filter(x=>x!==n);S.cur=0;
- S.msgs.coordinator.push({who:'Coordinator',m:now(),h:`<p>You answered <b>${esc(n.o[i][0])}</b> to “${esc(n.t)}”. I passed it on to ${esc(n.from)}.</p>`});
- const w=S.run.find(x=>x.id===n.from);if(w&&w.d.startsWith('Waiting'))w.d='Carrying on with your answer';toast('Answered: '+n.o[i][0]);id?draw(S.chat==='coordinator'):chat('coordinator')};
+ S.msgs.coordinator.push({who:'Coordinator',m:now(),h:`<p>You picked <b>${esc(n.o[i][0])}</b>. I passed it to Screens. It carries on when Core hands back the code.</p>`});
+ enter(4);toast('Answered: '+n.o[i][0]);id?draw(S.chat==='coordinator'):chat('coordinator');tick()};
 const send=()=>{const t=S.draft.trim();if(!t)return;S.draft='';
  if(S.view.v==='home'){const p=PROJ.find(p=>p.k.test(t));S.homeMsgs.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who:'Dovetail',m:now(),h:p?`<p>That sounds like <b>${p.n}</b>. Open it and pass this on to its coordinator?</p>`:'<p>Which project is this for? Pick one below, or name it.</p>'});
   S.pend=p?{id:p.id,t}:null;S.insert=!p}
@@ -212,28 +255,28 @@ const focusRow=k=>{const i=rows().findIndex(r=>r[0]===k);if(i<0)return toast('No
 const CMDS={
  coord:['c','Go to the coordinator',()=>S.view.v==='home'?openProj('dovetail'):chat('coordinator')],
  needs:['n','Go to what needs you',()=>{if(S.view.v==='home')openProj('dovetail');focusRow('need')}],
- alt:['Tab','Back to the previous agent',()=>chat(S.prev)],
+ alt:['Tab','Back to the previous chat',()=>chat(S.prev)],
  home:['h','Home',()=>go({v:'home'},{insert:true,cur:0,homeMsgs:[],pend:null})],
  eff:['e','Efforts',()=>{S.proj='dovetail';go({v:'eff'})}],
  focus:['z','Hide or show the side panel',()=>{S.solo=!S.solo;S.focus='main';draw()}],
  any:['Space','Find anything',()=>finder('')],
- pick:['ss','Switch agent',()=>finder('','run')],
+ pick:['ss','Switch area',()=>finder('','run')],
  proj:['pp','Switch project',()=>finder('','proj')],
- slice:['sn','Start a new agent',soon('Starting an agent')],
- stop:['sx','Stop this agent',soon('Stopping an agent')],
+ slice:['sn','Start a new area',soon('Starting an area yourself')],
+ stop:['sx','Stop this area',soon('Stopping an area')],
  side:['sq','Ask a side question',soon('Side questions')],
  mode:['sm','Change permission mode',soon('Permission mode')],
  cap:['t','Write down a task',soon('Quick capture')],
  read:['r','Reading mode',soon('Reading mode')],
  res:['R','Research list',soon('The research list')],
- msgs:['m','Messages between agents',soon('The message list')],
+ msgs:['m','Messages between areas',soon('The message list')],
  activity:['a','Activity',soon('Activity')]};
 const seqOf=c=>c[0]==='Tab'?'\t':c[0]==='Space'?' ':c[0];
 /* ---------- finder ---------- */
 const all=()=>[...S.needs.map(n=>({a:['need',n.id],g:'Needs you',t:n.t,d:n.d})),
- {a:['cmd','coord'],g:'Agents',k:'run',t:'Coordinator',d:'The chat you work in. It hands work to the other agents.'},
- ...S.run.map(r=>({a:['run',r.id],g:'Agents',t:r.t,d:r.d+' · '+r.m})),
- ...[...S.queue,...S.idle].map(q=>({a:['task',q.id],g:'Tasks',t:q.t,d:q.d})),
+ {a:['cmd','coord'],g:'Areas',k:'run',t:'Coordinator',d:'The chat you work in. It hands work to the areas.'},
+ ...[...live(),area('platform')].map(r=>({a:['run',r.id],g:'Areas',t:r.t,d:r.r+'. '+r.d})),
+ ...S.idle.map(q=>({a:['task',q.id],g:'Goals',t:q.t,d:q.d})),
  ...PROJ.map(p=>({a:['proj',p.id],g:'Projects',t:p.n,d:p.d})),
  ...Object.entries(CMDS).filter(([i])=>i!=='any'&&i!=='coord').map(([i,c])=>({a:['cmd',i],g:'Commands',t:c[1],key:c[0],d:'Shortcut: Space, then '+c[0].split('').join(' ').replace('T a b','Tab')}))];
 const fuzzy=(q,t)=>{let i=0;for(const c of t.toLowerCase())if(c===q[i])i++;return i>=q.length};
@@ -244,35 +287,38 @@ const close=()=>{F=null;cmd=null;layer();focusInput()};
 const pick=i=>{const h=hits()[i];if(!h)return;F=null;layer();act(h.a)};
 const layer=()=>{const L=$('#layer');
  if(!F){L.innerHTML=seq&&seq[0]===' '&&seqShow?keysHtml():'';return}
- L.innerHTML=`<div id="over"><div class="find " role="dialog" aria-label="Finder"><input id="fq" autocomplete="off" aria-label="Find" placeholder="${F.only==='proj'?'Switch project':F.only?'Switch agent':'Find a chat, task, project or command'}"><div class="two"><div class="res"></div><div class="pre"></div></div></div></div>`;
+ L.innerHTML=`<div id="over"><div class="find " role="dialog" aria-label="Finder"><input id="fq" autocomplete="off" aria-label="Find" placeholder="${F.only==='proj'?'Switch project':F.only?'Switch area':'Find an area, goal, project or command'}"><div class="two"><div class="res"></div><div class="pre"></div></div></div></div>`;
  const q=$('#fq');q.value=F.q;q.oninput=()=>{F.q=q.value;F.i=0;res()};q.focus();res()};
 const res=()=>{const h=hits();F.i=Math.max(0,Math.min(F.i,h.length-1));let g='';
  $('.find .res').innerHTML=h.map((x,i)=>{const s=x.g!==g&&!F.q?`<div class="sec">${x.g}</div>`:'';g=x.g;return s+`<button class="row ${i===F.i?'on':''}" data-pick="${i}" tabindex="-1"><span class="t"><span>${esc(x.t)}</span>${x.key?`<kbd>Space ${x.key}</kbd>`:F.q?`<small>${x.g}</small>`:''}</span></button>`}).join('')||'<p class="row"><small>Nothing matches. Try fewer letters.</small></p>';
- const x=h[F.i];$('.find .pre').innerHTML=x?`<h3>${esc(x.t)}</h3><p>${esc(x.d)}</p>${x.a[0]==='run'&&S.msgs[x.a[1]]?'<br>'+S.msgs[x.a[1]].at(-1).h:''}`:'';
+ const x=h[F.i];$('.find .pre').innerHTML=x?`<h3>${esc(x.t)}</h3><p>${esc(x.d)}</p>${x.a[0]==='run'&&S.msgs[x.a[1]]?.length?'<br>'+S.msgs[x.a[1]].at(-1).h:''}`:'';
  $('.res .on')?.scrollIntoView({block:'nearest'})};
 /* ---------- leader popup ---------- */
 let seqShow=false;
 const keysHtml=()=>'<div id="keys">'+Object.entries(CMDS).filter(([,c])=>seqOf(c).startsWith(seq.slice(1))).map(([i,c])=>`<button data-cmd="${i}"><kbd>${c[0]}</kbd>${c[1]}</button>`).join('')+'</div>';
 const keysOff=()=>{seq='';seqShow=false;clearTimeout(seqT)};
 /* ---------- drawing ---------- */
-const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${FIX.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}</div>`;
+const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${FIX.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}${m.plan?(V.plan==='page'?`<button class="btn" data-act="need:plan">Read the plan</button>`:planHtml()):''}</div>`;
+const planHtml=()=>`<div class="plan"><h2>Filter chats by tag</h2><p>Pick a tag and the chat shows only its messages. Search finds tags too.</p><div class="tbl"><table>${JOBS.map((j,i)=>`<tr><td>${i+1}</td><td>${j[1]}<small>${name(j[0])}${i===0?', which knows this code already':i===1?', a new area':' again'}</small></td></tr>`).join('')}</table></div><p>A fresh reviewer checks it at the end.</p>${S.step?'<small>You said go.</small>':'<div class="ask"><button class="btn p" data-go>Go <kbd>y</kbd></button><button class="btn" data-change>Change something <kbd>n</kbd></button></div>'}</div>`;
 const input=ph=>`<div class="box"><form><textarea id="in" rows="1" aria-label="Message" placeholder="${ph}">${esc(S.draft)}</textarea><button class="send">Send</button></form></div>`;
-const row=(k,x,i,o={})=>`<button class="row ${i===S.cur&&(S.focus==='side')?'on':''}" data-act="${k}:${x.id}" tabindex="-1"><span class="t"><span><i class="dot ${o.c||''}"></i>${esc(x.t||x.n)}</span>${o.r?`<small>${o.r}</small>`:''}</span>${o.d?`<span class="d">${esc(o.d)}</span>`:''}</button>`;
-const ABOUT={
- coordinator:{t:'Mac support',l:'Goals',c:[['done','Builds on a Mac'],['done','Installs with one script'],['now','All tests pass on a Mac'],['','Memory limits work'],['','Tried on your own Mac']],dec:['No Windows version for now','Build from source, no downloads']},
- 'mac-build':{t:'Mac build',l:'Its steps',c:[['done','Find why two tests fail'],['now','Ignore the second report of a save'],['','Run the tests again'],['','Write up what changed']],f:[['settings/live.rs','+24 −6'],['agents/todos.rs','+9 −2']]},
- 'chat-tags':{t:'Filter chats by tag',l:'Its steps',c:[['done','Read how shortcuts work'],['now','Waiting for you to pick a key'],['','Build the filter']],f:[]},
- docs:{t:'Tidy the README',l:'Its steps',c:[['done','Read the install script'],['now','Rewrite the install section']],f:[['README.md','+18 −31']]}};
+const row=(k,x,i,o={})=>`<button class="row ${o.c==='off'?'offl':''} ${i===S.cur&&(S.focus==='side')?'on':''}" data-act="${k}:${x.id}" tabindex="-1"><span class="t"><span><i class="dot ${o.c||''}"></i>${esc(x.t||x.n)}</span>${o.r?`<small>${o.r}</small>`:''}</span>${o.d?`<span class="d">${esc(o.d)}</span>`:''}</button>`;
+const GOALS=['Messages keep their tag','You can show one tag at a time','Search finds tags','A fresh reviewer has checked it'];
 const overview=()=>{R=[];if(S.proj!=='dovetail')return '<div class="sec">Nothing running</div><p class="row"><small>Work you start here shows up in this list.</small></p>';
- const add=(k,id)=>R.push([k,id])-1, on=i=>S.focus==='side'&&S.cur===i;
- const sec=(t,l,f,h)=>l.length?`<div class="sec ${h||''}"><span>${t}</span><span>${l.length}</span></div>`+l.map(f).join(''):'';
- const run=x=>row('run',x,add('run',x.id),{c:x.d.startsWith('Waiting')?'need':'run',d:x.d,r:x.m});
- const a=ABOUT[S.chat],done=a.c.filter(c=>c[0]==='done').length;
-  return (S.needs.length?`<button class="strip ${on(add('need',S.needs[0].id))?'on':''}" data-act="need:${S.needs[0].id}" tabindex="-1"><span>${S.needs.length===1?'1 thing needs':S.needs.length+' things need'} you</span><kbd>Space n</kbd></button>`:'')
-  +`<div class="goal"><h2>${a.t}</h2><div class="bar"><i style="width:${done/a.c.length*100}%"></i></div></div>`
-  +a.c.map(c=>`<div class="tick ${c[0]}"><i>${c[0]==='done'?'✓':c[0]==='now'?'▸':'·'}</i><span>${c[1]}</span></div>`).join('')
-  +(S.chat==='coordinator'?sec('Agents on it',S.run,run)+`<div class="sec">Decided so far</div>`+a.dec.map(d=>`<div class="tick"><i>·</i><span>${d}</span></div>`).join('')
-   :(a.f.length?'<div class="sec">Files it changed</div>'+a.f.map(f=>`<div class="file"><code>${f[0]}</code><small>${f[1]}</small></div>`).join(''):''))};
+ const add=(k,id)=>R.push([k,id])-1, on=i=>S.focus==='side'&&S.cur===i, [,,done,cur]=STEPS[S.step];
+ const line=x=>row('run',x,add('run',x.id),{c:x.c,d:x.d,r:x.r});
+ const tick=(c,t)=>`<div class="tick ${c}"><i>${c==='done'?'✓':c==='now'?'▸':'·'}</i><span>${t}</span></div>`;
+ const n=S.needs[0],strip=n?`<button class="strip ${on(add('need',n.id))?'on':''}" data-act="need:${n.id}" tabindex="-1"><span>${n.id==='plan'?'Waiting for your go':'1 thing needs you'}</span><kbd>Space n</kbd></button>`:'';
+ if(S.chat==='coordinator'){const l=live(),show=V.areas==='on'?l.filter(x=>x.c!=='off'):l,rest=l.length-show.length+1;
+  return strip+`<div class="goal"><h2>Filter chats by tag</h2><div class="bar"><i style="width:${done.length/4*100}%"></i></div></div>`+GOALS.map((g,i)=>tick(done.includes(i)?'done':cur.includes(i)?'now':'',g)).join('')
+   +`<div class="sec"><span>Areas</span></div>`+show.map(line).join('')+row('more',{id:'areas',t:rest+' more, off'},add('more','areas'),{c:'off'})
+   +'<div class="sec">Decided so far</div>'+['One tag at a time',...(S.step>3?['You picked the filter key']:[])].map(d=>tick('',d)).join('')}
+ const id=S.chat,a=AREAS[id],x=area(id),jobs=JOBS.map((j,i)=>[...j,i]).filter(j=>j[0]===id),worked=id==='core'?S.step>1:id==='screens'?S.step>2:false;
+ return strip+`<div class="goal"><h2>${a.t}</h2><p><i class="dot ${x.c}"></i>${x.c==='off'?'Off':x.r}${x.c==='off'?'. Uses no memory. A message switches it on.':'. '+x.d}</p></div>`
+  +(jobs.length?'<div class="sec">Its jobs in this plan</div>'+jobs.map(j=>tick(done.includes(j[2])?'done':cur.includes(j[2])?'now':'',j[1])).join(''):'')
+  +`<div class="sec">Looks after</div><div class="note">${a.look}</div>`
+  +(a.notes.length?'<div class="sec">Its notes</div>'+a.notes.map(t=>tick('',t)).join(''):'')
+  +(worked?'<div class="sec">Files it changed</div>'+a.f.slice(0,id==='core'&&S.step<5?1:2).map(f=>`<div class="file"><code>${f[0]}</code><small>${f[1]}</small></div>`).join(''):'')
+  +(a.full?`<div class="sec">Its chat</div><div class="note">${a.full} full. When it fills up, a new chat starts from the notes.</div>`:'')};
 const homeView=()=>{const talk=S.homeMsgs.length,ph='Tell me what you want to do';let i=0;
  const needs=()=>S.needs.length?`<div class="sec hot"><span>Needs you</span><span>${S.needs.length}</span></div>`+S.needs.map(n=>row('need',n,i++,{c:'need',d:'Dovetail · '+n.kind})).join(''):'';
  const projs=()=>'<div class="sec">Projects</div>'+PROJ.map((p,j)=>row('proj',p,i++,{d:p.d,r:`<kbd>${j+1}</kbd>`})).join('');
@@ -281,10 +327,11 @@ const homeView=()=>{const talk=S.homeMsgs.length,ph='Tell me what you want to do
  const mid=`<section class="home ${talk?'talk':''}">${talk?`<div class="scroll" id="sc"><div class="col">${S.homeMsgs.map(msg).join('')}${ask}</div></div>`:'<h1>What are we working on?</h1>'}${input(ph)}${FIX.home==='split'?'':`<div class="under ${S.focus==='side'?'act':''}">${FIX.home==='needs'?needs():''}${chips()}</div>`}</section>`;
  return FIX.home==='split'?[mid,needs()+projs()]:[mid,null]};
 const views={
- chat:()=>`<section><div class="scroll" id="sc"><div class="col">${list().map(msg).join('')||'<p><small>No messages yet. Say what you want to work on.</small></p>'}</div></div>${input('Message '+esc(S.proj==='dovetail'&&S.chat!=='coordinator'?name(S.chat):'the coordinator'))}</section>`,
+ chat:()=>`<section><div class="scroll" id="sc"><div class="col">${list().map(msg).join('')||'<p><small>No messages yet. Say what you want to work on.</small></p>'}${S.step===7&&S.proj==='dovetail'&&S.chat==='coordinator'?'<button class="btn" data-again>Play this sample again</button>':''}</div></div>${input('Message '+esc(S.proj==='dovetail'&&S.chat!=='coordinator'?name(S.chat):'the coordinator'))}</section>`,
+ plan:()=>`<section><div class="scroll" id="sc"><div class="col pg"><button class="back" data-cmd="coord">← Back to the coordinator</button>${planHtml()}</div></div></section>`,
  need:()=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n)return views.chat();return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(n.t)}</h1><p class="meta">${n.kind} from ${n.from}${S.needs.length>1?` · ${S.needs.indexOf(n)+1} of ${S.needs.length}`:''}</p><p>${esc(n.d)}</p><br>${n.o.map((o,i)=>`<button class="opt" data-ans="${i}"><kbd>${i+1}</kbd><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div></div></section>`},
- task:()=>{const t=[...S.queue,...S.idle].find(x=>x.id===S.view.id);return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(t.t)}</h1><p class="meta">${t.d}</p><p>Notes, goals and past decisions for this piece of work would be here.</p></div></div></section>`},
- eff:()=>`<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>Efforts</h1>${[['Mac support',2,5,S.run.slice(0,1)],['Finding your way around',1,3,S.run.slice(1,2)],['Reading mode',3,4,[]],['Low memory',1,3,[]]].map(e=>`<div class="eff"><h2>${e[0]}</h2><small>${e[1]} of ${e[2]} goals met</small><div class="bar"><i style="width:${e[1]/e[2]*100}%"></i></div>${e[3].map(r=>`<button class="row" data-act="run:${r.id}"><span class="t"><span><i class="dot run"></i>${r.t}</span><small>${r.m}</small></span><span class="d">${r.d}</span></button>`).join('')||'<small>Nothing running</small>'}</div>`).join('')}</div></div></section>`};
+ task:()=>{const t=S.idle.find(x=>x.id===S.view.id);return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(t.t)}</h1><p class="meta">${t.d}</p><p>Notes, goals and past decisions for this piece of work would be here.</p></div></div></section>`},
+ eff:()=>`<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>Efforts</h1>${[['Filter chats by tag',STEPS[S.step][2].length,4,live().filter(x=>x.c!=='off')],['Reading mode',3,4,[]],['Low memory',1,3,[]]].map(e=>`<div class="eff"><h2>${e[0]}</h2><small>${e[1]} of ${e[2]} goals met</small><div class="bar"><i style="width:${e[1]/e[2]*100}%"></i></div>${e[3].map(r=>`<button class="row" data-act="run:${r.id}"><span class="t"><span><i class="dot ${r.c}"></i>${r.t}</span><small>${r.r}</small></span><span class="d">${r.d}</span></button>`).join('')||'<small>No area is on</small>'}</div>`).join('')}</div></div></section>`};
 const draw=(end)=>{
  for(const k in V)document.body.dataset[k]=V[k];document.body.dataset.work=FIX.work;
  const h=S.view.v==='home',old=$('#sc')?.scrollTop;let mid,side;
@@ -312,12 +359,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#over,tex
  else if(d.act)act(d.act.split(':'));
  else if(d.ans)answer(+d.ans);
  else if(d.open){S.open[d.open]=!S.open[d.open];draw()}
+ else if('go' in d)goPlan();else if('again' in d){clearTimeout(stepT);S={...fresh(),view:{v:'chat'},insert:false};draw(true)}
+else if('change' in d)change();
  else if('yes' in d)yes();else if('no' in d)no();
  else if(d.tab){S.focus=d.tab;S.insert=false;draw(d.tab==='main')}
  else if('vars' in d){varsOn=!varsOn;vars();draw()}
- else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars5=JSON.stringify(V)}catch{}
+ else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars6=JSON.stringify(V)}catch{}
   S.cur=0;vars();draw();}
- else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars5')}catch{}vars();draw()}
+ else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars6')}catch{}vars();draw()}
  else if('copy' in d){navigator.clipboard.writeText(combo()).then(()=>toast('Copied. Paste it in our chat.'),()=>{$('#combo').select();toast('Press Ctrl C to copy the selected text')})}
 });
 document.addEventListener('submit',e=>{e.preventDefault();send()});
@@ -348,7 +397,7 @@ document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,
   else if(Object.values(CMDS).some(c=>seqOf(c).startsWith(s))){seqShow=true;layer()}
   else{keysOff();layer();toast('No shortcut on Space '+s)}
   return}
- const sc=$('#sc'),n=S.view.v==='need',home=S.view.v==='home';
+ const sc=$('#sc'),n=S.view.v==='need',home=S.view.v==='home',planUp=!S.step&&S.proj==='dovetail'&&(S.view.v==='plan'||(S.view.v==='chat'&&S.chat==='coordinator'));
  if(k===' '){stop();seq=' ';seqT=setTimeout(()=>{seqShow=true;layer()},350)}
  else if(k==='g'){seq='g';seqT=setTimeout(keysOff,600)}
  else if(k==='G'){side()?(S.cur=rows().length-1,draw()):sc&&(sc.scrollTop=sc.scrollHeight)}
@@ -357,17 +406,18 @@ document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,
  else if(S.pend&&home&&k==='y')yes();else if(S.pend&&home&&k==='n')no();
  else if(home&&+k>=1&&+k<=PROJ.length)openProj(PROJ[k-1].id);
  else if(n&&+k>=1&&+k<=9)answer(k-1);
+ else if(planUp&&k==='y')goPlan();else if(planUp&&k==='n')change();
  else if(k==='l'||k==='ArrowRight'){if(!home&&S.solo)return;if(rows().length){S.focus='side';draw()}}
  else if(k==='h'||k==='ArrowLeft'){S.focus='main';draw()}
  else if(k==='j'||k==='ArrowDown'){stop();if(home&&S.focus!=='side'){S.focus='side';S.cur=0;draw()}else side()?move(1):sc&&(sc.scrollTop+=70)}
  else if(k==='k'||k==='ArrowUp'){stop();side()?move(-1):sc&&(sc.scrollTop-=70)}
  else if(k==='Tab'&&side()){stop();const r=rows(),heads=r.map((x,i)=>i&&r[i-1][0]===x[0]?-1:i).filter(i=>i>=0);S.cur=e.shiftKey?(heads.filter(i=>i<S.cur).at(-1)??heads.at(-1)):(heads.find(i=>i>S.cur)??0);draw()}
  else if(k==='Enter'&&side()&&t.tagName!=='BUTTON'){stop();const r=rows()[S.cur];if(r)act(r)}
- else if(k==='Escape'&&(n||S.view.v==='task'||S.view.v==='eff'))chat(S.chat);
+ else if(k==='Escape'&&(n||S.view.v==='task'||S.view.v==='eff'||S.view.v==='plan'))chat(S.chat);
 });
 const side=()=>S.focus==='side';
 /* ---------- start ---------- */
-const start=d=>{if(d&&d.S&&d.S.view)S={...S,...d.S};vars();draw(true)};
+const start=d=>{if(d&&d.S&&d.S.view&&'step' in d.S)S={...S,...d.S};vars();draw(true);tick()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }

@@ -1,8 +1,8 @@
-# The area system (draft, being grilled)
+# The area system (grill record)
 
 Dovetail was built around pieces of work: one worker, one job, then archived. The user works in **areas**: one coordinator, and long-lived sessions that each look after a part of the program and get every later job in it. This file records what is agreed as the grill goes on. Evidence: [`docs/research/area-sessions.md`](../research/area-sessions.md).
 
-Nothing here is built. When the grill is done it becomes an ADR for the user to approve, because it changes locked decisions (slices, effort leads, possibly efforts).
+Nothing here is built. The write-up for the user to approve is [ADR 0038](../adr/0038-areas.md); it changes locked decisions (slices, effort leads, one worktree per worker).
 
 ## Settled
 
