@@ -65,7 +65,8 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | [`dovetail-api`](../crates/dovetail-api/src/lib.rs) | The vocabulary between core and UI: `Snapshot`, `Event`, `Command`, `apply()`. Data only, no behaviour beyond `apply`. | nothing else |
 | [`dovetail-tools`](../crates/dovetail-tools/src/lib.rs) | The agent-to-core vocabulary: the MCP tool catalogue, role/suite gating, input validation, and unix-socket messages. Data and validation only. | api |
 | [`dovetail-driver`](../crates/dovetail-driver/src/lib.rs) | Runs Claude Code (`stream-json`) and `agy` (ACP JSON-RPC) behind `SessionDriver`, turns output into typed `DriverEvent`s, writes requests back, and probes usage (`SessionDriver::usage`). A fake driver replays recorded streams for tests. | api |
-| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver |
+| [`dovetail-platform`](../crates/dovetail-platform/src/lib.rs) | What differs between Linux and macOS: folders, process facts, clipboard, link opener (ADR 0037). | nothing else |
+| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver, platform |
 | [`dovetail-mock`](../crates/dovetail-mock/src/lib.rs) | A pretend core with scripted data. Hands out the same `CoreLink`, so the UI cannot tell. | api |
 | [`dovetail-tui`](../crates/dovetail-tui/src/lib.rs) | The terminal UI. Keeps its own snapshot, draws it, sends commands. Must not depend on `dovetail-tools`. | api only |
 | [`dovetail`](../crates/dovetail/src/main.rs) | The binary. With no subcommand it wires core and TUI together. Subcommands: `mcp` (bridge), `hook` (worktree), `add`, `login`, `upgrade`, `worktrees migrate` (one-off, ADR 0034), `project move` (ADR 0033). | all |

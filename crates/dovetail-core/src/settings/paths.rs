@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use dovetail_platform::dirs;
 use dovetail_tools::env;
 
 /// The user's home directory (`$HOME`), or empty if unset.
@@ -20,25 +21,45 @@ pub struct Paths {
     pub config: PathBuf,
     /// `$XDG_STATE_HOME/dovetail`: logs and worktree setup state.
     pub state: PathBuf,
-    /// `$XDG_RUNTIME_DIR/dovetail`: sockets.
+    /// `$XDG_RUNTIME_DIR/dovetail`, or `<state>/run` on macOS: sockets.
     pub runtime: PathBuf,
 }
 
 impl Paths {
-    /// Resolve from `XDG_*` and `HOME`, with the XDG defaults. Each `DOVETAIL_*_DIR`
-    /// (`dovetail_tools::env`) replaces one whole directory, for dev builds in a slice.
+    /// Resolve from `XDG_*` and `HOME`, by the rules of this system (`dovetail_platform::dirs`).
+    /// Each `DOVETAIL_*_DIR` (`dovetail_tools::env`) replaces one whole directory, for dev
+    /// builds in a slice.
     pub fn from_env() -> Self {
-        let mut paths = Self::from_xdg();
-        let over = |var: &str, dir: &mut PathBuf| {
-            if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
-                *dir = PathBuf::from(v);
-            }
+        let dir = |var: &str| {
+            std::env::var_os(var)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
         };
-        over(env::DATA_DIR, &mut paths.data);
-        over(env::CONFIG_DIR, &mut paths.config);
-        over(env::STATE_DIR, &mut paths.state);
-        over(env::RUNTIME_DIR, &mut paths.runtime);
-        paths
+        let dirs = dirs::resolve(
+            dirs::Os::CURRENT,
+            dirs::Env {
+                home: home_dir(),
+                temp: std::env::temp_dir(),
+                xdg: dirs::Given {
+                    data: dir("XDG_DATA_HOME"),
+                    config: dir("XDG_CONFIG_HOME"),
+                    state: dir("XDG_STATE_HOME"),
+                    runtime: dir("XDG_RUNTIME_DIR"),
+                },
+                overrides: dirs::Given {
+                    data: dir(env::DATA_DIR),
+                    config: dir(env::CONFIG_DIR),
+                    state: dir(env::STATE_DIR),
+                    runtime: dir(env::RUNTIME_DIR),
+                },
+            },
+        );
+        Self {
+            data: dirs.data,
+            config: dirs.config,
+            state: dirs.state,
+            runtime: dirs.runtime,
+        }
     }
 
     /// The four directories as `DOVETAIL_*_DIR` variables, to pin a child process (the worktree
@@ -50,28 +71,6 @@ impl Paths {
             (env::STATE_DIR, self.state.clone()),
             (env::RUNTIME_DIR, self.runtime.clone()),
         ]
-    }
-
-    fn from_xdg() -> Self {
-        let home = home_dir();
-        let xdg = |var: &str, fallback: &str| {
-            std::env::var_os(var)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| home.join(fallback))
-                .join("dovetail")
-        };
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("dovetail");
-        Self {
-            data: xdg("XDG_DATA_HOME", ".local/share"),
-            config: xdg("XDG_CONFIG_HOME", ".config"),
-            state: xdg("XDG_STATE_HOME", ".local/state"),
-            runtime,
-        }
     }
 
     /// `attachments/`: images pasted into a chat bar, kept so a sent message can name its files.

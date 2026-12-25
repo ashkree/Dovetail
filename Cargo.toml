@@ -15,6 +15,7 @@ dovetail-api = { path = "crates/dovetail-api" }
 dovetail-core = { path = "crates/dovetail-core" }
 dovetail-driver = { path = "crates/dovetail-driver" }
 dovetail-mock = { path = "crates/dovetail-mock" }
+dovetail-platform = { path = "crates/dovetail-platform" }
 dovetail-tools = { path = "crates/dovetail-tools" }
 dovetail-tui = { path = "crates/dovetail-tui" }
 anyhow = "1"
@@ -43,6 +44,10 @@ toml = "1"
 # Edits config.toml keeping the user's comments and layout (task #59); shares toml's parser crates.
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+# macOS only, all in dovetail-platform (ADR 0037).
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+png = "0.18"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]
