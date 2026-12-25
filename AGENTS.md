@@ -52,7 +52,7 @@ Self-hosting never weakens the rules: slices working on Dovetail still get their
 - **Decisions:** the decision log in `docs/design.md` is the frozen v1 baseline, never edited. New decisions that meet the `domain-modeling` ADR bar go in `docs/adr/NNNN-slug.md`, linking the spike or discussion behind them. An ADR may refine or supersede a locked decision only with the user's approval in the session, and must name the decision it changes.
 - **Terms:** `GLOSSARY.md` at the repo root.
 - **Spikes:** code in `spikes/<name>/`, results in `docs/spikes/`, never `prototype/` branches.
-- **Commits:** the agent commits, merges to `main` and pushes on its own judgement (decided 2026-11-05).
+- **Commits:** the agent commits, merges to `main` and pushes on its own judgement (decided 2026-11-05). Commit messages include "(task #N)" when the work has a Dovetail task.
 
 Which skill when:
 
@@ -60,7 +60,7 @@ Which skill when:
 - **Failures:** `diagnosing-bugs`.
 - **Research:** `research`.
 - **Context running low:** ask the user to run `:handoff`.
-- **Slice PRs:** the convention in `config/roles/slice.md`.
+- **Landing a slice's work:** the landing skill this project's recipe names, `config/skills/land-on-main` or `config/skills/open-pull-request`.
 
 `retro` is user-invoked: ask the user to run it. The user runs `:handoff` in Dovetail (its chat bar catches `/handoff` too).
 
