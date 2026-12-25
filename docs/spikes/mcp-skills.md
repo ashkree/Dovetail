@@ -25,6 +25,20 @@ What `agy` noticed, from twelve ways of handing it over (no chats: it names its 
 
 **Limits:** one chat per case, on the lowest level of one Gemini model (`gemini-4-hydrogen-low`) and on Haiku, with a rehearsal skill. `agy` updated itself from 1.6.2 to 1.6.4 during the test, so run `gemini_where.py` again if skills go missing after an update.
 
+## Landing trial, 2026-12-25
+
+For step 1 of the same plan, with the real `config/roles/slice.md` and `config/skills/`: [`landing_live.py`](../../spikes/mcp-skills/landing_live.py), on Haiku and `gemini-4-hydrogen-low`. Each case has a scratch repo whose remote moved on and took the worker's migration number. The verdict comes from the remote.
+
+| Case | Claude | Gemini |
+| --- | --- | --- |
+| `land-on-main` | Landed on the default branch, rebased and renumbered, checks run on the pushed commit | Same |
+| Neither skill | Committed on its branch, remote untouched | Same |
+| Both skills | Own branch pushed, one `gh pr create` against the default branch (stand-in `gh`), default branch untouched | Not tried |
+
+Six chats. In the first run the script failed two Claude cases because Haiku changed the variable that said where the check run is recorded. Their chat logs show the check passing on the pushed commit. The record moved, and `land-on-main` then passed in a rerun; the pull request case was not run again.
+
+**Limits:** one or two chats per case, one small change, a stand-in for `gh`, and Dovetail's own tools not connected, so each report was the reply. No push was rejected during the trial.
+
 ## Summary
 
 Written 2026-12-03, before the live run above.
@@ -110,4 +124,7 @@ spikes/mcp-skills/run.sh --live
 
 # Skills in three or four very short chats, on your accounts:
 spikes/mcp-skills/skills_live.py
+
+# Landing work in scratch repos, five short chats, on your accounts (needs bwrap):
+spikes/mcp-skills/landing_live.py
 ```

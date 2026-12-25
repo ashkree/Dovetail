@@ -75,6 +75,7 @@ The prompts name the skills, because Claude Code can drop skill descriptions whe
 - 2026-12-25, role prompts: `slice.md` and `coordinator.md` done. The two `AGENTS.md` lines are left for the coordinator session: a session does not edit its own instructions file on another session's word.
 - 2026-12-25, `bootstrap.sh`: done. Tried in a scratch folder: an old copy is updated, an edited one kept, a missing one installed; without git history an old copy is kept with the warning.
 - 2026-12-25, recipe, docs, glossary: done. Next: the short real chats.
+- 2026-12-25, real chats: done, six of six used. Claude and Gemini land with `land-on-main` and with neither skill; Claude opens a pull request ([results](../spikes/mcp-skills.md)). Not tried: a real pull request, and Gemini with `open-pull-request`.
 
 ## Step 2: the right skills for each role, and Home
 

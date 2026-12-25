@@ -7,7 +7,7 @@ description: Land finished work as a pull request the user merges. Use when your
 
 You push your own branch and nothing else. The user merges the pull request.
 
-1. **Find the default branch.** Commit what is left, so `git status --short` is empty. Then `git rev-parse --abbrev-ref origin/HEAD` prints `origin/<default>`. If it fails, run `git remote set-head origin --auto` and ask again. Without an `origin` remote, report `done` with your branch, and say so.
+1. **Find the default branch.** Commit what is left, so `git status --short` is empty. Then `git rev-parse --abbrev-ref origin/HEAD` prints `origin/<default>`. If it fails, run `git fetch origin && git remote set-head origin --auto` and ask again. Without an `origin` remote, report `done` with your branch, and say so.
 2. **Rebase.** `git fetch origin`, then `git rebase origin/<default>`. In a conflict, keep the intent of both sides; if you cannot tell what the other side wanted, `git rebase --abort` and report `blocked`. Give anything your change numbers in sequence, such as a migration, the next number after the last one there. Done when your commits sit on top of `origin/<default>`.
 3. **Run the project's checks on the rebased commit:** the ones its instructions name (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), otherwise the ones its CI runs. Fix what your change broke and commit it. Done when they all pass on the commit you will push. If the project has none, say that in the pull request.
 4. **Push your branch:** `git push -u origin HEAD`. When a rebase rewrote commits you had already pushed, use `git push --force-with-lease origin HEAD`, on this branch only.
