@@ -54,6 +54,33 @@ dvtl
 
 Make sure `~/.local/bin` is on your `PATH`. To rebuild and install a newer `origin/main` later, run `dovetail upgrade` from a shell or `:upgrade` inside the TUI.
 
+### On macOS
+
+Dovetail runs natively on a Mac (ADR 0037), built from source. You need:
+
+- **Apple's command-line tools:** `xcode-select --install`
+- **Rust**, from [rustup.rs](https://rustup.rs)
+- **[kitty](https://sw.kovidgoyal.net/kitty/)**, the supported terminal
+- **Claude Code** v2.1.224 or later, logged in: run `claude` once
+
+Then, in kitty:
+
+```bash
+git clone https://github.com/ashkree/Dovetail.git
+cd Dovetail
+scripts/bootstrap.sh
+scripts/install.sh
+dvtl
+```
+
+If `dvtl` is not found, add `~/.local/bin` to your `PATH` and open a new window:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+```
+
+The folders are the same as on Linux: `~/.config/dovetail`, `~/.local/share/dovetail` and `~/.local/state/dovetail`. Only the sockets move, to `~/.local/state/dovetail/run/`. To keep your settings, copy `~/.config/dovetail/config.toml` from the other machine, then add your projects again; projects and history do not move between machines. `agy` sessions are not supported on macOS yet.
+
 ## Interaction model
 
 Modal, neovim-style, no mouse required.
@@ -107,7 +134,7 @@ Agent sessions (Claude Code / agy) ──MCP tools──► MCP bridge (dovetail
 
 ## Requirements
 
-- Linux (cgroup memory caps use `systemd-run --user`)
+- Linux (cgroup memory caps use `systemd-run --user`), or macOS (see [On macOS](#on-macos))
 - Claude Code v2.1.224 or later (native cross-session messaging); `agy` (Antigravity) is optional for ACP sessions
 - A terminal emulator. Kitty is the target (reading-mode figure graphics); other terminals work and degrade quietly
 - A browser, for the reader page and canvases (planned)
@@ -138,6 +165,7 @@ All design decisions are made; the full design and decision log live in the desi
 - `crates/dovetail-api/` — plain-data protocol between core and UI: `Snapshot`, `Event`, `Command` and the `apply()` reducer
 - `crates/dovetail-tools/` — MCP tool catalogue and unix-socket RPC between agents and core
 - `crates/dovetail-mock/` — `MockCore`, a seeded stand-in for the core that speaks the same protocol
+- `crates/dovetail-platform/` — what differs between Linux and macOS: folders, process facts, clipboard, link opener
 - `crates/dovetail-core/` — sessions, storage, worktrees and MCP tool handlers
 - `crates/dovetail-driver/` — `SessionDriver` implementations for Claude Code (stream-json), `agy` (ACP), and `FakeDriver`; recorded stream fixtures in `tests/fixtures/`
 - `crates/dovetail-tui/` — the terminal UI; depends only on `dovetail-api`

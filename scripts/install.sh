@@ -20,38 +20,78 @@ for arg in "$@"; do
   esac
 done
 
+# `readlink -f` for macOS versions that lack it: resolves the folder and any chain of symlinks.
+real_path() {
+  local path="$1" dir link
+  while [[ -L "$path" ]]; do
+    dir="$(cd -P "$(dirname "$path")" && pwd)"
+    link="$(readlink "$path")"
+    case "$link" in
+      /*) path="$link" ;;
+      *) path="$dir/$link" ;;
+    esac
+  done
+  printf '%s/%s\n' "$(cd -P "$(dirname "$path")" && pwd)" "$(basename "$path")"
+}
+
+# The executables in use, as "<pid> <path>" lines.
+if [[ "$(uname -s)" == Darwin ]]; then
+  # lsof prints "p<pid>" and then "n<path>" for each program text (libraries included) of this
+  # user's processes. It exits 1 when any process could not be read.
+  executables() {
+    lsof -a -u "$(id -u)" -d txt -Fpn 2>/dev/null \
+      | awk '/^p/ { pid = substr($0, 2) } /^n/ { print pid " " substr($0, 2) }' || true
+  }
+else
+  executables() {
+    local exe link pid
+    for exe in /proc/[0-9]*/exe; do
+      link="$(readlink "$exe" 2>/dev/null)" || continue
+      pid="${exe#/proc/}"
+      printf '%s %s\n' "${pid%/exe}" "$link"
+    done
+  }
+fi
+
 # 1. Any process running the installed binary (app, `dovetail mcp`, `dovetail hook`). This works
 #    from inside a Dovetail slice too, where the runtime-dir variables point at a dev directory.
 running=()
 if [[ -e "$target" ]]; then
-  real="$(readlink -f "$target")"
-  for exe in /proc/[0-9]*/exe; do
-    link="$(readlink "$exe" 2>/dev/null)" || continue
-    # A binary replaced while running shows as "<path> (deleted)".
-    if [[ "$link" == "$real" || "$link" == "$real (deleted)" ]]; then
-      pid="${exe#/proc/}"; pid="${pid%/exe}"
+  real="$(real_path "$target")"
+  while read -r pid path; do
+    # On Linux a binary replaced while running shows as "<path> (deleted)".
+    if [[ "$path" == "$real" || "$path" == "$real (deleted)" ]]; then
       running+=("pid $pid")
     fi
-  done
+  done < <(executables)
 fi
 
-# 2. A listening app socket in the live runtime dir: XDG_RUNTIME_DIR, else the temp dir Rust's
-#    std::env::temp_dir() uses (TMPDIR, else /tmp). Never DOVETAIL_RUNTIME_DIR: inside a slice
-#    that is the dev build's directory.
-runtime="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/dovetail"
+# 2. A listening app socket in the live runtime dir, as dovetail-platform's `dirs` resolves it: on
+#    Linux XDG_RUNTIME_DIR, else the temp dir Rust's std::env::temp_dir() uses (TMPDIR, else /tmp);
+#    on macOS `run/` in the state folder. Never DOVETAIL_RUNTIME_DIR: inside a slice that is the
+#    dev build's directory.
+if [[ "$(uname -s)" == Darwin ]]; then
+  runtime="${XDG_STATE_HOME:-$HOME/.local/state}/dovetail/run"
+else
+  runtime="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/dovetail"
+fi
 if [[ -d "$runtime" ]]; then
-  have_ss=0
+  have_list=0
   listening=""
+  # Captured first: `ss | grep -q` under pipefail can fail with SIGPIPE when grep exits early.
   if command -v ss >/dev/null; then
-    have_ss=1
-    # Captured first: `ss | grep -q` under pipefail can fail with SIGPIPE when grep exits early.
+    have_list=1
     listening="$(ss -xlH 2>/dev/null || true)"
+  elif [[ "$(uname -s)" == Darwin ]] && command -v lsof >/dev/null; then
+    # The path shows only on the side that bound the socket, and only while it is open.
+    have_list=1
+    listening="$(lsof -a -u "$(id -u)" -U -Fn 2>/dev/null || true)"
   fi
   for sock in "$runtime"/*.sock; do
     [[ -S "$sock" ]] || continue
-    # Without ss every socket file counts; with it, only one something listens on (a crash can
-    # leave a stale file behind).
-    if [[ $have_ss -eq 0 || "$listening" == *"$sock"* ]]; then
+    # Without a list every socket file counts; with one, only a socket something holds open (a
+    # crash can leave a stale file behind).
+    if [[ $have_list -eq 0 || "$listening" == *"$sock"* ]]; then
       running+=("$sock")
     fi
   done

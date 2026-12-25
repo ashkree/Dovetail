@@ -81,3 +81,24 @@ jobs:
       - name: Tests
         if: ${{ !cancelled() }}
         run: cargo test --workspace --locked --no-fail-fast
+      # In a scratch home, with the system's own bash (3.2 on macOS): bootstrap sets up, and install
+      # sees whether the installed binary is running.
+      - name: Install scripts
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          # Rust stays where it is; else rustup installs a second toolchain in the scratch home.
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export HOME="$(mktemp -d)"
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
+          /bin/bash scripts/bootstrap.sh
+          test -f "$HOME/.config/dovetail/roles/slice.md"
+          mkdir -p "$HOME/.local/bin"
+          /bin/bash scripts/install.sh --check
+          cp target/debug/dovetail "$HOME/.local/bin/dovetail"
+          sleep 60 | "$HOME/.local/bin/dovetail" mcp &
+          sleep 2
+          if /bin/bash scripts/install.sh --check; then
+            echo "install.sh missed the running binary" >&2
+            exit 1
+          fi

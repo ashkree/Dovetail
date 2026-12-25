@@ -77,8 +77,8 @@ else
   ok "installed $recipe (project id: $project_id)"
 fi
 # R1 (ADR 0015): Dovetail's research goes to docs/research/ only when the installed recipe says so.
-if grep -qE '^\s*research_dir\s*=' "$recipe" 2>/dev/null; then
-  ok "research_dir set: $(grep -E '^\s*research_dir\s*=' "$recipe" | head -1 | sed -E 's/^[^=]*=\s*//')"
+if grep -qE '^[[:space:]]*research_dir[[:space:]]*=' "$recipe" 2>/dev/null; then
+  ok "research_dir set: $(grep -E '^[[:space:]]*research_dir[[:space:]]*=' "$recipe" | head -1 | sed -E 's/^[^=]*=[[:space:]]*//')"
 else
   warn "no research_dir in $recipe: research goes to $data/projects/$project_id/research/ (--force installs the repo's: docs/research)"
 fi
@@ -86,7 +86,7 @@ fi
 echo "Claude profiles"
 # A profile is a Claude account per project (ADR 0009). Bootstrap never creates one: that needs a
 # login, which `dovetail login <name>` runs.
-if grep -qE '^\s*\[profiles\]' "$config/config.toml" 2>/dev/null; then
+if grep -qE '^[[:space:]]*\[profiles\]' "$config/config.toml" 2>/dev/null; then
   ok "profiles listed in $config/config.toml (dovetail login --list shows them)"
 else
   ok "none: every project uses ~/.claude. For another account: dovetail login <name>, then profile = \"<name>\" in the project's recipe"
@@ -115,17 +115,22 @@ else
   warn "not running in kitty: reading-mode figures fall back to text"
 fi
 
-echo "Memory caps (systemd-run --user)"
-if command -v systemd-run >/dev/null; then
-  # The same properties a session gets (dovetail-core `memory`); Dovetail probes again at start.
-  if systemd-run --user --scope --quiet --collect -p MemoryMax=64M -p MemorySwapMax=0 \
-      -p OOMPolicy=continue true 2>/dev/null; then
-    ok "per-session cgroup caps work without root"
-  else
-    warn "systemd-run --user --scope -p MemoryMax=… failed: sessions will run without memory caps"
-  fi
+if [[ "$(uname -s)" == Darwin ]]; then
+  echo "Memory caps"
+  ok "macOS has no cgroup caps: nothing to set up here"
 else
-  fail "systemd-run not found: caps will be unavailable"
+  echo "Memory caps (systemd-run --user)"
+  if command -v systemd-run >/dev/null; then
+    # The same properties a session gets (dovetail-core `memory`); Dovetail probes again at start.
+    if systemd-run --user --scope --quiet --collect -p MemoryMax=64M -p MemorySwapMax=0 \
+        -p OOMPolicy=continue true 2>/dev/null; then
+      ok "per-session cgroup caps work without root"
+    else
+      warn "systemd-run --user --scope -p MemoryMax=… failed: sessions will run without memory caps"
+    fi
+  else
+    fail "systemd-run not found: caps will be unavailable"
+  fi
 fi
 
 echo "Messaging blockers"
