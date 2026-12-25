@@ -86,7 +86,8 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
 }
 
 /// `abc1234 · y: restart once every agent is idle · d: install at the next quit`, plus the
-/// agents `y` waits for and the role prompts the upgrade will not overwrite (ADR 0014).
+/// agents `y` waits for and the installed prompts, skills and recipe it does not overwrite
+/// (ADR 0014).
 fn upgrade_summary(input: &serde_json::Value) -> String {
     let names = |key: &str| -> Vec<&str> {
         input
@@ -112,7 +113,7 @@ fn upgrade_summary(input: &serde_json::Value) -> String {
     let differing = names("differing");
     if !differing.is_empty() {
         text.push_str(&format!(
-            " · installed copies differ and are kept: {} (scripts/bootstrap.sh --force takes the new ones)",
+            " · installed copies differ: {} (scripts/bootstrap.sh updates them and keeps the ones you edited)",
             differing.join(", ")
         ));
     }

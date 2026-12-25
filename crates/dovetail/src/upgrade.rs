@@ -92,8 +92,8 @@ pub fn run(args: Args) -> Result<()> {
     println!("built {}", ready.source);
     if !ready.differing.is_empty() {
         println!(
-            "installed copies differ from the new build's and are kept: {}\n\
-             `scripts/bootstrap.sh --force` takes the new ones",
+            "installed copies differ from the new build's: {}\n\
+             `scripts/bootstrap.sh` updates them and keeps the ones you edited",
             ready.differing.join(", ")
         );
     }

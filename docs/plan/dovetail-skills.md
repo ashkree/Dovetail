@@ -106,6 +106,7 @@ In `crates/dovetail-core`:
 
 - 2026-12-25, skill table, role filter and Home: done. Unit tests, and the session, agy and Home tests pass.
 - 2026-12-25, start-up warning: done. One line names every shipped skill that is not installed.
+- 2026-12-25, upgrade: done. It compares skill files too, and both messages point to `scripts/bootstrap.sh`, which keeps edited files.
 
 ## Step 3: three working skills for the coordinator
 

@@ -71,6 +71,11 @@ impl Exec for Fake {
             fs::create_dir_all(src.join("config/roles")).unwrap();
             fs::write(src.join("config/roles/slice.md"), "new slice prompt").unwrap();
             fs::write(src.join("config/roles/coordinator.md"), "same").unwrap();
+            fs::create_dir_all(src.join("config/skills/edited/scripts")).unwrap();
+            fs::write(src.join("config/skills/edited/SKILL.md"), "same").unwrap();
+            fs::write(src.join("config/skills/edited/scripts/run.sh"), "new").unwrap();
+            fs::create_dir_all(src.join("config/skills/new")).unwrap();
+            fs::write(src.join("config/skills/new/SKILL.md"), "new").unwrap();
             fs::create_dir_all(src.join("config/projects")).unwrap();
             fs::write(src.join("config/projects/dovetail.toml"), "recipe").unwrap();
         }
@@ -106,6 +111,13 @@ impl Scratch {
         fs::create_dir_all(paths.config.join("roles")).unwrap();
         fs::write(paths.config.join("roles/coordinator.md"), "same").unwrap();
         fs::write(paths.config.join("roles/slice.md"), "my edited prompt").unwrap();
+        let skill = paths.config.join("skills/edited");
+        fs::create_dir_all(skill.join("scripts")).unwrap();
+        fs::write(skill.join("SKILL.md"), "same").unwrap();
+        fs::write(skill.join("scripts/run.sh"), "mine").unwrap();
+        // The user's own skill is not Dovetail's to compare.
+        fs::create_dir_all(paths.config.join("skills/own")).unwrap();
+        fs::write(paths.config.join("skills/own/SKILL.md"), "own").unwrap();
         fs::create_dir_all(&paths.runtime).unwrap();
         Self {
             _dir: dir,
@@ -147,10 +159,16 @@ fn building_origin_main_stages_the_binary_and_notes_what_differs() {
 
     assert_eq!(ready.source, "abc1234");
     assert_eq!(ready.built_at_ms, 42);
-    // The edited slice prompt and the missing recipe differ; the unchanged coordinator does not.
+    // The edited prompt and skill file, the skill not installed yet and the missing recipe differ;
+    // the unchanged files do not.
     assert_eq!(
         ready.differing,
-        ["projects/dovetail.toml", "roles/slice.md"]
+        [
+            "projects/dovetail.toml",
+            "roles/slice.md",
+            "skills/edited/scripts/run.sh",
+            "skills/new/SKILL.md"
+        ]
     );
     assert_eq!(
         fs::read_to_string(s.staging().binary()).unwrap(),

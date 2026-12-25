@@ -68,8 +68,9 @@ pub enum Source {
 pub struct Ready {
     /// Where it came from: a short commit id, or `<id> (local checkout)`.
     pub source: String,
-    /// Role prompts and the recipe whose installed copy differs from the new build's, as
-    /// `roles/slice.md`. Upgrade never overwrites them (`scripts/bootstrap.sh --force` does).
+    /// Role prompts, skill files and the recipe whose installed copy differs from the new build's,
+    /// as `roles/slice.md`. Upgrade never overwrites them; `scripts/bootstrap.sh` updates the ones
+    /// the user never edited.
     pub differing: Vec<String>,
     /// When the build finished, in Unix milliseconds.
     pub built_at_ms: i64,
@@ -503,7 +504,8 @@ fn tail(path: &Path, lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
-/// Role prompts and the recipe of the new build whose installed copy is missing or different.
+/// Role prompts, skill files and the recipe of the new build whose installed copy is missing or
+/// different.
 fn differing(src: &Path, config_dir: &Path, recipe: Option<&Path>) -> Vec<String> {
     let mut out = Vec::new();
     let differs = |new: &Path, installed: &Path| match (fs::read(new), fs::read(installed)) {
@@ -522,12 +524,32 @@ fn differing(src: &Path, config_dir: &Path, recipe: Option<&Path>) -> Vec<String
             }
         }
     }
+    for file in files_under(&src.join("config/skills"), Path::new("skills")) {
+        if differs(&src.join("config").join(&file), &config_dir.join(&file)) {
+            out.push(file.to_string_lossy().into_owned());
+        }
+    }
     if let Some(recipe) = recipe
         && differs(&src.join("config/projects/dovetail.toml"), recipe)
     {
         out.push("projects/dovetail.toml".into());
     }
     out.sort();
+    out
+}
+
+/// Every file in folder `dir` and the folders below it, as paths under `name`. A folder that cannot
+/// be read has none.
+fn files_under(dir: &Path, name: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = name.join(entry.file_name());
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            out.extend(files_under(&entry.path(), &name));
+        } else {
+            out.push(name);
+        }
+    }
     out
 }
 
