@@ -30,6 +30,7 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll};
 
@@ -1091,8 +1092,7 @@ impl Scratch {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let dir =
-            std::env::temp_dir().join(format!("dovetail-scratch-{}-{stamp}", std::process::id()));
+        let dir = std::env::temp_dir().join(scratch_name(stamp));
         let paths = Paths {
             data: dir.join("data"),
             ..real.clone()
@@ -1109,6 +1109,14 @@ impl Scratch {
     pub fn paths(&self) -> &Paths {
         &self.paths
     }
+}
+
+/// The folder name of a [`Scratch`] made at `stamp`. The counter keeps two made in the same clock
+/// tick apart (macOS counts microseconds): sharing a folder, one would read the other's changes.
+fn scratch_name(stamp: u128) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("dovetail-scratch-{}-{stamp}-{n}", std::process::id())
 }
 
 impl Drop for Scratch {
@@ -1180,6 +1188,11 @@ pub(crate) fn migrate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scratch_folders_made_in_the_same_clock_tick_differ() {
+        assert_ne!(scratch_name(7), scratch_name(7));
+    }
 
     /// Mechanical rule (CODING_STANDARDS.md "Architecture"; retro 2026-11-09): every migrations
     /// directory holds `NNNN_slug.sql` files numbered 0001..N with no gaps or duplicates, and its
