@@ -58,7 +58,7 @@ On a 16 GB PC the defaults already leave only 3 GB for the system, browser and e
 
 - **The heavy queue** lets one heavy check run at a time on the machine, whatever project or area asked for it. The others wait.
 - Type checks run per job, not only at the end of the effort, because a type mistake in job 1 spreads into jobs 2 and 3.
-- Where a pull request runs the tests on a server, the PC need not run them all.
+- Where a pull request runs the tests on a server, the PC need not run them all. **The user's work repo does this** (type check and tests, 2026-12-25), so there the work PC skips the full test run.
 
 **Limits, set per machine**
 
