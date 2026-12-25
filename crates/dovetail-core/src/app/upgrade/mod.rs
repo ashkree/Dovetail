@@ -23,6 +23,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use dovetail_platform::proc::{self, ProcError};
 use serde::{Deserialize, Serialize};
 
 use crate::paths::Paths;
@@ -555,7 +556,8 @@ impl BuildLock {
                         .ok()
                         .and_then(|t| t.trim().parse::<u32>().ok());
                     match pid {
-                        Some(pid) if Path::new(&format!("/proc/{pid}")).exists() => {
+                        // One that cannot be checked may still be building.
+                        Some(pid) if proc::is_alive(pid).unwrap_or(true) => {
                             return Err(UpgradeError::Busy(pid));
                         }
                         // Left by a build that died.
@@ -580,33 +582,29 @@ impl Drop for BuildLock {
 /// What is running the installed binary: pids of processes whose executable it is (the app, and
 /// the `dovetail mcp` and `dovetail hook` helpers its sessions start), and sockets in `runtime`
 /// something answers on (an app, which `dovetail add` and the bridges talk to). `own_pid` is
-/// left out: the caller is about to hand over. `proc_root` is `/proc`.
-pub fn running_blockers(
+/// left out: the caller is about to hand over. When the processes cannot be listed, that is a
+/// blocker too.
+pub fn running_blockers(install: &Path, runtime: &Path, own_pid: u32) -> Vec<String> {
+    blockers_among(proc::executables(), install, runtime, own_pid)
+}
+
+/// [`running_blockers`], given each process's executable (symlinks resolved).
+fn blockers_among(
+    processes: Result<Vec<(u32, PathBuf)>, ProcError>,
     install: &Path,
     runtime: &Path,
-    proc_root: &Path,
     own_pid: u32,
 ) -> Vec<String> {
     let mut found = Vec::new();
     if let Ok(real) = install.canonicalize() {
-        let deleted = format!("{} (deleted)", real.display());
-        if let Ok(entries) = fs::read_dir(proc_root) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else {
-                    continue;
-                };
-                if pid == own_pid {
-                    continue;
-                }
-                let Ok(exe) = fs::read_link(entry.path().join("exe")) else {
-                    continue;
-                };
-                // A binary replaced while running reads as `<path> (deleted)`.
-                if exe == real || exe.to_string_lossy() == deleted {
-                    found.push(format!("pid {pid}"));
-                }
-            }
+        match processes {
+            Ok(processes) => found.extend(
+                processes
+                    .iter()
+                    .filter(|(pid, exe)| *pid != own_pid && *exe == real)
+                    .map(|(pid, _)| format!("pid {pid}")),
+            ),
+            Err(e) => found.push(e.to_string()),
         }
     }
     found.extend(
@@ -660,8 +658,6 @@ pub enum SwapError {
 pub struct SwapGuard {
     /// Where the app sockets live.
     pub runtime: PathBuf,
-    /// `/proc`.
-    pub proc_root: PathBuf,
     /// The caller's pid, which does not count.
     pub own_pid: u32,
     /// How long to wait for things to exit (the app's own helpers, at a quit) before giving up.
@@ -676,17 +672,29 @@ pub fn install_staged(
     install: &Path,
     guard: &SwapGuard,
 ) -> Result<Swap, SwapError> {
+    install_unless(staging, install, guard, || {
+        running_blockers(install, &guard.runtime, guard.own_pid)
+    })
+}
+
+/// [`install_staged`], asking `blockers` what still runs.
+fn install_unless(
+    staging: &Staging,
+    install: &Path,
+    guard: &SwapGuard,
+    blockers: impl Fn() -> Vec<String>,
+) -> Result<Swap, SwapError> {
     let Some(ready) = staging.ready() else {
         return Ok(Swap::NothingStaged);
     };
     let deadline = Instant::now() + guard.wait;
     loop {
-        let blockers = running_blockers(install, &guard.runtime, &guard.proc_root, guard.own_pid);
-        if blockers.is_empty() {
+        let running = blockers();
+        if running.is_empty() {
             break;
         }
         if Instant::now() >= deadline {
-            return Err(SwapError::Blocked(blockers));
+            return Err(SwapError::Blocked(running));
         }
         std::thread::sleep(POLL);
     }

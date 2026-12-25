@@ -4,14 +4,15 @@
 //! `config.toml` (B8). A probe at startup checks that capped scopes start and that the memory
 //! controller reaches them; without that, sessions run uncapped and the status bar says so.
 //! Memory is read from each scope's `memory.current` on [`SAMPLE_INTERVAL`] while sessions run;
-//! when caps are unavailable, from `/proc` instead (the resident memory of each session's process
-//! and its descendants, decision #47). OOM kills are counted from `memory.events` (M13b, and
+//! when caps are unavailable, from the process table instead (the resident memory of each
+//! session's process and its descendants, decision #47). OOM kills are counted from `memory.events` (M13b, and
 //! `crate::oom` for what happens then).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dovetail_driver::SystemdScope;
+use dovetail_platform::proc::Process;
 
 /// How often running sessions' memory is read. Nothing is read while no session runs.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(5);
@@ -355,76 +356,34 @@ impl RestartGuard {
     }
 }
 
-// --- /proc fallback (decision #47) ---
+// --- Process trees, for sessions with no scope to read (decision #47) ---
 
-/// Where the proc filesystem is mounted.
-const PROC_ROOT: &str = "/proc";
-
-/// `(pid, ppid)` from a `/proc/<pid>/stat` line. The command name sits in parentheses and may
-/// itself hold spaces and parentheses, so fields are counted from the last `)`.
-pub fn parse_stat(text: &str) -> Option<(u32, u32)> {
-    let (head, rest) = text.rsplit_once(')')?;
-    let pid = head.split_once(" (")?.0.trim().parse().ok()?;
-    let mut fields = rest.split_whitespace();
-    let _state = fields.next()?;
-    let ppid = fields.next()?.parse().ok()?;
-    Some((pid, ppid))
-}
-
-/// `VmRSS` from `/proc/<pid>/status` text, in bytes. Kernel threads have none.
-pub fn parse_vm_rss(text: &str) -> Option<u64> {
-    let line = text.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
-    let kb: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
-    Some(kb * 1024)
-}
-
-/// `root` and every process descended from it, given each process's `(pid, ppid)`.
-pub fn tree_of(root: u32, parents: &[(u32, u32)]) -> Vec<u32> {
-    let mut tree = vec![root];
+/// `root` and every process descended from it, given all processes.
+pub fn tree_of(root: u32, processes: &[Process]) -> Vec<Process> {
+    let mut tree: Vec<Process> = processes
+        .iter()
+        .filter(|p| p.pid == root)
+        .copied()
+        .collect();
     let mut i = 0;
     while i < tree.len() {
-        let pid = tree[i];
+        let pid = tree[i].pid;
         tree.extend(
-            parents
+            processes
                 .iter()
-                .filter(|(child, ppid)| *ppid == pid && *child != pid)
-                .map(|(child, _)| *child),
+                .filter(|p| p.parent == pid && p.pid != pid && p.pid != root),
         );
         i += 1;
     }
     tree
 }
 
-/// Every process's `(pid, ppid)`, read once per sample for all sessions.
-pub fn read_parents() -> Vec<(u32, u32)> {
-    let Ok(dir) = std::fs::read_dir(PROC_ROOT) else {
-        return Vec::new();
-    };
-    dir.filter_map(Result::ok)
-        .filter(|e| {
-            e.file_name()
-                .to_str()
-                .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-        })
-        .filter_map(|e| parse_stat(&std::fs::read_to_string(e.path().join("stat")).ok()?))
-        .collect()
-}
-
-/// The resident memory of `root` and its descendants in bytes, or `None` once `root` is gone.
-/// For sessions that run uncapped and so have no scope to read.
-pub fn read_tree_rss(root: u32, parents: &[(u32, u32)]) -> Option<u64> {
-    let rss = |pid: u32| {
-        std::fs::read_to_string(Path::new(PROC_ROOT).join(pid.to_string()).join("status"))
-            .ok()
-            .map(|t| parse_vm_rss(&t).unwrap_or(0))
-    };
-    let own = rss(root)?;
-    let rest: u64 = tree_of(root, parents)
-        .into_iter()
-        .skip(1)
-        .filter_map(rss)
-        .sum();
-    Some(own + rest)
+/// The resident memory of `root` and its descendants in bytes, or `None` once `root` is gone or
+/// cannot be read. For sessions that run uncapped and so have no scope to read.
+pub fn tree_bytes(root: u32, processes: &[Process]) -> Option<u64> {
+    let tree = tree_of(root, processes);
+    tree.first()?.resident_bytes?;
+    Some(tree.iter().filter_map(|p| p.resident_bytes).sum())
 }
 
 #[cfg(test)]
@@ -620,52 +579,48 @@ mod tests {
         assert!(guard.allowed(&a, t + RESTART_WINDOW));
     }
 
-    #[test]
-    fn stat_lines_give_pid_and_parent_even_with_odd_names() {
-        let stat = "4242 (claude) S 4100 4242 4100 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 11 0 1 1 1";
-        assert_eq!(parse_stat(stat), Some((4242, 4100)));
-        // A command name with spaces and parentheses.
-        let odd = "77 (tmux: server (1)) R 1 77 77 0 -1 0 0 0 0 0";
-        assert_eq!(parse_stat(odd), Some((77, 1)));
-        assert_eq!(parse_stat("garbage"), None);
-    }
-
-    #[test]
-    fn rss_comes_from_status_in_bytes() {
-        let status = "Name:\tclaude\nVmPeak:\t 999 kB\nVmRSS:\t  215040 kB\nRssAnon:\t 1 kB\n";
-        assert_eq!(parse_vm_rss(status), Some(215_040 * 1024));
-        // Kernel threads have no VmRSS line.
-        assert_eq!(parse_vm_rss("Name:\tkthreadd\n"), None);
+    fn process(pid: u32, parent: u32, mib: u64) -> Process {
+        Process {
+            pid,
+            parent,
+            resident_bytes: Some(mib * MIB),
+        }
     }
 
     #[test]
     fn a_session_tree_holds_its_descendants_only() {
         // 10 is claude; 11 its MCP bridge; 12 a shell running cargo (13), whose rustc is 14.
         // 20 and 21 belong to something else; 1 is init.
-        let parents = [
-            (1, 0),
-            (10, 1),
-            (11, 10),
-            (12, 10),
-            (13, 12),
-            (14, 13),
-            (20, 1),
-            (21, 20),
+        let mut all = vec![
+            process(1, 0, 1),
+            process(10, 1, 200),
+            process(11, 10, 10),
+            process(12, 10, 5),
+            process(13, 12, 50),
+            process(14, 13, 900),
+            process(20, 1, 70),
+            process(21, 20, 70),
         ];
-        let mut tree = tree_of(10, &parents);
+        let mut tree: Vec<u32> = tree_of(10, &all).iter().map(|p| p.pid).collect();
         tree.sort_unstable();
         assert_eq!(tree, [10, 11, 12, 13, 14]);
-        assert_eq!(tree_of(99, &parents), [99]);
+        assert_eq!(tree_bytes(10, &all), Some(1165 * MIB));
+        // Gone: no reading.
+        assert!(tree_of(99, &all).is_empty());
+        assert_eq!(tree_bytes(99, &all), None);
+        // A child that cannot be read is left out; the session itself must be readable.
+        all[2].resident_bytes = None;
+        assert_eq!(tree_bytes(10, &all), Some(1155 * MIB));
+        all[1].resident_bytes = None;
+        assert_eq!(tree_bytes(10, &all), None);
     }
 
-    /// This test's own process tree is readable from `/proc`.
+    /// This test's own process tree is readable.
     #[test]
-    fn the_proc_walk_reads_a_live_tree() {
-        let me = std::process::id();
-        let parents = read_parents();
-        assert!(parents.iter().any(|(pid, _)| *pid == me));
-        assert!(read_tree_rss(me, &parents).is_some_and(|b| b > 0));
-        assert_eq!(read_tree_rss(u32::MAX, &parents), None);
+    fn a_live_tree_is_read() {
+        let all = dovetail_platform::proc::table().expect("processes");
+        assert!(tree_bytes(std::process::id(), &all).is_some_and(|b| b > 0));
+        assert_eq!(tree_bytes(u32::MAX, &all), None);
     }
 
     /// On a machine with user systemd: an OOM in one capped scope kills only that scope's

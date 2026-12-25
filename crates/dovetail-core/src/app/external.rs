@@ -2,7 +2,8 @@
 //! reading mode, ADR 0018). The TUI never spawns processes; the core does, here.
 //!
 //! The program is `$BROWSER` (its first entry, as the `BROWSER` convention allows a
-//! `:`-separated list) if set, else `xdg-open`. The URL is passed as one argument, never
+//! `:`-separated list) if set, else the system's own
+//! ([`DEFAULT_OPENER`]). The URL is passed as one argument, never
 //! through a shell. The browser is detached from the terminal (no stdin, output discarded) and
 //! waited for on a blocking thread, so it is always reaped.
 
@@ -10,8 +11,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::process::{Child, Command, Stdio};
 
-/// The opener used when `$BROWSER` is unset or empty.
-pub const FALLBACK_OPENER: &str = "xdg-open";
+use dovetail_platform::desktop::DEFAULT_OPENER;
 
 /// Why a page could not be opened. `Display` is the notice shown in the status bar.
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +43,7 @@ pub fn check(url: &str) -> Result<(), ExternalError> {
 }
 
 /// The opener: `configured` (tests), else the first entry of a non-empty `$BROWSER`, else
-/// [`FALLBACK_OPENER`].
+/// [`DEFAULT_OPENER`].
 pub fn resolve(configured: Option<&OsStr>) -> OsString {
     if let Some(opener) = configured.filter(|o| !o.is_empty()) {
         return opener.to_os_string();
@@ -52,7 +52,7 @@ pub fn resolve(configured: Option<&OsStr>) -> OsString {
         .ok()
         .and_then(|b| b.split(':').next().map(str::trim).map(str::to_string))
         .filter(|b| !b.is_empty())
-        .map_or_else(|| FALLBACK_OPENER.into(), OsString::from)
+        .map_or_else(|| DEFAULT_OPENER.into(), OsString::from)
 }
 
 /// Starts `opener` on `url`, detached from the terminal. The caller waits for the child.

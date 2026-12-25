@@ -56,12 +56,7 @@ pub fn run(args: Args) -> Result<()> {
     // An app of this project answers on its socket: it gets the build. Any other process running
     // the installed binary, or another project's app, means nothing may be replaced now.
     let socket_path = paths.socket(&project.id);
-    let blockers = running_blockers(
-        &install,
-        &paths.runtime,
-        Path::new("/proc"),
-        std::process::id(),
-    );
+    let blockers = running_blockers(&install, &paths.runtime, std::process::id());
     let app_here = blockers.iter().any(|b| Path::new(b) == socket_path);
     if !app_here && !blockers.is_empty() {
         bail!(
@@ -115,7 +110,6 @@ pub fn run(args: Args) -> Result<()> {
 
     let guard = SwapGuard {
         runtime: paths.runtime.clone(),
-        proc_root: "/proc".into(),
         own_pid: std::process::id(),
         wait: std::time::Duration::ZERO,
     };

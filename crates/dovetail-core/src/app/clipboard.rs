@@ -1,8 +1,9 @@
 //! The system clipboard, for Ctrl-V in a chat bar ([`dovetail_api::app::AppCommand::Paste`])
 //! and for copying text ([`dovetail_api::app::AppCommand::Copy`]). Terminals cannot carry an
-//! image through a paste, so the core asks the clipboard itself: `wl-paste`/`wl-copy` on
-//! Wayland, `xclip` on X11. Both run as short-lived child processes that are always
-//! reaped; no clipboard crate is used. The service calls [`paste`] on a blocking thread, off its
+//! image through a paste, so the core asks the clipboard itself: through
+//! [`dovetail_platform::desktop`] where the system has a clipboard API (macOS), else with
+//! `wl-paste`/`wl-copy` on Wayland and `xclip` on X11, run as short-lived child processes that
+//! are always reaped. The service calls [`paste`] on a blocking thread, off its
 //! main loop.
 //!
 //! An image (PNG, JPEG, GIF or WebP up to 5 MB) is saved under `attachments/` and becomes an
@@ -21,6 +22,7 @@ use dovetail_api::{
     },
     app::Paste,
 };
+use dovetail_platform::desktop::{self, Clipboard, ClipboardError};
 
 /// How long one clipboard tool may take before it is killed.
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -196,6 +198,30 @@ fn tools() -> Vec<Tool> {
 
 /// Reads the clipboard: an image if it offers one, else its text.
 pub fn read() -> Result<Clip, ClipError> {
+    from_system(desktop::read_clipboard()).unwrap_or_else(read_with_tools)
+}
+
+/// What the system's clipboard API answered, or `None` where there is none and a tool is needed.
+fn from_system(read: Result<Clipboard, ClipboardError>) -> Option<Result<Clip, ClipError>> {
+    Some(match read {
+        Ok(Clipboard::Png(bytes)) => check_image(ImageType::Png, bytes),
+        Ok(Clipboard::Text(text)) => pasted_text(&text),
+        Err(ClipboardError::NotBuiltIn) => return None,
+        Err(ClipboardError::Empty) => Err(ClipError::Empty),
+        Err(ClipboardError::Failed(why)) => Err(ClipError::Failed(why)),
+    })
+}
+
+/// Text to paste, with plain line ends.
+fn pasted_text(text: &str) -> Result<Clip, ClipError> {
+    if text.is_empty() {
+        return Err(ClipError::Empty);
+    }
+    Ok(Clip::Text(text.replace("\r\n", "\n")))
+}
+
+/// [`read`] through the first clipboard tool that is installed.
+fn read_with_tools() -> Result<Clip, ClipError> {
     for tool in tools() {
         let listed = match run(tool.program(), &tool.list_args()) {
             Ok(out) => out,
@@ -216,12 +242,7 @@ pub fn read() -> Result<Clip, ClipError> {
             Offer::OtherImage(mime) => Err(ClipError::Unsupported(mime)),
             Offer::Text => {
                 let bytes = run(tool.program(), &tool.text_args())?.ok_or(ClipError::Empty)?;
-                let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
-                if text.is_empty() {
-                    Err(ClipError::Empty)
-                } else {
-                    Ok(Clip::Text(text))
-                }
+                pasted_text(&String::from_utf8_lossy(&bytes))
             }
         };
     }
@@ -239,10 +260,18 @@ pub enum CopyError {
     Failed(String),
 }
 
-/// Puts `text` on the clipboard. Both tools fork a child that keeps serving the clipboard and
-/// let the parent exit once it has read its input; that parent is waited for (at most
-/// [`TIMEOUT`]) and always reaped. Blocks; call it off the core's loop.
+/// Puts `text` on the clipboard. Blocks; call it off the core's loop.
 pub fn copy(text: &str) -> Result<(), CopyError> {
+    match desktop::write_clipboard(text) {
+        Err(ClipboardError::NotBuiltIn) => copy_with_tools(text),
+        result => result.map_err(|e| CopyError::Failed(e.to_string())),
+    }
+}
+
+/// [`copy`] through the first clipboard tool that is installed. Both tools fork a child that keeps serving the clipboard and
+/// let the parent exit once it has read its input; that parent is waited for (at most
+/// [`TIMEOUT`]) and always reaped.
+fn copy_with_tools(text: &str) -> Result<(), CopyError> {
     for tool in tools() {
         let (program, args): (&str, &[&str]) = match tool {
             Tool::WlPaste => ("wl-copy", &[]),
@@ -435,6 +464,37 @@ mod tests {
         assert_eq!(
             ClipError::NoTool.to_string(),
             "can't read the clipboard: install wl-clipboard or xclip"
+        );
+    }
+
+    #[test]
+    fn the_systems_own_clipboard_answers_before_any_tool() {
+        assert_eq!(from_system(Err(ClipboardError::NotBuiltIn)), None);
+        assert_eq!(
+            from_system(Ok(Clipboard::Text("a\r\nb".into()))),
+            Some(Ok(Clip::Text("a\nb".into())))
+        );
+        assert_eq!(
+            from_system(Ok(Clipboard::Png(PNG.to_vec()))),
+            Some(Ok(Clip::Image {
+                media_type: ImageType::Png,
+                bytes: PNG.to_vec()
+            }))
+        );
+        // The same size limit as for a tool's image.
+        let mut big = PNG.to_vec();
+        big.resize(MAX_ATTACHMENT_BYTES as usize + 1, 0);
+        assert!(matches!(
+            from_system(Ok(Clipboard::Png(big))),
+            Some(Err(ClipError::TooLarge(_)))
+        ));
+        assert_eq!(
+            from_system(Err(ClipboardError::Empty)),
+            Some(Err(ClipError::Empty))
+        );
+        assert_eq!(
+            from_system(Err(ClipboardError::Failed("denied".into()))),
+            Some(Err(ClipError::Failed("denied".into())))
         );
     }
 

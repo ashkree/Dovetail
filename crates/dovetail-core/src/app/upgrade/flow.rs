@@ -58,25 +58,14 @@ impl Core {
     /// Other Dovetail apps (other projects') whose socket answers: the swap would replace the
     /// binary under them, so `y` waits for them too.
     fn other_apps(&self) -> Vec<String> {
-        super::running_blockers(
-            &self
-                .options
-                .upgrade
-                .as_ref()
-                .map(|u| u.install.clone())
-                .unwrap_or_default(),
-            &self.paths.runtime,
-            std::path::Path::new("/nonexistent"),
-            std::process::id(),
-        )
-        .into_iter()
-        .map(std::path::PathBuf::from)
-        .filter(|p| p != &self.mcp.socket)
-        .filter_map(|p| {
-            p.file_stem()
-                .map(|s| format!("app {}", s.to_string_lossy()))
-        })
-        .collect()
+        super::answering_sockets(&self.paths.runtime)
+            .into_iter()
+            .filter(|p| p != &self.mcp.socket)
+            .filter_map(|p| {
+                p.file_stem()
+                    .map(|s| format!("app {}", s.to_string_lossy()))
+            })
+            .collect()
     }
 
     /// Why this run cannot upgrade, if it cannot: upgrades are off, or this is not the

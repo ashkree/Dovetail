@@ -134,29 +134,33 @@ impl Core {
         task_list_safe(&id)
     }
 
-    /// Memory is read from `/proc` (decision #47): the probe found caps unavailable, so
+    /// Memory is read from the process table (decision #47): the probe found caps unavailable, so
     /// sessions have no scope to read.
-    fn proc_fallback(&self) -> bool {
+    fn table_fallback(&self) -> bool {
         matches!(self.sessions.scopes, memory::Scopes::Unavailable(_))
     }
 
-    /// Whether a running session's memory can be read: from its scope, or from `/proc`.
+    /// Whether a running session's memory can be read: from its scope, or from the
+    /// process table.
     pub(crate) fn sampled(&self) -> bool {
-        let fallback = self.proc_fallback();
+        let fallback = self.table_fallback();
         self.sessions
             .live
             .values()
             .any(|l| l.cgroup.is_some() || (fallback && l.pid.is_some()))
     }
 
-    /// Reads each session's memory, from its scope or (uncapped) from `/proc`, and tells the UI
-    /// about figures that changed as shown (see [`memory::shown_mb`]). Capped scopes'
+    /// Reads each session's memory, from its scope or (uncapped) from the process table, and
+    /// tells the UI about figures that changed as shown (see [`memory::shown_mb`]). Capped scopes'
     /// OOM counts are read too, in case the watcher missed a change.
     pub(crate) fn sample_memory(&mut self) {
         self.next_sample = tokio::time::Instant::now() + memory::SAMPLE_INTERVAL;
-        let fallback = self.proc_fallback();
-        let parents = if fallback && self.sessions.live.values().any(|l| l.pid.is_some()) {
-            memory::read_parents()
+        let fallback = self.table_fallback();
+        let processes = if fallback && self.sessions.live.values().any(|l| l.pid.is_some()) {
+            dovetail_platform::proc::table().unwrap_or_else(|e| {
+                tracing::warn!("reading sessions' memory: {e}");
+                Vec::new()
+            })
         } else {
             Vec::new()
         };
@@ -169,7 +173,7 @@ impl Core {
                     ooms.push((id.clone(), count));
                 }
             } else if let Some(pid) = live.pid.filter(|_| fallback) {
-                readings.push((id.clone(), memory::read_tree_rss(pid, &parents)));
+                readings.push((id.clone(), memory::tree_bytes(pid, &processes)));
             }
         }
         for (id, bytes) in readings {
@@ -247,7 +251,8 @@ pub(crate) struct Live {
     /// The cgroup of the session's capped scope (`None`: it runs uncapped). Its `memory.current`
     /// is the session's memory, and its `memory.events` counts OOM kills (M13).
     pub(crate) cgroup: Option<PathBuf>,
-    /// The session process; when it runs uncapped, its memory is read from `/proc`.
+    /// The session process; when it runs uncapped, its memory is read from the process
+    /// table.
     pub(crate) pid: Option<u32>,
     /// The scope's `oom_kill` count as last seen (a new scope starts at 0).
     pub(crate) oom_kills: u64,

@@ -306,7 +306,8 @@ fn two_builds_do_not_share_the_staging_folder() {
 struct Swapping {
     s: Scratch,
     install: PathBuf,
-    proc_root: PathBuf,
+    /// The running processes, as `proc::executables` gives them.
+    processes: Vec<(u32, PathBuf)>,
 }
 
 impl Swapping {
@@ -315,8 +316,6 @@ impl Swapping {
         let install = s.paths.data.join("home/.local/bin/dovetail");
         fs::create_dir_all(install.parent().unwrap()).unwrap();
         fs::write(&install, "old binary").unwrap();
-        let proc_root = s.paths.data.join("proc");
-        fs::create_dir_all(&proc_root).unwrap();
         build(
             &Fake::new(),
             &s.staging(),
@@ -328,36 +327,41 @@ impl Swapping {
         Self {
             s,
             install,
-            proc_root,
+            processes: Vec::new(),
         }
     }
 
     fn guard(&self) -> SwapGuard {
         SwapGuard {
             runtime: self.s.paths.runtime.clone(),
-            proc_root: self.proc_root.clone(),
             own_pid: 100,
             wait: Duration::ZERO,
         }
     }
 
-    /// A fake `/proc/<pid>/exe` pointing at `exe`.
-    fn process(&self, pid: u32, exe: &str) {
-        let dir = self.proc_root.join(pid.to_string());
-        fs::create_dir_all(&dir).unwrap();
-        std::os::unix::fs::symlink(exe, dir.join("exe")).unwrap();
+    /// Installs the staged build at `install`, unless one of `processes` or an app runs it.
+    fn swap(&self, install: &Path) -> Result<Swap, SwapError> {
+        let guard = self.guard();
+        install_unless(&self.s.staging(), install, &guard, || {
+            blockers_among(
+                Ok(self.processes.clone()),
+                install,
+                &guard.runtime,
+                guard.own_pid,
+            )
+        })
     }
 }
 
 #[test]
 fn the_staged_binary_replaces_the_installed_one_and_is_forgotten() {
-    let w = Swapping::new();
+    let mut w = Swapping::new();
     // Our own process runs the installed binary too; it does not count.
-    w.process(100, &w.install.canonicalize().unwrap().to_string_lossy());
+    w.processes.push((100, w.install.canonicalize().unwrap()));
     // Another binary does not count either.
-    w.process(200, "/usr/bin/other");
+    w.processes.push((200, "/usr/bin/other".into()));
 
-    let swap = install_staged(&w.s.staging(), &w.install, &w.guard()).expect("install");
+    let swap = w.swap(&w.install).expect("install");
 
     assert!(matches!(swap, Swap::Installed(r) if r.source == "abc1234"));
     assert_eq!(fs::read_to_string(&w.install).unwrap(), "new binary");
@@ -369,12 +373,11 @@ fn the_staged_binary_replaces_the_installed_one_and_is_forgotten() {
 
 #[test]
 fn a_running_helper_blocks_the_swap_and_keeps_the_build_staged() {
-    let w = Swapping::new();
+    let mut w = Swapping::new();
     let real = w.install.canonicalize().unwrap();
-    w.process(300, &real.to_string_lossy());
-    w.process(301, &format!("{} (deleted)", real.display()));
+    w.processes = vec![(300, real.clone()), (301, real)];
 
-    let err = install_staged(&w.s.staging(), &w.install, &w.guard()).expect_err("blocked");
+    let err = w.swap(&w.install).expect_err("blocked");
 
     assert!(
         matches!(&err, SwapError::Blocked(b) if b == &["pid 300", "pid 301"]),
@@ -385,16 +388,38 @@ fn a_running_helper_blocks_the_swap_and_keeps_the_build_staged() {
 }
 
 #[test]
+fn processes_that_cannot_be_listed_block_the_swap() {
+    let w = Swapping::new();
+    let unlisted = Err(ProcError::List(io::Error::other("no list")));
+    assert_eq!(
+        blockers_among(unlisted, &w.install, &w.s.paths.runtime, 100),
+        ["could not list processes: no list"]
+    );
+}
+
+#[test]
+fn a_running_program_is_seen_by_its_executable() {
+    let w = Swapping::new();
+    // This test binary runs, and is not left out under another pid.
+    let exe = std::env::current_exe().unwrap();
+    let me = std::process::id();
+    let blockers = running_blockers(&exe, &w.s.paths.runtime, 0);
+    assert!(blockers.contains(&format!("pid {me}")), "{blockers:?}");
+    let blockers = running_blockers(&exe, &w.s.paths.runtime, me);
+    assert!(!blockers.contains(&format!("pid {me}")), "{blockers:?}");
+}
+
+#[test]
 fn a_listening_app_socket_blocks_the_swap_but_a_stale_one_does_not() {
     let w = Swapping::new();
     let stale = w.s.paths.runtime.join("old.sock");
     drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
-    install_staged(&w.s.staging(), &w.install, &w.guard()).expect("stale socket is no app");
+    w.swap(&w.install).expect("stale socket is no app");
 
     let w = Swapping::new();
     let live = w.s.paths.runtime.join("app.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&live).unwrap();
-    let err = install_staged(&w.s.staging(), &w.install, &w.guard()).expect_err("blocked");
+    let err = w.swap(&w.install).expect_err("blocked");
     assert!(matches!(&err, SwapError::Blocked(b) if b.len() == 1 && b[0].ends_with("app.sock")));
 }
 
@@ -402,10 +427,7 @@ fn a_listening_app_socket_blocks_the_swap_but_a_stale_one_does_not() {
 fn nothing_staged_means_nothing_to_do() {
     let w = Swapping::new();
     w.s.staging().clear();
-    assert_eq!(
-        install_staged(&w.s.staging(), &w.install, &w.guard()).unwrap(),
-        Swap::NothingStaged
-    );
+    assert_eq!(w.swap(&w.install).unwrap(), Swap::NothingStaged);
     assert_eq!(fs::read_to_string(&w.install).unwrap(), "old binary");
 }
 
@@ -413,7 +435,7 @@ fn nothing_staged_means_nothing_to_do() {
 fn a_first_install_creates_the_bin_folder() {
     let w = Swapping::new();
     let fresh = w.s.paths.data.join("fresh/.local/bin/dovetail");
-    install_staged(&w.s.staging(), &fresh, &w.guard()).unwrap();
+    w.swap(&fresh).unwrap();
     assert_eq!(fs::read_to_string(fresh).unwrap(), "new binary");
 }
 

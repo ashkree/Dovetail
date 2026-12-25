@@ -193,7 +193,6 @@ fn finish_upgrade(paths: &Paths, restart: bool) {
     }
     let guard = upgrade::SwapGuard {
         runtime: paths.runtime.clone(),
-        proc_root: "/proc".into(),
         own_pid: std::process::id(),
         wait: upgrade::HELPER_EXIT_WAIT,
     };

@@ -24,6 +24,7 @@ use dovetail_core::config::Config;
 use dovetail_core::memory::Scopes;
 use dovetail_core::paths::Paths;
 use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
+use dovetail_platform::proc::ProcError;
 use dovetail_tools::SocketRequestBody;
 use dovetail_tools::report::ReportTool;
 use dovetail_tools::{Tool, report::AskUser};
@@ -322,6 +323,7 @@ fn a_subagent_cut_off_by_a_restart_reopens_as_stopped() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "watches a cgroup file")]
 fn a_session_killed_for_memory_is_resumed_with_its_subagent_work_listed() {
     // A temp dir stands in for the cgroup slice; the coordinator's scope is in it.
     let slice = tempfile::tempdir().expect("tempdir");
@@ -371,6 +373,7 @@ fn a_session_killed_for_memory_is_resumed_with_its_subagent_work_listed() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "watches a cgroup file")]
 fn an_oom_count_that_arrives_after_the_exit_still_restarts_the_session() {
     let slice = tempfile::tempdir().expect("tempdir");
     let cgroup = slice.path().join("dovetail-p-coordinator.scope");
@@ -1559,15 +1562,15 @@ fn open_after_crash(pid: u32, ticks: Option<u64>) -> (Harness, FakeDriver, TempD
     (h, fake, dir)
 }
 
-/// Processes that cannot be checked, as when `/proc` is unreadable.
+/// Processes that cannot be checked.
 struct Blind;
 
 impl dovetail_core::takeover::Processes for Blind {
-    fn start_ticks(&self, _: u32) -> std::io::Result<Option<u64>> {
-        Err(std::io::Error::other("no /proc here"))
+    fn start_ticks(&self, _: u32) -> Result<Option<u64>, ProcError> {
+        Err(ProcError::List(std::io::Error::other("hidden")))
     }
-    fn find_native(&self, _: &str) -> std::io::Result<Option<u32>> {
-        Err(std::io::Error::other("no /proc here"))
+    fn find_native(&self, _: &str) -> Result<Option<u32>, ProcError> {
+        Err(ProcError::List(std::io::Error::other("hidden")))
     }
 }
 

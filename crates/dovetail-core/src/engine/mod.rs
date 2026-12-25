@@ -81,7 +81,7 @@ pub struct CoreOptions {
     /// The `claude` program run for take-over (M14); `None` for `claude` on `PATH`. Tests give
     /// a fake one.
     pub claude: Option<std::ffi::OsString>,
-    /// How a stored take-over lock's native process is checked; `None` reads `/proc`. Tests
+    /// How a stored take-over lock's native process is checked; `None` asks the system. Tests
     /// give one that cannot tell.
     pub processes: Option<Arc<dyn crate::takeover::Processes + Send + Sync>>,
     /// Probe `systemd-run --user --scope` at start and run sessions under memory caps (M13).

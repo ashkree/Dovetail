@@ -82,6 +82,15 @@ pub enum SocketError {
     },
 }
 
+/// Takes every other user's rights to `dir` away, if they have any.
+fn make_private(dir: &Path) -> std::io::Result<()> {
+    let mode = std::fs::metadata(dir)?.permissions().mode();
+    if mode & 0o077 == 0 {
+        return Ok(());
+    }
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
 /// Binds the socket at `path` (mode 0600, parent directory 0700). A stale socket file left by a
 /// crashed run is removed; a live one means another app runs, which is an error.
 pub fn bind(path: &Path) -> Result<StdListener, SocketError> {
@@ -95,6 +104,11 @@ pub fn bind(path: &Path) -> Result<StdListener, SocketError> {
             .mode(0o700)
             .create(dir)
             .map_err(io)?;
+        // On macOS the folder also holds launch files (`Paths::run_dir`), which may have made it
+        // first, open to others.
+        if cfg!(target_os = "macos") {
+            make_private(dir).map_err(io)?;
+        }
     }
     if path.exists() {
         if StdStream::connect(path).is_ok() {
@@ -266,5 +280,24 @@ pub fn try_staged_upgrade(path: &Path) -> std::io::Result<bool> {
         Some(other) => Err(std::io::Error::other(format!(
             "unexpected reply: {other:?}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_open_to_others_is_made_private() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mode = || {
+            let meta = std::fs::metadata(dir.path()).expect("metadata");
+            meta.permissions().mode() & 0o777
+        };
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).expect("open");
+        make_private(dir.path()).expect("private");
+        assert_eq!(mode(), 0o700);
+        make_private(dir.path()).expect("again");
+        assert_eq!(mode(), 0o700);
     }
 }

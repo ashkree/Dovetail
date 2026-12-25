@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use dovetail_platform::proc;
 use serde::{Deserialize, Serialize};
 
 use crate::paths::Paths;
@@ -500,8 +501,14 @@ fn write_state(path: &Path, state: &SetupState) -> Result<(), WorktreeError> {
     fs::rename(&tmp, path).map_err(io(format!("writing {}", path.display())))
 }
 
+/// Whether another process `pid` exists. One that cannot be checked counts as alive, so a setup
+/// that may be running is never started a second time.
 pub(crate) fn pid_alive(pid: u32) -> bool {
-    pid != std::process::id() && Path::new("/proc").join(pid.to_string()).exists()
+    pid != std::process::id()
+        && proc::is_alive(pid).unwrap_or_else(|e| {
+            tracing::warn!("checking a worktree's setup: {e}");
+            true
+        })
 }
 
 fn branch_exists(repo: &Path, branch: &str) -> bool {
@@ -950,7 +957,9 @@ mod tests {
     /// A repo with a slice worktree that has an unpushed commit of its own, and a subagent
     /// worktree made from the slice (as the hook does), with `.env` symlinked into both.
     fn scratch() -> (tempfile::TempDir, Paths, PathBuf, PathBuf) {
-        let dir = tempfile::tempdir().expect("tempdir");
+        // By its real path, as `main_checkout` gives it: macOS's temp folder is behind a symlink.
+        let temp = std::env::temp_dir().canonicalize().expect("temp folder");
+        let dir = tempfile::tempdir_in(temp).expect("tempdir");
         let paths = Paths {
             data: dir.path().join("data"),
             config: dir.path().join("config"),

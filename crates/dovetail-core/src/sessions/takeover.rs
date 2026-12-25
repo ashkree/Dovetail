@@ -18,9 +18,9 @@
 //! refused.
 //!
 //! **After a crash** the lock is still stored. At open, and again before any start, it is
-//! checked against `/proc` ([`verdict`]): native is gone → the lock is released (and its turns
-//! shown); native still runs → it stays, with an error in Needs you saying so; `/proc` cannot
-//! tell → Needs you asks whether to release it ([`RELEASE_TAKEOVER_PERMISSION`]).
+//! checked against the running processes ([`verdict`]): native is gone → the lock is released (and its turns
+//! shown); native still runs → it stays, with an error in Needs you saying so; it cannot be
+//! told → Needs you asks whether to release it ([`RELEASE_TAKEOVER_PERMISSION`]).
 //!
 //! **Quitting during a take-over** cannot come from the UI, which reads no keys while native has
 //! the terminal; a signal can end Dovetail then. Native is left running in the terminal, the
@@ -43,7 +43,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use dovetail_api::Event;
@@ -54,6 +54,7 @@ use dovetail_api::agents::{
 };
 use dovetail_api::app::AppEvent;
 use dovetail_driver::transcript::{self, NativeEntry};
+use dovetail_platform::proc::{self, CommandLines, ProcError};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{Core, Input};
@@ -80,8 +81,8 @@ pub struct TakeoverLock {
     /// The native process, once started (under caps, `systemd-run`, which becomes `claude`).
     #[serde(default)]
     pub pid: Option<u32>,
-    /// Its start time in clock ticks since boot (`/proc/<pid>/stat` field 22), so a reused pid
-    /// is not taken for it.
+    /// Its start time ([`proc::start_time`]: clock ticks since boot on Linux, Unix seconds on
+    /// macOS), so a reused pid is not taken for it.
     #[serde(default)]
     pub start_ticks: Option<u64>,
     /// The transcript's length when native started: what it adds comes after.
@@ -103,12 +104,12 @@ pub enum Verdict {
     Unknown(String),
 }
 
-/// What [`verdict`] needs to know about processes. [`Proc`] reads `/proc`; tests fake it.
+/// What [`verdict`] needs to know about processes. [`Proc`] asks the system; tests fake it.
 pub trait Processes {
     /// The start time of a running (not zombie) process `pid`, or `None` if there is none.
-    fn start_ticks(&self, pid: u32) -> io::Result<Option<u64>>;
+    fn start_ticks(&self, pid: u32) -> Result<Option<u64>, ProcError>;
     /// A running native `claude` on `session_id` (`--resume <id>` and no `-p`), if any.
-    fn find_native(&self, session_id: &str) -> io::Result<Option<u32>>;
+    fn find_native(&self, session_id: &str) -> Result<Option<u32>, ProcError>;
 }
 
 /// Whether the native run behind `lock` on session `session_id` still runs.
@@ -117,14 +118,14 @@ pub fn verdict(lock: &TakeoverLock, session_id: &str, procs: &dyn Processes) -> 
         (Some(pid), Some(ticks)) => match procs.start_ticks(pid) {
             Ok(Some(now)) if now == ticks => Verdict::Held { pid },
             Ok(_) => Verdict::Stale,
-            Err(e) => Verdict::Unknown(format!("could not read process {pid}: {e}")),
+            Err(e) => Verdict::Unknown(e.to_string()),
         },
         // No pid on record: Dovetail stopped between taking the lock and starting native, or
         // could not read the start time. Look for the process by its command line.
         _ => match procs.find_native(session_id) {
             Ok(Some(pid)) => Verdict::Held { pid },
             Ok(None) => Verdict::Stale,
-            Err(e) => Verdict::Unknown(format!("could not list processes: {e}")),
+            Err(e) => Verdict::Unknown(e.to_string()),
         },
     }
 }
@@ -172,64 +173,48 @@ impl Phase {
     }
 }
 
-/// Reads `/proc`.
+/// Asks the system ([`dovetail_platform::proc`]).
 pub struct Proc;
 
-const PROC_ROOT: &str = "/proc";
-
-/// The state and start time (`/proc/<pid>/stat` fields 3 and 22). Fields are counted from the
-/// last `)`, as the command name may hold spaces and parentheses.
-pub fn parse_start(stat: &str) -> Option<(char, u64)> {
-    let (_, rest) = stat.rsplit_once(')')?;
-    let fields: Vec<&str> = rest.split_whitespace().collect();
-    let state = fields.first()?.chars().next()?;
-    let ticks = fields.get(19)?.parse().ok()?;
-    Some((state, ticks))
-}
-
-/// Whether a NUL-separated command line is native `claude` on `session_id`.
-pub fn is_native_on(cmdline: &[u8], session_id: &str) -> bool {
-    let args: Vec<&[u8]> = cmdline.split(|b| *b == 0).collect();
+/// Whether a command line is native `claude` on `session_id`.
+pub fn is_native_on(args: &[OsString], session_id: &str) -> bool {
     let resumes = args
         .windows(2)
-        .any(|w| w[0] == b"--resume" && w[1] == session_id.as_bytes());
-    let print = args.iter().any(|a| *a == b"-p" || *a == b"--print");
+        .any(|w| w[0] == "--resume" && w[1] == session_id);
+    let print = args.iter().any(|a| a == "-p" || a == "--print");
     resumes && !print
 }
 
-impl Processes for Proc {
-    fn start_ticks(&self, pid: u32) -> io::Result<Option<u64>> {
-        let path = Path::new(PROC_ROOT).join(pid.to_string()).join("stat");
-        match std::fs::read_to_string(path) {
-            Ok(stat) => match parse_start(&stat) {
-                Some(('Z' | 'X', _)) => Ok(None),
-                Some((_, ticks)) => Ok(Some(ticks)),
-                None => Err(io::Error::other("unreadable stat line")),
-            },
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
+/// The process among `lines` that is native `claude` on `session_id`, and `runs`. "None" needs
+/// every command line of the user's to be readable: a hidden one could be it.
+fn native_in(
+    lines: &CommandLines,
+    session_id: &str,
+    runs: impl Fn(u32) -> Result<bool, ProcError>,
+) -> Result<Option<u32>, ProcError> {
+    for (pid, args) in &lines.known {
+        if is_native_on(args, session_id) && runs(*pid)? {
+            return Ok(Some(*pid));
         }
     }
+    match lines.unreadable.first() {
+        None => Ok(None),
+        Some(pid) => Err(ProcError::Unreadable {
+            pid: *pid,
+            source: io::Error::other("its command line is hidden"),
+        }),
+    }
+}
 
-    fn find_native(&self, session_id: &str) -> io::Result<Option<u32>> {
-        for entry in std::fs::read_dir(PROC_ROOT)? {
-            let entry = entry?;
-            let Some(pid) = entry
-                .file_name()
-                .to_str()
-                .and_then(|n| n.parse::<u32>().ok())
-            else {
-                continue;
-            };
-            // A process may be gone, or not ours to read: neither is the native run.
-            let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
-                continue;
-            };
-            if is_native_on(&cmdline, session_id) && self.start_ticks(pid)?.is_some() {
-                return Ok(Some(pid));
-            }
-        }
-        Ok(None)
+impl Processes for Proc {
+    fn start_ticks(&self, pid: u32) -> Result<Option<u64>, ProcError> {
+        proc::start_time(pid)
+    }
+
+    fn find_native(&self, session_id: &str) -> Result<Option<u32>, ProcError> {
+        native_in(&proc::command_lines()?, session_id, |pid| {
+            Ok(proc::start_time(pid)?.is_some())
+        })
     }
 }
 
@@ -820,30 +805,30 @@ mod tests {
 
     /// Processes as a test says they are.
     struct Fake {
-        ticks: io::Result<Option<u64>>,
-        native: io::Result<Option<u32>>,
+        ticks: Result<Option<u64>, ProcError>,
+        native: Result<Option<u32>, ProcError>,
         asked: RefCell<Vec<String>>,
     }
 
-    fn clone_result<T: Copy>(r: &io::Result<T>) -> io::Result<T> {
+    fn clone_result<T: Copy>(r: &Result<T, ProcError>) -> Result<T, ProcError> {
         match r {
             Ok(v) => Ok(*v),
-            Err(e) => Err(io::Error::new(e.kind(), e.to_string())),
+            Err(e) => Err(ProcError::List(io::Error::other(e.to_string()))),
         }
     }
 
     impl Processes for Fake {
-        fn start_ticks(&self, pid: u32) -> io::Result<Option<u64>> {
+        fn start_ticks(&self, pid: u32) -> Result<Option<u64>, ProcError> {
             self.asked.borrow_mut().push(format!("ticks {pid}"));
             clone_result(&self.ticks)
         }
-        fn find_native(&self, session_id: &str) -> io::Result<Option<u32>> {
+        fn find_native(&self, session_id: &str) -> Result<Option<u32>, ProcError> {
             self.asked.borrow_mut().push(format!("find {session_id}"));
             clone_result(&self.native)
         }
     }
 
-    fn fake(ticks: io::Result<Option<u64>>, native: io::Result<Option<u32>>) -> Fake {
+    fn fake(ticks: Result<Option<u64>, ProcError>, native: Result<Option<u32>, ProcError>) -> Fake {
         Fake {
             ticks,
             native,
@@ -899,7 +884,7 @@ mod tests {
             verdict(&l, "s", &fake(Ok(Some(2000)), Ok(None))),
             Verdict::Stale
         );
-        let denied = fake(Err(io::Error::other("denied")), Ok(None));
+        let denied = fake(Err(ProcError::List(io::Error::other("denied"))), Ok(None));
         assert!(matches!(verdict(&l, "s", &denied), Verdict::Unknown(_)));
     }
 
@@ -913,25 +898,47 @@ mod tests {
             verdict(&l, "abc", &fake(Ok(None), Ok(None))),
             Verdict::Stale
         );
-        let blind = fake(Ok(None), Err(io::Error::other("no /proc")));
+        let blind = fake(Ok(None), Err(ProcError::List(io::Error::other("no /proc"))));
         assert!(matches!(verdict(&l, "abc", &blind), Verdict::Unknown(_)));
     }
 
-    #[test]
-    fn stat_lines_give_state_and_start_time() {
-        let stat = "123 (claude (x) y) S 1 123 123 0 -1 4194560 100 0 0 0 5 1 0 0 20 0 9 0 \
-                    987654 1000 50";
-        assert_eq!(parse_start(stat), Some(('S', 987654)));
-        assert_eq!(parse_start("garbage"), None);
+    fn args(line: &str) -> Vec<OsString> {
+        line.split(' ').map(OsString::from).collect()
     }
+
+    const NATIVE: &str = "claude --permission-mode auto --resume abc --name x";
 
     #[test]
     fn native_claude_is_told_from_headless_by_its_flags() {
-        let native = b"claude\0--permission-mode\0auto\0--resume\0abc\0--name\0x\0";
-        assert!(is_native_on(native, "abc"));
-        assert!(!is_native_on(native, "abd"));
-        let headless = b"claude\0-p\0--input-format\0stream-json\0--resume\0abc\0";
-        assert!(!is_native_on(headless, "abc"));
+        assert!(is_native_on(&args(NATIVE), "abc"));
+        assert!(!is_native_on(&args(NATIVE), "abd"));
+        let headless = "claude -p --input-format stream-json --resume abc";
+        assert!(!is_native_on(&args(headless), "abc"));
+    }
+
+    #[test]
+    fn a_hidden_command_line_keeps_the_answer_open() {
+        let mut lines = CommandLines {
+            known: vec![(5, args("vim notes")), (7, args(NATIVE))],
+            unreadable: Vec::new(),
+        };
+        assert!(matches!(
+            native_in(&lines, "abc", |_| Ok(true)),
+            Ok(Some(7))
+        ));
+        assert!(matches!(native_in(&lines, "other", |_| Ok(true)), Ok(None)));
+        // It ended since the list was read.
+        assert!(matches!(native_in(&lines, "abc", |_| Ok(false)), Ok(None)));
+        // One of the user's processes is hidden: a match still counts, "none" cannot be said.
+        lines.unreadable.push(9);
+        assert!(matches!(
+            native_in(&lines, "abc", |_| Ok(true)),
+            Ok(Some(7))
+        ));
+        assert!(matches!(
+            native_in(&lines, "other", |_| Ok(true)),
+            Err(ProcError::Unreadable { pid: 9, .. })
+        ));
     }
 
     #[test]
