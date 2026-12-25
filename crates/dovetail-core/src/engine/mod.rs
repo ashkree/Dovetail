@@ -584,6 +584,8 @@ impl Core {
             }
         };
         self.startup_warnings();
+        let usage = self.db.open_usage().await;
+        self.activity.warnings.extend(startup::usage(usage.err()));
         self.load_agy_models().await;
         self.send_snapshot(true).await;
         if let Some(Detected::Moved(event)) = self.tracking.detected.take() {

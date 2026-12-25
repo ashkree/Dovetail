@@ -16,10 +16,18 @@ use dovetail_api::Event;
 use dovetail_api::activity::status::{
     DriverUsage, StatusEvent, UsageLimits, UsageStatus, UsageWindow,
 };
-use dovetail_api::agents::{agent::AgentId, model::DriverKind};
-use dovetail_driver::{RateLimitInfo, RateLimitWindow, UsageQuery};
+use dovetail_api::agents::{
+    agent::{AgentId, AgentKind, HOME_AGENT},
+    model::DriverKind,
+};
+use dovetail_driver::{ModelUsage, RateLimitInfo, RateLimitWindow, UsageQuery};
 
 use crate::engine::{Core, Input};
+use crate::sessions::state::Ended;
+use crate::storage::{LimitRecord, TurnEnd, TurnRecord};
+
+/// The account name usage is saved under when no profile names it. An email never is one.
+pub(crate) const DEFAULT_ACCOUNT: &str = "default";
 
 /// The API's view of a `rate_limit_event`. `None` when it carries neither window.
 pub(crate) fn from_rate_limit(info: &RateLimitInfo) -> Option<UsageLimits> {
@@ -54,12 +62,15 @@ impl Core {
             return;
         };
         let home = self.home_of(agent);
+        let reported = next.clone();
         let current = self.activity.usage.get(&home).cloned().unwrap_or_default();
         let usage = merged(&current, next);
         if usage == current {
             return;
         }
         self.activity.usage.insert(home.clone(), usage.clone());
+        // Only what this event says: a window it leaves out may be old by now.
+        self.record_claude_limits(agent, &reported);
         if home == self.current_home_dir() {
             self.emit(Event::Status(StatusEvent::UsageChanged(usage)));
         }
@@ -181,6 +192,7 @@ impl Core {
     /// Receives usage reports from `:usage` or background refreshes, caching agy quota (task #58).
     pub(crate) fn on_usage_loaded(&mut self, reports: Vec<DriverUsage>) {
         for report in &reports {
+            self.record_reported_limits(report);
             if report.driver == DriverKind::Agy {
                 self.activity.agy_usage_in_flight = false;
                 self.activity.agy_usage = Some(report.clone());
@@ -190,6 +202,92 @@ impl Core {
             }
         }
         self.emit(Event::Status(StatusEvent::UsageLoaded(reports)));
+    }
+
+    /// Saves what a turn of `agent` used to `usage.db`: a row for each of `models`.
+    pub(crate) fn record_turn(
+        &self,
+        agent: &AgentId,
+        account: String,
+        models: Vec<ModelUsage>,
+        ended: Ended,
+    ) {
+        let Some(row) = self.agents.rows.get(agent).filter(|_| !models.is_empty()) else {
+            return;
+        };
+        let project = if row.agent.kind == AgentKind::Home || self.tracking.project.is_home() {
+            HOME_AGENT.to_owned()
+        } else {
+            self.tracking.project.key().to_owned()
+        };
+        let turn = TurnRecord {
+            project,
+            agent: agent.clone(),
+            kind: row.agent.kind,
+            driver: row.agent.driver,
+            account,
+            models,
+            ended: match ended {
+                Ended {
+                    interrupted: true, ..
+                } => TurnEnd::Interrupted,
+                Ended { errored: true, .. } => TurnEnd::Error,
+                Ended { .. } => TurnEnd::Ok,
+            },
+        };
+        self.persist("a turn's usage", self.db.record_turn(turn));
+    }
+
+    /// Saves the limits a turn of `agent` reported.
+    fn record_claude_limits(&self, agent: &AgentId, usage: &UsageLimits) {
+        let account = self
+            .sessions
+            .live
+            .get(agent)
+            .map_or_else(|| DEFAULT_ACCOUNT.to_owned(), |l| l.account.clone());
+        // Named as `:usage`'s report names them.
+        let limits = [("5-hour", &usage.five_hour), ("Weekly", &usage.seven_day)]
+            .into_iter()
+            .filter_map(|(name, window)| {
+                let window = window.as_ref()?;
+                Some(LimitRecord {
+                    driver: DriverKind::Claude,
+                    account: account.clone(),
+                    name: name.to_owned(),
+                    used_fraction: window.utilization,
+                    resets_at_ms: window.resets_at_ms,
+                })
+            })
+            .collect();
+        self.persist("usage limits", self.db.record_limits(limits));
+    }
+
+    /// Saves the limits of a report: agy's, or Claude Code's answer to `:usage`. A failed one
+    /// has none.
+    fn record_reported_limits(&self, report: &DriverUsage) {
+        let account = match (&report.driver, &self.sessions.claude) {
+            (DriverKind::Claude, Ok(home)) => home.label(),
+            _ => DEFAULT_ACCOUNT,
+        };
+        let limits: Vec<_> = report
+            .groups
+            .iter()
+            .flat_map(|g| g.windows.iter().map(move |w| (g, w)))
+            .map(|(group, window)| LimitRecord {
+                driver: report.driver,
+                account: account.to_owned(),
+                name: match report.driver {
+                    DriverKind::Claude => window.name.clone(),
+                    // Each agy pool of models has windows of its own.
+                    DriverKind::Agy => format!("{}: {}", group.name, window.name),
+                },
+                used_fraction: window.used_fraction,
+                resets_at_ms: window.resets_at_ms,
+            })
+            .collect();
+        if !limits.is_empty() {
+            self.persist("usage limits", self.db.record_limits(limits));
+        }
     }
 
     /// Throttled background refresh of agy usage (task #58).

@@ -25,6 +25,7 @@ pub(crate) mod restore;
 pub mod state;
 pub(crate) mod subagent;
 pub mod takeover;
+pub(crate) mod turn_share;
 
 pub use error::SessionError;
 
@@ -50,6 +51,7 @@ use dovetail_driver::{
 };
 use dovetail_tools::Role;
 
+use crate::activity::usage::DEFAULT_ACCOUNT;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::recipe::Recipe;
 use dovetail_api::agent::HOME_AGENT;
@@ -234,8 +236,11 @@ pub(crate) struct Live {
     /// Tells this process's events from an earlier one's.
     pub(crate) generation: u64,
     pub(crate) turn: Turn,
-    /// The agent's cost before this process; `result` costs count per process.
-    pub(crate) base_cost: f64,
+    /// The totals this process has reported, for a Claude Code that does not say what each turn
+    /// used. They carry on from before a resume, so they are not this process's own.
+    pub(crate) totals: turn_share::Totals,
+    /// The account it runs under, as usage is saved: the profile's name, or `default`.
+    pub(crate) account: String,
     /// Dovetail asked it to stop, so its exit is no error.
     pub(crate) stopping: bool,
     /// A slice waiting for its worktree hook; its brief is sent when the hook succeeds.
@@ -647,6 +652,10 @@ impl Core {
         }
         let (row, session_id, resume) = self.resume_plan(driver, id, &cwd)?;
         let spec = self.session_spec(id, cwd, worktree, session_id, resume)?;
+        let account = match driver {
+            DriverKind::Claude => self.claude_home_for(id)?.label().to_owned(),
+            DriverKind::Agy => DEFAULT_ACCOUNT.to_owned(),
+        };
         let unit = crate::memory::unit_name(self.tracking.project.key(), &id.0);
         let cgroup = self.sessions.scopes.cgroup(&unit);
         if let Some(cgroup) = &cgroup
@@ -685,7 +694,8 @@ impl Core {
                 session,
                 generation,
                 turn: Turn::default(),
-                base_cost: row.agent.cost_usd,
+                totals: turn_share::Totals::default(),
+                account,
                 stopping: false,
                 setting_up: false,
                 brief: None,
@@ -1560,7 +1570,8 @@ impl Core {
             live.turn.interrupting.is_some() || result.subtype == "error_during_execution";
         let errored = result.is_error;
         let reply = result.result.clone();
-        let base = live.base_cost;
+        let share = live.totals.turn(&result);
+        let account = live.account.clone();
         live.turn.end();
         let ended = state::Ended {
             interrupted,
@@ -1572,9 +1583,10 @@ impl Core {
         if states && live.turn.running {
             live.turn.ended = Some(ended);
         }
-        if let Some(cost) = result.total_cost_usd {
-            self.update_agent(agent, |row| row.agent.cost_usd = base + cost);
+        if let Some(cost) = share.cost {
+            self.update_agent(agent, |row| row.agent.cost_usd += cost);
         }
+        self.record_turn(agent, account, share.models, ended);
         self.learn_context_window(agent, &result);
         for denial in &result.permission_denials {
             let what = denial

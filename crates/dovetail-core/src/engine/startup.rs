@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use dovetail_api::activity::status::{Warning, WarningId};
 
+use crate::storage::DbError;
+
 /// The oldest Claude Code with cross-session messaging (digest §6; `scripts/bootstrap.sh`).
 pub(crate) const MIN_CLAUDE: [u32; 3] = [2, 1, 224];
 
@@ -60,6 +62,11 @@ pub(crate) fn roles(missing: &[&str]) -> Option<Warning> {
             ),
         )
     })
+}
+
+/// `usage.db` could not be opened (`why`), so nothing is recorded in it.
+pub(crate) fn usage(why: Option<DbError>) -> Option<Warning> {
+    why.map(|e| warning("usage", format!("usage is not being recorded: {e}")))
 }
 
 /// Shipped skills that are not installed (`missing` lists them).
