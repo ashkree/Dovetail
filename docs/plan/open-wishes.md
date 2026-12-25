@@ -6,6 +6,7 @@ Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail'
 
 | Wish | When | Where it stands |
 |---|---|---|
+| **Proper logging, and a place to see usage** | 25 Dec | Being designed with the user. Today each turn's tokens arrive and are not kept, Claude's cost is one running total per agent, and Gemini has none. The log file is mostly warnings and has no screen |
 | **A planning view**: features and planned builds in one place | 11 Nov | Never designed. Close to "keep track of goals in progress", said about efforts on 25 Dec |
 | **GitHub issues and pull requests** in a view | 11 Nov | The user archived the task on 21 Nov |
 | **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
