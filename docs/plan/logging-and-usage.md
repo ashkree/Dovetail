@@ -1,6 +1,6 @@
 # Logging and usage
 
-**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Step 1 is on `main`, step 2 is being built. The five choices below are the user's too ("go with your picks for logging").
+**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Steps 1 and 2 are on `main`, step 3 is being built. The five choices below are the user's too ("go with your picks for logging").
 
 **Goal:** answer "what is eating my Claude and Gemini limits?", and show what went wrong and which features get used, without digging through files.
 
@@ -93,7 +93,7 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 **Progress**
 
-- 2026-12-25: built, waiting for review. Feature names are a fixed list in `activity/features.rs`; what the app sends by itself (loading, paging, handing over the terminal) is not counted. A refused tool call is recorded from the turn's result only, because Claude Code reports the same call twice. A crash that turns out to be an out-of-memory kill is changed into one, not added. A failed turn is "limit reached" when Claude Code says its account is over a limit; Gemini gives no such sign, so its limits show as failed turns.
+- 2026-12-25: built, reviewed and on `main`. Feature names are a fixed list in `activity/features.rs`; what the app sends by itself (loading, paging, handing over the terminal) is not counted. A refused tool call is recorded from the turn's result only, because Claude Code reports the same call twice. A crash that turns out to be an out-of-memory kill is changed into one, not added. A failed turn is "limit reached" when Claude Code says its account is over a limit; Gemini gives no such sign, so its limits show as failed turns.
 
 ## Step 3: `dovetail usage`
 
