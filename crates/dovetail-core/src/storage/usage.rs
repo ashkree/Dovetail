@@ -18,6 +18,9 @@ use super::{Db, DbError, Pending, USAGE_MIGRATIONS, open_connection, sessions::k
 
 const MINUTE_MS: i64 = 60_000;
 
+/// How long problems are kept.
+const KEEP_PROBLEMS_MS: i64 = 30 * 24 * 60 * MINUTE_MS;
+
 /// The DB thread's connection to `usage.db`.
 pub(super) enum Usage {
     /// Not needed yet.
@@ -52,7 +55,7 @@ impl Usage {
         Ok(tx.commit()?)
     }
 
-    /// Files project `from`'s turns under `into`. A failure is only logged: the projects
+    /// Files all of project `from`'s rows under `into`. A failure is only logged: the projects
     /// themselves have changed already, and these rows are not needed to use them.
     pub(super) fn move_project(&mut self, from: &str, into: &str) {
         if let Usage::Unopened(path) = self
@@ -65,10 +68,22 @@ impl Usage {
                 "UPDATE turns SET project = ?2 WHERE project = ?1",
                 [from, into],
             )?;
+            tx.execute(
+                "UPDATE problems SET project = ?2 WHERE project = ?1",
+                [from, into],
+            )?;
+            // `into` may have used the same feature on the same day.
+            tx.execute(
+                "INSERT INTO features (day, project, source, name, count) \
+                 SELECT day, ?2, source, name, count FROM features WHERE project = ?1 \
+                 ON CONFLICT DO UPDATE SET count = count + excluded.count",
+                [from, into],
+            )?;
+            tx.execute("DELETE FROM features WHERE project = ?1", [from])?;
             Ok(())
         });
         if let Err(e) = moved {
-            tracing::warn!("usage.db still has project {from}'s turns under that id: {e}");
+            tracing::warn!("usage.db still has project {from}'s rows under that id: {e}");
         }
     }
 }
@@ -128,10 +143,138 @@ pub struct LimitRecord {
     pub resets_at_ms: Option<i64>,
 }
 
+/// Who used a feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FeatureSource {
+    /// The user, with a command.
+    Command,
+    /// An agent, with one of Dovetail's tools.
+    Tool,
+}
+
+/// How often a feature was used since the last write.
+#[derive(Debug, Clone)]
+pub struct FeatureCount {
+    /// The project's id, or `home`.
+    pub project: String,
+    /// Who used it.
+    pub source: FeatureSource,
+    /// The command's or tool's name, from a list in the code.
+    pub name: &'static str,
+    /// How often.
+    pub count: u32,
+}
+
+/// What can go wrong, as saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProblemKind {
+    /// A session ended unexpectedly.
+    Crashed,
+    /// A session, or a process it ran, was killed for memory.
+    OutOfMemory,
+    /// A session or its worktree could not be started.
+    FailedToStart,
+    /// A turn ended with an error.
+    TurnFailed,
+    /// A turn failed because the account is over a limit.
+    LimitReached,
+    /// A tool call was not allowed.
+    ToolRefused,
+    /// `:upgrade` could not build.
+    UpgradeFailed,
+}
+
+impl ProblemKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            ProblemKind::Crashed => "crashed",
+            ProblemKind::OutOfMemory => "out_of_memory",
+            ProblemKind::FailedToStart => "failed_to_start",
+            ProblemKind::TurnFailed => "turn_failed",
+            ProblemKind::LimitReached => "limit_reached",
+            ProblemKind::ToolRefused => "tool_refused",
+            ProblemKind::UpgradeFailed => "upgrade_failed",
+        }
+    }
+}
+
+/// A problem, as saved. It has no text: an error can quote a chat.
+#[derive(Debug, Clone)]
+pub struct ProblemRecord {
+    /// The project's id, or `home`.
+    pub project: String,
+    /// The agent; `None` for the app itself.
+    pub agent: Option<AgentId>,
+    /// What went wrong.
+    pub kind: ProblemKind,
+    /// The exit code, when a process ended with one.
+    pub code: Option<i32>,
+    /// The signal, when one ended a process.
+    pub signal: Option<i32>,
+}
+
 impl Db {
-    /// Opens `usage.db` now, to learn at start whether usage can be recorded.
+    /// Opens `usage.db` now, to learn at start whether usage can be recorded, and deletes the
+    /// problems older than 30 days.
     pub fn open_usage(&self) -> Pending<()> {
-        self.run(|c, _| c.usage.open())
+        self.run(|c, now| {
+            c.usage.write(|tx| {
+                tx.execute(
+                    "DELETE FROM problems WHERE at_ms < ?1",
+                    [now - KEEP_PROBLEMS_MS],
+                )?;
+                Ok(())
+            })
+        })
+    }
+
+    /// Adds to today's feature counts.
+    pub fn count_features(&self, counts: Vec<FeatureCount>) -> Pending<()> {
+        self.run(move |c, now| {
+            c.usage
+                .write(|tx| counts.iter().try_for_each(|f| add_feature(tx, f, now)))
+        })
+    }
+
+    /// Saves a problem.
+    pub fn record_problem(&self, problem: ProblemRecord) -> Pending<()> {
+        self.run(move |c, now| {
+            c.usage.write(|tx| {
+                tx.execute(
+                    "INSERT INTO problems (at_ms, project, agent, kind, code, signal) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        now,
+                        problem.project,
+                        problem.agent.as_ref().map(|a| &a.0),
+                        problem.kind.as_str(),
+                        problem.code,
+                        problem.signal,
+                    ],
+                )?;
+                Ok(())
+            })
+        })
+    }
+
+    /// Makes `agent`'s last recorded crash an out-of-memory kill: the kernel's count came after
+    /// the exit was handled.
+    pub fn crash_was_oom(&self, project: String, agent: AgentId) -> Pending<()> {
+        self.run(move |c, _| {
+            c.usage.write(|tx| {
+                tx.execute(
+                    "UPDATE problems SET kind = ?3 WHERE id = (SELECT max(id) FROM problems \
+                     WHERE project = ?1 AND agent = ?2 AND kind = ?4)",
+                    params![
+                        project,
+                        agent.0,
+                        ProblemKind::OutOfMemory.as_str(),
+                        ProblemKind::Crashed.as_str(),
+                    ],
+                )?;
+                Ok(())
+            })
+        })
     }
 
     /// Saves a finished turn.
@@ -147,7 +290,7 @@ impl Db {
         })
     }
 
-    /// Files the turns saved under project id `from` under `into`: a folder that has just become
+    /// Files what was saved under project id `from` under `into`: a folder that has just become
     /// a project.
     pub fn move_usage(&self, from: String, into: String) -> Pending<()> {
         self.run(move |c, _| {
@@ -180,6 +323,26 @@ fn insert_turn(conn: &Connection, turn: &TurnRecord, now: i64) -> Result<(), DbE
             turn.ended.as_str(),
         ])?;
     }
+    Ok(())
+}
+
+fn add_feature(conn: &Connection, feature: &FeatureCount, now: i64) -> Result<(), DbError> {
+    let source = match feature.source {
+        FeatureSource::Command => "command",
+        FeatureSource::Tool => "tool",
+    };
+    conn.prepare_cached(
+        "INSERT INTO features (day, project, source, name, count) \
+         VALUES (date(?1 / 1000, 'unixepoch', 'localtime'), ?2, ?3, ?4, ?5) \
+         ON CONFLICT DO UPDATE SET count = count + excluded.count",
+    )?
+    .execute(params![
+        now,
+        feature.project,
+        source,
+        feature.name,
+        feature.count
+    ])?;
     Ok(())
 }
 

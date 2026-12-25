@@ -27,7 +27,9 @@ pub use crate::tracking::db::CriterionStep;
 use crate::tracking::db::{efforts, tasks};
 pub use crate::visual::db::{CanvasState, USER};
 pub use sessions::{AgentFolder, AgentRow, ModelChoice, QueuedSlice};
-pub use usage::{LimitRecord, TurnEnd, TurnRecord};
+pub use usage::{
+    FeatureCount, FeatureSource, LimitRecord, ProblemKind, ProblemRecord, TurnEnd, TurnRecord,
+};
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -112,7 +114,10 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
 ];
 
 /// Migrations of `usage.db`, in order.
-const USAGE_MIGRATIONS: &[Migration] = &[migration!("usage", "0001_init.sql")];
+const USAGE_MIGRATIONS: &[Migration] = &[
+    migration!("usage", "0001_init.sql"),
+    migration!("usage", "0002_features_problems.sql"),
+];
 
 /// Errors from the database layer.
 #[derive(Debug, thiserror::Error)]

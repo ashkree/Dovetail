@@ -279,6 +279,19 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
         .unwrap()
         .execute_batch(&["alpha", "beta", "other"].map(turn).concat())
         .unwrap();
+    // Both used the same feature on the same day.
+    Connection::open(p.usage_db())
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO features VALUES ('d', 'alpha', 'tool', 'x', 2), ('d', 'beta', 'tool', 'x', 3);
+             INSERT INTO problems (at_ms, project, kind) VALUES (1, 'alpha', 'crashed');",
+        )
+        .unwrap();
+    let used = || {
+        let sql =
+            "SELECT project || ' ' || count FROM features UNION ALL SELECT project FROM problems";
+        query::<String>(&p.usage_db(), sql)
+    };
     let usage = || query::<String>(&p.usage_db(), "SELECT project FROM turns ORDER BY id");
     let before = tree(&s.root, true);
     let plan = merge_project::plan_merge(p, "alpha", "beta", true).unwrap();
@@ -310,6 +323,7 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
     assert_eq!(registered(p), vec!["beta"]);
     assert_eq!(done.project.repos.len(), 1, "alpha's repo is detached");
     assert_eq!(usage(), ["beta", "beta", "other"], "alpha's usage came too");
+    assert_eq!(used(), ["beta 5", "beta"]);
     for gone in [
         p.recipe("alpha"),
         p.project_dir("alpha"),
@@ -367,6 +381,7 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
     assert_eq!(done.project.name, "ssgit");
     assert_eq!(done.project.repos[0].path, s.inner);
     assert_eq!(usage(), ["alpha", "alpha", "other"]);
+    assert_eq!(used(), ["alpha 5", "alpha"]);
     assert!(!p.project_dir("beta").exists() && p.state_db("alpha").is_file());
     assert!(!p.recipe("beta").exists());
     let recipe = fs::read_to_string(p.recipe("alpha")).unwrap();
