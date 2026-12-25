@@ -1,22 +1,31 @@
 //! `proc` against real processes, on whichever system the tests run.
 
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 
 use dovetail_platform::proc;
 
-/// A child that sleeps; killed and reaped on drop.
-struct Sleeper(Child);
+/// A child that waits for input (`cat -`); killed and reaped on drop.
+struct Waiting(Child);
 
-impl Sleeper {
+impl Waiting {
+    /// Returns once the child has echoed a line. `spawn` alone returns while the kernel is still
+    /// setting the new program up, when its command line reads as empty.
     fn start() -> Self {
-        Self(
-            Command::new("sleep")
-                .arg("60")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .spawn()
-                .expect("start sleep"),
-        )
+        let mut child = Command::new("cat")
+            .arg("-")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start cat");
+        let stdin = child.stdin.as_mut().expect("piped stdin");
+        stdin.write_all(b"up\n").expect("write");
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().expect("piped stdout"))
+            .read_line(&mut line)
+            .expect("read");
+        assert_eq!(line, "up\n");
+        Self(child)
     }
 
     fn pid(&self) -> u32 {
@@ -29,7 +38,7 @@ impl Sleeper {
     }
 }
 
-impl Drop for Sleeper {
+impl Drop for Waiting {
     fn drop(&mut self) {
         self.end();
     }
@@ -37,7 +46,7 @@ impl Drop for Sleeper {
 
 #[test]
 fn a_running_child_has_every_fact() {
-    let child = Sleeper::start();
+    let child = Waiting::start();
     let pid = child.pid();
 
     assert!(proc::is_alive(pid).expect("alive"));
@@ -45,14 +54,14 @@ fn a_running_child_has_every_fact() {
     assert_eq!(proc::start_time(pid).expect("again"), Some(started));
     assert!(proc::resident_bytes(pid).expect("memory").expect("runs") > 0);
     let args = proc::command_line(pid).expect("args").expect("runs");
-    assert_eq!(args.last().expect("an argument"), "60");
+    assert_eq!(args.last().expect("an argument"), "-");
     let exe = proc::executable(pid).expect("exe").expect("runs");
     assert!(exe.is_absolute(), "{}", exe.display());
 }
 
 #[test]
 fn lists_hold_this_process_and_its_child() {
-    let child = Sleeper::start();
+    let child = Waiting::start();
     let (me, pid) = (std::process::id(), child.pid());
 
     let table = proc::table().expect("table");
@@ -68,12 +77,12 @@ fn lists_hold_this_process_and_its_child() {
 
     let lines = proc::command_lines().expect("command lines");
     let own = lines.known.iter().find(|(p, _)| *p == pid);
-    assert_eq!(own.expect("the child").1.last().expect("arg"), "60");
+    assert_eq!(own.expect("the child").1.last().expect("arg"), "-");
 }
 
 #[test]
 fn an_ended_process_is_not_running_rather_than_unreadable() {
-    let mut child = Sleeper::start();
+    let mut child = Waiting::start();
     let pid = child.pid();
     child.end();
 
