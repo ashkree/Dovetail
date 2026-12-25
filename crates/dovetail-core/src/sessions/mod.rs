@@ -134,10 +134,13 @@ impl Core {
         task_list_safe(&id)
     }
 
-    /// Memory is read from the process table (decision #47): the probe found caps unavailable, so
-    /// sessions have no scope to read.
+    /// Memory is read from the process table (decision #47): the probe found caps unavailable, or
+    /// the system has no scopes, so sessions have none to read.
     fn table_fallback(&self) -> bool {
-        matches!(self.sessions.scopes, memory::Scopes::Unavailable(_))
+        matches!(
+            self.sessions.scopes,
+            memory::Scopes::Unavailable(_) | memory::Scopes::Sampled
+        )
     }
 
     /// Whether a running session's memory can be read: from its scope, or from the
@@ -152,7 +155,8 @@ impl Core {
 
     /// Reads each session's memory, from its scope or (uncapped) from the process table, and
     /// tells the UI about figures that changed as shown (see [`memory::shown_mb`]). Capped scopes'
-    /// OOM counts are read too, in case the watcher missed a change.
+    /// OOM counts are read too, in case the watcher missed a change. Where the system has no
+    /// scopes, this is also what holds sessions to their caps ([`memory::enforce`]).
     pub(crate) fn sample_memory(&mut self) {
         self.next_sample = tokio::time::Instant::now() + memory::SAMPLE_INTERVAL;
         let fallback = self.table_fallback();
@@ -174,6 +178,12 @@ impl Core {
                 }
             } else if let Some(pid) = live.pid.filter(|_| fallback) {
                 readings.push((id.clone(), memory::tree_bytes(pid, &processes)));
+                let cap = memory::cap_bytes(self.cap_gb(id));
+                if self.sessions.scopes == memory::Scopes::Sampled
+                    && memory::enforce(pid, &processes, cap).is_some()
+                {
+                    ooms.push((id.clone(), live.oom_kills + 1));
+                }
             }
         }
         for (id, bytes) in readings {
@@ -254,7 +264,8 @@ pub(crate) struct Live {
     /// The session process; when it runs uncapped, its memory is read from the process
     /// table.
     pub(crate) pid: Option<u32>,
-    /// The scope's `oom_kill` count as last seen (a new scope starts at 0).
+    /// The scope's `oom_kill` count as last seen (a new scope starts at 0), or the kills
+    /// [`memory::enforce`] made.
     pub(crate) oom_kills: u64,
     /// When a rise in `oom_kills` was seen that has no verdict yet (`oom`).
     pub(crate) oom_seen: Option<std::time::Instant>,

@@ -33,9 +33,10 @@
 //! `project_start_slice` starts or queues the slice, or raises its approval and returns `pending`; the
 //! coordinator's signals (slice ready, approvals) are held and sent when headless resumes.
 //!
-//! **Memory caps.** Native runs in the agent's own scope unit, so its cap holds there too. The
-//! OOM watcher only follows headless processes, and an automatic restart goes through
-//! [`Core::launch`], so it cannot start headless beside native.
+//! **Memory caps.** Native runs in the agent's own scope unit, so its cap holds there too
+//! (on macOS, which has no scopes, native runs uncapped). The OOM watcher only follows headless
+//! processes, and an automatic restart goes through [`Core::launch`], so it cannot start
+//! headless beside native.
 //!
 //! [`AppCommand::TakeOver`]: dovetail_api::app::AppCommand::TakeOver
 //! [`AppEvent::TerminalReturned`]: dovetail_api::app::AppEvent::TerminalReturned

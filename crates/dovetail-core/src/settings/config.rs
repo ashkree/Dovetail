@@ -9,8 +9,8 @@
 //! max_slices = 3             # running slices at once
 //! max_efforts = 4            # soft limit on running efforts; shows, never blocks (design v2)
 //! [memory]
-//! coordinator_gb = 4         # cgroup cap for the coordinator session
-//! slice_gb = 3               # cgroup cap for each slice session
+//! coordinator_gb = 4         # memory cap for the coordinator session
+//! slice_gb = 3               # memory cap for each slice session
 //! default_profile = "maveron" # profile of projects (and Home) with none of their own; must be
 //!                            # listed under [profiles]; default: the default Claude home
 //! [profiles]                 # Claude Code accounts, by name (ADR 0009, `profile`)
@@ -157,7 +157,7 @@ impl RoleSuites {
     }
 }
 
-/// The `[memory]` table: cgroup caps for sessions, in gigabytes.
+/// The `[memory]` table: caps for sessions, in gigabytes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct MemoryCaps {

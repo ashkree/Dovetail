@@ -7,6 +7,10 @@
 //! when caps are unavailable, from the process table instead (the resident memory of each
 //! session's process and its descendants, decision #47). OOM kills are counted from `memory.events` (M13b, and
 //! `crate::oom` for what happens then).
+//!
+//! macOS has no such scopes ([`Scopes::Sampled`]): there the memory sample itself enforces the
+//! cap, on the sum of each session's process tree ([`enforce`]). It samples, so a fast spike can
+//! pass the cap briefly.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -34,6 +38,9 @@ pub enum Scopes {
         /// `systemd-run` expands `$` in the command's arguments.
         escape_dollars: bool,
     },
+    /// The system has no scopes (macOS): sessions start without one, and [`enforce`] holds them to
+    /// their caps on every sample.
+    Sampled,
     /// Sessions run uncapped; the text says why (shown as a startup warning).
     Unavailable(String),
     /// Not probed (tests): uncapped, and no warning.
@@ -127,8 +134,12 @@ pub fn cap_bytes(gb: u32) -> u64 {
 }
 
 /// Checks that a capped scope starts (with the same properties a session gets) and that the
-/// memory controller reaches it, and whether `systemd-run` expands `$` in arguments.
+/// memory controller reaches it, and whether `systemd-run` expands `$` in arguments. macOS has
+/// no `systemd-run`, so there is nothing to check.
 pub async fn probe() -> Scopes {
+    if cfg!(target_os = "macos") {
+        return Scopes::Sampled;
+    }
     match probe_inner().await {
         Ok(scopes) => scopes,
         Err(e) => {
@@ -386,6 +397,72 @@ pub fn tree_bytes(root: u32, processes: &[Process]) -> Option<u64> {
     Some(tree.iter().filter_map(|p| p.resident_bytes).sum())
 }
 
+/// What to kill when a session's process tree is over its cap: the process that holds the most,
+/// so a runaway tool goes before the session, and the session itself only when it holds more
+/// than each of its tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Victim {
+    /// The process.
+    pub pid: u32,
+    /// Whether it is the session or one of its tools.
+    pub kind: OomKill,
+}
+
+/// The process to kill in `tree` (from [`tree_of`], the session first), or `None` while it holds
+/// no more than `cap` bytes together.
+pub fn victim(tree: &[Process], cap: u64) -> Option<Victim> {
+    let (session, tools) = tree.split_first()?;
+    let held = |p: &Process| p.resident_bytes.unwrap_or(0);
+    if tree.iter().map(held).sum::<u64>() <= cap {
+        return None;
+    }
+    // On a tie the tool goes.
+    Some(match tools.iter().max_by_key(|p| held(p)) {
+        Some(tool) if held(tool) >= held(session) => Victim {
+            pid: tool.pid,
+            kind: OomKill::Tool,
+        },
+        _ => Victim {
+            pid: session.pid,
+            kind: OomKill::Session,
+        },
+    })
+}
+
+/// Holds the session `root` to `cap` bytes, given all processes as just read: over it, kills one
+/// process ([`victim`]). When that is the session, the tools it leaves behind are killed too, as
+/// [`clear_stale_scope`] does for a scope. Returns what was killed; the next sample goes on if
+/// the rest is still over.
+pub fn enforce(root: u32, processes: &[Process], cap: u64) -> Option<OomKill> {
+    let tree = tree_of(root, processes);
+    let victim = victim(&tree, cap)?;
+    if let Err(e) = kill_pid(victim.pid) {
+        tracing::warn!(
+            root,
+            pid = victim.pid,
+            "killing a process over the memory cap: {e}"
+        );
+        return None;
+    }
+    tracing::warn!(root, pid = victim.pid, kind = ?victim.kind, cap, "over the memory cap: killed");
+    if victim.kind == OomKill::Session {
+        for left in &tree[1..] {
+            // Most are gone already, with the session.
+            let _ = kill_pid(left.pid);
+        }
+    }
+    Some(victim.kind)
+}
+
+fn kill_pid(pid: u32) -> std::io::Result<()> {
+    use rustix::process::{Pid, Signal, kill_process};
+    let pid = i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .ok_or_else(|| std::io::Error::other("no usable pid"))?;
+    Ok(kill_process(pid, Signal::KILL)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +521,7 @@ mod tests {
         let off = Scopes::Unavailable("no systemd".into());
         assert!(off.scope("u", 1).is_none() && off.cgroup("u").is_none());
         assert!(Scopes::Off.scope("u", 1).is_none());
+        assert!(Scopes::Sampled.scope("u", 1).is_none() && Scopes::Sampled.cgroup("u").is_none());
     }
 
     #[test]
@@ -613,6 +691,63 @@ mod tests {
         assert_eq!(tree_bytes(10, &all), Some(1155 * MIB));
         all[1].resident_bytes = None;
         assert_eq!(tree_bytes(10, &all), None);
+    }
+
+    #[test]
+    fn over_the_cap_the_largest_process_goes_and_the_session_only_when_it_is_the_largest() {
+        let gone = |pid, kind| Some(Victim { pid, kind });
+        // claude, its bridge, a shell, and a compiler under the shell.
+        let tree = [
+            process(10, 1, 400),
+            process(11, 10, 10),
+            process(12, 10, 5),
+            process(13, 12, 2700),
+        ];
+        // At the cap is not over it.
+        assert_eq!(victim(&tree, 3115 * MIB), None);
+        assert_eq!(victim(&tree, 3 * GIB), gone(13, OomKill::Tool));
+        // The session holds the most.
+        let tree = [process(10, 1, 3000), process(11, 10, 200)];
+        assert_eq!(victim(&tree, 3 * GIB), gone(10, OomKill::Session));
+        // Alone, or level with a tool.
+        assert_eq!(victim(&tree[..1], GIB), gone(10, OomKill::Session));
+        let tree = [process(10, 1, 2000), process(11, 10, 2000)];
+        assert_eq!(victim(&tree, 3 * GIB), gone(11, OomKill::Tool));
+        // What cannot be read counts as nothing; a session that is gone has no tree.
+        let mut hidden = process(11, 10, 0);
+        hidden.resident_bytes = None;
+        assert_eq!(victim(&[process(10, 1, 100), hidden], GIB), None);
+        assert_eq!(victim(&[], 0), None);
+    }
+
+    #[test]
+    fn enforcing_a_cap_kills_the_tool_and_leaves_the_session() {
+        use std::os::unix::process::ExitStatusExt;
+        let start = || {
+            let sleep = std::process::Command::new("sleep").arg("30").spawn();
+            sleep.expect("sleep")
+        };
+        let (mut session, mut tool) = (start(), start());
+        // Real pids; who started whom and how much they hold is made up.
+        let table = |session_mib, tool_mib| {
+            [
+                process(session.id(), 1, session_mib),
+                process(tool.id(), session.id(), tool_mib),
+            ]
+        };
+        let (root, fits, over, both) = (
+            session.id(),
+            table(100, 100),
+            table(100, 2000),
+            table(2000, 100),
+        );
+        assert_eq!(enforce(root, &fits, GIB), None);
+        assert_eq!(enforce(root, &over, GIB), Some(OomKill::Tool));
+        assert_eq!(tool.wait().expect("tool").signal(), Some(SIGKILL));
+        assert!(session.try_wait().expect("session").is_none());
+        // The session itself: what it leaves behind goes too (here it is gone already).
+        assert_eq!(enforce(root, &both, GIB), Some(OomKill::Session));
+        assert_eq!(session.wait().expect("session").signal(), Some(SIGKILL));
     }
 
     /// This test's own process tree is readable.

@@ -6,6 +6,9 @@
 //! gone soon after its last process exits, so a later read would miss a kill that took the
 //! session down (S4). The 5 s memory sample reads the count too, as a backstop.
 //!
+//! On macOS there are no scopes: [`memory::enforce`] kills on the memory sample and counts here,
+//! and the rest is the same.
+//!
 //! Scopes run with `OOMPolicy=continue`, so a kill may take one tool (a `cargo` run) and leave
 //! the session alive, or take the session itself ([`memory::oom_verdict`]):
 //!
@@ -266,12 +269,21 @@ impl Core {
         }
     }
 
-    /// The kernel killed one of the session's tools for memory; the session runs on.
+    /// Who kills a process over the cap, for the inbox items.
+    fn oom_killer(&self) -> &'static str {
+        match self.sessions.scopes {
+            memory::Scopes::Sampled => "Dovetail",
+            _ => "the kernel",
+        }
+    }
+
+    /// One of the session's tools was killed for memory; the session runs on.
     fn tool_oom(&mut self, id: &AgentId) {
         let cap = self.cap_gb(id);
         let text = format!(
-            "Out of memory: the kernel killed a process {} ran (its cap is {cap} GB). The \
+            "Out of memory: {} killed a process {} ran (its cap is {cap} GB). The \
              session is still running; the tool call that started the process failed.",
+            self.oom_killer(),
             self.name_of(id)
         );
         self.raise(id, InboxKind::Error { text }, Waiter::None);
@@ -291,13 +303,12 @@ impl Core {
         live: &crate::sessions::Live,
         signal: Option<i32>,
     ) -> Option<OomKill> {
-        let cgroup = live.cgroup.as_deref()?;
         if live.stopping {
             return None;
         }
         // The watcher may have missed it; the scope may still be there to read.
         let seen = live.oom_seen.or_else(|| {
-            memory::read_oom_kills(cgroup)
+            memory::read_oom_kills(live.cgroup.as_deref()?)
                 .filter(|c| *c > live.oom_kills)
                 .map(|_| Instant::now())
         })?;
@@ -319,7 +330,7 @@ impl Core {
             .collect()
     }
 
-    /// The kernel killed the session itself for memory: say so in Needs you and resume it
+    /// The session itself was killed for memory: say so in Needs you and resume it
     /// from its session id, unless it was restarted that way within the guard's window.
     /// `restartable`: nothing else (a quit, an archive) is about to end it anyway.
     pub(crate) fn session_oom(&mut self, id: &AgentId, work: Vec<String>, restartable: bool) {
@@ -332,8 +343,10 @@ impl Core {
             Some(id),
             format!("{} ran out of memory", id.0),
         );
-        let mut text =
-            format!("Out of memory: the kernel killed {name}'s session (its cap is {cap} GB). ");
+        let mut text = format!(
+            "Out of memory: {} killed {name}'s session (its cap is {cap} GB). ",
+            self.oom_killer()
+        );
         let restarted = if !restartable {
             text.push_str("It was not restarted.");
             false

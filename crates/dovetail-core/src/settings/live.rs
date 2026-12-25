@@ -1,6 +1,7 @@
 //! `config.toml` changed while Dovetail runs (task #59): an agent's `config_propose` the user
 //! approved, or an edit of the file itself, seen by a file watcher. Safe settings replace the
-//! running ones at once; memory caps reach running sessions through `systemctl set-property`;
+//! running ones at once; memory caps reach running sessions through `systemctl set-property`
+//! (on macOS, with the next memory sample);
 //! what only a restart can change is said so. The file is also writable by agents, so an edit
 //! that changes a sensitive setting ([`SENSITIVE_SETTINGS`]: what runs, who is billed, what
 //! sessions may do) is held: the running config keeps the old values and a Needs-you item asks
@@ -337,6 +338,13 @@ impl Core {
     /// gets [`SYSTEMCTL_TIMEOUT`], and they run together, so a hung `systemctl` cannot stall
     /// the core for long.
     async fn recap_running_sessions(&mut self) -> String {
+        if self.sessions.scopes == crate::memory::Scopes::Sampled {
+            return format!(
+                "Running sessions are held to the new memory caps from the next memory reading, \
+                 within {} s.",
+                crate::memory::SAMPLE_INTERVAL.as_secs()
+            );
+        }
         if !matches!(
             self.sessions.scopes,
             crate::memory::Scopes::Available { .. }
