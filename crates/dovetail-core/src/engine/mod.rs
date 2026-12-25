@@ -44,7 +44,7 @@ use crate::activity::inbox::Waiter;
 use crate::activity::totals_of;
 use crate::code::worktree::WorktreeError;
 use crate::mcp::socket::{self, BoxFuture, HandlerError, SocketError, SocketHandler, ToolCall};
-use crate::settings::{config::Config, paths::Paths};
+use crate::settings::{builtin_skills::BUILTIN_SKILLS, config::Config, paths::Paths};
 use crate::storage::{AgentRow, Db, DbError, Pending, now_ms};
 use crate::tracking::{Detected, projects::Resolution, registration::ProjectState};
 
@@ -948,6 +948,13 @@ impl Core {
                 &["coordinator", "slice", "home"]
                     .into_iter()
                     .filter(|r| !self.paths.role_prompt(r).exists())
+                    .collect::<Vec<_>>(),
+            ),
+            startup::skills(
+                &BUILTIN_SKILLS
+                    .iter()
+                    .map(|s| s.name)
+                    .filter(|name| !self.paths.skill(name).join("SKILL.md").is_file())
                     .collect::<Vec<_>>(),
             ),
             startup::side_chat_suites(self.config.suites.side_chat_override()),

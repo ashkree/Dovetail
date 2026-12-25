@@ -62,6 +62,19 @@ pub(crate) fn roles(missing: &[&str]) -> Option<Warning> {
     })
 }
 
+/// Shipped skills that are not installed (`missing` lists them).
+pub(crate) fn skills(missing: &[&str]) -> Option<Warning> {
+    (!missing.is_empty()).then(|| {
+        warning(
+            "skills",
+            format!(
+                "skills missing ({}): run scripts/bootstrap.sh",
+                missing.join(", ")
+            ),
+        )
+    })
+}
+
 /// A `[suites] side_chat` list in `config.toml` that gives side chats something other than the
 /// core suite: ignored, because a side chat is read-only (decided 2026-11-11).
 pub(crate) fn side_chat_suites(configured: Option<&[dovetail_tools::Suite]>) -> Option<Warning> {
@@ -189,6 +202,9 @@ mod tests {
     fn missing_files_each_give_one_warning() {
         assert!(roles(&[]).is_none());
         assert!(roles(&["slice"]).unwrap().text.contains("slice"));
+        assert!(skills(&[]).is_none());
+        let both = skills(&["land-on-main", "open-pull-request"]).unwrap();
+        assert!(both.text.contains("land-on-main, open-pull-request"));
         assert!(recipe("dovetail", true).is_none());
         assert!(recipe("dovetail", false).unwrap().text.contains("dovetail"));
     }
