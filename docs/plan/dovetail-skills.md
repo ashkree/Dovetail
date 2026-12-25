@@ -93,6 +93,7 @@ In `crates/dovetail-core`:
   | `land-on-main`, `open-pull-request` | Slice | Per project |
   | `dovetail-mcp-skills` | Coordinator, Home | Always |
   | `plan-with-me` | Coordinator | Always |
+  | `review-before-done` | Coordinator | Always |
 
 - **`settings/portable.rs`:** `resolve_portable` takes the `Role`. It adds the "always" skills for that role, then the user's lists as today, then removes shipped skills that are not for that role. `disable_skills` still turns any of them off for a project. The user's own skills go to every role, as now.
 - **`sessions/mod.rs`, `session_spec`:** Home stops skipping skills and gets only the shipped ones marked for it. It still gets no MCP servers.
