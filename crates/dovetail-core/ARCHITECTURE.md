@@ -43,7 +43,7 @@ src/
   code/           git worktree lifecycle (create/inspect/remove, in `<repo>/.worktrees/`), worktree
                   info polling, and the one-off migration from the data folder (`migrate`)
   app/            clipboard paste/copy, external editor, browser opener, and `:upgrade`
-  settings/       config.toml, project recipes, Claude profiles, and XDG paths
+  settings/       config.toml, project recipes, MCP servers and skills, Claude profiles, and XDG paths
 ```
 
 # The single-threaded `Core` loop

@@ -88,7 +88,8 @@ pub struct Config {
     pub suites: RoleSuites,
     /// Portable MCP servers (from `[mcp.<name>]`) enabled by default for every project (task #41).
     pub default_mcps: Vec<String>,
-    /// Shared skills (from `<config>/skills/<name>`) enabled by default for every project (task #41).
+    /// Shared skills (from `<config>/skills/<name>`) enabled by default for every project (task #41);
+    /// shipped ones still go only to their roles ([`super::builtin_skills`]).
     pub default_skills: Vec<String>,
     /// Reusable MCP server definitions (`[mcp.<name>]`, task #41).
     pub mcp: BTreeMap<String, crate::portable::McpServerConfig>,

@@ -107,6 +107,8 @@ In `crates/dovetail-core`:
 - 2026-12-25, skill table, role filter and Home: done. Unit tests, and the session, agy and Home tests pass.
 - 2026-12-25, start-up warning: done. One line names every shipped skill that is not installed.
 - 2026-12-25, upgrade: done. It compares skill files too, and both messages point to `scripts/bootstrap.sh`, which keeps edited files.
+- 2026-12-25, docs: done (`docs/self-hosting.md`, the `dovetail-mcp-skills` skill).
+- **Not done:** Home changing a setting in a scratch config with the skill's help. It needs a real chat, so it is to be tried with the user.
 
 ## Step 3: three working skills for the coordinator
 

@@ -13,7 +13,7 @@ Define reusable MCP servers under `[mcp.<name>]` and choose global defaults with
 
 ```toml
 default_mcps = ["context7"]
-default_skills = ["dovetail-mcp-skills"]
+default_skills = ["code-review"]
 
 # Stdio MCP server (`transport = "stdio"` is optional when `command` is set)
 [mcp.context7]
@@ -66,10 +66,11 @@ disable_skills = ["rust-review"]
 
 ### Resolution order
 
-1. Start with `default_mcps` / `default_skills` from `config.toml`.
+1. Start with the built-in skills the session's role always gets (see "Built-in skills"), then `default_mcps` / `default_skills` from `config.toml`.
 2. Append project-level `mcps` / `skills`, then `[repos.<name>]` `mcps` / `skills`.
 3. Remove anything in project-level or `[repos.<name>]` `disable_mcps` / `disable_skills`.
-4. Deduplicate while preserving first-seen order.
+4. Remove built-in skills that are for other roles.
+5. Deduplicate while preserving first-seen order.
 
 Missing `[mcp.<name>]` definitions or missing skill folders emit a non-fatal notice and are skipped; they never block a session launch.
 
@@ -87,6 +88,15 @@ Each skill is a single folder containing `SKILL.md` (with YAML frontmatter `name
 
 - Skill names must be a single folder name (no `/`, `\`, or `..`).
 - Built-in skills from the Dovetail repo (`config/skills/*`) are installed by `scripts/bootstrap.sh`, which updates copies nobody edited and keeps edited ones (pass `--force` to replace).
+
+### Built-in skills
+
+| Skill | Sessions that get it | When |
+| --- | --- | --- |
+| `land-on-main`, `open-pull-request` | Slices | Where `skills` or `default_skills` names it |
+| `dovetail-mcp-skills` | Coordinator, Home | Always, unless the project's `disable_skills` names it |
+
+Listing a built-in skill never gives it to another role. The user's own skills go to every session of a project, and none go to Home.
 
 ### Landing skills
 
@@ -107,6 +117,7 @@ With neither, slices keep their work on their own branch and push nothing.
 | Skills | Linked, via `--plugin-dir` | Copied at each launch, via `additionalDirectories` (`.agents/skills/`) |
 
 - **Read-only roles (`SideChat`, `Ask`)**: skip user MCPs so read-only helpers cannot invoke external write tools.
+- **Home**: gets built-in skills only, and no user MCPs or skills.
 - **No hot-reload**: edits to `config.toml`, `projects/<id>.toml`, or `skills/` take effect on the next session launch or `:fresh`.
 - **Coexistence**: Dovetail does not pass `--strict-mcp-config`, so driver-native user/repo configs still load alongside Dovetail's portable config.
 

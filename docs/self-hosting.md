@@ -36,6 +36,18 @@ skills = ["land-on-main"]        # or: skills = ["open-pull-request"]
 
 `[repos.<name>] skills = [...]` adds one for a single repo. **A project made before this needs the line once.** It applies to sessions started or resumed after the change; a slice that is already running keeps the role prompt it started with.
 
+## Which sessions get which skills
+
+Skills live in `~/.config/dovetail/skills/`: the ones Dovetail ships and your own.
+
+| Skill | Sessions that get it |
+|---|---|
+| `land-on-main`, `open-pull-request` | Slices, in projects that name it in `skills` |
+| `dovetail-mcp-skills` (changing MCP servers and skills) | The coordinator and Home, always |
+| Your own, named in `default_skills` or a project's `skills` | Every session of the project, but not Home |
+
+`disable_skills` in a project's recipe turns any of them off there. When a shipped skill is not installed, the status bar says so at start; `scripts/bootstrap.sh` installs it.
+
 ## After a restart
 
 Whatever was running when the app quit, was killed or crashed is reported on the next open:
@@ -54,7 +66,7 @@ From inside the app (ADR 0014):
 2. When the build is done, **Upgrade ready** appears in Needs you. A failed build is an Error item with the end of cargo's output; nothing is replaced.
 3. `y` restarts once every agent is idle (no turn is cut off; the item lists the agents it waits for). `d` leaves the build staged: it is installed when you next quit with `:q`.
 4. The restart is the normal quit, then the staged binary is renamed over the installed one, then Dovetail starts again in the same terminal, folder and arguments. Sessions resume as after any restart.
-5. If the item says role prompts or the recipe differ, they are not overwritten; run `scripts/bootstrap.sh` to take the new ones. It keeps the ones you edited, unless you add `--force`.
+5. If the item says role prompts, skills or the recipe differ, they are not overwritten; run `scripts/bootstrap.sh` to take the new ones. It keeps the ones you edited, unless you add `--force`.
 
 `dovetail upgrade [--local]` does the same from the shell: with no app running it builds and installs at once; with an app running in the project's folder it hands the build to that app, which offers **Upgrade ready**. If another project's app runs, it refuses ("close Dovetail first"). Only the installed `dovetail` upgrades; a dev build refuses. Needs `cargo` and `git`.
 
