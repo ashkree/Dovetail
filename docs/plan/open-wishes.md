@@ -11,7 +11,7 @@ Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail'
 | **A planning view**: features and planned builds in one place | 11 Nov | Never designed. Close to "keep track of goals in progress", said about efforts on 25 Dec |
 | **GitHub issues and pull requests** in a view | 11 Nov | The user archived the task on 21 Nov |
 | **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
-| **An audit of the tests** | 2 Dec | Counted (1,263 then, 1,489 now), never audited |
+| **An audit of the tests** | 2 Dec | Counted (1,263 then, 1,504 now), never audited. On 25 Dec the user said that 1,000 was already a lot |
 | **The coordinator can message Gemini workers** | 21 Nov | Dovetail's task #53. Today only Claude workers can receive messages |
 | **Regions that collapse, like btop** | 11 Nov | Parked by the user the same day |
 

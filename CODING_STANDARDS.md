@@ -40,6 +40,8 @@ The project is maintained for the long term, so code is judged on how easy it is
 
 ## Testing
 
+**Tests guard critical behaviour only** (the user, 2026-12-25: 1,000 tests was already a lot). Extend an existing test before adding one, and be able to say what would go wrong for the user without it.
+
 When tests are due is in `AGENTS.md` ("Which skill when"). What they cover:
 
 - Unit tests: mode state machine, keymap resolution (`gg`, `dd`, `]]`, `<leader>ss`, timeouts, ambiguity), reducer, quick-capture parser, task-list JSON parsing (including mid-write parse errors).
