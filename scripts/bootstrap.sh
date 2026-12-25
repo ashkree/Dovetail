@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Prepare this machine for running Dovetail, including on Dovetail's own repo.
-# Safe to re-run: it never overwrites files you have already edited.
+# Safe to re-run: it updates installed files nobody edited and keeps the ones you did.
 #
-#   scripts/bootstrap.sh            # set up dirs, install role prompts, check tools
-#   scripts/bootstrap.sh --force    # also overwrite installed role prompts and the recipe
-#                                   # (needed after a prompt change, e.g. the tool rename of ADR 0016)
+#   scripts/bootstrap.sh            # set up dirs, install role prompts, skills and recipe, check tools
+#   scripts/bootstrap.sh --force    # also overwrite the installed files you edited
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,6 +18,27 @@ ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 fail() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 
+# Whether the installed file $2 is some version of the repo's file $1 (a path in the repo) from its
+# git history, so nobody edited it. Without that history the answer is no.
+is_old_copy() {
+  local id versions
+  id="$(git -C "$repo_root" hash-object --stdin <"$2" 2>/dev/null)" || return 1
+  # The blob ids before and after every change to the file.
+  versions="$(git -C "$repo_root" log -m --full-history --no-renames --no-abbrev --raw --format= -- "$1" 2>/dev/null)" || return 1
+  [[ -n "$id" && "$versions" == *"$id"* ]]
+}
+
+# Installs the repo's file $1 (a path in the repo) as $2, called $3 in the output. An edited file is
+# kept unless --force.
+install_file() {
+  local src="$repo_root/$1" dest="$2" label="$3"
+  if [[ ! -e "$dest" ]]; then cp "$src" "$dest"; ok "$label installed"
+  elif cmp -s "$src" "$dest"; then ok "$label (up to date)"
+  elif [[ $force -eq 1 ]]; then cp "$src" "$dest"; ok "$label replaced (--force)"
+  elif is_old_copy "$1" "$dest"; then cp "$src" "$dest"; ok "$label updated (yours was an older copy, not edited)"
+  else warn "$label differs from the repo's copy; kept yours (--force to replace)"; fi
+}
+
 echo "Directories"
 mkdir -p "$data/projects" "$config/roles" "$config/projects" "$config/skills" "$state"
 ok "$data"
@@ -28,12 +48,7 @@ ok "$state"
 echo "Role prompts"
 for f in "$repo_root"/config/roles/*.md; do
   dest="$config/roles/$(basename "$f")"
-  if [[ -e "$dest" && $force -eq 0 ]]; then
-    if cmp -s "$f" "$dest"; then ok "$(basename "$f") (up to date)"
-    else warn "$(basename "$f") differs from the repo's copy; kept yours (--force to replace)"; fi
-  else
-    cp "$f" "$dest"; ok "$(basename "$f") installed"
-  fi
+  install_file "config/roles/$(basename "$f")" "$dest" "$(basename "$f")"
   # ADR 0016 renamed the tools (`ask_user` is `core_ask_user`, ...). The old names still answer
   # for one release, with a deprecation note; a prompt that still uses them needs --force.
   if grep -qE '`(ask_user|report_status|log_decision|create_task|start_slice|add_project)`' "$dest"; then
@@ -52,12 +67,7 @@ if [[ -d "$repo_root/config/skills" ]]; then
       rel="${src#"$skill_dir"}"
       dest="$dest_dir/$rel"
       mkdir -p "$(dirname "$dest")"
-      if [[ -e "$dest" && $force -eq 0 ]]; then
-        if cmp -s "$src" "$dest"; then ok "$skill_name/$rel (up to date)"
-        else warn "$skill_name/$rel differs from the repo's copy; kept yours (--force to replace)"; fi
-      else
-        cp "$src" "$dest"; ok "$skill_name/$rel installed"
-      fi
+      install_file "config/skills/$skill_name/$rel" "$dest" "$skill_name/$rel"
     done < <(find "$skill_dir" -type f -print0 | sort -z)
   done
 fi
@@ -69,13 +79,7 @@ echo "Project recipe for Dovetail itself"
 project_id="$(basename "$repo_root" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
 [[ -n "$project_id" ]] || project_id="project"
 recipe="$config/projects/$project_id.toml"
-if [[ -e "$recipe" && $force -eq 0 ]]; then
-  if cmp -s "$repo_root/config/projects/dovetail.toml" "$recipe"; then ok "$recipe (up to date)"
-  else warn "$recipe differs from the repo's copy; kept yours (--force to replace)"; fi
-else
-  cp "$repo_root/config/projects/dovetail.toml" "$recipe"
-  ok "installed $recipe (project id: $project_id)"
-fi
+install_file config/projects/dovetail.toml "$recipe" "$recipe (project id: $project_id)"
 # R1 (ADR 0015): Dovetail's research goes to docs/research/ only when the installed recipe says so.
 if grep -qE '^[[:space:]]*research_dir[[:space:]]*=' "$recipe" 2>/dev/null; then
   ok "research_dir set: $(grep -E '^[[:space:]]*research_dir[[:space:]]*=' "$recipe" | head -1 | sed -E 's/^[^=]*=[[:space:]]*//')"
