@@ -1,6 +1,6 @@
 # Dovetail's own skills
 
-**Status:** approved by the user on 2026-12-25. Steps 0 to 2 are built, step 3 is being built. Still to try with the user: Home changing a setting, and a real pull request.
+**Status:** approved by the user on 2026-12-25. All steps are built. Still to try with the user: Home changing a setting, a real pull request, and each of the three working skills on real work.
 
 **Goal:** a worker lands its work the way its project wants. After that, Dovetail's working procedures move from role prompts into skills that load when they are needed. The reasons are in [tools or skills](../research/tools-or-skills.md).
 
@@ -131,7 +131,7 @@ One at a time, each with its row in the table above, and each taking its text ou
 
 **Progress:**
 
-- 2026-12-25: the three skills are written and reach the coordinator, waiting for review. `coordinator.md` went from 5,471 to 4,904 bytes; it keeps one line for each skill, with the rule that must hold when the skill is missing. No real chat has used them yet.
+- 2026-12-25: the three skills are written, reviewed and reach the coordinator. `coordinator.md` went from 5,471 to 4,904 bytes; it keeps one line for each skill, with the rule that must hold when the skill is missing. No real chat has used them yet.
 
 ## Order and who does it
 

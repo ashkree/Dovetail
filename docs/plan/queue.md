@@ -4,12 +4,11 @@ The user designs the next build while the current one runs. Until Dovetail does 
 
 | State | Effort | Areas | Where it stands |
 |---|---|---|---|
-| **Building** | [Dovetail's own skills](dovetail-skills.md), step 3 | Core | Three working skills for the coordinator, one at a time |
 | **To try** | [Logging and usage](logging-and-usage.md) | Core | Built. Needs a few days of use on an updated Dovetail, then `dovetail usage` |
 | **To try** | [Mac version](mac-trial.md) | Platform, Core | Built. Needs the user's half hour on a Mac |
-| **To try** | [Dovetail's own skills](dovetail-skills.md), steps 1 and 2 | Core | Built. Needs a real pull request, and Home changing a setting |
+| **To try** | [Dovetail's own skills](dovetail-skills.md) | Core | Built. Needs a real pull request, Home changing a setting, and real work for the plan, review and research skills |
 
-Not in the queue, because there is no approved plan yet: the GUI ([design round 2](gui-design-round-2.md) is open; it also waits for the Mac trial, the [Drop list](../research/feature-audit.md) and a check on a real screen), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
+Nothing is being built right now. Not in the queue, because there is no approved plan yet: the GUI ([design round 2](gui-design-round-2.md) is open; it also waits for the Mac trial, the [Drop list](../research/feature-audit.md) and a check on a real screen), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
 
 ## Rules
 
