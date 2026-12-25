@@ -1,6 +1,6 @@
 # Logging and usage
 
-**Status:** plan, waiting for the user's OK to build. The five choices below are the user's (2026-12-25: "go with your picks for logging").
+**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Step 1 is being built. The five choices below are the user's too ("go with your picks for logging").
 
 **Goal:** answer "what is eating my Claude and Gemini limits?", and show what went wrong and which features get used, without digging through files.
 
