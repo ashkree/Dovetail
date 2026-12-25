@@ -1,8 +1,8 @@
 # The GUI becomes the main client, built with React and Tauri; the TUI stays until it is ready
 
-**Status: Proposed.** Drafted 2026-12-25 for the user's approval. The user has already chosen the stack, the memory limits and the look; this record puts them together. Nothing is built.
+**Status: Accepted, not built.** Approved by the user as written on 2026-12-25.
 
-Supersedes, once approved:
+Supersedes:
 - [ADR 0030](0030-tui-main-client.md) on the client: the TUI as the main client (point 1), the shelved GUI (point 2), the reader page (point 4) and the order of work (point 7). Point 9 stands: previews stay dropped.
 
 Brings back [ADR 0023](0023-gui-hosts-the-core.md), the Tauri window that hosts the core, with the change in point 3 below.
@@ -51,7 +51,7 @@ What the GUI gives in return: real typography, which the user needs to read comf
 
 - New dependencies, each needing a row in `docs/implementation-plan.md` §2 when it is added: `tauri`, `react`, `react-dom`, the build tool `vite`, three fonts. `react-markdown` is not needed, because Rust formats.
 - Messages contain text from outside. The page shows any HTML in them as plain text and drops unsafe links, with tests for both.
-- On approval, `AGENTS.md` (reading order, scope, constraints, low-memory rule), `docs/architecture.md` and ADR 0030's header change to match.
+- `AGENTS.md` (reading order, scope, constraints, low-memory rule), `docs/architecture.md` and ADR 0030's header were changed to match.
 - The code on `gui-shelved` is a reference, not a starting point: it loaded every message into the page.
 
 ## Alternatives rejected

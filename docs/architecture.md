@@ -256,7 +256,7 @@ A crash of one session process is handled live: `on_exit` ([`sessions/mod.rs`](.
 
 # Part 2: today against v2
 
-The v2 design keeps the skeleton of Part 1: one loop, `Snapshot`/`Event`/`Command`, the driver, the DB thread, the bridge. It changes what a project is and adds a layer above tasks. The TUI stays the main client (ADR 0030); a page served by the core joins it for long reading and canvases.
+The v2 design keeps the skeleton of Part 1: one loop, `Snapshot`/`Event`/`Command`, the driver, the DB thread, the bridge. It changes what a project is and adds a layer above tasks. **On the client, [ADR 0039](adr/0039-gui-main-client.md) (2026-12-25) replaces what this part says about a web page and the TUI as main client:** a GUI (React in a Tauri window, core in the same process) becomes the main client, and the TUI gets fixes only until it is ready.
 
 Size: **S** = days, additive. **M** = about a week, touches existing paths. **L** = more than a week, or changes how something fundamental works.
 

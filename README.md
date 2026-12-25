@@ -157,7 +157,7 @@ All design decisions are made; the full design and decision log live in the desi
   - `agy` driver over ACP with driver switching, grouped `/model` picker, per-driver `/usage` limits and subagents
   - Home screen (`<leader>h` / `:home`), Efforts tree (`<leader>e`), Telescope-style `/mcp` menu
   - Project working directory (ADR 0031), project repo management (`move`, `merge`, `add-repo`, `set-dir`, `rename-repo`; ADR 0033), `<repo>/.worktrees/` slice worktrees (ADR 0034), and the domain-structured crate layout
-- **Next:** TUI design session and the remaining v2 views in the TUI (ADR 0030), then the local web reader and canvas page, then the `dovetail serve` daemon. The Tauri GUI built in between is shelved on the `gui-shelved` branch.
+- **Next:** a new GUI as the main client, React in a Tauri window (ADR 0039). The terminal UI keeps working and gets fixes until the GUI is ready. An earlier GUI is on the `gui-shelved` branch.
 - **Open:** daily-driver polish of the TUI, the 100 MB RSS target, and S6 (does a short role prompt make agents use `core_ask_user` reliably).
 
 ## Repository layout

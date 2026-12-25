@@ -4,6 +4,8 @@ Agreed with the user in the grilling session of 2026-11-15. This is the new base
 
 ADR 0030 (2026-11-18) made the TUI the main client again and shelved the GUI. §1, §2, §7, §8 and §9 are rewritten to match it.
 
+**ADR 0039 (2026-12-25) wins over this document on the client:** a new GUI becomes the main client, and the web page is dropped. **ADR 0038 wins on workers:** areas replace slices once built.
+
 Anything this file does not decide is listed under [Open points](#open-points). Do not fill those in from guesswork.
 
 ---

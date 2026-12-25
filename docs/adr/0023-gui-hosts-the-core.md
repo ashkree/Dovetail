@@ -1,6 +1,6 @@
 # The Tauri shell hosts the core and carries `ServerMsg` and `Command` as they are
 
-**Status: Accepted and built.** Approved by the user in the session of 2026-11-15; built 2026-11-16.
+**Status: Accepted; in force again through [ADR 0039](0039-gui-main-client.md)**, which changes how messages reach the page. Approved by the user in the session of 2026-11-15; built 2026-11-16; shelved with the first GUI by ADR 0030.
 
 Supersedes ADR 0020's process model (`dovetail serve`, clients attaching over the socket) and its toolkit (egui), as `docs/design-v2.md` already states. This ADR adds the how: the wiring, the mapping onto the frontend's `CoreLink`, and how TypeScript stays in step with `dovetail-api`.
 

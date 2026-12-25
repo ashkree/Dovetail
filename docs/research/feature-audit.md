@@ -1,6 +1,6 @@
 # Feature audit: what Dovetail has, what gets used, and what the workflow needs
 
-**Status:** written 2026-12-25 for the user to decide on. Nothing is removed by this document. It covers features, Dovetail's own tools for agents (MCP) and skills. An MCP and skill audit was asked about; none existed in this repo or on this machine.
+**Status:** written 2026-12-25 for the user to decide on. Nothing is removed by this document. It covers features and how often tools and skills are used. Which tools should become skills is in [tools or skills](tools-or-skills.md).
 
 **In one line:** the parts the user works through every day (chat, workers, tasks) are solid, several side features were never used, and the steps the user cares most about (plan, go, areas, notes) do not exist yet.
 
@@ -96,16 +96,14 @@ Side chats, tangents, effort leads, canvas and previews are about 4,500 lines to
 
 - **Ten tools make 97% of the calls:** report status (580 alone), create, list, read, change and archive tasks, start and archive a slice, report back, and log a decision.
 - **Thirteen were not called once** in this data: all five canvas tools, declaring page variants, asking the user (agents ask in the chat instead), proposing a task done, removing a criterion, proposing to close an effort, summarising or creating a project from Home, and proposing a settings change.
-- **About a third of the coordinator's tool list is dead weight.** It gets 41 entries, about 28,500 characters. Of those, 11 are old names kept "for one release" in November, 5 are canvas and 1 is page variants: 9,000 characters.
+- Two of the thirteen, proposing a task done and proposing a settings change, are missing from the outdated prompt installed on this machine, so agents were never told about them.
+- **About a third of the coordinator's tool list is dead weight.** It gets 41 entries, about 28,500 characters. Of those, 11 are old names kept "for one release" in November, 5 are canvas and 1 is page variants: 9,000 characters. In Claude Code this costs less than it sounds, because it loads a tool's text only when needed.
 
-**Recommendation:**
-1. Remove the old names, canvas tools and the variants tool.
-2. Set aside the larger toolset of [ADR 0029](../adr/0029-tool-groups-and-grants.md), which was planned in November and never built. It adds canvas, map and proposal tools; the use points the other way.
-3. Design the area tools as part of the backend rework, starting from the ten in use. They need a plan with its go, an area's notes, and "this needs the user".
+**Recommendation:** see [tools or skills](tools-or-skills.md). Set aside the larger toolset of [ADR 0029](../adr/0029-tool-groups-and-grants.md), planned in November and never built: it adds canvas, map and proposal tools, and the use points the other way.
 
 ## Skills
 
-**In Dovetail:** one, `dovetail-mcp-skills`, a guide to its own MCP and skill settings. It is given to every session, though it matters only when those settings change. **Recommendation:** give it to Home only.
+**In Dovetail:** one, `dovetail-mcp-skills`, a guide to its own MCP and skill settings. Every project session gets it. Home does not, although Home is the one asked to change settings.
 
 **The user's own (11), in Claude Code's saved chats for this repo:**
 
@@ -124,7 +122,7 @@ Side chats, tangents, effort leads, canvas and previews are about 4,500 lines to
 
 These counts are low: Claude Code deletes old chats, and chats run by Gemini are not in them.
 
-**Recommendation:** leave the user's skills alone. They already cover grilling, research and review. What is missing is Dovetail starting the review itself before it calls work done. `handoff` does the job of Dovetail's own `:handoff`.
+**Recommendation:** leave the user's skills where they are. What Dovetail should add itself is in [tools or skills](tools-or-skills.md).
 
 ## Next
 

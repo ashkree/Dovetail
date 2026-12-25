@@ -1,6 +1,6 @@
 # The TUI is the main client again; canvases and long reading move to a page the core serves
 
-**Status: Accepted.** Drafted and grilled with the user, and approved by them, in the session of 2026-11-18.
+**Status: Accepted; superseded on the client by [ADR 0039](0039-gui-main-client.md)** (2026-12-25: points 1, 2, 4 and 7). Drafted and grilled with the user, and approved by them, in the session of 2026-11-18.
 
 Supersedes, on the client:
 - `docs/design-v2.md` §1, "TUI v1 is frozen as built";
