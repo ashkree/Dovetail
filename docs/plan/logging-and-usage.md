@@ -91,6 +91,10 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 **Done when** tests show each kind is written once per event, that a test sentence sent through a chat, a tool call and a failing turn appears nowhere in `usage.db`, and that a 31-day-old problem is gone after a start while a 29-day-old one stays.
 
+**Progress**
+
+- 2026-12-25: built, waiting for review. Feature names are a fixed list in `activity/features.rs`; what the app sends by itself (loading, paging, handing over the terminal) is not counted. A refused tool call is recorded from the turn's result only, because Claude Code reports the same call twice. A crash that turns out to be an out-of-memory kill is changed into one, not added. A failed turn is "limit reached" when Claude Code says its account is over a limit; Gemini gives no such sign, so its limits show as failed turns.
+
 ## Step 3: `dovetail usage`
 
 - `crates/dovetail/src/usage.rs` (new) prints the report. The queries live in `storage/usage.rs` and return plain data, so the GUI page can use the same ones.
