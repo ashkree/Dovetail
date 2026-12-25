@@ -711,7 +711,7 @@ mod tests {
     fn shipped_skills_go_to_their_roles_only() {
         const SETTINGS: &str = "dovetail-mcp-skills";
         // The coordinator's working skills.
-        const WORKING: [&str; 1] = ["plan-with-me"];
+        const WORKING: [&str; 2] = ["plan-with-me", "review-before-done"];
         let tmp = tempfile::tempdir().unwrap();
         let paths = test_paths(tmp.path());
         let cfg = Config::parse(
