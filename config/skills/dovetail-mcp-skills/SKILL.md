@@ -95,7 +95,7 @@ Each skill is a single folder containing `SKILL.md` (with YAML frontmatter `name
 | --- | --- | --- |
 | `land-on-main`, `open-pull-request` | Slices | Where `skills` or `default_skills` names it |
 | `dovetail-mcp-skills` | Coordinator, Home | Always, unless the project's `disable_skills` names it |
-| `plan-with-me`, `review-before-done` | Coordinator | The same |
+| `plan-with-me`, `review-before-done`, `research-report` | Coordinator | The same |
 
 Listing a built-in skill never gives it to another role. The user's own skills go to every session of a project, and none go to Home.
 
