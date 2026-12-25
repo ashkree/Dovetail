@@ -86,7 +86,16 @@ Each skill is a single folder containing `SKILL.md` (with YAML frontmatter `name
 ```
 
 - Skill names must be a single folder name (no `/`, `\`, or `..`).
-- Built-in skills from the Dovetail repo (`config/skills/*`) are installed by `scripts/bootstrap.sh` without overwriting user edits (pass `--force` to replace).
+- Built-in skills from the Dovetail repo (`config/skills/*`) are installed by `scripts/bootstrap.sh`, which updates copies nobody edited and keeps edited ones (pass `--force` to replace).
+
+### Landing skills
+
+Two built-in skills decide how a project's slices land finished work. Enable one in `projects/<id>.toml`, above the first `[table]`, or for one repo under `[repos.<name>]`:
+
+- `land-on-main`: pushes to the default branch.
+- `open-pull-request`: opens a pull request the user merges. It wins when a slice has both.
+
+With neither, slices keep their work on their own branch and push nothing.
 
 ## 4. Driver differences & runtime behavior
 
@@ -95,7 +104,7 @@ Each skill is a single folder containing `SKILL.md` (with YAML frontmatter `name
 | `stdio` MCP | Supported (`--mcp-config`) | Supported (inline `mcpServers`) |
 | `http` MCP | Supported (`--mcp-config`) | Supported (inline `mcpServers`) |
 | `sse` MCP | Supported (`--mcp-config`) | Not supported (warns & skips) |
-| Skills | Mounted via `--plugin-dir` | Mounted via `additionalDirectories` (`.agents/skills/`) |
+| Skills | Linked, via `--plugin-dir` | Copied at each launch, via `additionalDirectories` (`.agents/skills/`) |
 
 - **Read-only roles (`SideChat`, `Ask`)**: skip user MCPs so read-only helpers cannot invoke external write tools.
 - **No hot-reload**: edits to `config.toml`, `projects/<id>.toml`, or `skills/` take effect on the next session launch or `:fresh`.

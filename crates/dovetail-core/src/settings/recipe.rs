@@ -209,8 +209,10 @@ pub fn starter(name: &str, profiles: &[&str]) -> String {
          # Portable MCP servers (from config.toml [mcp.<name>]) and skills (from skills/<name>/).\n\
          # mcps = [\"context7\"]\n\
          # disable_mcps = []\n\
-         # skills = [\"code-review\"]\n\
          # disable_skills = []\n\
+         # How finished work lands: \"land-on-main\" pushes to the default branch, \"open-pull-request\"\n\
+         # opens a pull request for you to merge. Left out: work stays on its branch.\n\
+         # skills = [\"land-on-main\"]\n\
          \n\
          # How slice worktrees are prepared.\n\
          # [worktree]\n\

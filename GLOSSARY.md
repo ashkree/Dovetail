@@ -284,6 +284,10 @@ Built-in visual maps (`dovetail-maps`, `maps_draw`, map shelf, structure and swi
 
 ### Build
 
+**Landing skill**:
+The skill that says how a project's slices land finished work: `land-on-main` or `open-pull-request`. Without one, the work stays on the slice's branch.
+_Avoid_: merge strategy, landing mode, delivery
+
 **Worktree recipe**:
 A project's instructions for preparing a new worktree: files to symlink in, plus an optional setup command.
 _Avoid_: setup script, template, worktree config

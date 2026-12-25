@@ -7,6 +7,10 @@ name = "dovetail"
 # [profiles]. Left out: your default ~/.claude. Set up with `dovetail login <name>`.
 # profile = "maveron"
 
+# How finished work lands (the landing skill): "land-on-main" pushes to the default branch,
+# "open-pull-request" opens a pull request for the user to merge. Left out: work stays on its branch.
+skills = ["land-on-main"]
+
 # Research files (rounds, findings, cached sources; ADR 0015) go here, relative to the repo root,
 # so Dovetail's own research sits in the repo next to docs/adr/. The one opt-in exception to
 # "nothing in your repos": Dovetail writes only under this folder, and creates it only when the

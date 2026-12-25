@@ -4,20 +4,37 @@ From M10 on, the rest of the build runs inside Dovetail: the installed release d
 
 ## Once
 
-1. `scripts/bootstrap.sh` creates Dovetail's directories, installs the role prompts and this repo's recipe (`~/.config/dovetail/projects/dovetail.toml`), and checks Claude Code, `git` and the memory caps. Run it again with `--force` after the role prompts or the recipe change in the repo.
+1. `scripts/bootstrap.sh` creates Dovetail's directories, installs the role prompts, the skills and this repo's recipe (`~/.config/dovetail/projects/dovetail.toml`), and checks Claude Code, `git` and the memory caps. Run it again after any of them change in the repo: it updates installed files you never edited, and keeps an edited one with a warning (`--force` replaces that too).
 2. `scripts/install.sh` installs the stable build to `~/.local/bin/dovetail`. Put `~/.local/bin` on your `PATH`.
-3. In the repo, run `dovetail`, then `:project add`. For Dovetail's own repo the recipe from step 1 is already there and is kept as it is. For any other project, Dovetail writes a starter recipe at `~/.config/dovetail/projects/<id>.toml`: the project's name, with `profile`, `[worktree]` and `[env]` commented out, each with a one-line hint. An existing recipe is never overwritten. The coordinator's `project_add` tool writes the same starter and names its path in the reply.
+3. In the repo, run `dovetail`, then `:project add`. For Dovetail's own repo the recipe from step 1 is already there and is kept as it is. For any other project, Dovetail writes a starter recipe at `~/.config/dovetail/projects/<id>.toml`: the project's name, with `profile`, `skills`, `[worktree]` and `[env]` commented out, each with a one-line hint. An existing recipe is never overwritten. The coordinator's `project_add` tool writes the same starter and names its path in the reply.
 4. Optional: pick the Claude account this project runs on (see "Claude profiles" below). When `config.toml` lists profiles and `:project add` wrote a starter recipe, a picker titled `Profile for <name>` opens right away: `(none: use default)` first, then each profile. Picking one uncomments `profile = "<name>"` in the new recipe. `Enter` on the first row or `Esc` leaves it commented out.
 
 ## Daily flow
 
 - Open `dovetail` in the repo. The coordinator's session resumes at once; slices resume when you first open or message them.
 - Plan with the coordinator. It files tasks (`tasks_create`) and starts slices (`project_start_slice`). Outside auto mode each start asks you first, in Needs you.
-- Slices push a branch and open a PR. On your yes, the coordinator merges it and pulls `main`.
+- Slices land their own finished work, here on `main` (see "How work lands"). The coordinator then pulls and archives the slice.
 - Archive a slice with `dd` on its row, or archive its task. Dovetail asks before removing a worktree with uncommitted or unpushed work.
 - Quit with `:q`, or `Ctrl-C` twice. Either asks first if a turn is running. Every session ends with the app, and nothing runs in the background.
 - **End of day (ADR 0012).** On the first quit of a day Dovetail asks "Close the day?". `y` asks the coordinator for its handoff and writes `~/.local/share/dovetail/projects/<id>/journal/YYYY-MM-DD.md` (its Handoff plus Dovetail's Facts), then quits; `n` quits now; `Esc` stays. `:eod` does the same without quitting. A handoff file the coordinator wrote there by hand works too.
 - **Next morning** the coordinator starts as a new session, seeded with the newest journal file and your open tasks. Yesterday's transcript stays on disk; the coordinator's chat says where.
+
+## How work lands
+
+Each project picks a landing skill in its recipe, `~/.config/dovetail/projects/<id>.toml`. The line goes above the first `[table]`:
+
+```toml
+skills = ["land-on-main"]        # or: skills = ["open-pull-request"]
+```
+
+| The project has | A finished slice |
+|---|---|
+| `land-on-main` | Rebases, runs the project's checks, and pushes to the default branch |
+| `open-pull-request` | Rebases, runs the checks, pushes its own branch and opens a pull request with `gh`. You merge it |
+| Both | Opens a pull request |
+| Neither | Commits on its own branch and pushes nothing. The coordinator tells you which branch |
+
+`[repos.<name>] skills = [...]` adds one for a single repo. **A project made before this needs the line once.** It applies to sessions started or resumed after the change; a slice that is already running keeps the role prompt it started with.
 
 ## After a restart
 
@@ -37,13 +54,13 @@ From inside the app (ADR 0014):
 2. When the build is done, **Upgrade ready** appears in Needs you. A failed build is an Error item with the end of cargo's output; nothing is replaced.
 3. `y` restarts once every agent is idle (no turn is cut off; the item lists the agents it waits for). `d` leaves the build staged: it is installed when you next quit with `:q`.
 4. The restart is the normal quit, then the staged binary is renamed over the installed one, then Dovetail starts again in the same terminal, folder and arguments. Sessions resume as after any restart.
-5. If the item says role prompts or the recipe differ, they are not overwritten; run `scripts/bootstrap.sh --force` to take the new ones.
+5. If the item says role prompts or the recipe differ, they are not overwritten; run `scripts/bootstrap.sh` to take the new ones. It keeps the ones you edited, unless you add `--force`.
 
 `dovetail upgrade [--local]` does the same from the shell: with no app running it builds and installs at once; with an app running in the project's folder it hands the build to that app, which offers **Upgrade ready**. If another project's app runs, it refuses ("close Dovetail first"). Only the installed `dovetail` upgrades; a dev build refuses. Needs `cargo` and `git`.
 
 The installed binary is only replaced while no app and no helper of it runs. If one still does at the swap (another project's app), the build stays staged and Dovetail says so after it shuts down.
 
-The old way still works: quit Dovetail (`:q`), pull, run `scripts/install.sh` (it refuses while an app runs, "close Dovetail first"), run `scripts/bootstrap.sh --force` if the role prompts or the recipe changed, and open `dovetail` again.
+The old way still works: quit Dovetail (`:q`), pull, run `scripts/install.sh` (it refuses while an app runs, "close Dovetail first"), run `scripts/bootstrap.sh` if the role prompts, skills or recipe changed, and open `dovetail` again.
 
 Hook and MCP paths always come from the running binary, so the installed app never points at `target/`, and rebuilding `target/` cannot break running sessions.
 
