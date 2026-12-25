@@ -375,13 +375,14 @@ fn map_rate_limit(v: &Value) -> RateLimitInfo {
 }
 
 fn map_result(v: Value) -> TurnResult {
+    let turn_usage = v
+        .get("model_usage_since_last_result")
+        .filter(|u| u.is_object())
+        .map(map_usage);
     let mut model_usage = v.get("modelUsage").map(map_usage).unwrap_or_default();
     if model_usage.is_empty() {
         // Interrupted results carry the usage under another key.
-        model_usage = v
-            .get("model_usage_since_last_result")
-            .map(map_usage)
-            .unwrap_or_default();
+        model_usage = turn_usage.clone().unwrap_or_default();
     }
     let total_cost_usd = v.get("total_cost_usd").and_then(Value::as_f64).or_else(|| {
         let costs: Vec<f64> = model_usage.iter().filter_map(|m| m.cost_usd).collect();
@@ -411,6 +412,7 @@ fn map_result(v: Value) -> TurnResult {
         duration_ms: u64_of(&v, "duration_ms"),
         total_cost_usd,
         model_usage,
+        turn_usage,
         permission_denials,
         queued_turn_count: u64_of(&v, "queued_turn_count"),
         raw: v,

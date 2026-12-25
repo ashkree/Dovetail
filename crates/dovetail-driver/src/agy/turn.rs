@@ -205,6 +205,18 @@ impl Turn {
             _ => "success",
         };
         let reply = std::mem::take(&mut self.reply);
+        let usage = ModelUsage {
+            model: model.unwrap_or_default().to_owned(),
+            context_window: self.size,
+            max_output_tokens: None,
+            cost_usd: None,
+            input_tokens: tokens("inputTokens"),
+            output_tokens: tokens("outputTokens"),
+            cache_read_tokens: tokens("cachedReadTokens"),
+            cache_creation_tokens: tokens("cachedWriteTokens"),
+        };
+        // agy's `usage` covers the whole turn; an answer without it (an error) used nothing known.
+        let reported = answer.is_some_and(|r| r.get("usage").is_some());
         events.push(DriverEvent::TurnResult(TurnResult {
             subtype: subtype.to_owned(),
             is_error: error.is_some() || matches!(stop.as_deref(), Some("refusal")),
@@ -215,16 +227,8 @@ impl Turn {
             num_turns: None,
             duration_ms: None,
             total_cost_usd: None,
-            model_usage: vec![ModelUsage {
-                model: model.unwrap_or_default().to_owned(),
-                context_window: self.size,
-                max_output_tokens: None,
-                cost_usd: None,
-                input_tokens: tokens("inputTokens"),
-                output_tokens: tokens("outputTokens"),
-                cache_read_tokens: tokens("cachedReadTokens"),
-                cache_creation_tokens: tokens("cachedWriteTokens"),
-            }],
+            turn_usage: Some(reported.then(|| usage.clone()).into_iter().collect()),
+            model_usage: vec![usage],
             permission_denials: Vec::new(),
             queued_turn_count: Some(queued as u64),
             raw: msg.clone(),
@@ -349,6 +353,9 @@ mod tests {
         assert_eq!(result.context_window(), Some(1_048_576));
         assert_eq!(result.model_usage[0].input_tokens, 8526);
         assert_eq!(result.result_index, Some(1));
+        let turn = result.turn_usage.as_deref().expect("agy reports per turn");
+        assert_eq!(turn, &result.model_usage[..]);
+        assert_eq!((turn[0].cache_read_tokens, turn[0].cost_usd), (5, None));
     }
 
     #[test]
@@ -366,6 +373,7 @@ mod tests {
         };
         assert!(r.is_error);
         assert_eq!(r.result.as_deref(), Some("quota exhausted"));
+        assert_eq!(r.turn_usage, Some(vec![]), "no usage reported");
         assert_eq!(r.result_index, Some(2));
     }
 

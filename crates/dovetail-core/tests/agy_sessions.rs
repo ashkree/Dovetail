@@ -1117,6 +1117,7 @@ fn agy_invoke_subagent_lifecycle_in_tui_tree() {
         duration_ms: None,
         total_cost_usd: None,
         model_usage: vec![],
+        turn_usage: Some(vec![]),
         permission_denials: vec![],
         queued_turn_count: None,
         raw: serde_json::Value::Null,

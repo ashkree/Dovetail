@@ -329,11 +329,15 @@ pub struct TurnResult {
     pub num_turns: Option<u64>,
     /// `duration_ms`.
     pub duration_ms: Option<u64>,
-    /// `total_cost_usd`, falling back to the sum of per-model `costUSD`.
+    /// `total_cost_usd` (a running total, as `model_usage`), falling back to the sum of per-model `costUSD`.
     pub total_cost_usd: Option<f64>,
     /// Per-model usage, from `modelUsage`, or `model_usage_since_last_result` on interrupted
-    /// results.
+    /// results. For Claude Code these are running totals, which carry on across a resume.
     pub model_usage: Vec<ModelUsage>,
+    /// What this turn alone used, subagents included: `model_usage_since_last_result`, or agy's
+    /// `usage`. Empty for a `result` no model call stands behind; `None` when the field was not
+    /// sent, so the turn's share is not known.
+    pub turn_usage: Option<Vec<ModelUsage>>,
     /// Denials during the turn.
     pub permission_denials: Vec<PermissionDenial>,
     /// `queued_turn_count`.
