@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dovetail GUI mock</title>
+<meta name="claude:search" content="A clickable mock of a desktop app for running coding agents, with sample data. Opens on a chat that routes you to a project, then shows a chat beside a list of what needs you and what is running. Dark, clean and keyboard-first with vim keys and a Ctrl-K finder. A side panel switches between design variants.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--fs:18px;--font:Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+/* looks */
+body{--bg:#191919;--side:#191919;--raise:#252525;--hover:#242424;--sel:#2e2e2e;--line:#2c2c2c;--ink:#dedcd7;--mid:#b8b5ae;--dim:#9b9891;--gap:0px;--rad:8px;--sideline:0}
+body[data-look=panels]{--bg:#1c1b1e;--side:#262529;--raise:#2d2c31;--hover:#2f2e33;--sel:#3a383f;--line:#35333a;--gap:12px;--rad:14px}
+body[data-look=lines]{--bg:#101012;--side:#101012;--raise:#1a1a1d;--hover:#19191c;--sel:#242428;--line:#2a2a2f;--sideline:1px;--rad:6px}
+body{--ac:#b9a3f5;--bold:#e8c79a;--code:#9fcfc0}
+body[data-accent=blue]{--ac:#8ab8f0}
+body[data-accent=none]{--ac:#e4e1da}
+body[data-font=atkinson]{--font:"Atkinson Hyperlegible Next",Inter,sans-serif}
+body[data-size=m]{--fs:16px}body[data-size=xl]{--fs:20px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+*{scrollbar-width:thin;scrollbar-color:#ffffff26 transparent}
+body{background:var(--bg);color:var(--ink);font:var(--fs)/1.6 var(--font);display:flex;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+textarea,input{font:inherit;color:inherit;background:none;border:0;outline:0;width:100%;resize:none;display:block}
+::placeholder{color:var(--dim);opacity:1}
+kbd{font:500 .84em/1 var(--mono);color:var(--ink);background:var(--raise);border-radius:5px;padding:.3em .45em;white-space:nowrap}
+small{font-size:.85em;color:var(--dim)}
+h1,h2,h3,p{margin:0}
+/* frame */
+#app{flex:1;display:flex;flex-direction:column;container-type:inline-size;height:100%}
+header,footer{display:flex;align-items:center;gap:.4em 1em;padding:.5em 20px;color:var(--dim);font-size:.85em;flex:none}
+header .where{color:var(--ink);font-weight:600}
+header button,footer button{padding:.35em .6em;border-radius:var(--rad);min-height:36px}
+header button:hover,footer button:hover{background:var(--hover);color:var(--ink)}
+.sp{flex:1}
+.nar{display:none}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,30%);gap:var(--gap);padding:0 var(--gap);min-height:0}
+main.solo{grid-template-columns:minmax(0,1fr)}
+main.solo aside{display:none}
+section{display:flex;flex-direction:column;min-height:0}
+.scroll{overflow-y:auto;flex:1;padding:20px clamp(16px,4cqw,56px)}
+.col{max-width:42em;margin:0 auto}
+aside{background:var(--side);border-left:var(--sideline) solid var(--line);border-radius:calc(var(--gap)*1.2);overflow-y:auto;padding:16px 14px}
+/* chat */
+.msg{margin-bottom:2em}
+.msg>b{display:block;color:var(--ac);font-weight:600;margin-bottom:.3em}
+.msg>b small{font-weight:400;margin-left:.6em}
+.msg p,.msg ul,.msg ol{margin:0 0 .9em}.msg li{margin:.4em 0}.msg ul,.msg ol{padding-left:1.3em}
+.msg p b,.msg li b{color:var(--bold);font-weight:600}
+code{font:.88em var(--mono);color:var(--code);overflow-wrap:anywhere}
+.tbl{overflow-x:auto;margin-bottom:.9em}
+table{border-collapse:collapse;font-size:.92em;width:100%}th{color:var(--dim);font-weight:500;text-align:left}td,th{padding:.45em 1em .45em 0;border-bottom:1px solid var(--line)}
+.work{color:var(--dim);font-size:.88em;display:block;margin-bottom:.8em;padding:.2em 0}
+.work:hover{color:var(--ink)}
+.steps{color:var(--mid);font:.82em/1.8 var(--mono);margin:0 0 1em 1em}
+body[data-work=none] .work,body[data-work=none] .steps{display:none}
+body[data-msg=bubble] .you{margin-left:auto;width:fit-content;max-width:85%;background:var(--raise);border-radius:var(--rad);padding:.6em 1em}
+body[data-msg=bubble] .you>b{display:none}body[data-msg=bubble] .you p{margin:0}
+/* input */
+.box{padding:0 clamp(16px,4cqw,56px) 16px;flex:none}
+.box form{max-width:42em;margin:0 auto;background:var(--raise);border-radius:var(--rad);padding:.75em 1em;display:flex;gap:.8em;align-items:center;border:1px solid transparent}
+.box form:focus-within{border-color:var(--ac)}
+.send{background:var(--ac);color:#17161a;font-weight:600;border-radius:calc(var(--rad) - 2px);padding:.3em .9em;flex:none}
+/* lists */
+.sec{display:flex;justify-content:space-between;color:var(--dim);font-size:.85em;font-weight:500;padding:1.3em 10px .35em}
+.sec:first-child{padding-top:.2em}
+.sec.hot{color:var(--ac)}
+.row{display:block;width:100%;padding:.5em 10px;border-radius:var(--rad);line-height:1.4}
+.row:hover{background:var(--hover)}
+.row.on{background:var(--sel)}
+aside.act .row.on,.act .row.on{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.row .t{display:flex;gap:.7em;justify-content:space-between;align-items:baseline}
+.row .t small{flex:none}
+.row .d{display:block;color:var(--dim);font-size:.85em;margin-top:.15em}
+body[data-rows=one] aside .d{display:none}
+body[data-rows=cards] aside .row{background:var(--raise);margin-bottom:8px;padding:.7em .8em}
+body[data-rows=cards] aside .row.on{background:var(--sel)}
+.dot{display:none;width:.5em;height:.5em;border-radius:50%;background:var(--dim);margin-right:.6em;vertical-align:.1em}
+body[data-state=dots] .dot{display:inline-block}
+.dot.need{background:var(--bold)}.dot.run{background:var(--ac)}.dot.done{background:var(--code)}
+/* detail */
+.back{color:var(--dim);font-size:.88em;margin-bottom:1em;min-height:36px}.back:hover{color:var(--ink)}
+h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
+.meta{color:var(--dim);margin:.5em 0 1.4em;font-size:.9em}
+.opt{display:flex;gap:.9em;align-items:baseline;width:100%;background:var(--raise);border-radius:var(--rad);padding:.75em 1em;margin-top:.6em}
+.opt:hover{background:var(--sel)}
+.opt small{display:block}
+.bar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin:.5em 0 1em}.bar i{display:block;height:100%;background:var(--ac)}
+.eff{margin:2em 0}.eff h2{font-size:1.15em}
+/* home */
+.home{justify-content:center}
+.home.talk{justify-content:flex-end}
+.home .scroll{flex:0 1 auto}
+.home h1{text-align:center;font-size:2em;padding:0 16px 1em}
+.under{max-width:42em;width:100%;margin:0 auto;padding:4px 16px 8vh}
+.chips{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center}
+.chips button{padding:.45em .9em;border-radius:var(--rad);color:var(--mid)}.chips button:hover,.chips .on{background:var(--hover);color:var(--ink)}
+.ask{display:flex;gap:.6em;flex-wrap:wrap;margin-top:.4em}
+.btn{background:var(--raise);border-radius:var(--rad);padding:.5em 1em}.btn.p{background:var(--ac);color:#17161a;font-weight:600}
+.btn.p kbd{background:#0002;color:#17161a}
+/* finder */
+#over{position:fixed;inset:0;background:#0009;display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px;z-index:5}
+.find{background:var(--raise);width:100%;max-width:44em;border-radius:var(--rad);box-shadow:0 24px 70px #000a;overflow:hidden;display:flex;flex-direction:column;max-height:74vh}
+.find.pv{max-width:62em}
+.find input{padding:1em 1.2em;border-bottom:1px solid var(--line)}
+.find .two{display:flex;min-height:0;flex:1}.find .res{overflow-y:auto;padding:8px;flex:1}
+.find .pre{flex:1;padding:1em 1.3em;border-left:1px solid var(--line);overflow-y:auto;color:var(--mid);display:none}
+.find.pv .pre{display:block}.pre h3{color:var(--ink);font-size:1em;margin-bottom:.4em}
+.find .row.on{background:var(--sel)}.find .row:hover{background:var(--sel)}
+.find .sec{padding-top:.7em}
+#keys{position:fixed;left:20px;bottom:64px;background:var(--raise);border-radius:var(--rad);box-shadow:0 16px 50px #000a;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));width:min(720px,calc(100% - 40px));z-index:4}
+#keys button{display:flex;gap:.8em;padding:.4em .6em;border-radius:6px;align-items:center;font-size:.9em}#keys button:hover{background:var(--sel)}
+#toast{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:var(--ink);color:#19181b;border-radius:8px;padding:.5em 1em;font-size:.9em;z-index:9;max-width:90%}
+/* variants */
+#vars{width:290px;flex:none;background:#0c0c0d;color:#c9c7c2;font:15px/1.5 Inter,system-ui,sans-serif;overflow-y:auto;padding:18px 16px}
+#vars h2{font-size:16px;color:#eceae5}#vars h3{font-size:14px;font-weight:500;color:#96938c;margin:22px 0 4px}
+#vars .v{margin:12px 0}#vars .v>span{display:block;margin-bottom:5px}
+#vars .o{display:flex;flex-wrap:wrap;gap:5px}
+#vars .o button,#vars .cp{background:#1f1f21;border-radius:6px;padding:7px 11px;min-height:36px}
+#vars .o button:hover{background:#2c2c2f}
+#vars .o .on{background:#e4e1da;color:#17161a;font-weight:600}
+#vars .top{display:flex;justify-content:space-between;align-items:center}
+#vars .top button{padding:8px}
+#vars .cp{margin-top:18px;width:100%;text-align:center;min-height:44px}
+#vars textarea{font:13px/1.5 var(--mono);color:#96938c;margin-top:10px;height:150px}
+@container (max-width:640px){
+ main{grid-template-columns:minmax(0,1fr)}main aside{display:none}
+ main.side section{display:none}main.side aside{display:block}
+ .nar{display:block}header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{display:none!important}
+}
+@media(max-width:900px){body{flex-direction:column}#vars{width:auto;height:42%;order:2}#app{height:auto;min-height:0}.find.pv .pre{display:none}}
+@media(prefers-reduced-motion:no-preference){.row,.btn,.opt{transition:background .08s}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vars"></div>
+<div id="layer"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* ---------- variants ---------- */
+const VARS=[
+ ['Whole app',[
+  ['look','Look',{page:'One flat page',panels:'Soft panels',lines:'Dark with thin lines'}],
+  ['accent','Accent colour',{purple:'Purple',blue:'Blue',none:'None'}],
+  ['size','Text size',{m:'16',l:'18',xl:'20'},'l'],
+  ['font','Typeface',{inter:'Inter',atkinson:'Atkinson (made for low vision)'}]]],
+ ['Parts',[
+  ['home','Opening screen',{ask:'Just the question',needs:'Plus what needs you',split:'Two columns, like the TUI'}],
+  ['rows','Overview rows',{two:'Two lines',one:'One line',cards:'Cards'}],
+  ['msg','Your messages',{page:'With a name, like a page',bubble:'On the right, in a bubble'}],
+  ['find','Finder',{list:'List only',preview:'With a preview'},'preview']]],
+ ['Details',[
+  ['work','What an agent did',{sum:'One-line summary',time:'Just the time',none:'Hidden'}],
+  ['state','Agent state',{words:'Words only',dots:'Words and a dot'}]]]];
+const DEF={};VARS.forEach(g=>g[1].forEach(v=>DEF[v[0]]=v[3]||Object.keys(v[2])[0]));
+let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars||'{}')}}catch{}
+/* ---------- sample data ---------- */
+const PROJ=[{id:'dovetail',n:'Dovetail',d:'Terminal app for running agents',k:/dovetail|tui|gui|mac|agent|finder|key/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
+const fresh=()=>({view:{v:'home'},prev:'coordinator',chat:'coordinator',focus:'main',cur:0,solo:false,insert:true,draft:'',homeMsgs:[],pend:null,open:{},proj:'dovetail',
+ needs:[
+  {id:'n1',t:'Pick a key for filtering chats',from:'chat-tags',kind:'Question',d:'The key in the plan clashes with the one that opens Efforts. Which should filter chats?',o:[['Space F','Free today, and close to the one planned'],['Space e f','Efforts would then wait for a second key'],['No key','Reach it through the finder only']]},
+  {id:'n2',t:'Mac install script is ready to check',from:'mac-build',kind:'Finished work',d:'The script builds from source and installs into your home folder. It passed on Linux. It has not been tried on a real Mac yet.',o:[['Accept','Mark the work as done'],['Send back','Tell the agent what to change']]}],
+ run:[{id:'mac-build',t:'Mac build',d:'Fixing two failing tests',m:'12m'},{id:'chat-tags',t:'Filter chats by tag',d:'Waiting for your answer',m:'4m'},{id:'docs',t:'Tidy the README',d:'Rewriting the install section',m:'1m'}],
+ queue:[{id:'q1',t:'Search inside a report',d:'Starts when a slot is free'}],
+ idle:[{id:'e1',t:'Reading mode',d:'3 of 4 goals met'},{id:'e2',t:'Low memory',d:'1 of 3 goals met'}],
+ msgs:{coordinator:[
+  {who:'You',m:'09:12',h:'<p>Where are we with the Mac build?</p>'},
+  {who:'Coordinator',m:'09:13',w:['Read 4 files · checked the test run · 42 s','42 s',['read docs/plan/native-platform.md','read 3 test logs','checked the last build']],h:`<p><b>It builds on a Mac now.</b> Two tests still fail, and both are about how file changes are reported.</p><ul><li><b>Folders and clipboard</b> work on both systems.</li><li><b>Memory limits</b> come last. They are the one part that can wait.</li></ul><div class="tbl"><table><tr><th>Part</th><th>Linux</th><th>Mac</th></tr><tr><td>Build</td><td>Passes</td><td>Passes</td></tr><tr><td>Tests</td><td>Passes</td><td>2 failing</td></tr><tr><td>Install script</td><td>Passes</td><td>Not tried</td></tr></table></div><p>The fix is in <code>settings/live.rs</code>. I'll tell you when both pass.</p>`},
+  {who:'You',m:'09:20',h:'<p>Good. Start on the chat filter as well.</p>'},
+  {who:'Coordinator',m:'09:21',w:['Started 1 agent · 8 s','8 s',['started chat-tags in its own copy of the repo']],h:'<p>Started. It already has a question for you: <b>which key should filter chats</b>. It is at the top of the list on the right.</p>'}],
+  'mac-build':[{who:'mac-build',m:'09:31',w:['Edited 2 files · ran 13 tests · 2 failed · 3m','3m',['edit settings/live.rs','edit agents/todos.rs','run 13 tests']],h:'<p>Two tests fail because a Mac reports a saved file <b>twice</b>. I am making the check ignore the second report.</p>'}],
+  'chat-tags':[{who:'chat-tags',m:'09:24',w:['Read 6 files · 51 s','51 s',['read keymap/table.rs','read 5 more files']],h:'<p>The planned key is already taken, so I have asked you to pick one. Everything else is ready.</p>'}],
+  docs:[{who:'docs',m:'09:33',w:['Read 2 files · 9 s','9 s',['read README.md','read scripts/install.sh']],h:'<p>Rewriting the install section so that one command covers both systems.</p>'}]}});
+let S=fresh(),seq='',seqT,toastT,F=null,cmd=null;
+/* ---------- helpers ---------- */
+const name=id=>id==='coordinator'?'Coordinator':(S.run.find(r=>r.id===id)||{t:id}).t;
+const proj=()=>PROJ.find(p=>p.id===S.proj);
+const toast=t=>{let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>e.remove(),2600)};
+const now=()=>new Date().toTimeString().slice(0,5);
+const rows=()=>S.view.v==='home'
+ ?[...(V.home==='ask'?[]:S.needs.map(n=>['need',n.id])),...PROJ.map(p=>['proj',p.id])]
+ :S.proj!=='dovetail'?[]:[...S.needs.map(n=>['need',n.id]),...S.run.map(r=>['run',r.id]),...S.queue.map(q=>['task',q.id]),...S.idle.map(q=>['idle',q.id])];
+/* ---------- actions ---------- */
+const go=(view,o={})=>{S.view=view;S.insert=false;S.focus='main';S.draft='';Object.assign(S,o);draw(true)};
+const chat=id=>{if(id!==S.chat){S.prev=S.chat;S.chat=id}go({v:'chat'})};
+const openProj=(id,first)=>{S.proj=id;S.chat='coordinator';S.cur=0;S.pend=null;
+ if(id!=='dovetail'&&!first)toast('Only Dovetail has sample work in this mock');
+ if(first)say('coordinator',first,`<p>Got it. I'll look at what this needs and come back with a short plan before anything starts.</p>`);
+ go({v:'chat'})};
+const list=()=>{const k=S.proj==='dovetail'?S.chat:S.proj;return S.msgs[k]||(S.msgs[k]=[])};
+const say=(_,t,reply)=>{const l=list(),who=S.proj==='dovetail'?name(S.chat):'Coordinator';l.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who,m:now(),h:reply})};
+const act=([k,id])=>{
+ if(k==='proj')openProj(id);
+ else if(k==='need'){S.proj='dovetail';go({v:'need',id})}
+ else if(k==='run'){S.proj='dovetail';chat(id)}
+ else if(k==='task'||k==='idle')go({v:'task',id});
+ else if(k==='cmd')CMDS[id][2]();
+};
+const answer=i=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n||!n.o[i])return;
+ S.needs=S.needs.filter(x=>x!==n);S.cur=0;
+ S.msgs.coordinator.push({who:'Coordinator',m:now(),h:`<p>You answered <b>${esc(n.o[i][0])}</b> to “${esc(n.t)}”. I passed it on to ${esc(n.from)}.</p>`});
+ toast('Answered: '+n.o[i][0]);chat('coordinator')};
+const send=()=>{const t=S.draft.trim();if(!t)return;S.draft='';
+ if(S.view.v==='home'){const p=PROJ.find(p=>p.k.test(t));S.homeMsgs.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who:'Dovetail',m:now(),h:p?`<p>That sounds like <b>${p.n}</b>. Open it and pass this on to its coordinator?</p>`:'<p>Which project is this for? Pick one below, or name it.</p>'});
+  S.pend=p?{id:p.id,t}:null;S.insert=!p}
+ else say(S.chat,t,'<p>Noted. This is a mock, so nothing is really running, but this is where the reply would appear.</p>');
+ draw(true)};
+const yes=()=>{const p=S.pend;if(p)openProj(p.id,p.t)};
+const no=()=>{S.pend=null;S.homeMsgs.push({who:'Dovetail',m:now(),h:'<p>Okay. Which project should it be?</p>'});S.insert=true;draw(true)};
+const soon=n=>()=>toast(n+' is not in this mock yet');
+const focusRow=k=>{const i=rows().findIndex(r=>r[0]===k);if(i<0)return toast('Nothing needs you');S.focus='side';S.solo=false;S.cur=i;S.insert=false;draw()};
+/* id:[keys,label,run] */
+const CMDS={
+ coord:['c','Go to the coordinator',()=>S.view.v==='home'?openProj('dovetail'):chat('coordinator')],
+ needs:['n','Go to what needs you',()=>{if(S.view.v==='home')openProj('dovetail');focusRow('need')}],
+ alt:['Tab','Back to the previous agent',()=>chat(S.prev)],
+ home:['h','Home',()=>go({v:'home'},{insert:true,cur:0,homeMsgs:[],pend:null})],
+ eff:['e','Efforts',()=>{S.proj='dovetail';go({v:'eff'})}],
+ focus:['z','Hide or show the side panel',()=>{S.solo=!S.solo;S.focus='main';draw()}],
+ any:['Space','Find anything',()=>finder('')],
+ pick:['ss','Switch agent',()=>finder('','run')],
+ proj:['pp','Switch project',()=>finder('','proj')],
+ slice:['sn','Start a new agent',soon('Starting an agent')],
+ stop:['sx','Stop this agent',soon('Stopping an agent')],
+ side:['sq','Ask a side question',soon('Side questions')],
+ mode:['sm','Change permission mode',soon('Permission mode')],
+ cap:['t','Write down a task',soon('Quick capture')],
+ read:['r','Reading mode',soon('Reading mode')],
+ res:['R','Research list',soon('The research list')],
+ msgs:['m','Messages between agents',soon('The message list')],
+ activity:['a','Activity',soon('Activity')]};
+const seqOf=c=>c[0]==='Tab'?'\t':c[0]==='Space'?' ':c[0];
+/* ---------- finder ---------- */
+const all=()=>[...S.needs.map(n=>({a:['need',n.id],g:'Needs you',t:n.t,d:n.d})),
+ {a:['cmd','coord'],g:'Agents',k:'run',t:'Coordinator',d:'The chat you work in. It hands work to the other agents.'},
+ ...S.run.map(r=>({a:['run',r.id],g:'Agents',t:r.t,d:r.d+' · '+r.m})),
+ ...[...S.queue,...S.idle].map(q=>({a:['task',q.id],g:'Tasks',t:q.t,d:q.d})),
+ ...PROJ.map(p=>({a:['proj',p.id],g:'Projects',t:p.n,d:p.d})),
+ ...Object.entries(CMDS).filter(([i])=>i!=='any'&&i!=='coord').map(([i,c])=>({a:['cmd',i],g:'Commands',t:c[1],key:c[0],d:'Shortcut: Space, then '+c[0].split('').join(' ').replace('T a b','Tab')}))];
+const fuzzy=(q,t)=>{let i=0;for(const c of t.toLowerCase())if(c===q[i])i++;return i>=q.length};
+const hits=()=>{const q=F.q.toLowerCase().trim();let l=all().filter(x=>!F.only||(x.k||x.a[0])===F.only);
+ if(!q)return l;const a=l.filter(x=>x.t.toLowerCase().includes(q));return a.concat(l.filter(x=>!a.includes(x)&&fuzzy(q.replace(/ /g,''),x.t)))};
+const finder=(q,only)=>{F={q,only,i:0};keysOff();layer();};
+const close=()=>{F=null;cmd=null;layer();focusInput()};
+const pick=i=>{const h=hits()[i];if(!h)return;F=null;layer();act(h.a)};
+const layer=()=>{const L=$('#layer');
+ if(!F){L.innerHTML=seq&&seq[0]===' '&&seqShow?keysHtml():'';return}
+ L.innerHTML=`<div id="over"><div class="find ${V.find==='preview'?'pv':''}" role="dialog" aria-label="Finder"><input id="fq" autocomplete="off" aria-label="Find" placeholder="${F.only==='proj'?'Switch project':F.only?'Switch agent':'Find a chat, task, project or command'}"><div class="two"><div class="res"></div><div class="pre"></div></div></div></div>`;
+ const q=$('#fq');q.value=F.q;q.oninput=()=>{F.q=q.value;F.i=0;res()};q.focus();res()};
+const res=()=>{const h=hits();F.i=Math.max(0,Math.min(F.i,h.length-1));let g='';
+ $('.find .res').innerHTML=h.map((x,i)=>{const s=x.g!==g&&!F.q?`<div class="sec">${x.g}</div>`:'';g=x.g;return s+`<button class="row ${i===F.i?'on':''}" data-pick="${i}" tabindex="-1"><span class="t"><span>${esc(x.t)}</span>${x.key?`<kbd>Space ${x.key}</kbd>`:F.q?`<small>${x.g}</small>`:''}</span></button>`}).join('')||'<p class="row"><small>Nothing matches. Try fewer letters.</small></p>';
+ const x=h[F.i];$('.find .pre').innerHTML=x?`<h3>${esc(x.t)}</h3><p>${esc(x.d)}</p>${x.a[0]==='run'&&S.msgs[x.a[1]]?'<br>'+S.msgs[x.a[1]].at(-1).h:''}`:'';
+ $('.res .on')?.scrollIntoView({block:'nearest'})};
+/* ---------- leader popup ---------- */
+let seqShow=false;
+const keysHtml=()=>'<div id="keys">'+Object.entries(CMDS).filter(([,c])=>seqOf(c).startsWith(seq.slice(1))).map(([i,c])=>`<button data-cmd="${i}"><kbd>${c[0]}</kbd>${c[1]}</button>`).join('')+'</div>';
+const keysOff=()=>{seq='';seqShow=false;clearTimeout(seqT)};
+/* ---------- drawing ---------- */
+const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${V.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}</div>`;
+const input=ph=>`<div class="box"><form><textarea id="in" rows="1" aria-label="Message" placeholder="${ph}">${esc(S.draft)}</textarea><button class="send">Send</button></form></div>`;
+const row=(k,x,i,o={})=>`<button class="row ${i===S.cur&&(S.focus==='side')?'on':''}" data-act="${k}:${x.id}" tabindex="-1"><span class="t"><span><i class="dot ${o.c||''}"></i>${esc(x.t||x.n)}</span>${o.r?`<small>${o.r}</small>`:''}</span>${o.d?`<span class="d">${esc(o.d)}</span>`:''}</button>`;
+const overview=()=>{let i=0;if(S.proj!=='dovetail')return '<div class="sec">Nothing running</div><p class="row"><small>Work you start here shows up in this list.</small></p>';
+ const sec=(t,l,f,h)=>l.length?`<div class="sec ${h||''}"><span>${t}</span><span>${l.length}</span></div>`+l.map(x=>f(x,i++)).join(''):'';
+ return sec('Needs you',S.needs,(x,i)=>row('need',x,i,{c:'need',d:x.kind+' from '+x.from}),'hot')
+ +sec('Running now',S.run,(x,i)=>row('run',x,i,{c:'run',d:x.d,r:x.m}))
+ +sec('Queued',S.queue,(x,i)=>row('task',x,i,{d:x.d}))
+ +sec('Idle',S.idle,(x,i)=>row('idle',x,i,{d:x.d}))};
+const homeView=()=>{const talk=S.homeMsgs.length,ph='Tell me what you want to do';let i=0;
+ const needs=()=>S.needs.length?`<div class="sec hot"><span>Needs you</span><span>${S.needs.length}</span></div>`+S.needs.map(n=>row('need',n,i++,{c:'need',d:'Dovetail · '+n.kind})).join(''):'';
+ const projs=()=>'<div class="sec">Projects</div>'+PROJ.map((p,j)=>row('proj',p,i++,{d:p.d,r:`<kbd>${j+1}</kbd>`})).join('');
+ const chips=()=>{const b=i;return '<div class="chips">'+PROJ.map((p,j)=>`<button data-act="proj:${p.id}" class="${S.focus==='side'&&S.cur===b+j?'on':''}"><kbd>${j+1}</kbd> ${p.n}</button>`).join('')+'</div>'};
+ const ask=S.pend?`<div class="ask"><button class="btn p" data-yes>Open it <kbd>y</kbd></button><button class="btn" data-no>Another project <kbd>n</kbd></button></div>`:'';
+ const mid=`<section class="home ${talk?'talk':''}">${talk?`<div class="scroll" id="sc"><div class="col">${S.homeMsgs.map(msg).join('')}${ask}</div></div>`:'<h1>What are we working on?</h1>'}${input(ph)}${V.home==='split'?'':`<div class="under ${S.focus==='side'?'act':''}">${V.home==='needs'?needs():''}${chips()}</div>`}</section>`;
+ return V.home==='split'?[mid,needs()+projs()]:[mid,null]};
+const views={
+ chat:()=>`<section><div class="scroll" id="sc"><div class="col">${list().map(msg).join('')||'<p><small>No messages yet. Say what you want to work on.</small></p>'}</div></div>${input('Message '+esc(S.proj==='dovetail'&&S.chat!=='coordinator'?name(S.chat):'the coordinator'))}</section>`,
+ need:()=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n)return views.chat();return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(n.t)}</h1><p class="meta">${n.kind} from ${n.from}</p><p>${esc(n.d)}</p><br>${n.o.map((o,i)=>`<button class="opt" data-ans="${i}"><kbd>${i+1}</kbd><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div></div></section>`},
+ task:()=>{const t=[...S.queue,...S.idle].find(x=>x.id===S.view.id);return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(t.t)}</h1><p class="meta">${t.d}</p><p>Notes, goals and past decisions for this piece of work would be here.</p></div></div></section>`},
+ eff:()=>`<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>Efforts</h1>${[['Mac support',2,5,S.run.slice(0,1)],['Finding your way around',1,3,S.run.slice(1,2)],['Reading mode',3,4,[]],['Low memory',1,3,[]]].map(e=>`<div class="eff"><h2>${e[0]}</h2><small>${e[1]} of ${e[2]} goals met</small><div class="bar"><i style="width:${e[1]/e[2]*100}%"></i></div>${e[3].map(r=>`<button class="row" data-act="run:${r.id}"><span class="t"><span><i class="dot run"></i>${r.t}</span><small>${r.m}</small></span><span class="d">${r.d}</span></button>`).join('')||'<small>Nothing running</small>'}</div>`).join('')}</div></div></section>`};
+const draw=(end)=>{
+ for(const k in V)document.body.dataset[k]=V[k];
+ const h=S.view.v==='home',old=$('#sc')?.scrollTop;let mid,side;
+ if(h)[mid,side]=homeView();else{mid=views[S.view.v]();side=overview()}
+ const solo=!side||(S.solo&&!h);
+ $('#app').innerHTML=`<header><button data-cmd="home">${h?'Dovetail':'Home'}</button>${h?'':`<button data-cmd="proj" class="where">${esc(proj().n)}</button><span class="wide">${S.view.v==='chat'?esc(S.proj==='dovetail'?name(S.chat):'Coordinator'):''}</span>`}<span class="sp"></span>${side?`<button class="nar" data-swap>${S.focus==='side'?'Chat':h?'Projects':'Overview'+(S.needs.length?' ('+S.needs.length+')':'')}</button>`:''}<button data-cmd="any">Find <kbd>Ctrl K</kbd></button>${varsOn?'':'<button data-vars>Variants</button>'}</header>
+ <main class="${solo?'solo':''} ${S.focus==='side'?'side':''}">${mid}${side?`<aside class="${S.focus==='side'?'act':''}" aria-label="Overview">${side}</aside>`:''}</main>
+ <footer><span>${cmd!==null?`<input id="cmd" aria-label="Command" value="${esc(cmd)}">`:S.insert?'Typing · <kbd>Esc</kbd> to move around':'<kbd>i</kbd> type &nbsp;<kbd>Space</kbd> shortcuts'}</span><span class="sp"></span><span class="wide">Sample data</span>${h?'':'<span class="wide">Context 24% · 5-hour limit 54%</span>'}</footer>`;
+ const sc=$('#sc');if(sc)sc.scrollTop=end?((S.view.v==='chat'||h)?sc.scrollHeight:0):old||0;
+ $('aside .on')?.scrollIntoView({block:'nearest'});
+ focusInput()};
+const grow=t=>{t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px'};
+const focusInput=()=>{const c=$('#cmd'),t=$('#in');if(F)return;if(c){c.focus();c.setSelectionRange(9,9);return}if(t)grow(t);if(t&&S.insert){t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}else document.activeElement?.blur?.()};
+/* ---------- variant panel ---------- */
+let varsOn=innerWidth>900;
+const combo=()=>VARS.flatMap(g=>g[1].map(v=>v[1]+': '+v[2][V[v[0]]])).join('\n');
+const vars=()=>{const e=$('#vars');e.hidden=!varsOn;e.style.display=varsOn?'':'none';if(!varsOn)return;const y=e.scrollTop;
+ e.innerHTML=`<div class="top"><h2>Variants</h2><button data-vars>Close</button></div><p>Mix these, then copy what you like and paste it in our chat.</p>`+VARS.map(g=>`<h3>${g[0]}</h3>`+g[1].map(v=>`<div class="v"><span>${v[1]}</span><div class="o">${Object.entries(v[2]).map(([k,t])=>`<button data-var="${v[0]}:${k}" aria-pressed="${V[v[0]]===k}" class="${V[v[0]]===k?'on':''}">${t}</button>`).join('')}</div></div>`).join('')).join('')+`<button class="cp" data-copy>Copy this combination</button><button class="cp" data-reset style="margin-top:6px">Back to my picks</button><textarea id="combo" readonly aria-label="Current combination">${combo()}</textarea>`;e.scrollTop=y};
+/* ---------- mouse ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest('button,#over,textarea');if(!b)return;const d=b.dataset;
+ if(b.id==='over'){if(e.target===b)close();return}
+ if(b.id==='in'){if(!S.insert){S.insert=true;S.focus='main';draw()}return}
+ if(d.pick)pick(+d.pick);
+ else if(d.cmd){keysOff();layer();CMDS[d.cmd][2]()}
+ else if(d.act)act(d.act.split(':'));
+ else if(d.ans)answer(+d.ans);
+ else if(d.open){S.open[d.open]=!S.open[d.open];draw()}
+ else if('yes' in d)yes();else if('no' in d)no();
+ else if('swap' in d){S.focus=S.focus==='side'?'main':'side';S.insert=false;draw()}
+ else if('vars' in d){varsOn=!varsOn;vars();draw()}
+ else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars=JSON.stringify(V)}catch{}
+  if(k==='home'&&S.view.v!=='home')S.view={v:'home'};if(k!=='home'&&k!=='find'&&S.view.v==='home'&&['rows','work','msg','state'].includes(k))S.view={v:'chat'};
+  S.cur=0;if(S.view.v!=='home'&&$('#app').clientWidth<=640&&['rows','state'].includes(k)){S.focus='side';S.insert=false}vars();draw();if(k==='find')finder('')}
+ else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars')}catch{}vars();draw()}
+ else if('copy' in d){navigator.clipboard.writeText(combo()).then(()=>toast('Copied. Paste it in our chat.'),()=>{$('#combo').select();toast('Press Ctrl C to copy the selected text')})}
+});
+document.addEventListener('submit',e=>{e.preventDefault();send()});
+document.addEventListener('input',e=>{if(e.target.id==='in'){S.draft=e.target.value;grow(e.target)}});
+/* ---------- keys ---------- */
+const move=n=>{const l=rows().length;if(!l)return;S.cur=Math.max(0,Math.min(l-1,S.cur+n));draw()};
+const COM={home:'home',efforts:'eff',focus:'focus',read:'read',ask:'side',interrupt:'stop',project:'proj'};
+document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,stop=()=>e.preventDefault();
+ if(e.isComposing||['Shift','Control','Meta','Alt'].includes(k))return;
+ if(F){
+  if(k==='Escape'){stop();close()}
+  else if(k==='ArrowDown'||(ctrl&&k==='j')){stop();F.i++;res()}
+  else if(k==='ArrowUp'||(ctrl&&k==='k')){stop();F.i--;res()}
+  else if(k==='Enter'){stop();pick(F.i)}
+  else if(k==='Tab')stop();
+  return}
+ if(ctrl&&k.toLowerCase()==='k'){stop();return finder('')}
+ const t=e.target;
+ if(t.id==='cmd'){if(k==='Escape'){stop();cmd=null;draw()}else if(k==='Enter'){stop();const c=t.value.replace(/^:/,'').trim().split(' ')[0];cmd=null;draw();if(COM[c])CMDS[COM[c]][2]();else toast(c?':'+c+' is not in this mock':'No command')}return}
+ if(t.id==='in'){if(k==='Escape'){stop();S.insert=false;draw()}else if(k==='Enter'&&!e.shiftKey){stop();send()}return}
+ if(t.closest?.('#vars')||ctrl||e.altKey)return;
+ if(seq){
+  if(k==='Escape'){stop();keysOff();return layer()}
+  stop();seq+=k==='Tab'?'\t':k;
+  if(seq[0]!==' '){const g=seq;keysOff();if(g==='gg')side()?(S.cur=0,draw()):$('#sc')&&($('#sc').scrollTop=0);return}
+  const s=seq.slice(1),hit=Object.values(CMDS).find(c=>seqOf(c)===s);
+  if(hit){keysOff();layer();hit[2]()}
+  else if(Object.values(CMDS).some(c=>seqOf(c).startsWith(s))){seqShow=true;layer()}
+  else{keysOff();layer();toast('No shortcut on Space '+s)}
+  return}
+ const sc=$('#sc'),n=S.view.v==='need',home=S.view.v==='home';
+ if(k===' '){stop();seq=' ';seqT=setTimeout(()=>{seqShow=true;layer()},350)}
+ else if(k==='g'){seq='g';seqT=setTimeout(keysOff,600)}
+ else if(k==='G'){side()?(S.cur=rows().length-1,draw()):sc&&(sc.scrollTop=sc.scrollHeight)}
+ else if(k===':'){stop();cmd=':';draw()}
+ else if(k==='i'){stop();if(!$('#in')){S.chat='coordinator';S.view={v:'chat'}}S.insert=true;S.focus='main';draw()}
+ else if(S.pend&&home&&k==='y')yes();else if(S.pend&&home&&k==='n')no();
+ else if(home&&+k>=1&&+k<=PROJ.length)openProj(PROJ[k-1].id);
+ else if(n&&+k>=1&&+k<=9)answer(k-1);
+ else if(k==='l'||k==='ArrowRight'){if(!home&&S.solo)return;if(rows().length){S.focus='side';draw()}}
+ else if(k==='h'||k==='ArrowLeft'){S.focus='main';draw()}
+ else if(k==='j'||k==='ArrowDown'){stop();if(home&&S.focus!=='side'){S.focus='side';S.cur=0;draw()}else side()?move(1):sc&&(sc.scrollTop+=70)}
+ else if(k==='k'||k==='ArrowUp'){stop();side()?move(-1):sc&&(sc.scrollTop-=70)}
+ else if(k==='Tab'&&side()){stop();const r=rows(),heads=r.map((x,i)=>i&&r[i-1][0]===x[0]?-1:i).filter(i=>i>=0);S.cur=e.shiftKey?(heads.filter(i=>i<S.cur).at(-1)??heads.at(-1)):(heads.find(i=>i>S.cur)??0);draw()}
+ else if(k==='Enter'&&side()&&t.tagName!=='BUTTON'){stop();const r=rows()[S.cur];if(r)act(r)}
+ else if(k==='Escape'&&(n||S.view.v==='task'||S.view.v==='eff'))chat(S.chat);
+});
+const side=()=>S.focus==='side';
+/* ---------- start ---------- */
+const start=d=>{if(d&&d.S&&d.S.view)S={...S,...d.S};vars();draw(true)};
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
