@@ -6,7 +6,7 @@ Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail'
 
 | Wish | When | Where it stands |
 |---|---|---|
-| **Proper logging, and a place to see usage** | 25 Dec | Being designed with the user. Today each turn's tokens arrive and are not kept, Claude's cost is one running total per agent, and Gemini has none. The log file is mostly warnings and has no screen |
+| **Proper logging, and a place to see usage** | 25 Dec | Planned in [logging and usage](logging-and-usage.md), waiting for the OK to build |
 | **A planning view**: features and planned builds in one place | 11 Nov | Never designed. Close to "keep track of goals in progress", said about efforts on 25 Dec |
 | **GitHub issues and pull requests** in a view | 11 Nov | The user archived the task on 21 Nov |
 | **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
@@ -22,6 +22,7 @@ Planned for v1.1 and never built: **search** through old chats, notes and decisi
 - It shows that something is running without looking busy (11 Nov).
 - Model, effort and permission mode are visible and can be switched in one place (17 Nov).
 - A terminal inside the window, if it is missed (25 Dec).
+- A usage page, from the same data as `dovetail usage` ([plan](logging-and-usage.md)).
 - Use from a phone: left open in [ADR 0039](../adr/0039-gui-main-client.md).
 
 ## Already on its way
