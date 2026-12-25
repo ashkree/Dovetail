@@ -5,18 +5,19 @@
 <title>Dovetail GUI mock</title>
 <meta name="claude:search" content="A clickable mock of a desktop app for running coding agents, with sample data. Opens on a chat that routes you to a project, then shows a chat beside a list of what needs you and what is running. Dark, clean and keyboard-first with vim keys and a Ctrl-K finder. A side panel switches between design variants.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Zilla+Slab:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-:root{color-scheme:dark;--fs:18px;--font:Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
-/* looks */
-body{--bg:#191919;--side:#191919;--raise:#252525;--hover:#242424;--sel:#2e2e2e;--line:#2c2c2c;--ink:#dedcd7;--mid:#b8b5ae;--dim:#9b9891;--gap:0px;--rad:8px;--sideline:0}
-body[data-look=panels]{--bg:#1c1b1e;--side:#262529;--raise:#2d2c31;--hover:#2f2e33;--sel:#3a383f;--line:#35333a;--gap:12px;--rad:14px}
-body[data-look=lines]{--bg:#101012;--side:#101012;--raise:#1a1a1d;--hover:#19191c;--sel:#242428;--line:#2a2a2f;--sideline:1px;--rad:6px}
-body{--ac:#b9a3f5;--bold:#e8c79a;--code:#9fcfc0}
-body[data-accent=blue]{--ac:#8ab8f0}
-body[data-accent=none]{--ac:#e4e1da}
-body[data-font=atkinson]{--font:"Atkinson Hyperlegible Next",Inter,sans-serif}
+:root{color-scheme:dark;--fs:18px;--mono:"JetBrains Mono",ui-monospace,monospace}
+/* settled: dark, thin lines, purple, Atkinson, two-line rows, bubbles, finder preview, dots */
+body{--bg:#101012;--raise:#1a1a1d;--hover:#19191c;--sel:#242428;--line:#2a2a2f;--rad:6px;--gap:0px;
+ --ac:#b9a3f5;--bold:#e8c79a;--code:#9fcfc0;--ink:#c9c6bf;--mid:#aeaba4;--dim:#94918a;--head:var(--font)}
+:root{--font:"Atkinson Hyperlegible Next",Inter,sans-serif}
+/* open: tone, text, headings, joint, size */
+body[data-tone=plum]{--bg:#141019;--raise:#1f1926;--hover:#1d1824;--sel:#2b2335;--line:#33293f}
+body[data-tone=walnut]{--bg:#17110f;--raise:#241b18;--hover:#201815;--sel:#322621;--line:#3f3029}
 body[data-size=m]{--fs:16px}body[data-size=xl]{--fs:20px}
+body[data-text=grey]{--ink:#b3b0a9;--mid:#a3a099}
+body[data-head=slab]{--head:"Zilla Slab",Rockwell,serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 *{scrollbar-width:thin;scrollbar-color:#ffffff26 transparent}
@@ -36,13 +37,20 @@ header button,footer button{padding:.35em .6em;border-radius:var(--rad);min-heig
 header button:hover,footer button:hover{background:var(--hover);color:var(--ink)}
 .sp{flex:1}
 .nar{display:none}
+h1,h2,.where,.card h3{font-family:var(--head)}
+body[data-head=slab] h1{font-weight:600;letter-spacing:-.01em}
+.logo{width:1.35em;height:1.35em;vertical-align:-.3em;margin-right:.5em}
+.big{display:block;margin:0 auto 1.1em;width:92px;height:92px}
+body[data-mark=none] .logo,body[data-mark=none] .big{display:none}
+body[data-mark=joint] aside{border-left:0;padding-left:32px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='72'%3E%3Cpath d='M1 0V20L15 13V59L1 52V72' fill='none' stroke='%23a99bc4' stroke-opacity='.42' stroke-width='1.3'/%3E%3C/svg%3E") left top repeat-y}
+body:not([data-mark=none]) .dot{border-radius:0;width:.62em;height:.72em;clip-path:polygon(0 24%,100% 0,100% 100%,0 76%);vertical-align:-.02em}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,30%);gap:var(--gap);padding:0 var(--gap);min-height:0}
 main.solo{grid-template-columns:minmax(0,1fr)}
 main.solo aside{display:none}
 section{display:flex;flex-direction:column;min-height:0}
 .scroll{overflow-y:auto;flex:1;padding:20px clamp(16px,4cqw,56px)}
 .col{max-width:42em;margin:0 auto}
-aside{background:var(--side);border-left:var(--sideline) solid var(--line);border-radius:calc(var(--gap)*1.2);overflow-y:auto;padding:16px 14px}
+aside{border-left:1px solid var(--line);overflow-y:auto;padding:16px 14px}
 /* chat */
 .msg{margin-bottom:2em}
 .msg>b{display:block;color:var(--ac);font-weight:600;margin-bottom:.3em}
@@ -56,8 +64,8 @@ table{border-collapse:collapse;font-size:.92em;width:100%}th{color:var(--dim);fo
 .work:hover{color:var(--ink)}
 .steps{color:var(--mid);font:.82em/1.8 var(--mono);margin:0 0 1em 1em}
 body[data-work=none] .work,body[data-work=none] .steps{display:none}
-body[data-msg=bubble] .you{margin-left:auto;width:fit-content;max-width:85%;background:var(--raise);border-radius:var(--rad);padding:.6em 1em}
-body[data-msg=bubble] .you>b{display:none}body[data-msg=bubble] .you p{margin:0}
+.you{margin-left:auto;width:fit-content;max-width:85%;background:var(--raise);border-radius:var(--rad);padding:.6em 1em}
+.you>b{display:none}.you p{margin:0}
 /* input */
 .box{padding:0 clamp(16px,4cqw,56px) 16px;flex:none}
 .box form{max-width:42em;margin:0 auto;background:var(--raise);border-radius:var(--rad);padding:.75em 1em;display:flex;gap:.8em;align-items:center;border:1px solid transparent}
@@ -74,12 +82,19 @@ aside.act .row.on,.act .row.on{box-shadow:inset 0 0 0 1.5px var(--ac)}
 .row .t{display:flex;gap:.7em;justify-content:space-between;align-items:baseline}
 .row .t small{flex:none}
 .row .d{display:block;color:var(--dim);font-size:.85em;margin-top:.15em}
-body[data-rows=one] aside .d{display:none}
-body[data-rows=cards] aside .row{background:var(--raise);margin-bottom:8px;padding:.7em .8em}
-body[data-rows=cards] aside .row.on{background:var(--sel)}
-.dot{display:none;width:.5em;height:.5em;border-radius:50%;background:var(--dim);margin-right:.6em;vertical-align:.1em}
-body[data-state=dots] .dot{display:inline-block}
+.dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;background:var(--dim);margin-right:.6em;vertical-align:.1em}
 .dot.need{background:var(--bold)}.dot.run{background:var(--ac)}.dot.done{background:var(--code)}
+.card{padding:.7em 10px .8em;border-radius:var(--rad);background:var(--raise);margin-bottom:.5em}
+.card h3{font-size:1.12em;line-height:1.3;font-weight:600}.card h3 button{width:100%}
+.card p{font-size:.92em;margin:.35em 0 .7em;line-height:1.45}
+.card .q{display:flex;gap:.7em;width:100%;padding:.4em .5em;border-radius:5px;align-items:baseline;font-size:.95em}.card .q:hover{background:var(--sel)}
+aside.act .card.on{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.goal{padding:0 10px}.goal h2{font-size:1.3em;line-height:1.25}.goal .bar{margin:.6em 0 .9em}
+.tick{display:flex;gap:.7em;padding:.28em 10px;line-height:1.4;font-size:.95em}.tick i{flex:none;font-style:normal;color:var(--dim);width:1em}.tick.done{color:var(--dim)}.tick.done i{color:var(--code)}.tick.now i{color:var(--ac)}
+.strip{display:flex;justify-content:space-between;width:100%;background:var(--raise);color:var(--bold);border-radius:var(--rad);padding:.6em 10px;margin-bottom:1.3em}
+.file{display:flex;justify-content:space-between;gap:1em;padding:.25em 10px;font-size:.92em}
+.ev{display:grid;grid-template-columns:3.2em minmax(0,1fr);width:100%;padding:.5em 10px;border-radius:var(--rad);line-height:1.4}.ev:hover{background:var(--hover)}.ev.on{background:var(--sel)}aside.act .ev.on{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.ev small{padding-top:.1em}
 /* detail */
 .back{color:var(--dim);font-size:.88em;margin-bottom:1em;min-height:36px}.back:hover{color:var(--ink)}
 h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
@@ -102,12 +117,11 @@ h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-
 .btn.p kbd{background:#0002;color:#17161a}
 /* finder */
 #over{position:fixed;inset:0;background:#0009;display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px;z-index:5}
-.find{background:var(--raise);width:100%;max-width:44em;border-radius:var(--rad);box-shadow:0 24px 70px #000a;overflow:hidden;display:flex;flex-direction:column;max-height:74vh}
-.find.pv{max-width:62em}
+.find{background:var(--raise);width:100%;max-width:62em;border-radius:var(--rad);box-shadow:0 24px 70px #000a;overflow:hidden;display:flex;flex-direction:column;max-height:74vh}
 .find input{padding:1em 1.2em;border-bottom:1px solid var(--line)}
 .find .two{display:flex;min-height:0;flex:1}.find .res{overflow-y:auto;padding:8px;flex:1}
-.find .pre{flex:1;padding:1em 1.3em;border-left:1px solid var(--line);overflow-y:auto;color:var(--mid);display:none}
-.find.pv .pre{display:block}.pre h3{color:var(--ink);font-size:1em;margin-bottom:.4em}
+.find .pre{flex:1;padding:1em 1.3em;border-left:1px solid var(--line);overflow-y:auto;color:var(--mid)}
+.pre h3{color:var(--ink);font-size:1em;margin-bottom:.4em}
 .find .row.on{background:var(--sel)}.find .row:hover{background:var(--sel)}
 .find .sec{padding-top:.7em}
 #keys{position:fixed;left:20px;bottom:64px;background:var(--raise);border-radius:var(--rad);box-shadow:0 16px 50px #000a;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));width:min(720px,calc(100% - 40px));z-index:4}
@@ -130,7 +144,7 @@ h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-
  main.side section{display:none}main.side aside{display:block}
  .nar{display:block}header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{display:none!important}
 }
-@media(max-width:900px){body{flex-direction:column}#vars{width:auto;height:42%;order:2}#app{height:auto;min-height:0}.find.pv .pre{display:none}}
+@media(max-width:900px){body{flex-direction:column}#vars{width:auto;height:42%;order:2}#app{height:auto;min-height:0}.find .pre{display:none}}
 @media(prefers-reduced-motion:no-preference){.row,.btn,.opt{transition:background .08s}}
 </style>
 </head>
@@ -144,22 +158,18 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- variants ---------- */
 const VARS=[
- ['Whole app',[
-  ['look','Look',{page:'One flat page',panels:'Soft panels',lines:'Dark with thin lines'}],
-  ['accent','Accent colour',{purple:'Purple',blue:'Blue',none:'None'}],
-  ['size','Text size',{m:'16',l:'18',xl:'20'},'l'],
-  ['font','Typeface',{inter:'Inter',atkinson:'Atkinson (made for low vision)'}]]],
- ['Parts',[
-  ['home','Opening screen',{ask:'Just the question',needs:'Plus what needs you',split:'Two columns, like the TUI'}],
-  ['rows','Overview rows',{two:'Two lines',one:'One line',cards:'Cards'}],
-  ['msg','Your messages',{page:'With a name, like a page',bubble:'On the right, in a bubble'}],
-  ['find','Finder',{list:'List only',preview:'With a preview'},'preview']]],
- ['Details',[
-  ['work','What an agent did',{sum:'One-line summary',time:'Just the time',none:'Hidden'}],
-  ['state','Agent state',{words:'Words only',dots:'Words and a dot'}]]]];
-/* the user's first pick, 2026-12-25 */
-const DEF={look:'lines',accent:'purple',size:'m',font:'atkinson',home:'split',rows:'two',msg:'bubble',find:'preview',work:'none',state:'dots'};
-let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars2||'{}')}}catch{}
+ ['Right sidebar',[
+  ['side','What it is for',{now:'Answer things here',about:'About this chat',story:'Since you left',list:'The list you had'}]]],
+ ['Character',[
+  ['mark','Dovetail joint',{joint:'Down the whole line',marks:'Logo and marks only',none:'Off'}],
+  ['head','Headings',{slab:'Slab, like wood type',plain:'Same as the text'}],
+  ['tone','Background',{plum:'Plum black',walnut:'Walnut black',ink:'Plain black'}]]],
+ ['Reading',[
+  ['text','Text brightness',{dim:'Slightly dimmer',grey:'Soft grey'}],
+  ['size','Text size',{m:'16',l:'18',xl:'20'}]]]];
+const DEF={side:'now',mark:'joint',head:'slab',tone:'plum',text:'dim',size:'m'};
+const FIX={home:'split',work:'none'};
+let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars3||'{}')}}catch{}
 /* ---------- sample data ---------- */
 const PROJ=[{id:'dovetail',n:'Dovetail',d:'Terminal app for running agents',k:/dovetail|tui|gui|mac|agent|finder|key/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
 const fresh=()=>({view:{v:'home'},prev:'coordinator',chat:'coordinator',focus:'main',cur:0,solo:false,insert:true,draft:'',homeMsgs:[],pend:null,open:{},proj:'dovetail',
@@ -183,9 +193,10 @@ const name=id=>id==='coordinator'?'Coordinator':(S.run.find(r=>r.id===id)||{t:id
 const proj=()=>PROJ.find(p=>p.id===S.proj);
 const toast=t=>{let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>e.remove(),2600)};
 const now=()=>new Date().toTimeString().slice(0,5);
+let R=[];
 const rows=()=>S.view.v==='home'
- ?[...(V.home==='ask'?[]:S.needs.map(n=>['need',n.id])),...PROJ.map(p=>['proj',p.id])]
- :S.proj!=='dovetail'?[]:[...S.needs.map(n=>['need',n.id]),...S.run.map(r=>['run',r.id]),...S.queue.map(q=>['task',q.id]),...S.idle.map(q=>['idle',q.id])];
+ ?[...(FIX.home==='ask'?[]:S.needs.map(n=>['need',n.id])),...PROJ.map(p=>['proj',p.id])]
+ :(overview(),R);
 /* ---------- actions ---------- */
 const go=(view,o={})=>{S.view=view;S.insert=false;S.focus='main';S.draft='';Object.assign(S,o);draw(true)};
 const chat=id=>{if(id!==S.chat){S.prev=S.chat;S.chat=id}go({v:'chat'})};
@@ -202,10 +213,10 @@ const act=([k,id])=>{
  else if(k==='task'||k==='idle')go({v:'task',id});
  else if(k==='cmd')CMDS[id][2]();
 };
-const answer=i=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n||!n.o[i])return;
+const answer=(i,id)=>{const n=S.needs.find(x=>x.id===(id||S.view.id));if(!n||!n.o[i])return;
  S.needs=S.needs.filter(x=>x!==n);S.cur=0;
  S.msgs.coordinator.push({who:'Coordinator',m:now(),h:`<p>You answered <b>${esc(n.o[i][0])}</b> to “${esc(n.t)}”. I passed it on to ${esc(n.from)}.</p>`});
- toast('Answered: '+n.o[i][0]);chat('coordinator')};
+ const w=S.run.find(x=>x.id===n.from);if(w&&w.d.startsWith('Waiting'))w.d='Carrying on with your answer';toast('Answered: '+n.o[i][0]);id?draw(S.chat==='coordinator'):chat('coordinator')};
 const send=()=>{const t=S.draft.trim();if(!t)return;S.draft='';
  if(S.view.v==='home'){const p=PROJ.find(p=>p.k.test(t));S.homeMsgs.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who:'Dovetail',m:now(),h:p?`<p>That sounds like <b>${p.n}</b>. Open it and pass this on to its coordinator?</p>`:'<p>Which project is this for? Pick one below, or name it.</p>'});
   S.pend=p?{id:p.id,t}:null;S.insert=!p}
@@ -251,7 +262,7 @@ const close=()=>{F=null;cmd=null;layer();focusInput()};
 const pick=i=>{const h=hits()[i];if(!h)return;F=null;layer();act(h.a)};
 const layer=()=>{const L=$('#layer');
  if(!F){L.innerHTML=seq&&seq[0]===' '&&seqShow?keysHtml():'';return}
- L.innerHTML=`<div id="over"><div class="find ${V.find==='preview'?'pv':''}" role="dialog" aria-label="Finder"><input id="fq" autocomplete="off" aria-label="Find" placeholder="${F.only==='proj'?'Switch project':F.only?'Switch agent':'Find a chat, task, project or command'}"><div class="two"><div class="res"></div><div class="pre"></div></div></div></div>`;
+ L.innerHTML=`<div id="over"><div class="find " role="dialog" aria-label="Finder"><input id="fq" autocomplete="off" aria-label="Find" placeholder="${F.only==='proj'?'Switch project':F.only?'Switch agent':'Find a chat, task, project or command'}"><div class="two"><div class="res"></div><div class="pre"></div></div></div></div>`;
  const q=$('#fq');q.value=F.q;q.oninput=()=>{F.q=q.value;F.i=0;res()};q.focus();res()};
 const res=()=>{const h=hits();F.i=Math.max(0,Math.min(F.i,h.length-1));let g='';
  $('.find .res').innerHTML=h.map((x,i)=>{const s=x.g!==g&&!F.q?`<div class="sec">${x.g}</div>`:'';g=x.g;return s+`<button class="row ${i===F.i?'on':''}" data-pick="${i}" tabindex="-1"><span class="t"><span>${esc(x.t)}</span>${x.key?`<kbd>Space ${x.key}</kbd>`:F.q?`<small>${x.g}</small>`:''}</span></button>`}).join('')||'<p class="row"><small>Nothing matches. Try fewer letters.</small></p>';
@@ -262,33 +273,53 @@ let seqShow=false;
 const keysHtml=()=>'<div id="keys">'+Object.entries(CMDS).filter(([,c])=>seqOf(c).startsWith(seq.slice(1))).map(([i,c])=>`<button data-cmd="${i}"><kbd>${c[0]}</kbd>${c[1]}</button>`).join('')+'</div>';
 const keysOff=()=>{seq='';seqShow=false;clearTimeout(seqT)};
 /* ---------- drawing ---------- */
-const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${V.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}</div>`;
+const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${FIX.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}</div>`;
 const input=ph=>`<div class="box"><form><textarea id="in" rows="1" aria-label="Message" placeholder="${ph}">${esc(S.draft)}</textarea><button class="send">Send</button></form></div>`;
 const row=(k,x,i,o={})=>`<button class="row ${i===S.cur&&(S.focus==='side')?'on':''}" data-act="${k}:${x.id}" tabindex="-1"><span class="t"><span><i class="dot ${o.c||''}"></i>${esc(x.t||x.n)}</span>${o.r?`<small>${o.r}</small>`:''}</span>${o.d?`<span class="d">${esc(o.d)}</span>`:''}</button>`;
-const overview=()=>{let i=0;if(S.proj!=='dovetail')return '<div class="sec">Nothing running</div><p class="row"><small>Work you start here shows up in this list.</small></p>';
- const sec=(t,l,f,h)=>l.length?`<div class="sec ${h||''}"><span>${t}</span><span>${l.length}</span></div>`+l.map(x=>f(x,i++)).join(''):'';
- return sec('Needs you',S.needs,(x,i)=>row('need',x,i,{c:'need',d:x.kind+' from '+x.from}),'hot')
- +sec('Running now',S.run,(x,i)=>row('run',x,i,{c:'run',d:x.d,r:x.m}))
- +sec('Queued',S.queue,(x,i)=>row('task',x,i,{d:x.d}))
- +sec('Idle',S.idle,(x,i)=>row('idle',x,i,{d:x.d}))};
+const LOGO=c=>`<svg class="${c}" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 3H16V15L27 11V29L16 25V37H3Z" fill="var(--ac)"/><path d="M19 3H37V37H19V28.9L30 32.9V7.1L19 11.1Z" fill="var(--bold)"/></svg>`;
+const ABOUT={
+ coordinator:{t:'Mac support',l:'Goals',c:[['done','Builds on a Mac'],['done','Installs with one script'],['now','All tests pass on a Mac'],['','Memory limits work'],['','Tried on your own Mac']],dec:['No Windows version for now','Build from source, no downloads']},
+ 'mac-build':{t:'Mac build',l:'Its steps',c:[['done','Find why two tests fail'],['now','Ignore the second report of a save'],['','Run the tests again'],['','Write up what changed']],f:[['settings/live.rs','+24 −6'],['agents/todos.rs','+9 −2']]},
+ 'chat-tags':{t:'Filter chats by tag',l:'Its steps',c:[['done','Read how shortcuts work'],['now','Waiting for you to pick a key'],['','Build the filter']],f:[]},
+ docs:{t:'Tidy the README',l:'Its steps',c:[['done','Read the install script'],['now','Rewrite the install section']],f:[['README.md','+18 −31']]}};
+const STORY=[['09:33','docs','Started on the install section',['run','docs']],['09:31','mac-build','Found why two tests fail',['run','mac-build']],['09:24','chat-tags','Asked you which key to use',['need','n1']],['09:05','mac-build','Finished the install script',['need','n2']],['08:52','mac-build','Got the first build working on a Mac',['run','mac-build']]];
+const overview=()=>{R=[];if(S.proj!=='dovetail')return '<div class="sec">Nothing running</div><p class="row"><small>Work you start here shows up in this list.</small></p>';
+ const add=(k,id)=>R.push([k,id])-1, on=i=>S.focus==='side'&&S.cur===i;
+ const sec=(t,l,f,h)=>l.length?`<div class="sec ${h||''}"><span>${t}</span><span>${l.length}</span></div>`+l.map(f).join(''):'';
+ const run=x=>row('run',x,add('run',x.id),{c:x.d.startsWith('Waiting')?'need':'run',d:x.d,r:x.m});
+ if(V.side==='now'){
+  const open=S.focus==='side'&&S.cur<S.needs.length?S.cur:0;
+  return (S.needs.length?sec('Needs you',S.needs,(n,j)=>{const i=add('need',n.id);return j!==open?row('need',n,i,{c:'need',d:n.kind+' from '+n.from}):
+   `<div class="card ${on(i)?'on':''}"><h3><button data-act="need:${n.id}" tabindex="-1">${esc(n.t)}</button></h3><p>${esc(n.d)}</p>${n.o.map((o,k)=>`<button class="q" data-quick="${n.id}:${k}"><kbd>${k+1}</kbd>${o[0]}</button>`).join('')}</div>`},'hot'):'<div class="sec">Nothing needs you</div>')
+  +sec('Working',S.run.filter(x=>!x.d.startsWith('Waiting')),run)}
+ if(V.side==='about'){const a=ABOUT[S.chat],done=a.c.filter(c=>c[0]==='done').length;
+  return (S.needs.length?`<button class="strip" data-act="need:${S.needs[0].id}"><span>${S.needs.length===1?'1 thing needs':S.needs.length+' things need'} you</span><kbd>Space n</kbd></button>`:'')
+  +`<div class="goal"><h2>${a.t}</h2><div class="bar"><i style="width:${done/a.c.length*100}%"></i></div></div>`
+  +a.c.map(c=>`<div class="tick ${c[0]}"><i>${c[0]==='done'?'✓':c[0]==='now'?'▸':'·'}</i><span>${c[1]}</span></div>`).join('')
+  +(S.chat==='coordinator'?sec('Agents on it',S.run,run)+`<div class="sec">Decided so far</div>`+a.dec.map(d=>`<div class="tick"><i>·</i><span>${d}</span></div>`).join('')
+   :(a.f.length?'<div class="sec">Files it changed</div>'+a.f.map(f=>`<div class="file"><code>${f[0]}</code><small>${f[1]}</small></div>`).join(''):''))}
+ if(V.side==='story')return sec('Needs you',S.needs,n=>row('need',n,add('need',n.id),{c:'need',d:n.kind+' from '+n.from}),'hot')
+  +'<div class="sec">Since you left at 08:40</div>'+STORY.map(e=>{const gone=e[3][0]==='need'&&!S.needs.some(n=>n.id===e[3][1]),t=gone?['run',e[1]]:e[3],i=add(...t);return `<button class="ev ${on(i)?'on':''}" data-act="${t.join(':')}" tabindex="-1"><small>${e[0]}</small><span>${e[2]}<br><small>${e[1]}${gone?' · answered':''}</small></span></button>`}).join('');
+ return sec('Needs you',S.needs,x=>row('need',x,add('need',x.id),{c:'need',d:x.kind+' from '+x.from}),'hot')
+ +sec('Running now',S.run,run)+sec('Queued',S.queue,x=>row('task',x,add('task',x.id),{d:x.d}))+sec('Idle',S.idle,x=>row('idle',x,add('idle',x.id),{d:x.d}))};
 const homeView=()=>{const talk=S.homeMsgs.length,ph='Tell me what you want to do';let i=0;
  const needs=()=>S.needs.length?`<div class="sec hot"><span>Needs you</span><span>${S.needs.length}</span></div>`+S.needs.map(n=>row('need',n,i++,{c:'need',d:'Dovetail · '+n.kind})).join(''):'';
  const projs=()=>'<div class="sec">Projects</div>'+PROJ.map((p,j)=>row('proj',p,i++,{d:p.d,r:`<kbd>${j+1}</kbd>`})).join('');
  const chips=()=>{const b=i;return '<div class="chips">'+PROJ.map((p,j)=>`<button data-act="proj:${p.id}" class="${S.focus==='side'&&S.cur===b+j?'on':''}"><kbd>${j+1}</kbd> ${p.n}</button>`).join('')+'</div>'};
  const ask=S.pend?`<div class="ask"><button class="btn p" data-yes>Open it <kbd>y</kbd></button><button class="btn" data-no>Another project <kbd>n</kbd></button></div>`:'';
- const mid=`<section class="home ${talk?'talk':''}">${talk?`<div class="scroll" id="sc"><div class="col">${S.homeMsgs.map(msg).join('')}${ask}</div></div>`:'<h1>What are we working on?</h1>'}${input(ph)}${V.home==='split'?'':`<div class="under ${S.focus==='side'?'act':''}">${V.home==='needs'?needs():''}${chips()}</div>`}</section>`;
- return V.home==='split'?[mid,needs()+projs()]:[mid,null]};
+ const mid=`<section class="home ${talk?'talk':''}">${talk?`<div class="scroll" id="sc"><div class="col">${S.homeMsgs.map(msg).join('')}${ask}</div></div>`:LOGO('big')+'<h1>What are we working on?</h1>'}${input(ph)}${FIX.home==='split'?'':`<div class="under ${S.focus==='side'?'act':''}">${FIX.home==='needs'?needs():''}${chips()}</div>`}</section>`;
+ return FIX.home==='split'?[mid,needs()+projs()]:[mid,null]};
 const views={
  chat:()=>`<section><div class="scroll" id="sc"><div class="col">${list().map(msg).join('')||'<p><small>No messages yet. Say what you want to work on.</small></p>'}</div></div>${input('Message '+esc(S.proj==='dovetail'&&S.chat!=='coordinator'?name(S.chat):'the coordinator'))}</section>`,
  need:()=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n)return views.chat();return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(n.t)}</h1><p class="meta">${n.kind} from ${n.from}</p><p>${esc(n.d)}</p><br>${n.o.map((o,i)=>`<button class="opt" data-ans="${i}"><kbd>${i+1}</kbd><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div></div></section>`},
  task:()=>{const t=[...S.queue,...S.idle].find(x=>x.id===S.view.id);return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(t.t)}</h1><p class="meta">${t.d}</p><p>Notes, goals and past decisions for this piece of work would be here.</p></div></div></section>`},
  eff:()=>`<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>Efforts</h1>${[['Mac support',2,5,S.run.slice(0,1)],['Finding your way around',1,3,S.run.slice(1,2)],['Reading mode',3,4,[]],['Low memory',1,3,[]]].map(e=>`<div class="eff"><h2>${e[0]}</h2><small>${e[1]} of ${e[2]} goals met</small><div class="bar"><i style="width:${e[1]/e[2]*100}%"></i></div>${e[3].map(r=>`<button class="row" data-act="run:${r.id}"><span class="t"><span><i class="dot run"></i>${r.t}</span><small>${r.m}</small></span><span class="d">${r.d}</span></button>`).join('')||'<small>Nothing running</small>'}</div>`).join('')}</div></div></section>`};
 const draw=(end)=>{
- for(const k in V)document.body.dataset[k]=V[k];
+ for(const k in V)document.body.dataset[k]=V[k];document.body.dataset.work=FIX.work;
  const h=S.view.v==='home',old=$('#sc')?.scrollTop;let mid,side;
  if(h)[mid,side]=homeView();else{mid=views[S.view.v]();side=overview()}
  const solo=!side||(S.solo&&!h);
- $('#app').innerHTML=`<header><button data-cmd="home">${h?'Dovetail':'Home'}</button>${h?'':`<button data-cmd="proj" class="where">${esc(proj().n)}</button><span class="wide">${S.view.v==='chat'?esc(S.proj==='dovetail'?name(S.chat):'Coordinator'):''}</span>`}<span class="sp"></span>${side?`<button class="nar" data-swap>${S.focus==='side'?'Chat':h?'Projects':'Overview'+(S.needs.length?' ('+S.needs.length+')':'')}</button>`:''}<button data-cmd="any">Find <kbd>Ctrl K</kbd></button>${varsOn?'':'<button data-vars>Variants</button>'}</header>
+ $('#app').innerHTML=`<header><button data-cmd="home">${LOGO('logo')}${h?'Dovetail':'Home'}</button>${h?'':`<button data-cmd="proj" class="where">${esc(proj().n)}</button><span class="wide">${S.view.v==='chat'?esc(S.proj==='dovetail'?name(S.chat):'Coordinator'):''}</span>`}<span class="sp"></span>${side?`<button class="nar" data-swap>${S.focus==='side'?'Chat':h?'Projects':'Overview'+(S.needs.length?' ('+S.needs.length+')':'')}</button>`:''}<button data-cmd="any">Find <kbd>Ctrl K</kbd></button>${varsOn?'':'<button data-vars>Variants</button>'}</header>
  <main class="${solo?'solo':''} ${S.focus==='side'?'side':''}">${mid}${side?`<aside class="${S.focus==='side'?'act':''}" aria-label="Overview">${side}</aside>`:''}</main>
  <footer><span>${cmd!==null?`<input id="cmd" aria-label="Command" value="${esc(cmd)}">`:S.insert?'Typing · <kbd>Esc</kbd> to move around':'<kbd>i</kbd> type &nbsp;<kbd>Space</kbd> shortcuts'}</span><span class="sp"></span><span class="wide">Sample data</span>${h?'':'<span class="wide">Context 24% · 5-hour limit 54%</span>'}</footer>`;
  const sc=$('#sc');if(sc)sc.scrollTop=end?((S.view.v==='chat'||h)?sc.scrollHeight:0):old||0;
@@ -300,7 +331,7 @@ const focusInput=()=>{const c=$('#cmd'),t=$('#in');if(F)return;if(c){c.focus();c
 let varsOn=innerWidth>900;
 const combo=()=>VARS.flatMap(g=>g[1].map(v=>v[1]+': '+v[2][V[v[0]]])).join('\n');
 const vars=()=>{const e=$('#vars');e.hidden=!varsOn;e.style.display=varsOn?'':'none';if(!varsOn)return;const y=e.scrollTop;
- e.innerHTML=`<div class="top"><h2>Variants</h2><button data-vars>Close</button></div><p>Mix these, then copy what you like and paste it in our chat.</p>`+VARS.map(g=>`<h3>${g[0]}</h3>`+g[1].map(v=>`<div class="v"><span>${v[1]}</span><div class="o">${Object.entries(v[2]).map(([k,t])=>`<button data-var="${v[0]}:${k}" aria-pressed="${V[v[0]]===k}" class="${V[v[0]]===k?'on':''}">${t}</button>`).join('')}</div></div>`).join('')).join('')+`<button class="cp" data-copy>Copy this combination</button><button class="cp" data-reset style="margin-top:6px">Back to your first pick</button><textarea id="combo" readonly aria-label="Current combination">${combo()}</textarea>`;e.scrollTop=y};
+ e.innerHTML=`<div class="top"><h2>Variants</h2><button data-vars>Close</button></div><p>Mix these, then copy what you like and paste it in our chat.</p>`+VARS.map(g=>`<h3>${g[0]}</h3>`+g[1].map(v=>`<div class="v"><span>${v[1]}</span><div class="o">${Object.entries(v[2]).map(([k,t])=>`<button data-var="${v[0]}:${k}" aria-pressed="${V[v[0]]===k}" class="${V[v[0]]===k?'on':''}">${t}</button>`).join('')}</div></div>`).join('')).join('')+`<button class="cp" data-copy>Copy this combination</button><button class="cp" data-reset style="margin-top:6px">Back to the suggested mix</button><textarea id="combo" readonly aria-label="Current combination">${combo()}</textarea>`;e.scrollTop=y};
 /* ---------- mouse ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('button,#over,textarea');if(!b)return;const d=b.dataset;
  if(b.id==='over'){if(e.target===b)close();return}
@@ -309,14 +340,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#over,tex
  else if(d.cmd){keysOff();layer();CMDS[d.cmd][2]()}
  else if(d.act)act(d.act.split(':'));
  else if(d.ans)answer(+d.ans);
+ else if(d.quick){const[id,k]=d.quick.split(':');answer(+k,id)}
  else if(d.open){S.open[d.open]=!S.open[d.open];draw()}
  else if('yes' in d)yes();else if('no' in d)no();
  else if('swap' in d){S.focus=S.focus==='side'?'main':'side';S.insert=false;draw()}
  else if('vars' in d){varsOn=!varsOn;vars();draw()}
- else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars2=JSON.stringify(V)}catch{}
-  if(k==='home'&&S.view.v!=='home')S.view={v:'home'};if(k!=='home'&&k!=='find'&&S.view.v==='home'&&['rows','work','msg','state'].includes(k))S.view={v:'chat'};
-  S.cur=0;if(S.view.v!=='home'&&$('#app').clientWidth<=640&&['rows','state'].includes(k)){S.focus='side';S.insert=false}vars();draw();if(k==='find')finder('')}
- else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars2')}catch{}vars();draw()}
+ else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars3=JSON.stringify(V)}catch{}
+  if(k==='side'&&S.view.v!=='chat'){S.proj='dovetail';S.view={v:'chat'}}
+  S.cur=0;if(S.view.v!=='home'&&$('#app').clientWidth<=640&&k==='side'){S.focus='side';S.insert=false}vars();draw();}
+ else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars3')}catch{}vars();draw()}
  else if('copy' in d){navigator.clipboard.writeText(combo()).then(()=>toast('Copied. Paste it in our chat.'),()=>{$('#combo').select();toast('Press Ctrl C to copy the selected text')})}
 });
 document.addEventListener('submit',e=>{e.preventDefault();send()});
@@ -356,6 +388,7 @@ document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,
  else if(S.pend&&home&&k==='y')yes();else if(S.pend&&home&&k==='n')no();
  else if(home&&+k>=1&&+k<=PROJ.length)openProj(PROJ[k-1].id);
  else if(n&&+k>=1&&+k<=9)answer(k-1);
+ else if(side()&&V.side==='now'&&+k>=1&&+k<=9&&rows()[S.cur]?.[0]==='need')answer(k-1,rows()[S.cur][1]);
  else if(k==='l'||k==='ArrowRight'){if(!home&&S.solo)return;if(rows().length){S.focus='side';draw()}}
  else if(k==='h'||k==='ArrowLeft'){S.focus='main';draw()}
  else if(k==='j'||k==='ArrowDown'){stop();if(home&&S.focus!=='side'){S.focus='side';S.cur=0;draw()}else side()?move(1):sc&&(sc.scrollTop+=70)}
