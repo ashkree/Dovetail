@@ -72,7 +72,7 @@ pub(super) fn kind_to_text(kind: AgentKind) -> &'static str {
     }
 }
 
-fn kind_from_text(text: &str) -> Result<AgentKind, DbError> {
+pub(super) fn kind_from_text(text: &str) -> Result<AgentKind, DbError> {
     Ok(match text {
         "coordinator" => AgentKind::Coordinator,
         "effort_lead" => AgentKind::EffortLead,

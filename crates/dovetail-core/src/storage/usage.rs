@@ -14,12 +14,17 @@ use dovetail_api::agents::{
 use dovetail_driver::ModelUsage;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use super::{Db, DbError, Pending, USAGE_MIGRATIONS, open_connection, sessions::kind_to_text};
+use super::{
+    Db, DbError, Pending, USAGE_MIGRATIONS, open_connection, open_read_only,
+    sessions::{kind_from_text, kind_to_text},
+};
+use crate::paths::Paths;
 
 const MINUTE_MS: i64 = 60_000;
 
 /// How long problems are kept.
-const KEEP_PROBLEMS_MS: i64 = 30 * 24 * 60 * MINUTE_MS;
+pub const KEEP_PROBLEMS_DAYS: u32 = 30;
+const KEEP_PROBLEMS_MS: i64 = KEEP_PROBLEMS_DAYS as i64 * 24 * 60 * MINUTE_MS;
 
 /// The DB thread's connection to `usage.db`.
 pub(super) enum Usage {
@@ -152,6 +157,15 @@ pub enum FeatureSource {
     Tool,
 }
 
+impl FeatureSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            FeatureSource::Command => "command",
+            FeatureSource::Tool => "tool",
+        }
+    }
+}
+
 /// How often a feature was used since the last write.
 #[derive(Debug, Clone)]
 pub struct FeatureCount {
@@ -185,6 +199,16 @@ pub enum ProblemKind {
 }
 
 impl ProblemKind {
+    const ALL: [ProblemKind; 7] = [
+        ProblemKind::Crashed,
+        ProblemKind::OutOfMemory,
+        ProblemKind::FailedToStart,
+        ProblemKind::TurnFailed,
+        ProblemKind::LimitReached,
+        ProblemKind::ToolRefused,
+        ProblemKind::UpgradeFailed,
+    ];
+
     fn as_str(self) -> &'static str {
         match self {
             ProblemKind::Crashed => "crashed",
@@ -211,6 +235,260 @@ pub struct ProblemRecord {
     pub code: Option<i32>,
     /// The signal, when one ended a process.
     pub signal: Option<i32>,
+}
+
+/// The days a report covers, in the time zone it was asked for.
+#[derive(Debug, Clone)]
+pub struct Period {
+    /// The start of its first day, in Unix milliseconds.
+    pub since_ms: i64,
+    /// Its first day, as `features` saves days.
+    first_day: String,
+}
+
+impl Period {
+    /// The last `days` days up to `now`, today included.
+    pub fn last_days(days: u32, now: &jiff::Zoned) -> Period {
+        let before = jiff::Span::new().days(i64::from(days.saturating_sub(1)));
+        // A period from before the calendar begins, or a day without a midnight: count from now.
+        let first = now.checked_sub(before).unwrap_or_else(|_| now.clone());
+        let first = first.start_of_day().unwrap_or(first);
+        Period {
+            since_ms: first.timestamp().as_millisecond(),
+            first_day: first.date().to_string(),
+        }
+    }
+}
+
+/// What a report's shares are grouped by, within each project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupBy {
+    /// The agent's kind.
+    Role,
+    /// The agent.
+    Agent,
+    /// The model.
+    Model,
+}
+
+/// Who or what a [`Share`] is for, as [`GroupBy`] asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UsedBy {
+    /// Every agent of a kind.
+    Role(AgentKind),
+    /// One agent.
+    Agent(AgentId),
+    /// One model, by its full name.
+    Model(String),
+}
+
+/// What one group used in a period.
+#[derive(Debug, Clone)]
+pub struct Share {
+    /// What ran it.
+    pub driver: DriverKind,
+    /// The account it counts towards.
+    pub account: String,
+    /// The project's id, or `home`.
+    pub project: String,
+    /// Who used it.
+    pub by: UsedBy,
+    /// Every token: read, written, and read from or saved to the cache.
+    pub tokens: i64,
+    /// The driver's cost estimate; 0 when it gives none.
+    pub cost_usd: f64,
+}
+
+/// A limit as it was last saved.
+#[derive(Debug, Clone)]
+pub struct LimitSeen {
+    /// The driver it belongs to.
+    pub driver: DriverKind,
+    /// The account it belongs to.
+    pub account: String,
+    /// The limit's name.
+    pub name: String,
+    /// Whole percent used.
+    pub used_percent: i64,
+    /// When it resets, in Unix milliseconds. In the past: the percentage is of a window that is
+    /// over.
+    pub resets_at_ms: Option<i64>,
+    /// When it was saved. A limit is saved when it changes, so it may have stood at this
+    /// percentage for longer.
+    pub at_ms: i64,
+}
+
+/// A saved problem.
+#[derive(Debug, Clone)]
+pub struct ProblemSeen {
+    /// When it happened.
+    pub at_ms: i64,
+    /// The project's id, or `home`.
+    pub project: String,
+    /// The agent; `None` for the app itself.
+    pub agent: Option<AgentId>,
+    /// What went wrong.
+    pub kind: ProblemKind,
+}
+
+/// What was used in a period, and what went wrong.
+#[derive(Debug, Clone)]
+pub struct UsageReport {
+    /// When the first turn or limit was recorded; `None` before that.
+    pub recording_since_ms: Option<i64>,
+    /// Who used what, in no order.
+    pub shares: Vec<Share>,
+    /// Every limit ever seen, as it was last saved.
+    pub limits: Vec<LimitSeen>,
+    /// The problems, newest first.
+    pub problems: Vec<ProblemSeen>,
+}
+
+/// How often a feature was used in a period, over all projects.
+#[derive(Debug, Clone)]
+pub struct FeatureUse {
+    /// Who used it.
+    pub source: FeatureSource,
+    /// The command's or tool's name.
+    pub name: String,
+    /// How often.
+    pub count: i64,
+}
+
+/// `usage.db` for reading only. `None` when there is no file, or one that is just being made.
+fn open_for_reading(paths: &Paths) -> Result<Option<Connection>, DbError> {
+    match open_read_only(&paths.usage_db(), USAGE_MIGRATIONS) {
+        Err(DbError::SchemaTooOld { found: 0, .. }) => Ok(None),
+        opened => opened,
+    }
+}
+
+/// Reads what was used in `period` and what went wrong, beside any running app. `None` when
+/// nothing was ever recorded on this computer; no file is made.
+pub fn read_usage(
+    paths: &Paths,
+    period: &Period,
+    by: GroupBy,
+) -> Result<Option<UsageReport>, DbError> {
+    let Some(mut conn) = open_for_reading(paths)? else {
+        return Ok(None);
+    };
+    // One transaction: every part is of the same moment.
+    let tx = conn.transaction()?;
+    Ok(Some(UsageReport {
+        recording_since_ms: tx.query_row(
+            "SELECT min(at_ms) FROM (SELECT min(at_ms) AS at_ms FROM turns \
+             UNION ALL SELECT min(at_ms) FROM limits)",
+            [],
+            |r| r.get(0),
+        )?,
+        shares: shares(&tx, period, by)?,
+        limits: last_limits(&tx)?,
+        problems: problems(&tx, period)?,
+    }))
+}
+
+/// Reads how often each feature was used in `period`, most used first. `None` as for
+/// [`read_usage`].
+pub fn read_features(paths: &Paths, period: &Period) -> Result<Option<Vec<FeatureUse>>, DbError> {
+    let Some(conn) = open_for_reading(paths)? else {
+        return Ok(None);
+    };
+    let mut stmt = conn.prepare(
+        "SELECT source, name, sum(count) AS uses FROM features WHERE day >= ?1 \
+         GROUP BY source, name ORDER BY uses DESC, name",
+    )?;
+    let mut rows = stmt.query([&period.first_day])?;
+    let mut features = Vec::new();
+    while let Some(r) = rows.next()? {
+        let source: String = r.get(0)?;
+        features.push(FeatureUse {
+            source: [FeatureSource::Command, FeatureSource::Tool]
+                .into_iter()
+                .find(|s| s.as_str() == source)
+                .ok_or_else(|| DbError::Corrupt(format!("feature source {source:?}")))?,
+            name: r.get(1)?,
+            count: r.get(2)?,
+        });
+    }
+    Ok(Some(features))
+}
+
+fn shares(conn: &Connection, period: &Period, by: GroupBy) -> Result<Vec<Share>, DbError> {
+    let column = match by {
+        GroupBy::Role => "role",
+        GroupBy::Agent => "agent",
+        GroupBy::Model => "model",
+    };
+    let mut stmt = conn.prepare(&format!(
+        "SELECT driver, account, project, {column}, sum(input_tokens + output_tokens + \
+         cache_read_tokens + cache_creation_tokens), total(cost_usd) \
+         FROM turns WHERE at_ms >= ?1 GROUP BY 1, 2, 3, 4"
+    ))?;
+    let mut rows = stmt.query([period.since_ms])?;
+    let mut shares = Vec::new();
+    while let Some(r) = rows.next()? {
+        let used_by: String = r.get(3)?;
+        shares.push(Share {
+            driver: driver(&r.get::<_, String>(0)?)?,
+            account: r.get(1)?,
+            project: r.get(2)?,
+            by: match by {
+                GroupBy::Role => UsedBy::Role(kind_from_text(&used_by)?),
+                GroupBy::Agent => UsedBy::Agent(AgentId(used_by)),
+                GroupBy::Model => UsedBy::Model(used_by),
+            },
+            tokens: r.get(4)?,
+            cost_usd: r.get(5)?,
+        });
+    }
+    Ok(shares)
+}
+
+fn last_limits(conn: &Connection) -> Result<Vec<LimitSeen>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT driver, account, name, used_percent, resets_at_ms, at_ms FROM limits \
+         WHERE id IN (SELECT max(id) FROM limits GROUP BY driver, account, name)",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut limits = Vec::new();
+    while let Some(r) = rows.next()? {
+        limits.push(LimitSeen {
+            driver: driver(&r.get::<_, String>(0)?)?,
+            account: r.get(1)?,
+            name: r.get(2)?,
+            used_percent: r.get(3)?,
+            resets_at_ms: r.get(4)?,
+            at_ms: r.get(5)?,
+        });
+    }
+    Ok(limits)
+}
+
+fn problems(conn: &Connection, period: &Period) -> Result<Vec<ProblemSeen>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT at_ms, project, agent, kind FROM problems WHERE at_ms >= ?1 \
+         ORDER BY at_ms DESC, id DESC",
+    )?;
+    let mut rows = stmt.query([period.since_ms])?;
+    let mut problems = Vec::new();
+    while let Some(r) = rows.next()? {
+        let kind: String = r.get(3)?;
+        problems.push(ProblemSeen {
+            at_ms: r.get(0)?,
+            project: r.get(1)?,
+            agent: r.get::<_, Option<String>>(2)?.map(AgentId),
+            kind: ProblemKind::ALL
+                .into_iter()
+                .find(|k| k.as_str() == kind)
+                .ok_or_else(|| DbError::Corrupt(format!("problem kind {kind:?}")))?,
+        });
+    }
+    Ok(problems)
+}
+
+fn driver(text: &str) -> Result<DriverKind, DbError> {
+    DriverKind::parse(text).ok_or_else(|| DbError::Corrupt(format!("driver {text:?}")))
 }
 
 impl Db {
@@ -327,10 +605,6 @@ fn insert_turn(conn: &Connection, turn: &TurnRecord, now: i64) -> Result<(), DbE
 }
 
 fn add_feature(conn: &Connection, feature: &FeatureCount, now: i64) -> Result<(), DbError> {
-    let source = match feature.source {
-        FeatureSource::Command => "command",
-        FeatureSource::Tool => "tool",
-    };
     conn.prepare_cached(
         "INSERT INTO features (day, project, source, name, count) \
          VALUES (date(?1 / 1000, 'unixepoch', 'localtime'), ?2, ?3, ?4, ?5) \
@@ -339,7 +613,7 @@ fn add_feature(conn: &Connection, feature: &FeatureCount, now: i64) -> Result<()
     .execute(params![
         now,
         feature.project,
-        source,
+        feature.source.as_str(),
         feature.name,
         feature.count
     ])?;
@@ -387,7 +661,6 @@ fn insert_limit(conn: &Connection, limit: &LimitRecord, now: i64) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::paths::Paths;
 
     fn paths(dir: &std::path::Path) -> Paths {
         Paths {

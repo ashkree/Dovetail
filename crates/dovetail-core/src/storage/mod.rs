@@ -28,7 +28,9 @@ use crate::tracking::db::{efforts, tasks};
 pub use crate::visual::db::{CanvasState, USER};
 pub use sessions::{AgentFolder, AgentRow, ModelChoice, QueuedSlice};
 pub use usage::{
-    FeatureCount, FeatureSource, LimitRecord, ProblemKind, ProblemRecord, TurnEnd, TurnRecord,
+    FeatureCount, FeatureSource, FeatureUse, GroupBy, KEEP_PROBLEMS_DAYS, LimitRecord, LimitSeen,
+    Period, ProblemKind, ProblemRecord, ProblemSeen, Share, TurnEnd, TurnRecord, UsageReport,
+    UsedBy, read_features, read_usage,
 };
 
 use std::collections::HashSet;
@@ -142,6 +144,14 @@ pub enum DbError {
         found: u32,
         /// The newest version this build knows.
         supported: u32,
+    },
+    /// The database was last written by an older Dovetail, and is opened only for reading.
+    #[error("{path} was last opened by an older Dovetail")]
+    SchemaTooOld {
+        /// The database file.
+        path: PathBuf,
+        /// Its version.
+        found: u32,
     },
     /// A row did not look like Dovetail wrote it.
     #[error("corrupt data: {0}")]
@@ -827,7 +837,8 @@ impl Db {
     /// writes). `None` when the project has no `state.db` yet. Nothing is written.
     pub fn browse_state(&self, path: PathBuf) -> Pending<Option<BrowsedState>> {
         self.run(move |_, _| {
-            let Some(mut conn) = open_read_only(&path)? else {
+            let Some(mut conn) = open_read_only(&path, STATE_MIGRATIONS).map_err(open_it_first)?
+            else {
                 return Ok(None);
             };
             Ok(Some(BrowsedState {
@@ -847,7 +858,8 @@ impl Db {
         task: TaskId,
     ) -> Pending<Option<(Task, research::TaskResearch)>> {
         self.run(move |_, _| {
-            let Some(mut conn) = open_read_only(&path)? else {
+            let Some(mut conn) = open_read_only(&path, STATE_MIGRATIONS).map_err(open_it_first)?
+            else {
                 return Ok(None);
             };
             let Some(t) = tasks::load_tasks(&mut conn)?
@@ -1068,10 +1080,19 @@ pub struct BrowsedState {
     pub research: Vec<(TaskId, research::TaskResearch)>,
 }
 
-/// Opens another project's `state.db` read-only, on the DB thread, for one request; `None` when
-/// it does not exist. Its schema must be this build's: an older one is upgraded only by opening
-/// that project, which this never does.
-fn open_read_only(path: &Path) -> Result<Option<Connection>, DbError> {
+/// Says how to bring another project's `state.db` up to date.
+fn open_it_first(e: DbError) -> DbError {
+    match e {
+        DbError::SchemaTooOld { .. } => DbError::Refused(format!(
+            "{e}: open that project once (<leader>pp) so it is brought up to date, then browse it"
+        )),
+        e => e,
+    }
+}
+
+/// Opens a database read-only, for one request; `None` when it does not exist. Its schema must
+/// be this build's, the last of `steps`: an older one is upgraded only by the app that owns it.
+fn open_read_only(path: &Path, steps: &[Migration]) -> Result<Option<Connection>, DbError> {
     use rusqlite::OpenFlags;
     if !path.exists() {
         return Ok(None);
@@ -1082,7 +1103,7 @@ fn open_read_only(path: &Path) -> Result<Option<Connection>, DbError> {
     )?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     let found: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let supported = STATE_MIGRATIONS.len() as u32;
+    let supported = steps.len() as u32;
     if found > supported {
         return Err(DbError::SchemaTooNew {
             path: path.to_owned(),
@@ -1091,11 +1112,10 @@ fn open_read_only(path: &Path) -> Result<Option<Connection>, DbError> {
         });
     }
     if found < supported {
-        return Err(DbError::Refused(format!(
-            "{} was last opened by an older Dovetail: open that project once (<leader>pp) so \
-             it is brought up to date, then browse it",
-            path.display()
-        )));
+        return Err(DbError::SchemaTooOld {
+            path: path.to_owned(),
+            found,
+        });
     }
     Ok(Some(conn))
 }
