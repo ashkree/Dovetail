@@ -709,7 +709,9 @@ mod tests {
 
     #[test]
     fn shipped_skills_go_to_their_roles_only() {
-        const ALWAYS: &str = "dovetail-mcp-skills";
+        const SETTINGS: &str = "dovetail-mcp-skills";
+        // The coordinator's working skills.
+        const WORKING: [&str; 1] = ["plan-with-me"];
         let tmp = tempfile::tempdir().unwrap();
         let paths = test_paths(tmp.path());
         let cfg = Config::parse(
@@ -737,19 +739,21 @@ mod tests {
         assert_eq!(count(Role::Coordinator), 0);
 
         write_skill(&paths, "land-on-main");
-        write_skill(&paths, ALWAYS);
+        write_skill(&paths, SETTINGS);
+        WORKING.iter().for_each(|name| write_skill(&paths, name));
         assert_eq!(skills(Role::Slice, &recipe), ["mine", "land-on-main"]);
-        assert_eq!(skills(Role::Coordinator, &recipe), [ALWAYS, "mine"]);
+        let coordinators = [&[SETTINGS], &WORKING[..], &["mine"]].concat();
+        assert_eq!(skills(Role::Coordinator, &recipe), coordinators);
         for role in [Role::EffortLead, Role::SideChat, Role::Ask] {
             assert_eq!(skills(role, &recipe), ["mine"], "{role:?}");
         }
 
         let off = Recipe::parse("disable_skills = [\"dovetail-mcp-skills\"]\n").unwrap();
-        assert_eq!(skills(Role::Coordinator, &off), ["mine"]);
+        assert_eq!(skills(Role::Coordinator, &off), coordinators[1..]);
 
         // Home: shipped skills only, no servers, and nothing said about either.
         let home = resolve(Role::Home, &Recipe::default());
-        assert_eq!(skills(Role::Home, &Recipe::default()), [ALWAYS]);
+        assert_eq!(skills(Role::Home, &Recipe::default()), [SETTINGS]);
         assert!(home.mcps.is_empty());
         assert!(home.warnings.is_empty(), "{:?}", home.warnings);
     }

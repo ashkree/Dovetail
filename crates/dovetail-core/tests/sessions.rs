@@ -1651,7 +1651,7 @@ fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats
         ["code-review", "dovetail-mcp-skills"]
     );
 
-    // The one shipped skill that is not installed is a start-up warning.
+    // The shipped skills that are not installed are one start-up warning.
     let missing: Vec<&str> = h
         .snap
         .warnings
@@ -1659,10 +1659,9 @@ fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats
         .filter(|w| w.id.0 == "skills")
         .map(|w| w.text.as_str())
         .collect();
-    assert_eq!(
-        missing,
-        ["skills missing (open-pull-request): run scripts/bootstrap.sh"]
-    );
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].contains("open-pull-request"), "{missing:?}");
+    assert!(!missing[0].contains("land-on-main"), "{missing:?}");
 
     // The unknown MCP warning surfaces as a notice on the coordinator.
     h.wait_for("portable config notice", |s| {
