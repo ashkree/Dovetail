@@ -9,7 +9,7 @@ The user designs the next build while the current one runs. Until Dovetail does 
 | **To try** | [Mac version](mac-trial.md) | Platform, Core | Built. Needs the user's half hour on a Mac |
 | **To try** | [Dovetail's own skills](dovetail-skills.md), steps 1 and 2 | Core | Built. Needs a real pull request, and Home changing a setting |
 
-Not in the queue, because there is no approved plan yet: the GUI (waits for the Mac trial, the [Drop list](../research/feature-audit.md) and a check on a real screen), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
+Not in the queue, because there is no approved plan yet: the GUI ([design round 2](gui-design-round-2.md) is open; it also waits for the Mac trial, the [Drop list](../research/feature-audit.md) and a check on a real screen), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
 
 ## Rules
 
