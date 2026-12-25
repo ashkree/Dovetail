@@ -72,6 +72,7 @@ The prompts name the skills, because Claude Code can drop skill descriptions whe
 
 - 2026-12-25, copies for Gemini: done. Each agy launch replaces its skill copies; unit and agy session tests pass.
 - 2026-12-25, the two skills: written. Tried in real chats at the end of step 1.
+- 2026-12-25, role prompts: `slice.md` and `coordinator.md` done. The two `AGENTS.md` lines are left for the coordinator session: a session does not edit its own instructions file on another session's word.
 
 ## Step 2: the right skills for each role, and Home
 
