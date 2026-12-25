@@ -7,6 +7,7 @@ Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail'
 | Wish | When | Where it stands |
 |---|---|---|
 | **Proper logging, and a place to see usage** | 25 Dec | Approved and being built: [logging and usage](logging-and-usage.md) |
+| **A queue of builds, as efforts**: each effort names the areas it needs. An area the next build also needs stays on; any other writes its notes and closes, to free its slot | 25 Dec | Being designed with the user. Belongs to the [area system](../adr/0038-areas.md) and gives efforts their job |
 | **A planning view**: features and planned builds in one place | 11 Nov | Never designed. Close to "keep track of goals in progress", said about efforts on 25 Dec |
 | **GitHub issues and pull requests** in a view | 11 Nov | The user archived the task on 21 Nov |
 | **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
