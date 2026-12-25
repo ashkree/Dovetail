@@ -103,6 +103,10 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 **Done when** the output is right for a made-up week with two projects, both drivers, a reset limit and no problems, and the user finds it readable on their own data.
 
+**Progress**
+
+- 2026-12-25: built, waiting for review; the user has not read it on their own data yet. It differs from the sketch above in three ways: each limit has its own line, problems are grouped by kind (the 3 newest, then a count), and a limit saved over an hour ago shows when. A limit is saved only when it changes, so that time can be earlier than when Dovetail last saw it. A file from an older or newer Dovetail gives a plain message and exit code 1.
+
 ## Who builds it
 
 The core session, one step at a time, reviewed and landed by the coordinator. No new dependency. No real chats are needed.

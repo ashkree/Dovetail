@@ -54,6 +54,12 @@ dvtl
 
 Make sure `~/.local/bin` is on your `PATH`. To rebuild and install a newer `origin/main` later, run `dovetail upgrade` from a shell or `:upgrade` inside the TUI.
 
+To see what used up your Claude and Gemini limits in the last week, and what went wrong, run `dovetail usage`. It works while Dovetail is open.
+
+- `--days 30` looks further back.
+- `--by agent` or `--by model` splits the use another way.
+- `--features` shows how often each command and tool was used.
+
 ### On macOS
 
 Dovetail runs natively on a Mac (ADR 0037), built from source. You need:
