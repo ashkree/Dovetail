@@ -164,15 +164,22 @@ pub(super) fn executables() -> Result<Vec<(u32, PathBuf)>, ProcError> {
 pub(super) fn command_lines() -> Result<CommandLines, ProcError> {
     let mut lines = CommandLines::default();
     for pid in pids()? {
-        match command_line(pid) {
-            Ok(Some(args)) if !args.is_empty() => lines.known.push((pid, args)),
-            // Gone since it was listed, or a process without a command line.
-            Ok(_) => {}
-            // `/proc` shows every user's command line, so whose it is does not matter here.
-            Err(_) => lines.unreadable.push(pid),
-        }
+        sort_in(&mut lines, pid, command_line(pid));
     }
     Ok(lines)
+}
+
+/// Adds one process's answer to `lines`.
+fn sort_in(lines: &mut CommandLines, pid: u32, answer: Result<Option<Vec<OsString>>, ProcError>) {
+    match answer {
+        Ok(Some(args)) if !args.is_empty() => lines.known.push((pid, args)),
+        // Gone since it was listed, or a process without a command line.
+        Ok(_) => {}
+        // Another user's: `/proc` mounted with `hidepid=1` lists those but refuses to read them.
+        Err(ProcError::Unreadable { source, .. })
+            if source.kind() == io::ErrorKind::PermissionDenied => {}
+        Err(_) => lines.unreadable.push(pid),
+    }
 }
 
 #[cfg(test)]
@@ -232,5 +239,22 @@ mod tests {
             unless_gone(1, denied),
             Err(ProcError::Unreadable { pid: 1, .. })
         ));
+    }
+
+    #[test]
+    fn a_refused_command_line_is_another_users_and_not_unreadable() {
+        let failed = |pid, kind: io::ErrorKind| {
+            Err(ProcError::Unreadable {
+                pid,
+                source: kind.into(),
+            })
+        };
+        let mut lines = CommandLines::default();
+        sort_in(&mut lines, 1, failed(1, io::ErrorKind::PermissionDenied));
+        sort_in(&mut lines, 2, failed(2, io::ErrorKind::Other));
+        sort_in(&mut lines, 3, Ok(None));
+        sort_in(&mut lines, 4, Ok(Some(vec!["claude".into()])));
+        assert_eq!(lines.unreadable, [2]);
+        assert_eq!(lines.known, [(4, vec!["claude".into()])]);
     }
 }
