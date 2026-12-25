@@ -83,6 +83,11 @@ impl Paths {
         self.data.join("registry.db")
     }
 
+    /// `usage.db`: what every project and Home used of the account limits.
+    pub fn usage_db(&self) -> PathBuf {
+        self.data.join("usage.db")
+    }
+
     /// Home's own state folder, `<data>/home/`, holding Home's persistent `state.db`.
     pub fn home_dir(&self) -> PathBuf {
         self.data.join("home")

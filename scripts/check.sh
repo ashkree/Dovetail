@@ -19,7 +19,7 @@ git fetch -q origin main 2>/dev/null || true
 if git rev-parse -q --verify origin/main >/dev/null; then
     mig=crates/dovetail-core/src/storage/migrations
     clashes=""
-    for db in state registry; do
+    for db in state registry usage; do
         main_files=$(git ls-tree --name-only origin/main -- "$mig/$db/" "crates/dovetail-core/src/db/migrations/$db/" | xargs -rn1 basename | sort -u)
         for f in "$mig/$db"/*.sql; do
             name=$(basename "$f")

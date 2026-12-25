@@ -267,6 +267,19 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
     let p = &s.paths;
 
     // Dry run: every step printed, nothing changed.
+    Db::open(p, None).unwrap().open_usage().wait().unwrap();
+    let turn = |project: &str| {
+        format!(
+            "INSERT INTO turns (at_ms, project, agent, role, driver, model, account, \
+             input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, ended) \
+             VALUES (1, '{project}', 'a', 'slice', 'claude', 'm', 'default', 1, 1, 1, 1, 'ok');"
+        )
+    };
+    Connection::open(p.usage_db())
+        .unwrap()
+        .execute_batch(&["alpha", "beta", "other"].map(turn).concat())
+        .unwrap();
+    let usage = || query::<String>(&p.usage_db(), "SELECT project FROM turns ORDER BY id");
     let before = tree(&s.root, true);
     let plan = merge_project::plan_merge(p, "alpha", "beta", true).unwrap();
     let text = plan.describe().join("\n");
@@ -296,6 +309,7 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
     // alpha is gone: registry row, recipe, data folder, setup state.
     assert_eq!(registered(p), vec!["beta"]);
     assert_eq!(done.project.repos.len(), 1, "alpha's repo is detached");
+    assert_eq!(usage(), ["beta", "beta", "other"], "alpha's usage came too");
     for gone in [
         p.recipe("alpha"),
         p.project_dir("alpha"),
@@ -352,6 +366,7 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
     assert_eq!(registered(p), vec!["alpha"]);
     assert_eq!(done.project.name, "ssgit");
     assert_eq!(done.project.repos[0].path, s.inner);
+    assert_eq!(usage(), ["alpha", "alpha", "other"]);
     assert!(!p.project_dir("beta").exists() && p.state_db("alpha").is_file());
     assert!(!p.recipe("beta").exists());
     let recipe = fs::read_to_string(p.recipe("alpha")).unwrap();

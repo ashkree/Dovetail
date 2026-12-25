@@ -58,7 +58,7 @@ pub struct ModelChoice {
     pub effort: Option<ReasoningEffort>,
 }
 
-fn kind_to_text(kind: AgentKind) -> &'static str {
+pub(super) fn kind_to_text(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Coordinator => "coordinator",
         AgentKind::EffortLead => "effort_lead",

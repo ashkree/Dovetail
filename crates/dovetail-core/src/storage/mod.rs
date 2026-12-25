@@ -1,4 +1,5 @@
-//! The single DB thread: typed requests, migrations, `registry.db` and per-project `state.db`.
+//! The single DB thread: typed requests, migrations, `registry.db`, per-project `state.db` and
+//! `usage.db`.
 //!
 //! Every SQLite call in the app goes through one thread that owns the connections. Callers hold a
 //! cheap, cloneable [`Db`] and call its typed methods; each returns a [`Pending`], which they
@@ -13,6 +14,7 @@
 mod counts;
 mod merge;
 mod registry;
+mod usage;
 
 pub(crate) use counts::{HomeProjectListCounts, HomeProjectSummary};
 pub use merge::{Excluded, MergeError, MergeOptions, MergeReport, TableCount, merge_state};
@@ -25,6 +27,7 @@ pub use crate::tracking::db::CriterionStep;
 use crate::tracking::db::{efforts, tasks};
 pub use crate::visual::db::{CanvasState, USER};
 pub use sessions::{AgentFolder, AgentRow, ModelChoice, QueuedSlice};
+pub use usage::{LimitRecord, TurnEnd, TurnRecord};
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -108,6 +111,9 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0026_criterion_claim.sql"),
 ];
 
+/// Migrations of `usage.db`, in order.
+const USAGE_MIGRATIONS: &[Migration] = &[migration!("usage", "0001_init.sql")];
+
 /// Errors from the database layer.
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -180,6 +186,7 @@ impl<T> Future for Pending<T> {
 pub(crate) struct Conns {
     registry: Connection,
     state: Option<Connection>,
+    usage: usage::Usage,
 }
 
 impl Conns {
@@ -261,7 +268,11 @@ impl Db {
     fn start(paths: &Paths, state: Option<Connection>) -> Result<Self, DbError> {
         let registry = open_connection(&paths.registry_db(), REGISTRY_MIGRATIONS)?;
         let (requests, inbox) = mpsc::channel::<Job>();
-        let mut conns = Conns { registry, state };
+        let mut conns = Conns {
+            registry,
+            state,
+            usage: usage::Usage::Unopened(paths.usage_db()),
+        };
         let thread = std::thread::Builder::new()
             .name("dovetail-db".into())
             .spawn(move || {
@@ -396,20 +407,29 @@ impl Db {
     }
 
     /// Gives project `id` the id `new`, and the name `name` when given (ADR 0033 point 5): the
-    /// registry half of `dovetail project rename-id`.
+    /// registry half of `dovetail project rename-id`. Its usage follows.
     pub fn rename_project_id(
         &self,
         id: String,
         new: String,
         name: Option<String>,
     ) -> Pending<Project> {
-        self.run(move |c, _| registry::rename_id(&mut c.registry, &id, &new, name.as_deref()))
+        self.run(move |c, _| {
+            let project = registry::rename_id(&mut c.registry, &id, &new, name.as_deref())?;
+            c.usage.move_project(&id, &new);
+            Ok(project)
+        })
     }
 
     /// Moves (or with `drop_repos` detaches) project `from`'s repos to `into` and deletes
     /// `from`'s row, in one transaction: the registry half of `dovetail project merge`.
+    /// `from`'s usage is counted as `into`'s from then on.
     pub fn finish_merge(&self, from: String, into: String, drop_repos: bool) -> Pending<Project> {
-        self.run(move |c, _| registry::finish_merge(&mut c.registry, &from, &into, drop_repos))
+        self.run(move |c, _| {
+            let project = registry::finish_merge(&mut c.registry, &from, &into, drop_repos)?;
+            c.usage.move_project(&from, &into);
+            Ok(project)
+        })
     }
 
     /// Renames project `id`'s repo `old` to `new` (`dovetail project rename-repo`).
@@ -1153,11 +1173,31 @@ fn open_connection(path: &Path, migrations: &[Migration]) -> Result<Connection, 
     }
     let mut conn = Connection::open(path)?;
     // A running app and `dovetail add` may write at the same time; wait rather than fail.
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    use_wal(&conn)?;
     conn.pragma_update(None, "foreign_keys", true)?;
     migrate(&mut conn, path, migrations)?;
     Ok(conn)
+}
+
+/// How long to wait for another connection that is writing.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Puts the database in WAL mode. SQLite does not apply the busy timeout when two connections
+/// switch a new file at the same moment: one of them is told "locked" at once, so ask again.
+fn use_wal(conn: &Connection) -> Result<(), DbError> {
+    let started = std::time::Instant::now();
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(e)
+                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                    && started.elapsed() < BUSY_TIMEOUT =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            done => return Ok(done?),
+        }
+    }
 }
 
 /// Applies the steps after the database's `user_version`, each in its own transaction. A database
@@ -1177,7 +1217,12 @@ pub(crate) fn migrate(
         });
     }
     for (index, (_, sql)) in steps.iter().enumerate().skip(current as usize) {
-        let tx = conn.transaction()?;
+        // Another app may be migrating the same file: take the write lock, then look again.
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let done: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if done as usize > index {
+            continue;
+        }
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", index as u32 + 1)?;
         tx.commit()?;
@@ -1203,6 +1248,7 @@ mod tests {
         let lists = [
             ("registry", REGISTRY_MIGRATIONS),
             ("state", STATE_MIGRATIONS),
+            ("usage", USAGE_MIGRATIONS),
         ];
         let mut dirs: Vec<String> = std::fs::read_dir(&root)
             .unwrap()
