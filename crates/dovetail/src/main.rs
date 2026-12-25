@@ -8,6 +8,7 @@ mod mcp;
 mod project;
 mod tui;
 mod upgrade;
+mod usage;
 mod worktrees;
 
 use std::io::{self, BufWriter, Write};
@@ -56,6 +57,8 @@ enum Command {
     Login(login::Args),
     /// Build origin/main (or this checkout) and install it.
     Upgrade(upgrade::Args),
+    /// Show what used up your Claude and Gemini limits, and what went wrong.
+    Usage(usage::Args),
     /// Move slice worktrees into each repo's `.worktrees/` (one-off).
     Worktrees(worktrees::Args),
     /// Open or manage a registered project (`dovetail project <id>`, or move/merge/rename-id/set-dir/rename-repo/add-repo).
@@ -107,6 +110,11 @@ fn main() -> Result<()> {
             Command::Add(args) => add::run(args),
             Command::Login(args) => login::run(args),
             Command::Upgrade(args) => upgrade::run(args),
+            Command::Usage(args) => match usage::run(&args) {
+                // Piped into `head`: the reader has seen enough.
+                Err(e) if is_broken_pipe(&e) => Ok(()),
+                other => other,
+            },
             Command::Worktrees(args) => worktrees::run(args),
             Command::Project(args) => {
                 if let Some((id, prompt)) = args.open_target() {
