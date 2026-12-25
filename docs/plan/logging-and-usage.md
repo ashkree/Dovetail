@@ -69,15 +69,19 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 ## Step 1: record turns and limits, and fix the cost
 
-- `dovetail-driver`: `TurnResult` gains `turn_usage: Vec<ModelUsage>`. `claude/parse.rs` fills it from `model_usage_since_last_result`, `agy/turn.rs` from the answer's `usage`.
+- `dovetail-driver`: `TurnResult` gains `turn_usage: Option<Vec<ModelUsage>>` (`None`: the field was not sent). `claude/parse.rs` fills it from `model_usage_since_last_result`, `agy/turn.rs` from the answer's `usage`.
 - `dovetail-core`:
   - `storage/usage.rs` (new) with `migrations/usage/0001_init.sql`, `Paths::usage_db()`, and a third connection in `Conns`, on the same DB thread.
-  - `Core::on_result` writes the turn's rows and adds the turn's cost to `agent.cost_usd`. `Live::base_cost` stays only as the fallback for a Claude Code that does not send the per-turn field.
+  - `Core::on_result` writes the turn's rows and adds the turn's cost to `agent.cost_usd`. `Live::totals` (`sessions/turn_share.rs`) replaces `Live::base_cost`, and is only the fallback for a Claude Code that does not send the per-turn field: there a turn is how far the totals moved.
   - `Core::on_rate_limit` (Claude, every turn) and `Core::on_usage_loaded` (Gemini, at most every 3 minutes) write limits.
   - `Db::rename_project_id` and `Db::finish_merge` update the project id in `usage.db` too.
 - If `usage.db` cannot be opened, Dovetail runs without recording and shows one start-up warning.
 
 **Done when** replaying the recordings gives the right sums: `plain_turn` then `resume` is $0.065 and not $0.102; `double_result` is not counted twice; a helper's tokens are in; a Gemini turn is saved without a cost.
+
+**Progress**
+
+- 2026-12-25: built, waiting for review. Turns and limits are recorded, and costs no longer count earlier turns again after a resume. A stray result does send the per-turn field, as `{}`; a missing field is what an older Claude Code looks like. Testing two apps at once also found that both creating a new database at the same moment could fail with "database is locked"; that is fixed for all of Dovetail's databases.
 
 ## Step 2: record features and problems, and tidy up
 

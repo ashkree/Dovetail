@@ -112,7 +112,7 @@ Modal, neovim-style, no mouse required.
 
 - **Low memory.** Built for a 16 GB machine. The app itself is small; the real cost is agent processes, so quick work runs as subagents inside their parent's process (measured at about 20–25 MB each, against about 210 MB per separate Claude Code session), each session runs under a hard memory cap, and memory use is shown per session.
 - **Isolated working directories and worktrees.** The coordinator runs in the project's working directory (`.dovetail/`) with project repos attached read-only via `--add-dir` (ADR 0031). Each slice session gets its own git worktree at `<repo>/.worktrees/` (ADR 0034), so no two agents edit the same files; isolation checks block edits back into the main checkout. Files like `.env` are symlinked into each new worktree, and an optional setup command runs before the slice starts.
-- **No tracked files in your repos.** Both `.dovetail/` and `<repo>/.worktrees/` are hidden through `.git/info/exclude`; Dovetail never edits `.gitignore` or any tracked file. All other state (`registry.db`, `state.db`, logs) lives under `~/.local/share/dovetail/`, and role prompts and per-project setup under `~/.config/dovetail/`. Hooks, settings, MCP config and role prompts are passed to sessions at launch.
+- **No tracked files in your repos.** Both `.dovetail/` and `<repo>/.worktrees/` are hidden through `.git/info/exclude`; Dovetail never edits `.gitignore` or any tracked file. All other state (`registry.db`, `usage.db`, `state.db`, logs) lives under `~/.local/share/dovetail/`, and role prompts and per-project setup under `~/.config/dovetail/`. Hooks, settings, MCP config and role prompts are passed to sessions at launch.
 - **One project at a time.** Focus on the feature in front of you.
 - **Built to grow.** The core sits behind an internal API, so it can later run as a daemon on a remote dev box with the TUI attached over SSH.
 
@@ -121,7 +121,7 @@ Modal, neovim-style, no mouse required.
 ```
 TUI (buffers, modes, keymap)
    │ actions
-Core ── SQLite (registry.db + state.db per project)
+Core ── SQLite (registry.db, usage.db + state.db per project)
    │ stream-json / ACP over stdio     ▲ unix socket
 Agent sessions (Claude Code / agy) ──MCP tools──► MCP bridge (dovetail mcp, one per session)
    └── native messaging between sessions (per-session unix sockets)

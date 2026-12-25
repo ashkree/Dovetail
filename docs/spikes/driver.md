@@ -95,6 +95,7 @@ The layer is about 200 lines in `spikes/driver/raw/src/lib.rs`. It spawns `claud
 - **Outbound control:** `{"type":"control_request","request_id":"<ours>","request":{"subtype":"interrupt"|"set_permission_mode","mode":...}}`. The reply is `{"type":"control_response","response":{"subtype":"success","request_id":"<ours>","response":{...}}}`. The mode the reply names for `manual` is `default`.
 - **Permission answer:** `{"type":"control_response","response":{"subtype":"success","request_id":"<theirs>","response":{"behavior":"allow","updatedInput":<input>}}}`. Only allow was exercised; deny and `updatedPermissions` are listed under Open.
 - **`result` fields worth keeping:** `subtype` (`success` or `error_during_execution`), `result_index`, `terminal_reason`, `stop_reason`, `modelUsage`, `permission_denials`, `subagent_stats`, `queued_turn_count`.
+- **Totals after a resume** (found 2026-12-25): `modelUsage` and `total_cost_usd` are running totals, and `--resume` carries them on from before it, although the process is new. `model_usage_since_last_result` is the turn alone. Example: `plain_turn` cost $0.0370902; its resume in `resume` cost $0.0281697 more, and reports a total of $0.0652599. A stray `result` sends the per-turn field as `{}`, with totals that did not move (`double_result`, the third one).
 - **Other events:**
   - `rate_limit_event` arrives on every turn.
   - A long Bash inside a subagent was moved to the background (`task_started` with `task_type: "local_bash"`), so `task_*` events are not only about subagents.

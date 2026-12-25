@@ -28,6 +28,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **Migration** | A numbered SQL file that moves a database one version forward. Never edited after release, never run backwards. | [`storage/migrations/`](../crates/dovetail-core/src/storage/migrations/) |
 | **`registry.db`** | One small database for the whole machine: the list of projects. | `~/.local/share/dovetail/registry.db` |
 | **`state.db`** | One database per project: tasks, agents, chat, inbox, research. | `~/.local/share/dovetail/projects/<id>/state.db` |
+| **`usage.db`** | One database for the whole machine: what each finished turn used, and how the account limits moved. Numbers and names only. | `~/.local/share/dovetail/usage.db` |
 | **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
 | **Hook** | A command Claude Code runs at a set moment. Dovetail's hook creates the worktree for Claude slices (`agy` slices create theirs in the core before launch). | [`hook.rs`](../crates/dovetail/src/hook.rs) |
 | **Recipe** | A per-project TOML file: how to set up a worktree, extra environment, which Claude profile. | [`settings/recipe.rs`](../crates/dovetail-core/src/settings/recipe.rs) |
@@ -155,13 +156,17 @@ Tool calls never wait for you. `core_ask_user` puts a question in the inbox and 
 
 ## 4. The database
 
-Two files. All access goes through the DB thread: callers use typed methods such as `Db::create_task` and never write SQL themselves ([`storage/mod.rs`](../crates/dovetail-core/src/storage/mod.rs)).
+Three files. All access goes through the DB thread: callers use typed methods such as `Db::create_task` and never write SQL themselves ([`storage/mod.rs`](../crates/dovetail-core/src/storage/mod.rs)).
 
 ```
  ~/.local/share/dovetail/
  ├── registry.db                      one for the machine
  │     projects (id, name, account, working_dir, last_opened_ms)
  │     repos (id, project_id, name, path, git_common_dir, root_commits, remotes)
+ │
+ ├── usage.db                         one for the machine; safe to delete
+ │     turns (one row per model used in a finished turn: project, agent, tokens, cost)
+ │     limits (one row per change of an account limit)
  │
  └── projects/<id>/
        ├── state.db                   one per project
