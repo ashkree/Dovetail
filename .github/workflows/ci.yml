@@ -4,6 +4,13 @@ name: CI
 
 on:
   push:
+    # A push that touches only these starts no run: Macs are scarce and nothing here reads them.
+    # Other Markdown counts as code: each crate compiles its ARCHITECTURE.md in, and tests and
+    # bootstrap.sh read config/. `*.md` matches the repo root only.
+    paths-ignore:
+      - "docs/**"
+      - "mock/**"
+      - "*.md"
   workflow_dispatch:
 
 permissions:
