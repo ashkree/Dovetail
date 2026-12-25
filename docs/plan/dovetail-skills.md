@@ -1,6 +1,6 @@
 # Dovetail's own skills
 
-**Status:** written 2026-12-25, waiting for the user's OK. Nothing is built.
+**Status:** approved by the user on 2026-12-25. Step 0 is done, step 1 is next.
 
 **Goal:** a worker lands its work the way its project wants. After that, Dovetail's working procedures move from role prompts into skills that load when they are needed. The reasons are in [tools or skills](../research/tools-or-skills.md).
 
@@ -25,20 +25,16 @@ skills = ["land-on-main"]        # or: skills = ["open-pull-request"]
 
 "Both" is what one repo in a larger project needs: `skills = ["land-on-main"]` for the project and `[repos.<name>] skills = ["open-pull-request"]` for that repo. The lists already add up (`Recipe::for_repo`).
 
-## Step 0: two checks before anything changes
+## Step 0: two checks before anything changes (done 2026-12-25)
 
-Extend `spikes/mcp-skills/run.sh --live`. Each check puts a made-up word in the body of a test skill and asks for that word, so a right answer proves the skill was found *and* read.
+Each check put a random word in a test skill and asked for it, so a right answer proves the skill was found and read. Details: [the spike](../spikes/mcp-skills.md).
 
-1. **Does a Gemini session find a skill Dovetail hands it?** (`additionalDirectories`, `<dir>/.agents/skills/<name>/SKILL.md`.) This was never confirmed, and 60 of the 104 workers counted in the [feature audit](../research/feature-audit.md) ran on Gemini. If it fails, step 1 would leave all their work on branches.
-2. **May a read-only Claude session use a skill?** Home, side chats and Ask run in `dontAsk` mode, which denies anything that would ask. The documentation does not say whether a plain skill asks.
-
-It runs in `/tmp`, on the user's accounts, with the cheapest models and one-line prompts. The result goes in `docs/spikes/mcp-skills.md`.
-
-**If Gemini does not find them:** `sessions/launch/agy.rs` adds one line per skill to the role prompt (name, when to use it, path of its `SKILL.md`), and the session reads the file when it needs it. That becomes part of step 1.
+1. **Does a Gemini session find a skill Dovetail hands it?** Not today: it ignores links, and Dovetail makes links. With a copy in the same place it finds, reads and uses the skill, also after reopening. This matters because 60 of the 104 workers counted in the [feature audit](../research/feature-audit.md) ran on Gemini.
+2. **May a read-only Claude session use a skill?** Yes, with nothing extra.
 
 ## Step 1: how work lands
 
-No Rust, unless check 1 fails.
+**Copies for Gemini**, first, because the rest depends on it. `sessions/launch/agy.rs` copies each skill folder into `<run_dir>/agy-skills/.agents/skills/<name>` instead of linking it, and refreshes the copies at every launch. A changed skill then reaches a Gemini session at its next start. Claude keeps the links. The tests in `sessions/launch/mod.rs` that expect links for agy change with it.
 
 **Two new skills**, in `config/skills/`:
 
@@ -70,7 +66,7 @@ The prompts name the skills, because Claude Code can drop skill descriptions whe
 
 **Also:** `skills = ["land-on-main"]` in `config/projects/dovetail.toml`; the starter recipe's comment in `recipe.rs` shows the two names (a text change); `docs/self-hosting.md`, `config/skills/dovetail-mcp-skills/SKILL.md` and `GLOSSARY.md` ("landing skill") say what they are.
 
-**Done when,** in scratch repos with a local remote, one Claude worker and one Gemini worker each land correctly with `land-on-main` and with neither skill, and one opens a pull request on a private scratch repo. `bootstrap.sh` is tried on a scratch config folder with an old, an edited and a missing copy.
+**Done when,** in scratch repos with a local remote, one Claude worker and one Gemini worker each land correctly with `land-on-main` and with neither skill, and one opens a pull request with a stand-in for `gh` that only records what it was asked. A real pull request is tried when the user names a repo for it. `bootstrap.sh` is tried on a scratch config folder with an old, an edited and a missing copy.
 
 ## Step 2: the right skills for each role, and Home
 
@@ -90,7 +86,6 @@ In `crates/dovetail-core`:
 
 - **`settings/portable.rs`:** `resolve_portable` takes the `Role`. It adds the "always" skills for that role, then the user's lists as today, then removes shipped skills that are not for that role. `disable_skills` still turns any of them off for a project. The user's own skills go to every role, as now.
 - **`sessions/mod.rs`, `session_spec`:** Home stops skipping skills and gets only the shipped ones marked for it. It still gets no MCP servers.
-- **`sessions/launch/claude.rs`:** if check 2 says a read-only session is refused, allow exactly the skills it was given.
 - **`engine/startup.rs`:** one warning when a shipped skill is not installed, as for role prompts.
 - **`app/upgrade/mod.rs`, `differing`:** compare skills too, and point to `scripts/bootstrap.sh` without `--force`.
 
@@ -127,7 +122,7 @@ No new dependency.
 - **Running sessions keep their old prompt** until they are started fresh.
 - **An older Dovetail reads the new recipe without trouble,** because `skills` exists already.
 
-## Decisions for the user
+## Decided by the user (2026-12-25)
 
-1. **A project that has not chosen:** leave the work on a branch and tell the user (recommended), or keep pushing to `main`.
-2. **Pull requests:** the user merges them, Dovetail never does (recommended).
+1. **A project that has not chosen:** the work stays on a branch and the user is told.
+2. **Pull requests:** the user merges them, Dovetail never does.

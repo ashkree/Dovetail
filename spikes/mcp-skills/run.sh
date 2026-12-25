@@ -3,13 +3,15 @@
 #
 # Usage:
 #   spikes/mcp-skills/run.sh                # local-only checks (zero LLM calls, zero history)
-#   spikes/mcp-skills/run.sh --live         # also run live CLI probes in /tmp/dovetail-spikes/mcp-skills/
+#   spikes/mcp-skills/run.sh --live         # also open agy sessions in /tmp/dovetail-spikes/ (no chats)
+#   spikes/mcp-skills/skills_live.py        # three or four very short chats on your accounts
 #
 # Never touches any user repository or ~/.config/dovetail.
 set -euo pipefail
 
 mode="${1:-local}"
 root="/tmp/dovetail-spikes/mcp-skills"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rm -rf "$root"
 mkdir -p "$root/repo" "$root/claude-plugin/.claude-plugin" "$root/claude-plugin/skills/hello-spike" \
          "$root/claude-adddir/.claude/skills/hello-spike" \
@@ -74,59 +76,17 @@ PY
 
 if [[ "$mode" != "--live" ]]; then
   echo
-  echo "Local checks complete. Re-run with --live to probe live skill discovery and ACP HTTP MCP."
-  echo "Note: --live starts short headless Claude/agy sessions in $root (may create short conversations)."
+  echo "Local checks complete. Re-run with --live to open agy sessions (no chats) in /tmp/dovetail-spikes/."
   exit 0
 fi
 
 echo
-echo "=== 4. [LIVE] Claude --plugin-dir vs --add-dir skill discovery ==="
-python3 - "$root" <<'PY'
-import json, subprocess, sys, time
-
-root = sys.argv[1]
-
-def probe_claude(label, extra_args):
-    cmd = [
-        "claude", "-p",
-        "--input-format", "stream-json",
-        "--output-format", "stream-json",
-        "--verbose",
-        "--no-session-persistence",
-        "--model", "haiku",
-        *extra_args,
-    ]
-    p = subprocess.Popen(cmd, cwd=f"{root}/repo", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    # Send one minimal user message to trigger system/init (Claude headless emits system/init on first input).
-    # Alternatively, initialize control request does not emit skills.
-    p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": "Reply with OK"}}) + "\n")
-    p.stdin.flush()
-    found = None
-    deadline = time.time() + 30
-    while time.time() < deadline:
-        line = p.stdout.readline()
-        if not line:
-            break
-        msg = json.loads(line)
-        if msg.get("type") == "system" and msg.get("subtype") == "init":
-            found = {
-                "skills": [s for s in msg.get("skills", []) if "spike" in str(s).lower()],
-                "slash_commands": [s for s in msg.get("slash_commands", []) if "spike" in str(s).lower()],
-                "plugins": msg.get("plugins", []),
-            }
-            break
-    p.stdin.close()
-    p.terminate()
-    p.wait(timeout=5)
-    print(f"[{label}]", json.dumps(found))
-
-probe_claude("plugin-dir", ["--plugin-dir", f"{root}/claude-plugin"])
-probe_claude("add-dir", ["--add-dir", f"{root}/claude-adddir"])
-PY
+echo "=== 4. [LIVE, no chat] Which ways of handing agy a skill it notices ==="
+python3 -B "$here/gemini_where.py"
 
 echo
-echo "=== 5. [LIVE] agy acp skill discovery (--cli_dir_name vs additionalDirectories) and HTTP MCP ==="
-python3 - "$root" <<'PY'
+echo "=== 5. [LIVE, no chat] agy acp and an HTTP MCP server ==="
+timeout 60 python3 - "$root" <<'PY'
 import http.server, json, subprocess, sys, threading, time
 
 root = sys.argv[1]
@@ -184,18 +144,6 @@ def probe_agy(label, acp_args, extra_params, ask_prompt):
     p.wait(timeout=5)
 
 probe_agy(
-    "agy-clidir-skills",
-    ["--cli_dir_name", f"{root}/agy-clidir"],
-    {},
-    "Do you see a skill named hello-spike in your available skills list? Answer YES or NO only.",
-)
-probe_agy(
-    "agy-adddir-skills",
-    ["--cli_dir_name", f"{root}/agy-clidir"],
-    {"additionalDirectories": [f"{root}/agy-adddir"]},
-    "Do you see a skill named hello-spike in your available skills list? Answer YES or NO only.",
-)
-probe_agy(
     "agy-http-mcp",
     ["--cli_dir_name", f"{root}/agy-clidir"],
     {"mcpServers": [{"name": "spike-http", "type": "http", "url": f"http://127.0.0.1:{port}/mcp", "headers": [{"name": "X-Spike", "value": "1"}]}]},
@@ -205,3 +153,6 @@ time.sleep(0.5)
 print("[agy-http-mcp] local HTTP hits:", len(hits))
 srv.shutdown()
 PY
+
+echo
+echo "Skills in real chats (three or four very short ones, on your accounts): $here/skills_live.py"

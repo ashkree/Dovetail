@@ -2,7 +2,33 @@
 
 **Status:** local verification run 2026-12-03 against Claude Code `2.1.325` and `agy` `1.5.22` (ACP server `1.5.22`), task #73 Phase 1. No paid LLM turns were run; a runnable script with `--live` probes is in [`spikes/mcp-skills/run.sh`](../../spikes/mcp-skills/run.sh) for optional live confirmation in `/tmp/dovetail-spikes/mcp-skills/`.
 
+## Live result, 2026-12-25
+
+Run against Claude Code `2.1.355` and `agy` `1.6.4`, for step 0 of [Dovetail's own skills](../plan/dovetail-skills.md). It settles the live check items below.
+
+| Question | Answer |
+| --- | --- |
+| Does `agy` see a skill handed over in `additionalDirectories`? | **Only a real copy. It ignores a linked skill folder**, and Dovetail makes links (`sync_skill_symlinks`). So no `agy` session has seen a Dovetail skill this way |
+| Does it use the skill? | Yes, with a copy: it read `SKILL.md` and gave the random word in it, without asking for permission. The skill was still listed after `session/resume` |
+| With no skill, does it follow the prompt's fallback? | Yes |
+| May a read-only Claude session (`dontAsk`) use a skill? | Yes, linked and with no allow rule. It is listed as `dovetail-skills:<name>` |
+| Does `agy acp` take an HTTP MCP server? | Yes: it now reports `mcpCapabilities.http`, and it connected to a local test server |
+
+What `agy` noticed, from twelve ways of handing it over (no chats: it names its skills when a session opens):
+
+| Where | Copy | Link | `skills.json` |
+| --- | --- | --- | --- |
+| `.agents/` in the project | Found | No | No |
+| `.agents/` in a folder from `additionalDirectories` | Found | No | No |
+| `.agents/` in a folder from `--add-dir` | Found | No | Not tried |
+| `skills/` in the session's settings folder | No | Not tried | Not tried |
+
+**Limits:** one chat per case, on the lowest level of one Gemini model (`gemini-4-hydrogen-low`) and on Haiku, with a rehearsal skill. `agy` updated itself from 1.6.2 to 1.6.4 during the test, so run `gemini_where.py` again if skills go missing after an update.
+
 ## Summary
+
+Written 2026-12-03, before the live run above.
+
 
 | Capability | Claude Code (`2.1.325`) | `agy` (`1.5.22` / ACP `1.5.22`) |
 | --- | --- | --- |
@@ -79,6 +105,9 @@
 # Local-only checks (no LLM calls, no conversations created):
 spikes/mcp-skills/run.sh
 
-# Full live probes in /tmp/dovetail-spikes/mcp-skills/:
+# Also opens agy sessions in /tmp/dovetail-spikes/, without a chat (about 20 s):
 spikes/mcp-skills/run.sh --live
+
+# Skills in three or four very short chats, on your accounts:
+spikes/mcp-skills/skills_live.py
 ```

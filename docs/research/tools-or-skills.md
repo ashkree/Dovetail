@@ -37,7 +37,7 @@ Servers are defined once in `config.toml`, skills once in `~/.config/dovetail/sk
 **Four gaps:**
 1. **No choice by role.** A skill meant for the coordinator also goes to every worker.
 2. **Home gets neither.** It is meant to change Dovetail's settings, but does not get the skill that explains them.
-3. **Gemini is unproven.** Dovetail hands it the skills, but nothing on record shows a Gemini session finding one.
+3. **Gemini never sees them.** Dovetail hands it links, which it ignores ([tested 2026-12-25](../spikes/mcp-skills.md)). Copies work, and step 1 of the [plan](../plan/dovetail-skills.md) makes them.
 4. **Changes need a fresh session.**
 
 ## Each tool
