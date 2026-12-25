@@ -2,7 +2,7 @@
 
 **Status:** written 2026-12-25 for the user to decide on. Nothing is changed by this document. It goes with the [feature audit](feature-audit.md).
 
-**In one line:** of the 37 tools, 17 stay, 13 merge into 4, 2 become skills and 5 go. The bigger win is in the role prompts, which hold procedures that should be skills.
+**In one line:** of the 37 tools, 17 stay, 13 merge into 4, 2 become skills and 5 go. The role prompts also hold procedures that should be skills.
 
 ## The rule
 
@@ -23,7 +23,7 @@
  fix what it finds                      updates the area's line on screen
 ```
 
-**What each costs an agent.** In Claude Code, only the names of tools are loaded at the start, and the rest of a tool when it is needed ([tool search](https://code.claude.com/docs/en/agent-sdk/tool-search)). A skill puts its name and description in every request, and its text once it is used ([skills](https://code.claude.com/docs/en/skills)). A role prompt is in the context the whole time. So text moved from a role prompt into a skill is what saves the most. Whether Gemini also loads tools on demand is not known.
+**What each costs an agent.** In Claude Code, only the names of tools are loaded at the start, and the rest of a tool when it is needed ([tool search](https://code.claude.com/docs/en/agent-sdk/tool-search)). A skill puts its name and description in every request, and its text once it is used ([skills](https://code.claude.com/docs/en/skills)). A role prompt is in the context the whole time. So text moved from a role prompt into a skill is what saves the most. (Counted later, for the [plan](../plan/dovetail-skills.md): about 1,200 of the coordinator prompt's 5,091 characters. So the reason to do it is better working habits, not memory.) Whether Gemini also loads tools on demand is not known.
 
 ## What this build already does
 
@@ -109,4 +109,4 @@ On this machine, one is set up in Claude Code for a single project and two are i
 3. The other skills, moving text out of the prompts as each one lands.
 4. Merged tools, with the backend rework, since plans, areas and notes do not exist before it.
 
-Steps 1 to 3 do not need the backend rework or the GUI. They need a plan in `docs/plan/` first.
+Steps 1 to 3 do not need the backend rework or the GUI. The plan is in [dovetail-skills.md](../plan/dovetail-skills.md).

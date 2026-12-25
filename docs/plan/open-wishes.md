@@ -1,0 +1,38 @@
+# What the user still wanted
+
+Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail's task list and the plans, and checked against the code. A reminder, not a plan: nothing here is approved by being listed. Take a line out when it is built or dropped.
+
+## Asked for, not built, and in no current plan
+
+| Wish | When | Where it stands |
+|---|---|---|
+| **A planning view**: features and planned builds in one place | 11 Nov | Never designed. Close to "keep track of goals in progress", said about efforts on 25 Dec |
+| **GitHub issues and pull requests** in a view | 11 Nov | The user archived the task on 21 Nov |
+| **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
+| **An audit of the tests** | 2 Dec | Counted (1,263 then, 1,489 now), never audited |
+| **The coordinator can message Gemini workers** | 21 Nov | Dovetail's task #53. Today only Claude workers can receive messages |
+| **Regions that collapse, like btop** | 11 Nov | Parked by the user the same day |
+
+Planned for v1.1 and never built: **search** through old chats, notes and decisions.
+
+## For the GUI's build plan to remember
+
+- The mouse works everywhere, as well as the keys (17 Nov: "first class citizen"; 25 Dec: the vim keys stay).
+- It shows that something is running without looking busy (11 Nov).
+- Model, effort and permission mode are visible and can be switched in one place (17 Nov).
+- A terminal inside the window, if it is missed (25 Dec).
+- Use from a phone: left open in [ADR 0039](../adr/0039-gui-main-client.md).
+
+## Already on its way
+
+| What | Waits for |
+|---|---|
+| Mac version | The user's [trial on a Mac](mac-trial.md) |
+| Dovetail's own skills | The user's OK on the [plan](dovetail-skills.md) |
+| What to drop | The user's answer on the [feature audit](../research/feature-audit.md), with counts from the work machine |
+| The new GUI | The three above, and a check on a real screen |
+| Areas, one plan and one go | The backend rework ([ADR 0038](../adr/0038-areas.md)) |
+
+## Parked
+
+Windows, Gemini on the Mac, effort tags in the chat (task #72, likely replaced by areas), and the [five GUI ideas](gui-ideas-parked.md).
