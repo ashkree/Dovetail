@@ -1107,3 +1107,18 @@ pub fn folder_names(dir: &Path) -> Vec<String> {
     names.sort();
     names
 }
+
+/// A row of `usage.db`'s `problems`: agent, kind, exit code, signal.
+pub type Problem = (Option<String>, String, Option<i32>, Option<i32>);
+
+/// The problems saved in `usage.db`, oldest first. Read them after [`Harness::quit`].
+pub fn problems(paths: &Paths) -> Vec<Problem> {
+    let conn = rusqlite::Connection::open(paths.usage_db()).expect("usage.db");
+    let mut stmt = conn
+        .prepare("SELECT agent, kind, code, signal FROM problems ORDER BY id")
+        .expect("problems");
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}

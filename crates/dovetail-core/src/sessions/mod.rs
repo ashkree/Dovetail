@@ -54,6 +54,7 @@ use dovetail_tools::Role;
 use crate::activity::usage::DEFAULT_ACCOUNT;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::recipe::Recipe;
+use crate::storage::ProblemKind;
 use dovetail_api::agent::HOME_AGENT;
 use state::{Streaming, Turn};
 
@@ -615,7 +616,8 @@ impl Core {
     }
 
     /// Starts (or resumes, if it has run before) the session of agent `id` in `cwd`. Every
-    /// headless start comes through here, so a session taken over (M14) never starts.
+    /// headless start comes through here, so a session taken over (M14) never starts, and a
+    /// start that fails is recorded once.
     pub(crate) fn launch(
         &mut self,
         id: &AgentId,
@@ -623,6 +625,19 @@ impl Core {
         worktree: Option<String>,
     ) -> Result<(), SessionError> {
         self.check_lock(id)?;
+        let started = self.start_process(id, cwd, worktree);
+        if started.is_err() {
+            self.record_problem(Some(id), ProblemKind::FailedToStart, None);
+        }
+        started
+    }
+
+    fn start_process(
+        &mut self,
+        id: &AgentId,
+        cwd: PathBuf,
+        worktree: Option<String>,
+    ) -> Result<(), SessionError> {
         let driver = self
             .agents
             .rows
@@ -1265,6 +1280,7 @@ impl Core {
             } => {
                 let tool = tool_name.unwrap_or_else(|| "a tool".into());
                 let why = message.map(|m| format!(": {m}")).unwrap_or_default();
+                // Recorded with the turn's `result`, which lists every refused call.
                 self.notice(&agent, format!("{tool} was denied automatically{why}"));
             }
             DriverEvent::ControlResponse {
@@ -1597,10 +1613,12 @@ impl Core {
                 .map(|s| format!(" `{s}`"))
                 .unwrap_or_default();
             self.notice(agent, format!("Not allowed: {}{what}", denial.tool_name));
+            self.record_problem(Some(agent), ProblemKind::ToolRefused, None);
         }
         if interrupted {
             self.notice(agent, "Interrupted");
         } else if errored {
+            self.record_failed_turn(agent);
             let detail = result.result.unwrap_or(result.subtype);
             self.notice(agent, format!("The turn ended with an error: {detail}"));
         }
@@ -1793,12 +1811,14 @@ impl Core {
                 .cloned()
                 .unwrap_or_else(|| exit_text(&info));
             let hint = refused_model_hint(&live, driver);
+            self.record_problem(Some(agent), ProblemKind::FailedToStart, Some(&info));
             self.setup_failed(
                 agent,
                 format!("the session exited during setup: {detail}{hint}"),
             );
         } else if let Some(work) = in_flight {
             let restartable = self.quitting.is_none() && live.close_after.is_none();
+            self.record_problem(Some(agent), ProblemKind::OutOfMemory, Some(&info));
             self.session_oom(agent, work, restartable);
         } else if !live.stopping && !info.success {
             let mut text = format!("session ended unexpectedly ({})", exit_text(&info));
@@ -1813,6 +1833,8 @@ impl Core {
                 self.tell_coordinator(format!("slice {name} ended right after it started.{hint}"));
             }
             let item = self.raise(agent, InboxKind::Error { text }, crate::inbox::Waiter::None);
+            // An out-of-memory kill counted later turns this into one (`on_oom_kills`).
+            self.record_problem(Some(agent), ProblemKind::Crashed, Some(&info));
             self.update_agent(agent, |row| row.agent.status = AgentStatus::Error);
             self.activity(
                 ActivityKind::Lifecycle,

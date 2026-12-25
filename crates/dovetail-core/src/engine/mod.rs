@@ -644,6 +644,7 @@ impl Core {
             let oom_at = self.sessions.oom.check_at;
             let upgrade_at = self.app.upgrade.recheck_at();
             let turn_at = self.turn_deadline();
+            let features_at = self.activity.features.write_at;
             let input = tokio::select! {
                 input = inputs.recv() => input,
                 _ = sleep_until(flush_at), if flush_at.is_some() => {
@@ -670,6 +671,10 @@ impl Core {
                 }
                 _ = sleep_until(turn_at), if turn_at.is_some() => {
                     self.check_turns();
+                    continue;
+                }
+                _ = sleep_until(features_at), if features_at.is_some() => {
+                    self.write_features();
                     continue;
                 }
                 _ = sleep_until(quit_at), if quit_at.is_some() => {
@@ -771,11 +776,13 @@ impl Core {
             }
         }
         self.flush_deltas();
+        self.write_features();
         std::mem::take(&mut self.mcp.extra_sockets)
     }
 
     /// Thin command router: delegates each feature's command to its owning domain.
     async fn command(&mut self, command: Command) {
+        self.count_command(&command);
         match command {
             Command::Project(cmd) => self.handle_project_command(cmd).await,
             Command::Task(cmd) => self.handle_task_command(cmd).await,

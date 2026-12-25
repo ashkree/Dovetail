@@ -132,6 +132,7 @@ impl Core {
             let _ = reply.send(error(problem.to_string()));
             return;
         }
+        self.count_tool(&agent, call.name());
         let answer = match call {
             Tool::Report(ReportTool::AskUser(ask)) => self.handle_ask_user_tool(&agent, ask),
             Tool::Report(ReportTool::ReportStatus(report)) => {

@@ -1,6 +1,8 @@
 //! Activity domain: inbox items, activity/message feeds, warnings, totals, and usage limits.
 
+pub(crate) mod features;
 pub(crate) mod inbox;
+pub(crate) mod problems;
 pub(crate) mod usage;
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -46,6 +48,8 @@ pub(crate) struct ActivityState {
     pub(crate) agy_usage_in_flight: bool,
     /// When agy usage last successfully refreshed, for 3-minute throttling.
     pub(crate) agy_usage_last_refreshed: Option<tokio::time::Instant>,
+    /// Uses of commands and tools not written to `usage.db` yet.
+    pub(crate) features: features::Features,
 }
 
 impl Default for ActivityState {
@@ -64,6 +68,7 @@ impl Default for ActivityState {
             agy_usage: None,
             agy_usage_in_flight: false,
             agy_usage_last_refreshed: None,
+            features: features::Features::default(),
         }
     }
 }

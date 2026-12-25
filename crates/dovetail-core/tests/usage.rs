@@ -11,6 +11,9 @@ use dovetail_api::status::{DriverUsage, LimitWindow, StatusCommand, UsageGroup};
 use dovetail_api::tracking::project::ProjectCommand;
 use dovetail_core::config::Config;
 use dovetail_core::paths::Paths;
+use dovetail_driver::{FakeDriver, ReplayOptions};
+use dovetail_tools::Tool;
+use dovetail_tools::report::{ReportStatus, ReportTool};
 use rusqlite::Connection;
 use std::time::Duration;
 
@@ -312,4 +315,130 @@ fn a_usage_db_from_a_newer_dovetail_warns_once_and_the_app_works() {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
     assert_eq!(version, 99, "left as it was");
+}
+
+const INIT: &str =
+    r#"{"type":"system","subtype":"init","session_id":"s","cwd":"/tmp","permissionMode":"auto"}"#;
+
+/// A row of `features`: source, name, count.
+fn features(paths: &Paths) -> Vec<(String, String, i64)> {
+    let conn = Connection::open(paths.usage_db()).expect("usage.db");
+    let mut stmt = conn
+        .prepare("SELECT source, name, count FROM features ORDER BY source, name")
+        .expect("features");
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+#[test]
+fn what_is_said_in_chats_tool_calls_and_errors_is_never_in_usage_db() {
+    const SECRET: &str = "the otter keeps its key under a flat stone";
+    let failing = [
+        INIT.to_owned(),
+        serde_json::json!({"type": "result", "subtype": "success", "is_error": true,
+            "result": SECRET, "total_cost_usd": 0.01,
+            "modelUsage": {"m": {"costUSD": 0.01, "outputTokens": 1}},
+            "permission_denials": [{"tool_name": "Bash", "tool_use_id": "t",
+                "tool_input": {"command": SECRET}}]})
+        .to_string(),
+    ];
+    let fake = FakeDriver::from_ndjson(&failing.join("\n")).expect("lines");
+    let mut h = Harness::start(fake, true, Config::default());
+    prompt(&h, SECRET);
+    h.wait_for("the failed turn", |s| coordinator_of(s).cost_usd > 0.0);
+    let status = SECRET.to_owned();
+    let call = Tool::Report(ReportTool::ReportStatus(ReportStatus { status }));
+    let (text, is_error) = result_text(socket_call(&h.socket(), tool(COORDINATOR, call)));
+    assert!(!is_error, "{text}");
+    let paths = h.paths.clone();
+    let _state = h.quit();
+
+    // All of it was recorded, the counts at the quit.
+    let count = |source: &str, name: &str| (source.to_owned(), name.to_owned(), 1);
+    assert_eq!(
+        features(&paths),
+        [
+            count("command", "chat.prompt"),
+            count("tool", "core_report_status")
+        ]
+    );
+    assert_eq!(turns(&paths).len(), 1);
+    assert_eq!(
+        problems(&paths).len(),
+        2,
+        "a refused call and a failed turn"
+    );
+    for file in ["usage.db", "usage.db-wal"] {
+        let bytes = std::fs::read(paths.data.join(file)).unwrap_or_default();
+        assert!(!bytes.windows(9).any(|w| w == b"the otter"), "in {file}");
+    }
+}
+
+#[test]
+fn a_start_forgets_problems_older_than_30_days() {
+    let dir = real_tempdir();
+    let paths = test_paths(dir.path());
+    let db = dovetail_core::db::Db::open(&paths, None).unwrap();
+    db.open_usage().wait().unwrap();
+    drop(db);
+    Connection::open(paths.usage_db())
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO problems (at_ms, project, kind) \
+             SELECT (unixepoch() - days * 86400) * 1000, 'p', days || ' days' \
+             FROM (SELECT 31 AS days UNION ALL SELECT 29)",
+        )
+        .unwrap();
+    let _state = Harness::start_on(fixture("plain_turn"), paths.clone()).quit();
+    assert_eq!(problems(&paths), [(None, "29 days".into(), None, None)]);
+}
+
+/// Out of memory and a failed upgrade need more around them: see
+/// `a_session_killed_for_memory_…`, `an_oom_count_that_arrives_after_the_exit_…` (`sessions`) and
+/// `a_failed_build_is_an_error_item_with_the_tail` (`app`).
+#[test]
+fn each_kind_of_problem_is_saved_once() {
+    let lines = |lines: &[&str]| {
+        let text = [&[INIT], lines].concat().join("\n");
+        FakeDriver::from_ndjson(&text).expect("lines")
+    };
+    let failed = r#"{"type":"result","subtype":"success","is_error":true,"result":"no"}"#;
+    let over = r#"{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":
+        {"utilization":1.0,"status":"rejected","resetsAt":4102444800}}}}"#;
+    let dying = lines(&[failed]).with_options(ReplayOptions {
+        kill_first_before: Some((1, 11)),
+        ..ReplayOptions::default()
+    });
+    let cases = [
+        ("turn_failed", lines(&[failed]), None),
+        (
+            "limit_reached",
+            lines(&[&over.replace('\n', ""), failed]),
+            None,
+        ),
+        // Refused in an event of its own, and again in the turn's result.
+        (
+            "tool_refused",
+            fixture("permission_denied_no_prompt_tool"),
+            None,
+        ),
+        ("crashed", dying, Some(11)),
+        ("failed_to_start", fixture("plain_turn"), None),
+    ];
+    for (kind, fake, signal) in cases {
+        let dir = real_tempdir();
+        let paths = test_paths(dir.path());
+        if kind == "failed_to_start" {
+            std::fs::create_dir_all(paths.recipe("p").parent().unwrap()).unwrap();
+            std::fs::write(paths.recipe("p"), "profile = \"missing\"\n").unwrap();
+        }
+        let mut h = Harness::start_on(fake, paths.clone());
+        prompt(&h, "go");
+        h.drain(Duration::from_millis(300));
+        let _state = h.quit();
+        let expected = (Some(COORDINATOR.to_owned()), kind.to_owned(), None, signal);
+        assert_eq!(problems(&paths), [expected]);
+    }
 }

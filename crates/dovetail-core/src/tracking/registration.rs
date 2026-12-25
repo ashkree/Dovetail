@@ -808,6 +808,7 @@ impl Core {
             Err(e) => tracing::warn!("project socket: {e}"),
         }
         let key = self.tracking.project.key().to_owned();
+        self.write_features();
         self.persist("usage", self.db.move_usage(key, project.id.clone()));
         let old_lists = crate::sessions::task_list_prefix(self.tracking.project.key());
         crate::worktree::adopt_setup_state(&self.paths, self.tracking.project.key(), &project.id);

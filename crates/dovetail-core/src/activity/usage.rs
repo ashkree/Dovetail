@@ -17,7 +17,7 @@ use dovetail_api::activity::status::{
     DriverUsage, StatusEvent, UsageLimits, UsageStatus, UsageWindow,
 };
 use dovetail_api::agents::{
-    agent::{AgentId, AgentKind, HOME_AGENT},
+    agent::{AgentId, HOME_AGENT},
     model::DriverKind,
 };
 use dovetail_driver::{ModelUsage, RateLimitInfo, RateLimitWindow, UsageQuery};
@@ -204,6 +204,15 @@ impl Core {
         self.emit(Event::Status(StatusEvent::UsageLoaded(reports)));
     }
 
+    /// The project usage is saved under: the open one, or `home` for Home and its agent.
+    pub(crate) fn usage_project(&self, agent: Option<&AgentId>) -> String {
+        if self.tracking.project.is_home() || agent.is_some_and(|a| a.0 == HOME_AGENT) {
+            HOME_AGENT.to_owned()
+        } else {
+            self.tracking.project.key().to_owned()
+        }
+    }
+
     /// Saves what a turn of `agent` used to `usage.db`: a row for each of `models`.
     pub(crate) fn record_turn(
         &self,
@@ -215,13 +224,8 @@ impl Core {
         let Some(row) = self.agents.rows.get(agent).filter(|_| !models.is_empty()) else {
             return;
         };
-        let project = if row.agent.kind == AgentKind::Home || self.tracking.project.is_home() {
-            HOME_AGENT.to_owned()
-        } else {
-            self.tracking.project.key().to_owned()
-        };
         let turn = TurnRecord {
-            project,
+            project: self.usage_project(Some(agent)),
             agent: agent.clone(),
             kind: row.agent.kind,
             driver: row.agent.driver,

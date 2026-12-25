@@ -25,7 +25,7 @@ use super::{BuildError, BuildRequest, Ready, Source, Staging, UpgradeError, is_i
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::inbox::Waiter;
 use crate::socket::HandlerError;
-use crate::storage::now_ms;
+use crate::storage::{ProblemKind, now_ms};
 
 /// The core's upgrade state.
 #[derive(Debug, Default)]
@@ -149,6 +149,7 @@ impl Core {
             Err(BuildError::Cancelled) => {}
             Err(e) => {
                 tracing::warn!("upgrade build failed: {e}");
+                self.record_problem(None, ProblemKind::UpgradeFailed, None);
                 self.raise(
                     &coordinator,
                     InboxKind::Error {

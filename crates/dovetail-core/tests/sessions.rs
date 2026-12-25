@@ -369,7 +369,15 @@ fn a_session_killed_for_memory_is_resumed_with_its_subagent_work_listed() {
     // Only one kill was seen: no item about a tool.
     assert_eq!(oom_items(&h.snap).len(), 1);
     fake.resume();
-    h.quit();
+    let paths = h.paths.clone();
+    let _state = h.quit();
+    let oom = (
+        Some(COORDINATOR.into()),
+        "out_of_memory".into(),
+        None,
+        Some(9),
+    );
+    assert_eq!(problems(&paths), [oom], "and not a crash too");
 }
 
 #[test]
@@ -415,7 +423,15 @@ fn an_oom_count_that_arrives_after_the_exit_still_restarts_the_session() {
     assert!(specs[1].resume);
     wait_restart_note(&fake, &description);
     fake.resume();
-    h.quit();
+    let paths = h.paths.clone();
+    let _state = h.quit();
+    let oom = (
+        Some(COORDINATOR.into()),
+        "out_of_memory".into(),
+        None,
+        Some(9),
+    );
+    assert_eq!(problems(&paths), [oom], "the crash became it");
 }
 
 #[test]

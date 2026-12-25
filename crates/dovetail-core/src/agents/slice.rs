@@ -33,7 +33,7 @@ use crate::projects;
 use crate::projects::Repo;
 use crate::recipe::Recipe;
 use crate::sessions::SessionError;
-use crate::storage::{AgentRow, DbError, ModelChoice, QueuedSlice, now_ms};
+use crate::storage::{AgentRow, DbError, ModelChoice, ProblemKind, QueuedSlice, now_ms};
 use crate::worktree::{self, SUBAGENT_PREFIX, WorktreeError};
 
 /// Why a slice could not start (`project_start_slice` answers `denied: <this>`).
@@ -489,6 +489,7 @@ impl Core {
         let created = match result {
             Ok(created) => created,
             Err(e) => {
+                self.record_problem(Some(&agent), ProblemKind::FailedToStart, None);
                 self.setup_failed(&agent, e.to_string());
                 return;
             }
@@ -556,7 +557,10 @@ impl Core {
         }
         match outcome {
             Ok(_) => self.slice_ready(&agent),
-            Err(reason) => self.setup_failed(&agent, reason.0),
+            Err(reason) => {
+                self.record_problem(Some(&agent), ProblemKind::FailedToStart, None);
+                self.setup_failed(&agent, reason.0);
+            }
         }
     }
 
@@ -599,7 +603,8 @@ impl Core {
         self.tell_coordinator(msg);
     }
 
-    /// Setup failed: no first prompt, an inbox error, and the coordinator is told.
+    /// Setup failed: no first prompt, an inbox error, and the coordinator is told. The caller
+    /// records the problem, unless [`Core::launch`] did.
     pub(crate) fn setup_failed(&mut self, agent: &AgentId, reason: String) {
         if let Some(live) = self.sessions.live.get_mut(agent) {
             live.setting_up = false;

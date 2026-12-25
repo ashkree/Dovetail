@@ -33,6 +33,7 @@ use tokio::sync::mpsc as tokio_mpsc;
 use crate::engine::{Core, Input};
 use crate::inbox::Waiter;
 use crate::memory::{self, OomKill};
+use crate::storage::ProblemKind;
 
 /// The watcher, the next verdict due and the restart guard.
 #[derive(Default)]
@@ -211,6 +212,7 @@ impl Core {
             self.unwatch_oom(&cgroup);
             tracing::warn!(agent = %exit.agent.0, count, "OOM kill seen after the session's exit");
             self.resolve(exit.item, None);
+            self.crash_was_oom(&exit.agent);
             let restartable = exit.restartable && !self.sessions.live.contains_key(&exit.agent);
             self.session_oom(&exit.agent, exit.work, restartable);
             return;
@@ -287,6 +289,7 @@ impl Core {
             self.name_of(id)
         );
         self.raise(id, InboxKind::Error { text }, Waiter::None);
+        self.record_problem(Some(id), ProblemKind::OutOfMemory, None);
         self.activity(
             ActivityKind::Lifecycle,
             Some(id),

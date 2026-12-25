@@ -280,7 +280,12 @@ mod upgrade {
         });
         assert!(u.ready_item().is_none());
         assert!(!u.h.paths.data.join("upgrade/staged/dovetail").exists());
-        u.h.quit();
+        let paths = u.h.paths.clone();
+        let _state = u.h.quit();
+        assert_eq!(
+            problems(&paths),
+            [(None, "upgrade_failed".into(), None, None)]
+        );
     }
 
     #[test]
