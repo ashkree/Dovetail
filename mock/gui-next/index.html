@@ -157,8 +157,9 @@ const VARS=[
  ['Details',[
   ['work','What an agent did',{sum:'One-line summary',time:'Just the time',none:'Hidden'}],
   ['state','Agent state',{words:'Words only',dots:'Words and a dot'}]]]];
-const DEF={};VARS.forEach(g=>g[1].forEach(v=>DEF[v[0]]=v[3]||Object.keys(v[2])[0]));
-let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars||'{}')}}catch{}
+/* the user's first pick, 2026-12-25 */
+const DEF={look:'lines',accent:'purple',size:'m',font:'atkinson',home:'split',rows:'two',msg:'bubble',find:'preview',work:'none',state:'dots'};
+let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars2||'{}')}}catch{}
 /* ---------- sample data ---------- */
 const PROJ=[{id:'dovetail',n:'Dovetail',d:'Terminal app for running agents',k:/dovetail|tui|gui|mac|agent|finder|key/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
 const fresh=()=>({view:{v:'home'},prev:'coordinator',chat:'coordinator',focus:'main',cur:0,solo:false,insert:true,draft:'',homeMsgs:[],pend:null,open:{},proj:'dovetail',
@@ -299,7 +300,7 @@ const focusInput=()=>{const c=$('#cmd'),t=$('#in');if(F)return;if(c){c.focus();c
 let varsOn=innerWidth>900;
 const combo=()=>VARS.flatMap(g=>g[1].map(v=>v[1]+': '+v[2][V[v[0]]])).join('\n');
 const vars=()=>{const e=$('#vars');e.hidden=!varsOn;e.style.display=varsOn?'':'none';if(!varsOn)return;const y=e.scrollTop;
- e.innerHTML=`<div class="top"><h2>Variants</h2><button data-vars>Close</button></div><p>Mix these, then copy what you like and paste it in our chat.</p>`+VARS.map(g=>`<h3>${g[0]}</h3>`+g[1].map(v=>`<div class="v"><span>${v[1]}</span><div class="o">${Object.entries(v[2]).map(([k,t])=>`<button data-var="${v[0]}:${k}" aria-pressed="${V[v[0]]===k}" class="${V[v[0]]===k?'on':''}">${t}</button>`).join('')}</div></div>`).join('')).join('')+`<button class="cp" data-copy>Copy this combination</button><button class="cp" data-reset style="margin-top:6px">Back to my picks</button><textarea id="combo" readonly aria-label="Current combination">${combo()}</textarea>`;e.scrollTop=y};
+ e.innerHTML=`<div class="top"><h2>Variants</h2><button data-vars>Close</button></div><p>Mix these, then copy what you like and paste it in our chat.</p>`+VARS.map(g=>`<h3>${g[0]}</h3>`+g[1].map(v=>`<div class="v"><span>${v[1]}</span><div class="o">${Object.entries(v[2]).map(([k,t])=>`<button data-var="${v[0]}:${k}" aria-pressed="${V[v[0]]===k}" class="${V[v[0]]===k?'on':''}">${t}</button>`).join('')}</div></div>`).join('')).join('')+`<button class="cp" data-copy>Copy this combination</button><button class="cp" data-reset style="margin-top:6px">Back to your first pick</button><textarea id="combo" readonly aria-label="Current combination">${combo()}</textarea>`;e.scrollTop=y};
 /* ---------- mouse ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('button,#over,textarea');if(!b)return;const d=b.dataset;
  if(b.id==='over'){if(e.target===b)close();return}
@@ -312,10 +313,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#over,tex
  else if('yes' in d)yes();else if('no' in d)no();
  else if('swap' in d){S.focus=S.focus==='side'?'main':'side';S.insert=false;draw()}
  else if('vars' in d){varsOn=!varsOn;vars();draw()}
- else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars=JSON.stringify(V)}catch{}
+ else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars2=JSON.stringify(V)}catch{}
   if(k==='home'&&S.view.v!=='home')S.view={v:'home'};if(k!=='home'&&k!=='find'&&S.view.v==='home'&&['rows','work','msg','state'].includes(k))S.view={v:'chat'};
   S.cur=0;if(S.view.v!=='home'&&$('#app').clientWidth<=640&&['rows','state'].includes(k)){S.focus='side';S.insert=false}vars();draw();if(k==='find')finder('')}
- else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars')}catch{}vars();draw()}
+ else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars2')}catch{}vars();draw()}
  else if('copy' in d){navigator.clipboard.writeText(combo()).then(()=>toast('Copied. Paste it in our chat.'),()=>{$('#combo').select();toast('Press Ctrl C to copy the selected text')})}
 });
 document.addEventListener('submit',e=>{e.preventDefault();send()});
