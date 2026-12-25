@@ -36,7 +36,7 @@ header .where{color:var(--ink);font-weight:600}
 header button,footer button{padding:.35em .6em;border-radius:var(--rad);min-height:36px}
 header button:hover,footer button:hover{background:var(--hover);color:var(--ink)}
 .sp{flex:1}
-.nar{display:none}
+nav{display:none}
 h1,h2,.where,.card h3{font-family:var(--head)}
 body[data-head=slab] h1{font-weight:600;letter-spacing:-.01em}
 .logo{width:1.35em;height:1.35em;vertical-align:-.3em;margin-right:.5em}
@@ -142,9 +142,14 @@ h1{font-size:1.75em;line-height:1.2;font-weight:700;letter-spacing:-.015em;text-
 @container (max-width:640px){
  main{grid-template-columns:minmax(0,1fr)}main aside{display:none}
  main.side section{display:none}main.side aside{display:block}
- .nar{display:block}header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{display:none!important}
+ footer{display:none}
+ nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px 12px;border-top:1px solid var(--line);flex:none}
+ nav button{min-height:48px;text-align:center;border-radius:var(--rad);color:var(--mid)}
+ nav [aria-current]{background:var(--sel);color:var(--ink);font-weight:600}
+ nav b{color:#17161a;background:var(--bold);border-radius:4px;padding:0 .45em;margin-left:.3em;font-size:.85em}
+header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{display:none!important}
 }
-@media(max-width:900px){body{flex-direction:column}#vars{width:auto;height:42%;order:2}#app{height:auto;min-height:0}.find .pre{display:none}}
+@media(max-width:900px){#toast{bottom:auto;top:60px;width:max-content}body{flex-direction:column}#vars{width:auto;height:42%;order:2}#app{height:auto;min-height:0}.find .pre{display:none}}
 @media(prefers-reduced-motion:no-preference){.row,.btn,.opt{transition:background .08s}}
 </style>
 </head>
@@ -319,11 +324,11 @@ const draw=(end)=>{
  const h=S.view.v==='home',old=$('#sc')?.scrollTop;let mid,side;
  if(h)[mid,side]=homeView();else{mid=views[S.view.v]();side=overview()}
  const solo=!side||(S.solo&&!h);
- $('#app').innerHTML=`<header><button data-cmd="home">${LOGO('logo')}${h?'Dovetail':'Home'}</button>${h?'':`<button data-cmd="proj" class="where">${esc(proj().n)}</button><span class="wide">${S.view.v==='chat'?esc(S.proj==='dovetail'?name(S.chat):'Coordinator'):''}</span>`}<span class="sp"></span>${side?`<button class="nar" data-swap>${S.focus==='side'?'Chat':h?'Projects':'Overview'+(S.needs.length?' ('+S.needs.length+')':'')}</button>`:''}<button data-cmd="any">Find <kbd>Ctrl K</kbd></button>${varsOn?'':'<button data-vars>Variants</button>'}</header>
+ $('#app').innerHTML=`<header><button data-cmd="home">${LOGO('logo')}${h?'Dovetail':'Home'}</button>${h?'':`<button data-cmd="proj" class="where">${esc(proj().n)}</button><span class="wide">${S.view.v==='chat'?esc(S.proj==='dovetail'?name(S.chat):'Coordinator'):''}</span>`}<span class="sp"></span><button data-cmd="any">Find <kbd>Ctrl K</kbd></button>${varsOn?'':'<button data-vars>Variants</button>'}</header>
  <main class="${solo?'solo':''} ${S.focus==='side'?'side':''}">${mid}${side?`<aside class="${S.focus==='side'?'act':''}" aria-label="Overview">${side}</aside>`:''}</main>
- <footer><span>${cmd!==null?`<input id="cmd" aria-label="Command" value="${esc(cmd)}">`:S.insert?'Typing · <kbd>Esc</kbd> to move around':'<kbd>i</kbd> type &nbsp;<kbd>Space</kbd> shortcuts'}</span><span class="sp"></span><span class="wide">Sample data</span>${h?'':'<span class="wide">Context 24% · 5-hour limit 54%</span>'}</footer>`;
+ <footer><span>${cmd!==null?`<input id="cmd" aria-label="Command" value="${esc(cmd)}">`:S.insert?'Typing · <kbd>Esc</kbd> to move around':'<kbd>i</kbd> type &nbsp;<kbd>Space</kbd> shortcuts'}</span><span class="sp"></span><span class="wide">Sample data</span>${h?'':'<span class="wide">Context 24% · 5-hour limit 54%</span>'}</footer>${side?`<nav aria-label="View">${[['main',h?'Ask':'Chat'],['side',(h?'Projects':'Overview')+(S.needs.length?` <b>${S.needs.length}</b>`:'')]].map(t=>`<button data-tab="${t[0]}" ${S.focus===t[0]?'aria-current="page"':''}>${t[1]}</button>`).join('')}</nav>`:''}`;
  const sc=$('#sc');if(sc)sc.scrollTop=end?((S.view.v==='chat'||h)?sc.scrollHeight:0):old||0;
- $('aside .on')?.scrollIntoView({block:'nearest'});
+ if($('#app').clientWidth>640)$('aside .on')?.scrollIntoView({block:'nearest'});
  focusInput()};
 const grow=t=>{t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px'};
 const focusInput=()=>{const c=$('#cmd'),t=$('#in');if(F)return;if(c){c.focus();c.setSelectionRange(9,9);return}if(t)grow(t);if(t&&S.insert){t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}else document.activeElement?.blur?.()};
@@ -343,7 +348,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#over,tex
  else if(d.quick){const[id,k]=d.quick.split(':');answer(+k,id)}
  else if(d.open){S.open[d.open]=!S.open[d.open];draw()}
  else if('yes' in d)yes();else if('no' in d)no();
- else if('swap' in d){S.focus=S.focus==='side'?'main':'side';S.insert=false;draw()}
+ else if(d.tab){S.focus=d.tab;S.insert=false;draw(d.tab==='main')}
  else if('vars' in d){varsOn=!varsOn;vars();draw()}
  else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars3=JSON.stringify(V)}catch{}
   if(k==='side'&&S.view.v!=='chat'){S.proj='dovetail';S.view={v:'chat'}}
