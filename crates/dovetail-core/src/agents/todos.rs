@@ -5,9 +5,10 @@
 //! - Files live at `<tasks dir>/<list-id>/<item-id>.json`, one item each, rewritten in place under
 //!   a lock directory while reads take no lock. A file that does not parse is being written: its
 //!   last good version is kept and the list is read again shortly after, a few times at most.
-//! - The watcher (inotify through `notify`) acts on close-write, create, delete and rename only,
-//!   never on plain modify events, so a half-written file is rarely read at all. It holds one
-//!   watch per list directory of a live session and costs nothing while idle. Every `TaskCreate`
+//! - The watcher (`notify`: inotify on Linux, FSEvents on macOS) acts on close-write, create,
+//!   delete and rename only, so a half-written file is rarely read at all. macOS never reports a
+//!   close, so there it acts on content changes too ([`list_changed`]). It holds one watch per
+//!   list directory of a live session and costs nothing while idle. Every `TaskCreate`
 //!   or `TaskUpdate` result also schedules a reread, which covers a directory that did not exist
 //!   yet when its session started.
 //! - Nothing on disk says who created an item. `TaskCreate` results carry the new item's id, and a
@@ -27,6 +28,7 @@ use dovetail_api::agents::agent::{
 use dovetail_api::tracking::task::TaskId;
 use dovetail_driver::{ContentBlock, DriverEvent};
 use notify::Watcher;
+use notify::event::{AccessKind, AccessMode, EventKind, ModifyKind};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::mpsc as tokio_mpsc;
@@ -141,7 +143,7 @@ pub(crate) struct Todos {
     /// Lists to read again at `flush_at`, with how many rereads in a row each has had.
     dirty: BTreeMap<TodoListId, u8>,
     pub(crate) flush_at: Option<tokio::time::Instant>,
-    /// The inotify watcher, created on first use.
+    /// The file watcher, created on first use.
     watcher: Option<notify::RecommendedWatcher>,
     watched: BTreeSet<TodoListId>,
     /// Lists deleted on archive: late writes from a stopping session are removed again.
@@ -155,21 +157,30 @@ impl Todos {
     }
 }
 
+/// Whether the system reports that a written file was closed. inotify does; FSEvents does not.
+const REPORTS_CLOSE: bool = cfg!(target_os = "linux");
+
+/// Whether an event in a list directory means its list should be read again. Where the system
+/// `reports_close`, a content change alone does not: the close that follows it does, once per
+/// write.
+fn list_changed(kind: &EventKind, reports_close: bool) -> bool {
+    match kind {
+        EventKind::Access(AccessKind::Close(AccessMode::Write))
+        | EventKind::Create(_)
+        | EventKind::Remove(_)
+        | EventKind::Modify(ModifyKind::Name(_)) => true,
+        EventKind::Modify(ModifyKind::Data(_)) => !reports_close,
+        _ => false,
+    }
+}
+
 /// A watcher that turns events in list directories into [`Input::TodosChanged`].
 fn new_watcher(
     inputs: tokio_mpsc::UnboundedSender<Input>,
 ) -> notify::Result<notify::RecommendedWatcher> {
-    use notify::event::{AccessKind, AccessMode, EventKind, ModifyKind};
     notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(event) = res else { return };
-        let relevant = matches!(
-            event.kind,
-            EventKind::Access(AccessKind::Close(AccessMode::Write))
-                | EventKind::Create(_)
-                | EventKind::Remove(_)
-                | EventKind::Modify(ModifyKind::Name(_))
-        );
-        if !relevant {
+        if !list_changed(&event.kind, REPORTS_CLOSE) {
             return;
         }
         let lists: BTreeSet<String> = event
@@ -524,6 +535,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::event::{CreateKind, DataChange, MetadataKind, RemoveKind, RenameMode};
 
     const ITEM: &str = r#"{
   "id": "2",
@@ -533,6 +545,32 @@ mod tests {
   "blocks": [],
   "blockedBy": ["1"]
 }"#;
+
+    #[test]
+    fn a_list_is_read_again_once_a_write_is_complete() {
+        let created = EventKind::Create(CreateKind::File);
+        let removed = EventKind::Remove(RemoveKind::File);
+        let renamed = EventKind::Modify(ModifyKind::Name(RenameMode::Any));
+        for kind in [created, removed, renamed] {
+            assert!(list_changed(&kind, true), "{kind:?}");
+            assert!(list_changed(&kind, false), "{kind:?}");
+        }
+        // Linux: the close counts, not each write before it.
+        let closed = EventKind::Access(AccessKind::Close(AccessMode::Write));
+        let written = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+        assert!(list_changed(&closed, true));
+        assert!(!list_changed(&written, true));
+        // macOS: no close is ever reported, so the content change counts.
+        let content = EventKind::Modify(ModifyKind::Data(DataChange::Content));
+        assert!(list_changed(&content, false));
+        // Reading a file or changing its metadata never counts.
+        let read = EventKind::Access(AccessKind::Close(AccessMode::Read));
+        let metadata = EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any));
+        for kind in [read, metadata] {
+            assert!(!list_changed(&kind, true), "{kind:?}");
+            assert!(!list_changed(&kind, false), "{kind:?}");
+        }
+    }
 
     #[test]
     fn a_task_file_parses_with_its_fields() {

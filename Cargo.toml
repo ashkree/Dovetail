@@ -42,7 +42,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "n
 toml = "1"
 # Edits config.toml keeping the user's comments and layout (task #59); shares toml's parser crates.
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
-notify = { version = "8", default-features = false }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]

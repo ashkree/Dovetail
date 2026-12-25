@@ -68,6 +68,17 @@ pub(crate) fn invalid_config_warning(e: &ConfigError) -> Warning {
     }
 }
 
+/// Whether an event in the config folder may have changed `config.toml`. Everything but reads
+/// counts, which holds for inotify and for macOS's FSEvents alike: the file is read once per
+/// burst, after [`SETTLE`]. FSEvents reports resolved paths, so only the file name is compared.
+fn config_touched(event: &notify::Event) -> bool {
+    !event.kind.is_access()
+        && event
+            .paths
+            .iter()
+            .any(|p| p.file_name().is_some_and(|n| n == "config.toml"))
+}
+
 impl Core {
     fn config_file(&self) -> PathBuf {
         self.paths.config.join("config.toml")
@@ -406,14 +417,7 @@ impl Core {
         let inputs = self.inputs.clone();
         let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             let Ok(event) = res else { return };
-            if event.kind.is_access() {
-                return;
-            }
-            if event
-                .paths
-                .iter()
-                .any(|p| p.file_name().is_some_and(|n| n == "config.toml"))
-            {
+            if config_touched(&event) {
                 let _ = inputs.send(Input::ConfigChanged);
             }
         });
@@ -467,7 +471,7 @@ impl Core {
         };
         self.clear_warning(INVALID_WARNING);
         let sensitive = file.sensitive_differs(&self.config)
-            && !approved.is_some_and(|a| !a.sensitive_differs(&file));
+            && approved.is_none_or(|a| a.sensitive_differs(&file));
         if !sensitive {
             // Nothing is held back: the file is the running config.
             self.forget_held_edit();
@@ -671,6 +675,32 @@ pub(crate) fn set_property_args(unit: &str, bytes: u64) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::event::{AccessKind, AccessMode, CreateKind, DataChange, ModifyKind, RenameMode};
+    use notify::{Event as FileEvent, EventKind};
+
+    #[test]
+    fn a_change_of_config_toml_is_noticed_on_linux_and_macos() {
+        let at = |kind, path: &str| config_touched(&FileEvent::new(kind).add_path(path.into()));
+        let file = "/home/u/.config/dovetail/config.toml";
+        // inotify: written in place, or replaced by an editor's rename.
+        let written = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+        assert!(at(written, file));
+        let replaced = EventKind::Modify(ModifyKind::Name(RenameMode::To));
+        assert!(at(replaced, file));
+        // FSEvents: its own kinds, on the resolved path.
+        let resolved = "/private/var/folders/x/dovetail/config.toml";
+        for kind in [
+            EventKind::Create(CreateKind::File),
+            EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+        ] {
+            assert!(at(kind, resolved), "{kind:?}");
+        }
+        // Reading it, or a change of another file, is nothing.
+        let read = EventKind::Access(AccessKind::Close(AccessMode::Read));
+        assert!(!at(read, file));
+        assert!(!at(written, "/home/u/.config/dovetail/config.toml.swp"));
+    }
 
     #[test]
     fn set_property_targets_the_scope_for_this_run_only() {

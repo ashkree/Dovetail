@@ -190,7 +190,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `jiff` | core, driver, tui, binary | default | Local-time display with no unsafe of ours; the driver reads the usage reports' RFC 3339 reset times; the binary passes the system time zone to the UI; the core names journal files by local date (ADR 0012) |
 | `unicode-width` | tui | default | Pad, clip and wrap rows by terminal cell width (already a `ratatui` dependency) |
 | `uuid` | core | `v4` | Choose session ids |
-| `notify` (latest stable, not the 9 rc) | core | `default-features = false` | Watch native task files (M11) and `config.toml` (task #59). Its only default feature is `macos_fsevent` (FSEvents bindings through `objc2`); Linux uses inotify without it |
+| `notify` (latest stable, not the 9 rc) | core | `default-features = false`, `macos_fsevent` | Watch native task files (M11) and `config.toml` (task #59). Linux uses inotify; `macos_fsevent` is the macOS backend (FSEvents through `objc2`, compiled on macOS only), without which `notify` does not build there (ADR 0037) |
 | *none:* hand-written NDJSON layer on `tokio` + `serde_json` | driver | n/a | Decision 4a fallback. S1 (2026-11-02): `claude-agent-sdk-rs` and `rusty_claw` both fail C (concurrent permissions) and H (tolerance); the hand-written layer passed A–H (18 crates, +1.39 MB, 4.3 MB RSS) |
 | `merman` `=0.9.3` | maps | `default-features = false`, `diagram-flowchart`, `layout-elk`, `png` | Decision 23c, S5 passed: renders structure maps to PNG and gives node positions. 105 new crates, ≈ 14 MB, one EPL-2.0 crate (`merman-elk-layered`, notice must ship) |
 | `png` | maps, dev only | default | Tests decode the rendered PNG to check the selection ring is drawn (merman already pulls it in) |
