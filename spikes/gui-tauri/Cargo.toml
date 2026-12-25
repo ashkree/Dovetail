@@ -1,0 +1,25 @@
+[package]
+name = "gui-tauri-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Throwaway: can a React page in a Tauri window stay under 200 MB?"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+tauri = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "*", features = ["v2_16"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+lto = "thin"
+strip = true
