@@ -44,7 +44,7 @@ A running Claude Code session used about 190 to 290 MB of memory. A stopped one 
 
 ## Open
 
-- How many efforts and areas may run at once, and which checks an area runs itself. Being measured.
+- How many efforts and areas may run at once, and which checks an area runs itself. Measured, with a recommendation for the user to accept or change: [checks and limits](../research/checks-and-limits.md).
 - Whether the queue moves on while a build waits for the user.
 
 When these are settled, ADR 0038 gets the queue: it refines point 6 (an area may stay on for the next build) and answers its open point on efforts.
