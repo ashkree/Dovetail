@@ -17,6 +17,11 @@ Nothing here is built. The user approved the write-up, [ADR 0038](../adr/0038-ar
 | 7 | The coordinator raises only: anything the user would see, press or read; a change to the agreed plan or work outside it; anything hard to undo, costly or risky. It settles the rest and says what it settled in a short note. | 2026-12-25 |
 | 8 | One go is enough: grill, a one-page plan with the areas and their jobs, the user says go, and the coordinator runs it to the end. | 2026-12-25 |
 | 9 | A fresh reviewer that did not write the work checks it against the plan before the coordinator calls it done. | 2026-12-25 |
+| 10 | **An effort is one build in a queue.** It holds the goal, the approved plan and the areas it needs. When a build ends, an area that the next build needs stays on; any other writes its notes and closes, to free its slot. | 2026-12-25 |
+| 11 | A build joins the queue only when the user has approved its plan. The user and the coordinator design the next one while the current one runs. | 2026-12-25 |
+| 12 | Builds run in the order they were approved, and the user can change it. An urgent fix goes next, never in the middle of a job. | 2026-12-25 |
+| 13 | A small fix is done by a small helper session, not as an effort. | 2026-12-25 |
+| 14 | The queue is run by hand first, in [`queue.md`](queue.md), before it is built. | 2026-12-25 |
 
 ## Confirmed with the write-up
 
@@ -39,4 +44,7 @@ A running Claude Code session used about 190 to 290 MB of memory. A stopped one 
 
 ## Open
 
-- **Efforts.** The user thinks they might be good for tracking goals in progress, but is not sure yet. Keep the goal and its checklist in the design; decide about the rest after trying it.
+- How many efforts and areas may run at once, and which checks an area runs itself. Being measured.
+- Whether the queue moves on while a build waits for the user.
+
+When these are settled, ADR 0038 gets the queue: it refines point 6 (an area may stay on for the next build) and answers its open point on efforts.
