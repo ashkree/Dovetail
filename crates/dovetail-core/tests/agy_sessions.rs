@@ -1141,9 +1141,9 @@ fn agy_portable_mcps_and_skills_wire_and_warn_on_sse() {
 
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = test_paths(&dir);
-    let skill_dir = paths.skill("code-review");
-    std::fs::create_dir_all(&skill_dir).expect("skill dir");
-    std::fs::write(skill_dir.join("SKILL.md"), "---\nname: code-review\n---\n").expect("skill");
+    for name in ["code-review", "land-on-main", "dovetail-mcp-skills"] {
+        install_skill(&paths, name);
+    }
 
     let mut row = session_row(
         COORDINATOR,
@@ -1161,7 +1161,7 @@ fn agy_portable_mcps_and_skills_wire_and_warn_on_sse() {
     let config = Config::parse(
         r#"
         default_mcps = ["context7", "sentry", "legacy"]
-        default_skills = ["code-review"]
+        default_skills = ["code-review", "land-on-main"]
 
         [mcp.context7]
         command = "npx"
@@ -1199,7 +1199,11 @@ fn agy_portable_mcps_and_skills_wire_and_warn_on_sse() {
     );
     let skills_root = paths.run_dir("p", COORDINATOR).join("agy-skills");
     assert!(spec.add_dirs.contains(&skills_root));
-    assert!(skills_root.join(".agents/skills/code-review").exists());
+    // The landing skill is for slices only; the settings skill is always the coordinator's.
+    assert_eq!(
+        folder_names(&skills_root.join(".agents/skills")),
+        ["code-review", "dovetail-mcp-skills"]
+    );
 
     h.wait_for("SSE skip notice on agy coordinator", |s| {
         s.conversations

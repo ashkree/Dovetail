@@ -102,6 +102,10 @@ In `crates/dovetail-core`:
 
 **Done when** `scripts/check.sh` passes, and Home changes a setting in a scratch config with the skill's help.
 
+**Progress:**
+
+- 2026-12-25, skill table, role filter and Home: done. Unit tests, and the session, agy and Home tests pass.
+
 ## Step 3: three working skills for the coordinator
 
 One at a time, each with its row in the table above, and each taking its text out of `coordinator.md` in the same commit.

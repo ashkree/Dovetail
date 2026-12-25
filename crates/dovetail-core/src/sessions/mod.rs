@@ -384,19 +384,15 @@ impl Core {
         } else {
             None
         };
-        let (mcps, skills, mut warnings) = if is_home {
-            (Vec::new(), Vec::new(), Vec::new())
+        let portable =
+            crate::portable::resolve_portable(role, &self.config, &recipe, &self.paths, &place);
+        // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
+        let mcps = if matches!(role, Role::SideChat | Role::Ask) {
+            Vec::new()
         } else {
-            let portable =
-                crate::portable::resolve_portable(&self.config, &recipe, &self.paths, &place);
-            // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
-            let mcps = if matches!(role, Role::SideChat | Role::Ask) {
-                Vec::new()
-            } else {
-                portable.mcps
-            };
-            (mcps, portable.skills, portable.warnings)
+            portable.mcps
         };
+        let (skills, mut warnings) = (portable.skills, portable.warnings);
         // A session in the coordinator's folder sees every repo not equal to or inside it (ADR 0031).
         let add_dirs = if !is_home && cwd == self.tracking.project.coordinator_folder(&self.paths) {
             self.tracking.project.attached(&self.paths)

@@ -9,11 +9,14 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+use dovetail_tools::Role;
 use serde::Deserialize;
 
 use crate::config::Config;
 use crate::paths::{Paths, home_dir};
 use crate::recipe::{Recipe, expand_worktree_placeholders, worktree_hash};
+
+use super::builtin_skills::{always_for, builtin};
 
 /// Reserved MCP server name for Dovetail's own MCP bridge.
 pub const RESERVED_MCP_NAME: &str = "dovetail";
@@ -201,7 +204,12 @@ pub struct ResolvedPortable {
 /// Resolves enabled MCP servers and skills from global `config`, per-project/repo `recipe`, and
 /// `paths`, expanding `{worktree}`/`{worktree_hash}`, `${VAR}`, and leading `~/` against
 /// `worktree` and the current process environment.
+///
+/// Skills: the shipped ones `role` always gets, then the user's lists, without shipped ones meant
+/// for other roles ([`BUILTIN_SKILLS`](super::builtin_skills::BUILTIN_SKILLS)). Home gets shipped
+/// skills only, and no MCP servers.
 pub fn resolve_portable(
+    role: Role,
     config: &Config,
     recipe: &Recipe,
     paths: &Paths,
@@ -210,6 +218,7 @@ pub fn resolve_portable(
     let home = home_dir();
     let home = (!home.as_os_str().is_empty()).then(|| home.to_string_lossy().into_owned());
     resolve_portable_with(
+        role,
         config,
         recipe,
         paths,
@@ -220,6 +229,7 @@ pub fn resolve_portable(
 }
 
 fn resolve_portable_with(
+    role: Role,
     config: &Config,
     recipe: &Recipe,
     paths: &Paths,
@@ -228,6 +238,52 @@ fn resolve_portable_with(
     home: Option<&str>,
 ) -> ResolvedPortable {
     let mut out = ResolvedPortable::default();
+    // Home works on no project, so the user's servers and skills stay out of it.
+    let is_home = role == Role::Home;
+    if !is_home {
+        resolve_mcps(config, recipe, worktree, env_lookup, home, &mut out);
+    }
+
+    let defaults: &[String] = if is_home { &[] } else { &config.default_skills };
+    let asked = effective_names(defaults, &recipe.skills, &recipe.disable_skills);
+    let mut wanted: Vec<String> = always_for(role).map(str::to_owned).collect();
+    wanted.extend(defaults.iter().cloned());
+    for name in effective_names(&wanted, &recipe.skills, &recipe.disable_skills) {
+        if builtin(&name).is_some_and(|s| !s.roles.contains(&role)) {
+            continue;
+        }
+        if !valid_skill_name(&name) {
+            out.warnings.push(format!(
+                "skill name {name:?} is not a single folder name; skipped"
+            ));
+            continue;
+        }
+        let dir = paths.skill(&name);
+        if !dir.is_dir() || !dir.join("SKILL.md").is_file() {
+            // One nobody asked for is the start-up warning's to report (`startup::skills`).
+            if asked.contains(&name) {
+                out.warnings.push(format!(
+                    "skill {name:?} not found (expected {}); skipped",
+                    dir.join("SKILL.md").display()
+                ));
+            }
+            continue;
+        }
+        out.skills.push(ResolvedSkill { name, dir });
+    }
+
+    out
+}
+
+/// The MCP half of [`resolve_portable_with`]: fills `out.mcps`, with their warnings.
+fn resolve_mcps(
+    config: &Config,
+    recipe: &Recipe,
+    worktree: &Path,
+    env_lookup: &dyn Fn(&str) -> Option<String>,
+    home: Option<&str>,
+    out: &mut ResolvedPortable,
+) {
     let hash = worktree_hash(worktree);
 
     let mut reserved_warned = false;
@@ -265,30 +321,6 @@ fn resolve_portable_with(
         );
         out.mcps.push(NamedMcpServer { name, transport });
     }
-
-    for name in effective_names(
-        &config.default_skills,
-        &recipe.skills,
-        &recipe.disable_skills,
-    ) {
-        if !valid_skill_name(&name) {
-            out.warnings.push(format!(
-                "skill name {name:?} is not a single folder name; skipped"
-            ));
-            continue;
-        }
-        let dir = paths.skill(&name);
-        if !dir.is_dir() || !dir.join("SKILL.md").is_file() {
-            out.warnings.push(format!(
-                "skill {name:?} not found (expected {}); skipped",
-                dir.join("SKILL.md").display()
-            ));
-            continue;
-        }
-        out.skills.push(ResolvedSkill { name, dir });
-    }
-
-    out
 }
 
 /// Starts with `defaults`, appends `added`, removes anything in `disabled`, and deduplicates
@@ -534,6 +566,7 @@ mod tests {
         .unwrap();
 
         let proj = resolve_portable_with(
+            Role::Slice,
             &cfg,
             &recipe,
             &paths,
@@ -549,6 +582,7 @@ mod tests {
 
         let web_recipe = recipe.for_repo("web");
         let web = resolve_portable_with(
+            Role::Slice,
             &cfg,
             &web_recipe,
             &paths,
@@ -582,6 +616,7 @@ mod tests {
         .unwrap();
 
         let res = resolve_portable_with(
+            Role::Slice,
             &cfg,
             &Recipe::default(),
             &paths,
@@ -629,6 +664,7 @@ mod tests {
         let expected_hash = worktree_hash(wt);
 
         let res = resolve_portable_with(
+            Role::Slice,
             &cfg,
             &Recipe::default(),
             &paths,
@@ -669,5 +705,52 @@ mod tests {
             }
             other => panic!("expected http, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn shipped_skills_go_to_their_roles_only() {
+        const ALWAYS: &str = "dovetail-mcp-skills";
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = test_paths(tmp.path());
+        let cfg = Config::parse(
+            "default_mcps = [\"context7\", \"missing\"]\ndefault_skills = [\"mine\"]\n\
+             [mcp.context7]\ncommand = \"npx\"\n",
+        )
+        .unwrap();
+        let recipe = Recipe::parse("skills = [\"land-on-main\"]\n").unwrap();
+        let resolve = |role, recipe: &Recipe| {
+            let at = Path::new("/w");
+            resolve_portable_with(role, &cfg, recipe, &paths, at, &|_| None, None)
+        };
+        let skills = |role, recipe: &Recipe| -> Vec<String> {
+            let resolved = resolve(role, recipe).skills;
+            resolved.into_iter().map(|s| s.name).collect()
+        };
+
+        // Not installed: only what a list names is reported, and only to a role that gets it.
+        write_skill(&paths, "mine");
+        let count = |role| {
+            let warnings = resolve(role, &recipe).warnings;
+            warnings.iter().filter(|w| w.contains("skill")).count()
+        };
+        assert_eq!(count(Role::Slice), 1);
+        assert_eq!(count(Role::Coordinator), 0);
+
+        write_skill(&paths, "land-on-main");
+        write_skill(&paths, ALWAYS);
+        assert_eq!(skills(Role::Slice, &recipe), ["mine", "land-on-main"]);
+        assert_eq!(skills(Role::Coordinator, &recipe), [ALWAYS, "mine"]);
+        for role in [Role::EffortLead, Role::SideChat, Role::Ask] {
+            assert_eq!(skills(role, &recipe), ["mine"], "{role:?}");
+        }
+
+        let off = Recipe::parse("disable_skills = [\"dovetail-mcp-skills\"]\n").unwrap();
+        assert_eq!(skills(Role::Coordinator, &off), ["mine"]);
+
+        // Home: shipped skills only, no servers, and nothing said about either.
+        let home = resolve(Role::Home, &Recipe::default());
+        assert_eq!(skills(Role::Home, &Recipe::default()), [ALWAYS]);
+        assert!(home.mcps.is_empty());
+        assert!(home.warnings.is_empty(), "{:?}", home.warnings);
     }
 }

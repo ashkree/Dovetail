@@ -1580,11 +1580,15 @@ impl dovetail_core::takeover::Processes for Blind {
 fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats() {
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = test_paths(dir.path());
-    let skill_dir = paths.skill("code-review");
-    std::fs::create_dir_all(&skill_dir).expect("skill dir");
-    std::fs::write(skill_dir.join("SKILL.md"), "---\nname: code-review\n---\n").expect("skill");
+    for name in ["code-review", "land-on-main", "dovetail-mcp-skills"] {
+        install_skill(&paths, name);
+    }
     std::fs::create_dir_all(paths.config.join("projects")).expect("projects dir");
-    std::fs::write(paths.recipe("p"), "mcps = [\"sentry\"]\n").expect("recipe");
+    std::fs::write(
+        paths.recipe("p"),
+        "mcps = [\"sentry\"]\nskills = [\"land-on-main\"]\n",
+    )
+    .expect("recipe");
 
     let config = Config::parse(
         r#"
@@ -1625,10 +1629,10 @@ fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats
     assert!(servers.contains_key("context7"));
     assert!(servers.contains_key("sentry"));
     assert_eq!(coord_spec.claude.plugin_dirs.len(), 1);
-    assert!(
-        coord_spec.claude.plugin_dirs[0]
-            .join("skills/code-review")
-            .exists()
+    // The user's skill and the shipped one coordinators always get, not the slices' landing skill.
+    assert_eq!(
+        folder_names(&coord_spec.claude.plugin_dirs[0].join("skills")),
+        ["code-review", "dovetail-mcp-skills"]
     );
 
     // The unknown MCP warning surfaces as a notice on the coordinator.
@@ -1661,6 +1665,10 @@ fn portable_mcps_and_skills_wire_into_sessions_and_skip_user_mcps_for_side_chats
     assert_eq!(side_servers.len(), 1, "{side_servers:?}");
     assert!(side_servers.contains_key("dovetail"));
     assert_eq!(side_spec.claude.plugin_dirs.len(), 1);
+    assert_eq!(
+        folder_names(&side_spec.claude.plugin_dirs[0].join("skills")),
+        ["code-review"]
+    );
 
     h.quit();
 }

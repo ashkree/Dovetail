@@ -1090,3 +1090,20 @@ pub fn report(
         },
     ))
 }
+
+/// Installs a minimal skill as `<config>/skills/<name>/SKILL.md`.
+pub fn install_skill(paths: &Paths, name: &str) {
+    let dir = paths.skill(name);
+    std::fs::create_dir_all(&dir).expect("skill dir");
+    std::fs::write(dir.join("SKILL.md"), format!("---\nname: {name}\n---\n")).expect("skill");
+}
+
+/// The names in folder `dir`, sorted.
+pub fn folder_names(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    let mut names: Vec<String> = entries
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}

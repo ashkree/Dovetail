@@ -2,6 +2,8 @@
 //! Home without auto-opening a project, opens `<data>/home/state.db`, populates cross-project
 //! Needs you in the initial snapshot, and forwards an optional prompt on `ProjectCommand::Open`.
 
+mod common;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -319,8 +321,16 @@ fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
     assert!(role.lines().count() < 20, "Decision 8c");
     std::fs::create_dir_all(paths.config.join("roles")).unwrap();
     std::fs::write(paths.role_prompt("home"), role).unwrap();
+    for name in ["dovetail-mcp-skills", "land-on-main", "mine"] {
+        common::install_skill(&paths, name);
+    }
 
-    let mut config = Config::default();
+    // The user's own defaults are for projects, not for Home.
+    let mut config = Config::parse(
+        "default_mcps = [\"theirs\"]\ndefault_skills = [\"mine\", \"land-on-main\"]\n\
+         [mcp.theirs]\ncommand = \"npx\"\n",
+    )
+    .unwrap();
     config
         .profiles
         .insert("greeter".into(), profile_dir.to_string_lossy().into_owned());
@@ -381,6 +391,13 @@ fn home_lazy_start_config_launch_cwd_persistence_and_coexistence() {
         spec.permission_mode,
         dovetail_driver::PermissionMode::DontAsk
     );
+    assert_eq!(spec.claude.plugin_dirs.len(), 1);
+    assert_eq!(
+        common::folder_names(&spec.claude.plugin_dirs[0].join("skills")),
+        ["dovetail-mcp-skills"]
+    );
+    let mcp = std::fs::read_to_string(spec.claude.mcp_config_path.as_ref().unwrap()).unwrap();
+    assert!(!mcp.contains("theirs"), "{mcp}");
     assert!(spec.env.contains(&(
         "CLAUDE_CONFIG_DIR".into(),
         profile_dir.to_string_lossy().into_owned()
