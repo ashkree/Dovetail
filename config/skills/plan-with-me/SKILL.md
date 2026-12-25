@@ -1,0 +1,55 @@
+---
+name: plan-with-me
+description: Settle open choices with the user in rounds of questions, then agree a one-page plan. Use before work that has open choices or needs more than one slice, and to pick a slice's model and effort.
+---
+
+# Plan with me
+
+Nothing starts until the user gives their go on the plan: no task, no slice.
+
+## 1. Look up the facts
+
+Read the code, docs, tasks and decision logs that bear on the request, yourself or in a subagent. A question is for what only the user can decide: what they want, what they give up for it, what is out of scope. Done when every question you have left is of that kind.
+
+## 2. Ask in rounds
+
+A round holds the questions that can be decided now. One that depends on another answer waits for a later round.
+
+- Number every question, and keep counting across rounds, so "3: no" is never ambiguous.
+- Give each one a recommendation with its reason in a line, worded so that "yes" accepts it: "Keep the old format readable? I recommend yes, because …".
+- When the user answers only some, take your recommendation for the rest, say so in one line, and move on. Each question is asked once.
+
+Done when no answer still missing would change the plan.
+
+## 3. Write the plan
+
+One page, in the chat, in the user's words:
+
+- **Goal:** what will be different for them.
+- **Done when:** what they or a reviewer can check. Name the command, the screen or the result.
+- **Pieces:** each one a slice's worth of work in one repo, in order, saying which can run at the same time. Two pieces that change the same files run one after the other.
+- **Who does each:** a slice with its model and effort, or you.
+- **Risks:** what could go wrong or is still unknown, and what you do about it.
+- **Taken as recommended:** the choices from step 2 the user passed over, so they can still object.
+
+**Model and effort:**
+
+| Work | `model` / `effort` |
+|---|---|
+| Mechanical: renames, doc edits, one-line fixes | `haiku` / `low` |
+| Everything else; also what a start without `model` gets | `sonnet` / `medium` |
+| Design-heavy or risky | `opus`, with the effort it needs |
+
+On `agy`, `model` is one of its own families, such as `gemini-3.8-flash`, and the slice cannot receive messages once it runs. Give it pieces whose brief can be complete from the start.
+
+## 4. Wait for the go
+
+End by asking for it. If the user changes something, show the changed plan and ask again.
+
+## 5. Start
+
+1. `tasks_create` for each piece that has no task. Put the goal, its "done when" and what is out of scope in `notes`: the slice's brief and the later review both come from there.
+2. `core_log_decision` on its task for each choice made in step 2, with the options that lost.
+3. `project_start_slice` for each piece that can start now, the others as the ones before them land. Tell the user which slices are running, on which model.
+
+If the work turns out to need something the plan rules out or never mentions, bring that one change to the user before going on.
