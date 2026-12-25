@@ -1,8 +1,8 @@
 # Work belongs to areas, and an area outlives its jobs
 
-**Status: Proposed.** Grilled with the user on 2026-12-25 and waiting for their approval. Nothing is built. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
+**Status: Accepted, not built.** Grilled with the user and approved by them on 2026-12-25. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
 
-Would replace, once accepted and built:
+Replaces, once built (until then the running code follows the older decisions):
 - the **slice** as the standing worker (`docs/design-v2.md`, ADR 0004): one worker, one job, then archived;
 - **effort leads** (ADR 0035 §3);
 - **one worktree per worker** (Decision 12, ADR 0034). The place, `<repo>/.worktrees/`, stays.
@@ -33,7 +33,7 @@ The user says go. Core switches on, does job 1, writes its notes and switches of
 8. **Notes are kept by Dovetail and rewritten after each job**: what the area looks after, what is unfinished, traps, and decisions that bind it. One page, readable by the user. Claude Code deletes saved chats after 30 days by default, so the chat is never the only memory.
 9. **A chat starts fresh between jobs, never during one**, when it is too full or has been off too long. The exact limits are tuned in use.
 10. **A fresh reviewer checks the work against the plan** before the coordinator calls it done.
-11. **What the user sees:** the coordinator's chat, and one line per area: its job, what it waits for, or what it last finished. Its chat is one step away.
+11. **What the user sees:** the coordinator's chat, and one line for each area that has something to do: its job, or what it waits for. Areas that are off are one line together ("2 more, off") that opens the full list. An area's chat is one step away. The plan opens in the coordinator's chat, with Go right there.
 
 ## Left open
 

@@ -82,7 +82,7 @@ aside.act .strip.on{box-shadow:inset 0 0 0 1.5px var(--act)}
 .file{display:flex;justify-content:space-between;gap:1em;padding:.25em 10px;font-size:.92em}
 .plan{background:var(--raise);border-radius:var(--rad);padding:1em 1.1em 1.1em;margin:.2em 0 1em}
 .plan h2{font-size:1.3em;margin-bottom:.35em}.plan p{margin:0 0 .8em}.plan small{display:block}.plan td{vertical-align:top}.plan td:first-child{color:var(--dim);width:1.6em}.plan td b{font-weight:600}
-.plan .ask{margin-top:1em}.pg .plan{background:none;padding:0}.pg .plan h2{font-size:1.75em}
+.plan .ask{margin-top:1em}
 .note{padding:.28em 10px;line-height:1.45;font-size:.95em}
 .dot.wait{background:none;box-shadow:inset 0 0 0 1.5px var(--act)}.dot.off{background:var(--line)}
 .row.offl .t>span{color:var(--mid)}
@@ -154,13 +154,11 @@ header{padding:.5em 8px;gap:0;white-space:nowrap}header kbd{display:none}.wide{d
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- variants ---------- */
-const VARS=[
- ['Areas',[
-  ['areas','In the sidebar',{all:'Every area in the plan',on:'Only areas with something to do'}],
-  ['plan','Where the plan opens',{chat:'In the chat',page:'On its own page'}]]]];
-const DEF={areas:'all',plan:'chat'};
+/* the next open question goes here; the panel hides itself while there is none */
+const VARS=[];
+const DEF={};
 const FIX={home:'split',work:'none'};
-let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars6||'{}')}}catch{}
+let V={...DEF};try{V={...V,...JSON.parse(localStorage.dvVars7||'{}')}}catch{}
 /* ---------- sample data ---------- */
 const PROJ=[{id:'dovetail',n:'Dovetail',d:'App for running coding agents',k:/dovetail|tui|gui|mac|area|finder|key|tag|chat|filter/i},{id:'garden',n:'Garden planner',d:'Beds, seeds and a planting calendar',k:/garden|plant|seed|bed/i},{id:'invoices',n:'Invoice tool',d:'Turns timesheets into PDFs',k:/invoice|pdf|timesheet|bill/i}];
 const fresh=()=>({view:{v:'home'},prev:'coordinator',chat:'coordinator',focus:'main',cur:0,solo:false,insert:true,draft:'',homeMsgs:[],pend:null,open:{},proj:'dovetail',
@@ -232,7 +230,7 @@ const list=()=>{const k=S.proj==='dovetail'?S.chat:S.proj;return S.msgs[k]||(S.m
 const say=(_,t,reply)=>{const l=list(),who=S.proj==='dovetail'?name(S.chat):'Coordinator';l.push({who:'You',m:now(),h:'<p>'+esc(t)+'</p>'},{who,m:now(),h:reply})};
 const act=([k,id])=>{
  if(k==='proj')openProj(id);
- else if(k==='need'){S.proj='dovetail';if(id==='plan')V.plan==='page'?go({v:'plan'}):chat('coordinator');else go({v:'need',id})}
+ else if(k==='need'){S.proj='dovetail';if(id==='plan')chat('coordinator');else go({v:'need',id})}
  else if(k==='run'){S.proj='dovetail';chat(id)}
  else if(k==='task'||k==='idle')go({v:'task',id});
  else if(k==='more')finder('','run');
@@ -298,7 +296,7 @@ let seqShow=false;
 const keysHtml=()=>'<div id="keys">'+Object.entries(CMDS).filter(([,c])=>seqOf(c).startsWith(seq.slice(1))).map(([i,c])=>`<button data-cmd="${i}"><kbd>${c[0]}</kbd>${c[1]}</button>`).join('')+'</div>';
 const keysOff=()=>{seq='';seqShow=false;clearTimeout(seqT)};
 /* ---------- drawing ---------- */
-const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${FIX.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}${m.plan?(V.plan==='page'?`<button class="btn" data-act="need:plan">Read the plan</button>`:planHtml()):''}</div>`;
+const msg=(m,i)=>`<div class="msg ${m.who==='You'?'you':''}"><b>${esc(m.who)}<small>${m.m}</small></b>${m.w?`<button class="work" data-open="${S.chat+i}">${FIX.work==='time'?'Worked for '+m.w[1]:m.w[0]} ${S.open[S.chat+i]?'▾':'▸'}</button>${S.open[S.chat+i]?`<div class="steps">${m.w[2].map(esc).join('<br>')}</div>`:''}`:''}${m.h}${m.plan?planHtml():''}</div>`;
 const planHtml=()=>`<div class="plan"><h2>Filter chats by tag</h2><p>Pick a tag and the chat shows only its messages. Search finds tags too.</p><div class="tbl"><table>${JOBS.map((j,i)=>`<tr><td>${i+1}</td><td>${j[1]}<small>${name(j[0])}${i===0?', which knows this code already':i===1?', a new area':' again'}</small></td></tr>`).join('')}</table></div><p>A fresh reviewer checks it at the end.</p>${S.step?'<small>You said go.</small>':'<div class="ask"><button class="btn p" data-go>Go <kbd>y</kbd></button><button class="btn" data-change>Change something <kbd>n</kbd></button></div>'}</div>`;
 const input=ph=>`<div class="box"><form><textarea id="in" rows="1" aria-label="Message" placeholder="${ph}">${esc(S.draft)}</textarea><button class="send">Send</button></form></div>`;
 const row=(k,x,i,o={})=>`<button class="row ${o.c==='off'?'offl':''} ${i===S.cur&&(S.focus==='side')?'on':''}" data-act="${k}:${x.id}" tabindex="-1"><span class="t"><span><i class="dot ${o.c||''}"></i>${esc(x.t||x.n)}</span>${o.r?`<small>${o.r}</small>`:''}</span>${o.d?`<span class="d">${esc(o.d)}</span>`:''}</button>`;
@@ -308,9 +306,9 @@ const overview=()=>{R=[];if(S.proj!=='dovetail')return '<div class="sec">Nothing
  const line=x=>row('run',x,add('run',x.id),{c:x.c,d:x.d,r:x.r});
  const tick=(c,t)=>`<div class="tick ${c}"><i>${c==='done'?'✓':c==='now'?'▸':'·'}</i><span>${t}</span></div>`;
  const n=S.needs[0],strip=n?`<button class="strip ${on(add('need',n.id))?'on':''}" data-act="need:${n.id}" tabindex="-1"><span>${n.id==='plan'?'Waiting for your go':'1 thing needs you'}</span><kbd>Space n</kbd></button>`:'';
- if(S.chat==='coordinator'){const l=live(),show=V.areas==='on'?l.filter(x=>x.c!=='off'):l,rest=l.length-show.length+1;
+ if(S.chat==='coordinator'){const l=live(),show=l.filter(x=>x.c!=='off'),rest=l.length-show.length+1;
   return strip+`<div class="goal"><h2>Filter chats by tag</h2><div class="bar"><i style="width:${done.length/4*100}%"></i></div></div>`+GOALS.map((g,i)=>tick(done.includes(i)?'done':cur.includes(i)?'now':'',g)).join('')
-   +`<div class="sec"><span>Areas</span></div>`+show.map(line).join('')+row('more',{id:'areas',t:rest+' more, off'},add('more','areas'),{c:'off'})
+   +`<div class="sec"><span>Areas</span></div>`+show.map(line).join('')+row('more',{id:'areas',t:show.length?rest+' more, off':rest+' areas, all off'},add('more','areas'),{c:'off'})
    +'<div class="sec">Decided so far</div>'+['One tag at a time',...(S.step>3?['You picked the filter key']:[])].map(d=>tick('',d)).join('')}
  const id=S.chat,a=AREAS[id],x=area(id),jobs=JOBS.map((j,i)=>[...j,i]).filter(j=>j[0]===id),worked=id==='core'?S.step>1:id==='screens'?S.step>2:false;
  return strip+`<div class="goal"><h2>${a.t}</h2><p><i class="dot ${x.c}"></i>${x.c==='off'?'Off':x.r}${x.c==='off'?'. Uses no memory. A message switches it on.':'. '+x.d}</p></div>`
@@ -328,7 +326,6 @@ const homeView=()=>{const talk=S.homeMsgs.length,ph='Tell me what you want to do
  return FIX.home==='split'?[mid,needs()+projs()]:[mid,null]};
 const views={
  chat:()=>`<section><div class="scroll" id="sc"><div class="col">${list().map(msg).join('')||'<p><small>No messages yet. Say what you want to work on.</small></p>'}${S.step===7&&S.proj==='dovetail'&&S.chat==='coordinator'?'<button class="btn" data-again>Play this sample again</button>':''}</div></div>${input('Message '+esc(S.proj==='dovetail'&&S.chat!=='coordinator'?name(S.chat):'the coordinator'))}</section>`,
- plan:()=>`<section><div class="scroll" id="sc"><div class="col pg"><button class="back" data-cmd="coord">← Back to the coordinator</button>${planHtml()}</div></div></section>`,
  need:()=>{const n=S.needs.find(x=>x.id===S.view.id);if(!n)return views.chat();return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(n.t)}</h1><p class="meta">${n.kind} from ${n.from}${S.needs.length>1?` · ${S.needs.indexOf(n)+1} of ${S.needs.length}`:''}</p><p>${esc(n.d)}</p><br>${n.o.map((o,i)=>`<button class="opt" data-ans="${i}"><kbd>${i+1}</kbd><span>${o[0]}<small>${o[1]}</small></span></button>`).join('')}</div></div></section>`},
  task:()=>{const t=S.idle.find(x=>x.id===S.view.id);return `<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>${esc(t.t)}</h1><p class="meta">${t.d}</p><p>Notes, goals and past decisions for this piece of work would be here.</p></div></div></section>`},
  eff:()=>`<section><div class="scroll" id="sc"><div class="col"><button class="back" data-cmd="coord">← Back to the coordinator</button><h1>Efforts</h1>${[['Filter chats by tag',STEPS[S.step][2].length,4,live().filter(x=>x.c!=='off')],['Reading mode',3,4,[]],['Low memory',1,3,[]]].map(e=>`<div class="eff"><h2>${e[0]}</h2><small>${e[1]} of ${e[2]} goals met</small><div class="bar"><i style="width:${e[1]/e[2]*100}%"></i></div>${e[3].map(r=>`<button class="row" data-act="run:${r.id}"><span class="t"><span><i class="dot ${r.c}"></i>${r.t}</span><small>${r.r}</small></span><span class="d">${r.d}</span></button>`).join('')||'<small>No area is on</small>'}</div>`).join('')}</div></div></section>`};
@@ -364,9 +361,9 @@ else if('change' in d)change();
  else if('yes' in d)yes();else if('no' in d)no();
  else if(d.tab){S.focus=d.tab;S.insert=false;draw(d.tab==='main')}
  else if('vars' in d){varsOn=!varsOn;vars();draw()}
- else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars6=JSON.stringify(V)}catch{}
+ else if(d.var){const[k,v]=d.var.split(':');V[k]=v;try{localStorage.dvVars7=JSON.stringify(V)}catch{}
   S.cur=0;vars();draw();}
- else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars6')}catch{}vars();draw()}
+ else if('reset' in d){V={...DEF};try{localStorage.removeItem('dvVars7')}catch{}vars();draw()}
  else if('copy' in d){navigator.clipboard.writeText(combo()).then(()=>toast('Copied. Paste it in our chat.'),()=>{$('#combo').select();toast('Press Ctrl C to copy the selected text')})}
 });
 document.addEventListener('submit',e=>{e.preventDefault();send()});
@@ -397,7 +394,7 @@ document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,
   else if(Object.values(CMDS).some(c=>seqOf(c).startsWith(s))){seqShow=true;layer()}
   else{keysOff();layer();toast('No shortcut on Space '+s)}
   return}
- const sc=$('#sc'),n=S.view.v==='need',home=S.view.v==='home',planUp=!S.step&&S.proj==='dovetail'&&(S.view.v==='plan'||(S.view.v==='chat'&&S.chat==='coordinator'));
+ const sc=$('#sc'),n=S.view.v==='need',home=S.view.v==='home',planUp=!S.step&&S.proj==='dovetail'&&S.view.v==='chat'&&S.chat==='coordinator';
  if(k===' '){stop();seq=' ';seqT=setTimeout(()=>{seqShow=true;layer()},350)}
  else if(k==='g'){seq='g';seqT=setTimeout(keysOff,600)}
  else if(k==='G'){side()?(S.cur=rows().length-1,draw()):sc&&(sc.scrollTop=sc.scrollHeight)}
@@ -413,7 +410,7 @@ document.addEventListener('keydown',e=>{const k=e.key,ctrl=e.ctrlKey||e.metaKey,
  else if(k==='k'||k==='ArrowUp'){stop();side()?move(-1):sc&&(sc.scrollTop-=70)}
  else if(k==='Tab'&&side()){stop();const r=rows(),heads=r.map((x,i)=>i&&r[i-1][0]===x[0]?-1:i).filter(i=>i>=0);S.cur=e.shiftKey?(heads.filter(i=>i<S.cur).at(-1)??heads.at(-1)):(heads.find(i=>i>S.cur)??0);draw()}
  else if(k==='Enter'&&side()&&t.tagName!=='BUTTON'){stop();const r=rows()[S.cur];if(r)act(r)}
- else if(k==='Escape'&&(n||S.view.v==='task'||S.view.v==='eff'||S.view.v==='plan'))chat(S.chat);
+ else if(k==='Escape'&&(n||S.view.v==='task'||S.view.v==='eff'))chat(S.chat);
 });
 const side=()=>S.focus==='side';
 /* ---------- start ---------- */
