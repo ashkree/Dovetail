@@ -6,6 +6,7 @@ mod common;
 use common::*;
 
 use dovetail_api::Command;
+use dovetail_api::agent::AgentId;
 use dovetail_api::model::DriverKind;
 use dovetail_api::status::{DriverUsage, LimitWindow, StatusCommand, UsageGroup};
 use dovetail_api::tracking::project::ProjectCommand;
@@ -411,23 +412,31 @@ fn each_kind_of_problem_is_saved_once() {
         kill_first_before: Some((1, 11)),
         ..ReplayOptions::default()
     });
+    // Each with the text that says the core has dealt with it, and the signal saved.
     let cases = [
-        ("turn_failed", lines(&[failed]), None),
+        ("turn_failed", lines(&[failed]), "ended with an error", None),
         (
             "limit_reached",
             lines(&[&over.replace('\n', ""), failed]),
+            "ended with an error",
             None,
         ),
         // Refused in an event of its own, and again in the turn's result.
         (
             "tool_refused",
             fixture("permission_denied_no_prompt_tool"),
+            "Not allowed: ",
             None,
         ),
-        ("crashed", dying, Some(11)),
-        ("failed_to_start", fixture("plain_turn"), None),
+        ("crashed", dying, "ended unexpectedly", Some(11)),
+        (
+            "failed_to_start",
+            fixture("plain_turn"),
+            "\"missing\"",
+            None,
+        ),
     ];
-    for (kind, fake, signal) in cases {
+    for (kind, fake, said, signal) in cases {
         let dir = real_tempdir();
         let paths = test_paths(dir.path());
         if kind == "failed_to_start" {
@@ -436,7 +445,11 @@ fn each_kind_of_problem_is_saved_once() {
         }
         let mut h = Harness::start_on(fake, paths.clone());
         prompt(&h, "go");
-        h.drain(Duration::from_millis(300));
+        h.wait_for(kind, |s| {
+            let chat = s.conversations.get(&AgentId(COORDINATOR.into()));
+            let notices = chat.iter().flat_map(|c| &c.entries).map(|e| &e.text);
+            notices.chain(&error_texts(s)).any(|t| t.contains(said))
+        });
         let _state = h.quit();
         let expected = (Some(COORDINATOR.to_owned()), kind.to_owned(), None, signal);
         assert_eq!(problems(&paths), [expected]);
