@@ -20,7 +20,7 @@ use dovetail_tools::project::archive_result::{ARCHIVED, WAITING_FOR_USER};
 
 #[test]
 fn the_sweep_archives_lost_slices_and_asks_about_unowned_worktrees() {
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = real_tempdir();
     let repo = dir.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);

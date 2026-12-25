@@ -604,9 +604,7 @@ fn canvas_move_and_remove_card_tools_update_snapshot_and_drop_cross_effort_links
 
 #[test]
 fn a_preview_runs_in_the_worktree_serves_the_page_and_stops_with_the_slice() {
-    let (mut h, _dir, _repo) = start_viewer_harness(Some(
-        "preview = \"python3 -m http.server {port} --bind 127.0.0.1\"\n",
-    ));
+    let (mut h, _dir, _repo) = start_viewer_harness(Some(&format!("preview = {SERVE}\n")));
     assert_eq!(preview_of(&h.snap, "slice-web"), None);
     h.send(Command::Design(DesignCommand::StartPreview {
         agent: AgentId("slice-web".into()),
@@ -653,9 +651,7 @@ fn a_preview_runs_in_the_worktree_serves_the_page_and_stops_with_the_slice() {
 
 #[test]
 fn restarting_a_preview_starts_it_again_and_quitting_stops_it() {
-    let (mut h, _dir, _repo) = start_viewer_harness(Some(
-        "preview = \"python3 -m http.server {port} --bind 127.0.0.1\"\n",
-    ));
+    let (mut h, _dir, _repo) = start_viewer_harness(Some(&format!("preview = {SERVE}\n")));
     let agent = AgentId("slice-web".into());
     h.send(Command::Design(DesignCommand::StartPreview {
         agent: agent.clone(),
@@ -726,9 +722,9 @@ fn a_slice_of_a_repo_with_no_preview_line_says_so_and_a_failing_command_shows_it
 #[test]
 fn a_repo_override_replaces_the_projects_preview_line() {
     // The project line would fail; the repo's own (named after the repo) serves.
-    let (mut h, _dir, _repo) = start_viewer_harness(Some(
-        "preview = \"exit 1\"\n[repos.p]\npreview = \"python3 -m http.server {port} --bind 127.0.0.1\"\n",
-    ));
+    let (mut h, _dir, _repo) = start_viewer_harness(Some(&format!(
+        "preview = \"exit 1\"\n[repos.p]\npreview = {SERVE}\n"
+    )));
     h.send(Command::Design(DesignCommand::StartPreview {
         agent: AgentId("slice-web".into()),
     }));
@@ -957,6 +953,11 @@ fn gone(url: &str) -> bool {
     }
     false
 }
+
+/// A recipe's preview command, as a TOML string: serves the worktree on `{port}`. Not
+/// `python3 -m http.server`, which first looks up the host's name; on macOS that can take longer
+/// than the tests wait.
+const SERVE: &str = r#"'''exec python3 -c "import http.server as h, socketserver as s; s.ThreadingTCPServer(('127.0.0.1', {port}), h.SimpleHTTPRequestHandler).serve_forever()"'''"#;
 
 fn start_viewer_harness(recipe: Option<&str>) -> (Harness, TempDir, PathBuf) {
     let (dir, repo, paths) = repo_with_slices(&["web"]);

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{git, read, test_paths};
+use common::{git, read, real_tempdir, test_paths};
 use dovetail_api::task::TaskId;
 use dovetail_core::db::Db;
 use dovetail_core::merge_project;
@@ -48,7 +48,7 @@ fn sql(paths: &Paths, project: &str, batch: &str) {
 }
 
 fn setup() -> Setup {
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = real_tempdir();
     let root = dir.path().to_path_buf();
     let paths = test_paths(&root);
     let claude = root.join("claude");

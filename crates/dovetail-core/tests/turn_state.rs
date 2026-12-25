@@ -8,6 +8,8 @@ mod common;
 
 use common::*;
 
+use std::time::{Duration, Instant};
+
 use dovetail_api::{
     Command, Snapshot,
     agent::{AgentCommand, AgentId, AgentStatus},
@@ -228,15 +230,24 @@ fn wait_for_sent(fake: &FakeDriver, what: &str, done: impl Fn(&[Sent]) -> bool) 
 /// session held open, so an exit cannot be what wrote it); then the app quits.
 fn stored_status(h: Harness) -> AgentStatus {
     let db = dovetail_core::db::Db::open(&h.paths, Some("p")).expect("state.db");
-    let status = db
-        .load_agents()
-        .wait()
-        .expect("agents")
-        .into_iter()
-        .find(|r| r.agent.id.0 == COORDINATOR)
-        .expect("coordinator row")
-        .agent
-        .status;
+    let read = || {
+        db.load_agents()
+            .wait()
+            .expect("agents")
+            .into_iter()
+            .find(|r| r.agent.id.0 == COORDINATOR)
+            .expect("coordinator row")
+            .agent
+            .status
+    };
+    // The core tells the UI first and stores the row on its database thread, so it may take a
+    // moment. It is read before the quit, which could change it.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut status = read();
+    while status != AgentStatus::Idle && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+        status = read();
+    }
     h.fake.resume();
     h.quit();
     status

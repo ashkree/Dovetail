@@ -179,7 +179,7 @@ impl Harness {
         config: Config,
         scopes: Option<Scopes>,
     ) -> Harness {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = real_tempdir();
         // Unix socket paths are limited to about 108 bytes: keep the runtime dir short.
         let run = tempfile::Builder::new()
             .prefix("dvt.")
@@ -528,7 +528,8 @@ impl Harness {
         Self::start_full(driver, paths, repo, config, claude, None)
     }
 
-    /// [`Harness::start_native`], checking take-over locks with `processes` instead of `/proc`.
+    /// [`Harness::start_native`], checking take-over locks with `processes` instead of the
+    /// system's.
     pub fn start_full(
         driver: FakeDriver,
         paths: Paths,
@@ -904,10 +905,17 @@ pub fn sent_users(fake: &FakeDriver) -> Vec<String> {
 pub const EXPIRED: &str =
     "project_start_slice later expired at restart; call it again if still needed";
 
+/// A temp folder by its real path, as projects and git give paths: macOS's temp folder is behind
+/// a symlink.
+pub fn real_tempdir() -> TempDir {
+    let temp = std::env::temp_dir().canonicalize().expect("temp folder");
+    tempfile::tempdir_in(temp).expect("tempdir")
+}
+
 /// A git repo with slices `names` already open (idle, restored on start), each in a real
 /// worktree on its `dovetail/<name>` branch at the main checkout's HEAD.
 pub fn repo_with_slices(names: &[&str]) -> (TempDir, PathBuf, Paths) {
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = real_tempdir();
     let repo = dir.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);

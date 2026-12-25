@@ -651,7 +651,7 @@ fn agy_models_event_leaves_claude_options_untouched_and_adds_agy_options() {
 fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_default() {
     use dovetail_api::model::DriverKind;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = real_tempdir();
     let repo = dir.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
