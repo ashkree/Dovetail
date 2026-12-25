@@ -4,8 +4,8 @@ The user designs the next build while the current one runs. Until Dovetail does 
 
 | State | Effort | Areas | Where it stands |
 |---|---|---|---|
-| **Building** | [Logging and usage](logging-and-usage.md) | Core | Steps 1 and 2 of 3 are on `main`, step 3 is being built |
-| **Next** | [Dovetail's own skills](dovetail-skills.md), step 3 | Core | Plan approved |
+| **Building** | [Dovetail's own skills](dovetail-skills.md), step 3 | Core | Three working skills for the coordinator, one at a time |
+| **To try** | [Logging and usage](logging-and-usage.md) | Core | Built. Needs a few days of use on an updated Dovetail, then `dovetail usage` |
 | **To try** | [Mac version](mac-trial.md) | Platform, Core | Built. Needs the user's half hour on a Mac |
 | **To try** | [Dovetail's own skills](dovetail-skills.md), steps 1 and 2 | Core | Built. Needs a real pull request, and Home changing a setting |
 

@@ -1,6 +1,6 @@
 # Logging and usage
 
-**Status:** approved by the user on 2026-12-25 ("Start the build for it"). Steps 1 and 2 are on `main`, step 3 is being built. The five choices below are the user's too ("go with your picks for logging").
+**Status:** approved by the user on 2026-12-25 ("Start the build for it"). All three steps are on `main`. Still to try with the user: reading the report on their own data. The five choices below are the user's too ("go with your picks for logging").
 
 **Goal:** answer "what is eating my Claude and Gemini limits?", and show what went wrong and which features get used, without digging through files.
 
@@ -105,7 +105,7 @@ A new file, `~/.local/share/dovetail/usage.db`, for all projects and Home, becau
 
 **Progress**
 
-- 2026-12-25: built, waiting for review; the user has not read it on their own data yet. It differs from the sketch above in three ways: each limit has its own line, problems are grouped by kind (the 3 newest, then a count), and a limit saved over an hour ago shows when. A limit is saved only when it changes, so that time can be earlier than when Dovetail last saw it. A file from an older or newer Dovetail gives a plain message and exit code 1.
+- 2026-12-25: built and reviewed; the user has not read it on their own data yet. It differs from the sketch above in three ways: each limit has its own line, problems are grouped by kind (the 3 newest, then a count), and a limit saved over an hour ago shows when. A limit is saved only when it changes, so that time can be earlier than when Dovetail last saw it. A file from an older or newer Dovetail gives a plain message and exit code 1.
 
 ## Who builds it
 

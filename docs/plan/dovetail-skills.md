@@ -1,6 +1,6 @@
 # Dovetail's own skills
 
-**Status:** approved by the user on 2026-12-25. Steps 0 to 2 are built, step 3 is next. Still to try with the user: Home changing a setting, and a real pull request.
+**Status:** approved by the user on 2026-12-25. Steps 0 to 2 are built, step 3 is being built. Still to try with the user: Home changing a setting, and a real pull request.
 
 **Goal:** a worker lands its work the way its project wants. After that, Dovetail's working procedures move from role prompts into skills that load when they are needed. The reasons are in [tools or skills](../research/tools-or-skills.md).
 
