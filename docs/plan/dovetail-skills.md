@@ -94,6 +94,7 @@ In `crates/dovetail-core`:
   | `dovetail-mcp-skills` | Coordinator, Home | Always |
   | `plan-with-me` | Coordinator | Always |
   | `review-before-done` | Coordinator | Always |
+  | `research-report` | Coordinator | Always |
 
 - **`settings/portable.rs`:** `resolve_portable` takes the `Role`. It adds the "always" skills for that role, then the user's lists as today, then removes shipped skills that are not for that role. `disable_skills` still turns any of them off for a project. The user's own skills go to every role, as now.
 - **`sessions/mod.rs`, `session_spec`:** Home stops skipping skills and gets only the shipped ones marked for it. It still gets no MCP servers.
@@ -127,6 +128,10 @@ One at a time, each with its row in the table above, and each taking its text ou
 **This saves little context:** about 1,200 of the prompt's 5,091 characters move, and each new skill adds a description back. It is worth doing because the grill, the one-page plan and the fresh reviewer are how the user works, and no prompt describes them today.
 
 **Done when** the user has used each one on real work and says it helps. One that does not help is removed.
+
+**Progress:**
+
+- 2026-12-25: the three skills are written and reach the coordinator, waiting for review. `coordinator.md` went from 5,471 to 4,904 bytes; it keeps one line for each skill, with the rule that must hold when the skill is missing. No real chat has used them yet.
 
 ## Order and who does it
 

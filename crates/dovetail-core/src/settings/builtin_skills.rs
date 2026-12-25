@@ -24,7 +24,7 @@ pub struct BuiltinSkill {
 }
 
 /// Every skill in `config/skills/`.
-pub const BUILTIN_SKILLS: [BuiltinSkill; 5] = [
+pub const BUILTIN_SKILLS: [BuiltinSkill; 6] = [
     BuiltinSkill {
         name: "land-on-main",
         roles: &[Role::Slice],
@@ -47,6 +47,11 @@ pub const BUILTIN_SKILLS: [BuiltinSkill; 5] = [
     },
     BuiltinSkill {
         name: "review-before-done",
+        roles: &[Role::Coordinator],
+        load: Load::Always,
+    },
+    BuiltinSkill {
+        name: "research-report",
         roles: &[Role::Coordinator],
         load: Load::Always,
     },

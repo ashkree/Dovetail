@@ -46,6 +46,7 @@ Skills live in `~/.config/dovetail/skills/`: the ones Dovetail ships and your ow
 | `dovetail-mcp-skills` (changing MCP servers and skills) | The coordinator and Home, always |
 | `plan-with-me` (questions in rounds, then a one-page plan) | The coordinator, always |
 | `review-before-done` (a fresh reviewer checks finished work before you hear "done") | The coordinator, always |
+| `research-report` (findings with sources, then one recommendation) | The coordinator, always |
 | Your own, named in `default_skills` or a project's `skills` | Every session of the project, but not Home |
 
 `disable_skills` in a project's recipe turns any of them off there. When a shipped skill is not installed, the status bar says so at start; `scripts/bootstrap.sh` installs it.
