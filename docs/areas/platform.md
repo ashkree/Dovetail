@@ -1,0 +1,52 @@
+# Platform
+
+Dovetail runs on Linux and macOS. This area looks after what differs between them, the automatic checks (CI) and installing. Last updated 2026-12-25. Why it is built this way: [ADR 0037](../adr/0037-native-macos.md).
+
+## What it looks after
+
+- `crates/dovetail-platform`: folders (`dirs`), facts about running processes (`proc`), clipboard and link opener (`desktop`).
+- `.github/workflows/ci.yml`: format, lints, build, tests and both install scripts, on Linux and macOS.
+- `scripts/install.sh`, `scripts/bootstrap.sh`, and "On macOS" in the [README](../../README.md).
+
+Core owns the code that uses the crate, including the Mac's memory limit (`sessions/memory.rs`), the file watchers, and the Linux clipboard (`app/clipboard.rs`).
+
+## Unfinished or waiting
+
+- **The user's [Mac trial](../plan/mac-trial.md).** Nobody has run Dovetail on a real Mac yet. CI does pass on both systems: the last full pass is `dd7944d`, which has the same code as `main` at `1afa57f`.
+- **What may come back from it:**
+  - Pasting and copying: the test that uses the real clipboard is skipped, in CI too.
+  - Opening links.
+  - The memory limit with a real session.
+  - Take-over (continuing a session in Claude Code's own terminal). The plan wanted it tried, but the checklist has no step for it.
+- **Not built:** step 6 of the [plan](../plan/native-platform.md), a check in `scripts/check.sh` that keeps system-specific code inside the crate. A few `cfg!(target_os = "macos")` lines in Core would need an exception or a move.
+- **Parked:** `agy` and previews on the Mac, and Windows. The plan keeps what was learned about Windows.
+
+## Traps
+
+**Both systems**
+- "Could not read" must never become "not running". Take-over would then release a session that Claude Code still holds.
+- `start_time` is clock ticks on Linux and seconds on macOS. Core stores it and compares it exactly, so changing the unit breaks stored take-overs.
+- A test that starts a process must wait until it really runs. `tests/proc.rs` waits for a line of output; without that it failed now and then in CI.
+- `install.sh` works out the socket folder itself. Change it together with `dirs.rs`.
+
+**Linux**
+- Some machines hide other users' processes (`hidepid`). A refused command line is therefore skipped, not reported as unreadable.
+
+**Mac**
+- `sysinfo` hides failures: a fact it cannot read comes back as zero, empty or missing. Check each one, as `proc/macos.rs` does.
+- If any process of the user hides its command line, a take-over with no recorded process stays locked. This is deliberate. If the trial shows a session that never unlocks, look here first.
+- The temp folder is behind a symlink (`/var` is `/private/var`). Compare real paths in tests.
+- The scripts run on bash 3.2, without `/proc`, `ss` or a dependable `readlink -f`.
+
+**CI**
+- Macs are scarce. A Mac job that is "cancelled" with no steps never started: it is not a test failure, though the run shows as failed. Rerun it with `gh run rerun <id> --failed`, and push in batches.
+- A push that touches only `docs/`, `mock/` or Markdown in the root starts no run. Other Markdown does, because crates and tests read it. If a test starts reading `docs/` or `mock/`, change that filter.
+- CI uses the newest stable Rust, so its lints can be stricter than yours.
+- `bootstrap.sh` in a scratch `HOME` makes rustup download a second toolchain, unless `RUSTUP_HOME` and `CARGO_HOME` point at the real ones.
+
+## Decisions that bind it
+
+- [ADR 0037](../adr/0037-native-macos.md), with the detail in P1–P13 of the [plan](../plan/native-platform.md): Linux behaviour does not change, same folders on both, kitty on the Mac, built from source, no `unsafe`.
+- [ADR 0039](../adr/0039-gui-main-client.md): the GUI becomes the main client, and the Mac trial comes before it.
+- [ADR 0034](../adr/0034-worktrees-inside-the-repo.md) and [AGENTS.md](../../AGENTS.md): no tracked file in a user's repo is changed.
+- Every new dependency needs a row in the [implementation plan](../implementation-plan.md), §2.
