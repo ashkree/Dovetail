@@ -12,12 +12,12 @@ expression: "render(&mut app, 120, 40)"
 │                                                                              ││   3  · notes-site  /src/notes-site   │
 │  ▎── home · 10:15 ────────────────────────────────────────────────────────   ││                                      │
 │                                                                              ││ Actions                              │
-│  ▎One permission in notes-site.                                              ││   n  New research project            │
+│  ▎One permission in notes-site.                                              ││   a  Add a project                   │
+│                                                                              ││   n  New research project            │
 │                                                                              ││   p  All projects                    │
 │                                                                              ││   c  Chat with the coordinator       │
 │                                                                              ││   ?  Keys                            │
 │                                                                              ││   q  Quit                            │
-│                                                                              ││                                      │
 │                                                                              ││                                      │
 │                                                                              ││                                      │
 │                                                                              ││                                      │

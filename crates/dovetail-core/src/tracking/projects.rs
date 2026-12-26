@@ -286,10 +286,7 @@ pub enum ProjectError {
         source: std::io::Error,
     },
     /// The directory is not part of a registered project (`dovetail add`).
-    #[error(
-        "{0} is not a Dovetail project yet. Open `dovetail` there and run `:project add`, \
-         or ask the coordinator to add it"
-    )]
+    #[error("{0} is not a Dovetail project yet. Open `dovetail` and run `:project add {0}`")]
     NotRegistered(PathBuf),
     /// No registered project has this id (`dovetail project <id>`).
     #[error("there is no project `{0}`; open dovetail and pick one with <leader>pp")]

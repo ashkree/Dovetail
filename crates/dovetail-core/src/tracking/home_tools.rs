@@ -1,7 +1,7 @@
 //! MCP tool handlers for `Suite::Home` (task #48): read-only project listing/summaries and
 //! confirmed project open/create actions for the persistent Home greeter session.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use dovetail_api::Event;
 use dovetail_api::agents::tangent::TANGENTS_PROJECT;
@@ -220,7 +220,7 @@ impl Core {
                 }));
                 ok(format!(
                     "pending confirmation: asked the user whether to open `{}` ({}) and send the \
-                     initial prompt.",
+                     initial prompt. Tell them to press Esc to leave the chat box, then y.",
                     project.id, project.name
                 ))
             }
@@ -236,7 +236,7 @@ impl Core {
             .path
             .map(|p| p.trim().to_owned())
             .filter(|p| !p.is_empty())
-            .map(PathBuf::from);
+            .map(|p| self.typed_folder(Path::new(&p)));
         if args.kind == ProjectKind::Code
             && let Some(p) = &path
             && !p.is_dir()
@@ -256,7 +256,8 @@ impl Core {
             path,
         }));
         ok(format!(
-            "pending confirmation: asked the user whether to create {kind_str} project `{name}`."
+            "pending confirmation: asked the user whether to add {kind_str} project `{name}`. \
+             Tell them to press Esc to leave the chat box, then y."
         ))
     }
 

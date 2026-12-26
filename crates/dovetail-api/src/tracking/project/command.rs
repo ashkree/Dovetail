@@ -121,9 +121,10 @@ pub enum ProjectCommand {
         /// The moved repo's new path.
         to: PathBuf,
     },
-    /// Register a repo as a project.
+    /// Register a folder as a project. Answered with [`super::ProjectEvent::Upserted`].
     Register {
-        /// Path inside the repo.
+        /// The folder, or one inside the repo. Empty: the open folder, or on Home the one the app
+        /// was started in.
         path: PathBuf,
     },
     /// Uncomment `profile = "<profile>"` in the starter recipe [`super::ProjectEvent::RecipeStarted`] named

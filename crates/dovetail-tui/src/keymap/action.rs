@@ -208,7 +208,7 @@ pub enum Action {
     /// Switch project: the project picker (`<leader>pp`, `:project`); opening one stops this
     /// project's sessions and starts the app again on it (B24).
     SwitchProject,
-    /// Register the open folder as a project (`:project add`, ADR 0005).
+    /// Add a folder as a project (`:project add [<path>]`, ADR 0005).
     RegisterProject,
     /// Create a project: `:project new <name> --research` makes a research project.
     NewProject,
@@ -499,7 +499,7 @@ registry! {
     ShowUsage: Agents, "usage limits of Claude Code and agy (⇥ refresh)";
     TakeOver: Agents, "take the session over in this terminal";
     SwitchProject: Projects, "switch project";
-    RegisterProject: Projects, "register this folder as a project";
+    RegisterProject: Projects, "add a folder as a project";
     NewProject: Projects, "create a project (--research for a research one)";
     SetWorkingDir: Projects, "show or set the project's folder (<path>, --clear for the internal one)";
     MoveRepo: Projects, "re-point a repo you moved ([<repo>] <path>)";

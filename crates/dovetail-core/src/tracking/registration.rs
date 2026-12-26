@@ -2,7 +2,7 @@
 //! on before and after.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dovetail_api::activity::ActivityKind;
@@ -12,7 +12,7 @@ use dovetail_api::tracking::project::{ProjectEvent, ProjectId, ProjectSummary, R
 use crate::engine::{Core, CoreHandler, serve};
 use crate::paths::Paths;
 use crate::project_admin::{self, ProjectOp};
-use crate::projects::{Candidate, Project, ProjectError, Repo};
+use crate::projects::{self, Candidate, Project, ProjectError, Repo, Resolution};
 use crate::recipe;
 use crate::relocate;
 use crate::socket::{self, SocketHandler};
@@ -64,6 +64,11 @@ fn blocking<T, E: std::fmt::Display>(
         Ok(Err(e)) => Err(Blocking::Failed(e)),
         Err(join) => Err(Blocking::NotRun { what, join }),
     }
+}
+
+/// Whether `dir` is the user's home folder or holds it.
+fn holds_home(dir: &Path) -> bool {
+    std::env::var_os("HOME").is_some_and(|home| Path::new(&home).starts_with(dir))
 }
 
 /// The warning shown until the folder is a project.
@@ -758,6 +763,59 @@ impl Core {
         }
     }
 
+    /// Registers a folder other than the open one: `path` as the user typed it, else the folder
+    /// `dvtl` was started in. The open project stays open.
+    pub(crate) async fn add_folder(&mut self, path: PathBuf) {
+        let typed = !path.as_os_str().is_empty();
+        let dir = match (&self.options.launch_cwd, typed) {
+            (_, true) => self.typed_folder(&path),
+            (Some(cwd), false) if !holds_home(cwd) => cwd.clone(),
+            // Started from the home folder, which nobody means to add whole.
+            _ => return self.fail("which folder? :project add <path>"),
+        };
+        let db = self.db.clone();
+        // Runs git and reads files: off the loop's thread.
+        let added = tokio::task::spawn_blocking(move || match projects::locate(&db, &dir)? {
+            Resolution::Registered(project) => Ok((project, false)),
+            Resolution::Candidate(candidate)
+            | Resolution::Moved { candidate, .. }
+            | Resolution::AmbiguousMove { candidate, .. } => {
+                projects::register(&db, &candidate).map(|p| (p, true))
+            }
+            Resolution::Home => Err(ProjectError::NotRegistered(dir)),
+        })
+        .await;
+        let project = match blocking(added, "adding the project") {
+            Ok((project, true)) => project,
+            Ok((project, false)) => {
+                return self.fail(format!(
+                    "{} is already a project: <leader>pp opens it",
+                    project.name
+                ));
+            }
+            Err(e) => return self.fail(e),
+        };
+        self.write_starter_recipe(&project);
+        self.activity(
+            ActivityKind::Lifecycle,
+            None,
+            format!("project {} added", project.name),
+        );
+        let summary = self.project_summary(&project).await;
+        self.emit(dovetail_api::Event::Project(ProjectEvent::Upserted(
+            summary,
+        )));
+    }
+
+    /// A folder as the user says it: `~/x`, or relative to where `dvtl` was started.
+    pub(crate) fn typed_folder(&self, path: &Path) -> PathBuf {
+        let path = project_admin::expand_home(path);
+        match &self.options.launch_cwd {
+            Some(cwd) => cwd.join(path),
+            None => path,
+        }
+    }
+
     /// Registers the open folder (ADR 0005): writes the in-memory state to the new project's
     /// `state.db`, writes a starter recipe when the project has none, listens on its socket, and
     /// sends a fresh snapshot. Returns the project and the starter recipe's path when one was
@@ -770,7 +828,7 @@ impl Core {
             ProjectState::Unregistered { candidate, .. } => candidate.clone(),
             ProjectState::Home { .. } => {
                 return Err(RegisterError::Db(DbError::Refused(
-                    "open a folder or use :project new to create a project from Home".into(),
+                    "no folder is open: :project add <path>".into(),
                 )));
             }
         };

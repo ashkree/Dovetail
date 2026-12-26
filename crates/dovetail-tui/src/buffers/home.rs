@@ -160,15 +160,9 @@ impl HomeBuffer {
                 })
                 .take(RECENT),
         );
-        let unregistered = cx
-            .snap
-            .warnings
-            .iter()
-            .any(|w| w.id.0 == UNREGISTERED_WARNING);
         rows.extend(
             HOME_ACTIONS
                 .iter()
-                .filter(|(_, action)| unregistered || *action != Action::RegisterProject)
                 .map(|&(key, action)| Row::Action { key, action }),
         );
         rows
@@ -182,10 +176,11 @@ impl HomeBuffer {
     }
 }
 
-/// What a home action row says.
-fn label(action: Action) -> &'static str {
+/// What a home action row says; `unregistered`: the open folder is not a project yet.
+fn label(action: Action, unregistered: bool) -> &'static str {
     match action {
-        Action::RegisterProject => "Add this folder as a project",
+        Action::RegisterProject if unregistered => "Add this folder as a project",
+        Action::RegisterProject => "Add a project",
         Action::NewProject => "New research project",
         Action::SwitchProject => "All projects",
         Action::FocusCoordinator => "Chat with the coordinator",
@@ -257,6 +252,11 @@ impl HomeBuffer {
         }
         let mut seen_project = false;
         let mut seen_action = false;
+        let unregistered = cx
+            .snap
+            .warnings
+            .iter()
+            .any(|w| w.id.0 == UNREGISTERED_WARNING);
         for (i, row) in rows.iter().enumerate() {
             match row {
                 Row::NeedsYou {
@@ -300,7 +300,7 @@ impl HomeBuffer {
                     lines.push(Line::from(vec![
                         marker(i),
                         Span::styled(format!("{key}  "), theme.accent()),
-                        Span::styled(label(*action), theme.body()),
+                        Span::styled(label(*action, unregistered), theme.body()),
                     ]));
                 }
             }

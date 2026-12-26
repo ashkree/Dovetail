@@ -104,12 +104,11 @@ impl Core {
                 }
             }
             ProjectCommand::Register { path } => {
-                let wanted = path.canonicalize().unwrap_or(path);
-                if !wanted.as_os_str().is_empty()
-                    && wanted != self.tracking.project.coordinator_folder(&self.paths)
-                {
-                    self.fail("only the open folder can be added as a project");
-                    return;
+                let wanted = path.canonicalize().unwrap_or_else(|_| path.clone());
+                let open = path.as_os_str().is_empty()
+                    || wanted == self.tracking.project.coordinator_folder(&self.paths);
+                if !open || self.tracking.project.is_home() {
+                    return self.add_folder(path).await;
                 }
                 match self.register_project().await {
                     Ok((project, Some(path))) => {

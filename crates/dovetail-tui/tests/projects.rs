@@ -161,7 +161,7 @@ fn a_new_research_project_asks_to_open_it_now_and_y_switches() {
     create_project(&mut app, "Market sizing 2");
     let screen = render(&mut app, 120, 30);
     assert!(
-        screen.contains("Open Market sizing 2 now? (y/n)"),
+        screen.contains("Market sizing 2 was added. Open it now? (y/n)"),
         "{screen}"
     );
     app.on_key(key('y'), 600);

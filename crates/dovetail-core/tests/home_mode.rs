@@ -601,7 +601,7 @@ fn home_mcp_tools_gating_list_summary_open_and_create() {
         Resolution::Home,
         paths.clone(),
         Config::default(),
-        test_options(dir.path(), driver, None, None),
+        test_options(dir.path(), driver, Some(dir.path().to_path_buf()), None),
     )
     .expect("spawn home core");
     let mut snap = recv_snapshot(&link);
@@ -688,6 +688,42 @@ fn home_mcp_tools_gating_list_summary_open_and_create() {
             })) if name == "Research Lab"
         )
     });
+
+    // A folder named from where `dvtl` was started reaches the user as a full path.
+    let (reply, is_err) = socket_tool_call(
+        &socket,
+        HOME_AGENT,
+        Tool::parse(
+            "home_create_project",
+            json!({"name": "Beta", "kind": "code", "path": "repo-alpha"}),
+        )
+        .unwrap(),
+    );
+    assert!(!is_err, "{reply}");
+    wait_until(
+        &link,
+        &mut snap,
+        "ConfirmCreate with a full path",
+        |_, ev| {
+            matches!(
+                ev,
+                Some(Event::Project(ProjectEvent::ConfirmCreate { path: Some(path), .. }))
+                    if *path == repo_dir
+            )
+        },
+    );
+
+    // `:project add <path>` adds the folder itself: no agent, no question.
+    std::fs::create_dir_all(dir.path().join("plain-folder")).unwrap();
+    link.commands
+        .send(Command::Project(ProjectCommand::Register {
+            path: "plain-folder".into(),
+        }))
+        .unwrap();
+    wait_until(&link, &mut snap, "the added project", |s, _| {
+        s.projects.iter().any(|p| p.name == "plain-folder")
+    });
+    assert_eq!(core.switch_requested(), None);
 
     // 5. home_open_project WITH prompt: emits ConfirmOpen, does NOT switch or quit.
     let (open_prompt_reply, is_err) = socket_tool_call(

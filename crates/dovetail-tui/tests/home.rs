@@ -147,6 +147,24 @@ fn a_sends_what_project_add_sends() {
 }
 
 #[test]
+fn a_path_on_home_adds_a_project_without_asking_an_agent() {
+    let mut app = app_with(greeter());
+    normal(&mut app);
+    app.on_key(key('a'), 1);
+    type_keys(&mut app, "~/api");
+    app.on_key(enter(), 100);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::Register {
+            path: "~/api".into()
+        })]
+    );
+    event(&mut app, ProjectEvent::Upserted(code("api", "/src/api")));
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains("api was added. Open it now?"), "{screen}");
+}
+
+#[test]
 fn a_registered_folder_is_not_offered_to_add() {
     let mut app = app_with(registered());
     leader(&mut app, "h");
@@ -504,6 +522,41 @@ fn creating_a_code_project_adds_its_folder_as_the_repo() {
             account: None,
             working_dir: None,
             repo: Some("/src/api".into()),
+        })]
+    );
+}
+
+#[test]
+fn a_project_the_greeter_added_is_announced_and_offered() {
+    let mut app = app_with(greeter());
+    event(
+        &mut app,
+        ProjectEvent::ConfirmCreate {
+            name: "api".into(),
+            kind: ProjectKind::Code,
+            path: Some("/src/api".into()),
+        },
+    );
+    normal(&mut app);
+    app.on_key(key('y'), 10);
+    app.take_commands();
+    // The user types on while the core adds it: the question waits, no key answers it.
+    app.on_key(key('i'), 20);
+    event(&mut app, ProjectEvent::Upserted(code("api", "/src/api")));
+    type_keys(&mut app, "y");
+    assert!(app.take_commands().is_empty());
+    normal(&mut app);
+    let screen = render(&mut app, 120, 40);
+    assert!(
+        screen.contains("api was added. Open it now? (y/n)"),
+        "{screen}"
+    );
+    app.on_key(key('y'), 30);
+    assert_eq!(
+        app.take_commands(),
+        vec![Command::Project(ProjectCommand::Open {
+            id: ProjectId("api".into()),
+            prompt: None,
         })]
     );
 }

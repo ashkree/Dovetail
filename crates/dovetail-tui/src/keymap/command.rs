@@ -241,10 +241,11 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
     let (name, arg) = line
         .split_once(char::is_whitespace)
         .map_or((line, ""), |(n, a)| (n, a.trim()));
-    // `:project new <name> --research`, `:project dir <path>` and `:project move [<repo>] <path>`:
+    // `:project add <path>`, `:project new <name> --research`, `:project dir <path>` and `:project move [<repo>] <path>`:
     // the subcommand is part of the command's name.
     if name == "project" {
         for (sub, action) in [
+            ("add", Action::RegisterProject),
             ("new", Action::NewProject),
             ("dir", Action::SetWorkingDir),
             ("move", Action::MoveRepo),
@@ -283,14 +284,9 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
     if name.is_empty() {
         return Err(CommandError::Empty);
     }
-    let lookup = if name == "project" && arg == "add" {
-        "project add"
-    } else {
-        name
-    };
     let action = COMMANDS
         .iter()
-        .find(|(n, _)| *n == lookup)
+        .find(|(n, _)| *n == name)
         .map(|&(_, action)| action)
         .ok_or_else(|| CommandError::Unknown(name.to_owned()))?;
     Ok(Parsed {

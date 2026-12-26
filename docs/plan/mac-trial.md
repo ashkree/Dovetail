@@ -23,7 +23,7 @@ If `dvtl` is not found, follow the `PATH` step in the README's macOS section. To
 ## 2. Everyday use
 
 - [ ] Dovetail opens on the Home chat and answers a message.
-- [ ] Add the throwaway repo as a project and send its coordinator a message.
+- [ ] Press `Esc`, then type `:project add ~/dovetail-test` (your throwaway repo). Dovetail says it was added, and `y` opens it. Send its coordinator a message.
 - [ ] Start one slice on a tiny task. It finishes and shows up in the overview.
 - [ ] Ask an agent for a three-item to-do list. The items tick off while it works.
 - [ ] Copy text out of Dovetail, paste text in, and paste a screenshot.

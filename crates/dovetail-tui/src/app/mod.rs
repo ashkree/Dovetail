@@ -144,6 +144,9 @@ struct Pending {
     /// The name of a research project `:project new` asked the core to make: once the snapshot
     /// lists it, the app asks whether to open it.
     new_project: Option<String>,
+    /// The user asked to add a project (`:project add <path>`, or yes to the Home agent): the next
+    /// one that is not listed yet is it.
+    adding_project: bool,
     /// A resync was requested and its snapshot has not arrived yet.
     resyncing: bool,
     /// Ctrl-C was pressed once: the loop-clock time (ms) at which the hint expires.
@@ -534,6 +537,7 @@ impl App {
                 };
                 if failure.is_some() {
                     self.pending.new_project = None;
+                    self.pending.adding_project = false;
                 }
                 if self.buffers.task_detail.on_event(&event) {
                     self.regions.show(RegionId::Main, BufferKind::TaskDetail);
@@ -610,6 +614,15 @@ impl App {
                             && !self.snap.tasks.iter().any(|t| t.id == task.id) =>
                     {
                         Some(task.id)
+                    }
+                    _ => None,
+                };
+                let added = match &event {
+                    Event::Project(ProjectEvent::Upserted(project))
+                        if self.pending.adding_project
+                            && !self.snap.projects.iter().any(|p| p.id == project.id) =>
+                    {
+                        Some((project.id.clone(), project.name.clone()))
                     }
                     _ => None,
                 };
@@ -691,6 +704,10 @@ impl App {
                         if let Some(id) = side_chat {
                             self.pending.open_side_chat = false;
                             self.open_in_panel(id);
+                        }
+                        if let Some((id, name)) = added {
+                            self.pending.adding_project = false;
+                            self.offer_added(id, &name);
                         }
                         if let Some(event) = ask {
                             self.reading_settle(&event);
@@ -857,7 +874,14 @@ impl App {
             if let Char('y' | 'Y') = event.code {
                 match confirm.then {
                     Then::Action(action) => self.run(action),
-                    Then::Commands(commands) => self.outbox.extend(commands),
+                    Then::Commands(commands) => {
+                        if let [Command::Project(ProjectCommand::Create { .. })] =
+                            commands.as_slice()
+                        {
+                            self.pending.adding_project = true;
+                        }
+                        self.outbox.extend(commands);
+                    }
                     Then::Handoff(command) => self.pending.handoff = Some(command),
                 }
             }
@@ -1460,17 +1484,11 @@ impl App {
             Action::ShowMcp => self.open_mcp(None),
             Action::ShowUsage => self.open_usage_menu(),
             Action::TakeOver => self.take_over(),
-            Action::RegisterProject => {
-                // The open folder (ADR 0005); the core refuses any other.
-                let path = self
-                    .snap
-                    .project
-                    .as_ref()
-                    .map(|p| p.repo_path.clone())
-                    .unwrap_or_default();
-                self.outbox
-                    .push(Command::Project(ProjectCommand::Register { path }));
+            // Outside a folder to add, a key gives no path: the command line opens ready for one.
+            Action::RegisterProject if !self.folder_unregistered() => {
+                self.start_input(InputTarget::Command, "project add ");
             }
+            Action::RegisterProject => self.add_project(""),
             Action::SwitchProject => self.open_project_picker(),
             // A key (or `:keys`) gives no name: the command line opens ready for one.
             Action::NewProject => self.start_input(InputTarget::Command, "project new "),

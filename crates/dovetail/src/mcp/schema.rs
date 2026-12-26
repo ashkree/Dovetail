@@ -601,13 +601,14 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "home_create_project",
-            description: "Propose creating a new Dovetail project. Never mutates the registry \
-                directly: always asks the user to confirm (y/n) before creating and opening it.",
+            description: "Propose adding a folder as a Dovetail project, or a new research \
+                project. Always asks the user to confirm (y/n); once added, the user is asked \
+                whether to open it.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "name": {"type": "string", "description": "Display name for the new project."},
                     "kind": {"type": "string", "enum": ["code", "research"], "description": "Whether this is a code or research project."},
-                    "path": {"type": "string", "description": "Optional repository or working directory path."}
+                    "path": {"type": "string", "description": "The folder: a git repository for `code`, optional for `research`."}
                 }, "required": ["name", "kind"]})
             },
         },

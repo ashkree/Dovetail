@@ -13,6 +13,7 @@ use dovetail_api::{
 use std::path::PathBuf;
 
 use crate::keymap::command::{self, ProjectDir};
+use crate::layout::region::{BufferKind, RegionId};
 
 use super::overlay::{Overlay, Purpose};
 use super::{App, Confirm, Then};
@@ -24,8 +25,8 @@ const MOVE_USAGE: &str = "usage: :project move [<repo>] <path> (move the folder 
                           re-points the repo)";
 
 /// What `:project new` says when it is not given a name and `--research`.
-const NEW_USAGE: &str = "usage: :project new <name> --research (a code project: open dovetail in \
-                         its folder and :project add)";
+const NEW_USAGE: &str = "usage: :project new <name> --research (for a folder of yours: \
+                         :project add <path>)";
 
 impl App {
     /// `<leader>pp`: every registered project, research ones marked.
@@ -33,7 +34,7 @@ impl App {
         let items = switcher::project_items(&self.snap, &self.theme);
         if items.is_empty() {
             self.note = Some(
-                "no projects yet: :project add keeps this folder, :project new <name> --research \
+                "no projects yet: :project add <path> adds a folder, :project new <name> --research \
                  makes a research project"
                     .into(),
             );
@@ -97,6 +98,28 @@ impl App {
                 prompt: None,
             })]),
         ));
+    }
+
+    /// Whether the app is open on a folder that is not a project yet.
+    pub(super) fn folder_unregistered(&self) -> bool {
+        self.snap
+            .warnings
+            .iter()
+            .any(|w| w.id.0 == UNREGISTERED_WARNING)
+    }
+
+    /// `:project add [<path>]`: that folder, else the open one, else (on Home) the one `dvtl`
+    /// was started in. The core registers it; no agent is asked.
+    pub(super) fn add_project(&mut self, arg: &str) {
+        let open = self.snap.project.as_ref().map(|p| p.repo_path.clone());
+        self.pending.adding_project = !arg.is_empty() || open.is_none();
+        let path = if arg.is_empty() {
+            open.unwrap_or_default()
+        } else {
+            arg.into()
+        };
+        self.outbox
+            .push(Command::Project(ProjectCommand::Register { path }));
     }
 
     /// `:project new <name> --research`. Only research projects are made this way: a code
@@ -240,12 +263,26 @@ impl App {
         else {
             return;
         };
-        self.confirm = Some(Confirm::new(
-            format!("Open {name} now?"),
+        let id = project.id.clone();
+        self.offer_added(id, &name);
+    }
+
+    /// Says that a project was added and asks whether to open it. On Home the question waits
+    /// while the user types ([`App::promote_confirm`]).
+    pub(super) fn offer_added(&mut self, id: ProjectId, name: &str) {
+        self.note = Some(format!("{name} was added"));
+        let ask = Confirm::new(
+            format!("{name} was added. Open it now?"),
             Then::Commands(vec![Command::Project(ProjectCommand::Open {
-                id: project.id.clone(),
+                id,
                 prompt: None,
             })]),
-        ));
+        );
+        if self.regions.buffer(RegionId::Main) == BufferKind::Home {
+            self.waiting_confirms.push_back(ask.by_home());
+            self.promote_confirm();
+        } else {
+            self.confirm = Some(ask);
+        }
     }
 }
