@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: the direction is picked, the grey and the accent are not.** Started 2026-12-25; picked 2026-12-27. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: the direction is picked; the user's screenshots use Slate and Sky, which are now the default.** Started 2026-12-25; picked 2026-12-27. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -10,6 +10,9 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 - **A solid background.** Glass would make it harder to read.
 - **Greys with a slight tone and one accent.** The palettes were too colourful. Areas are told apart by icon and name, not colour.
 - **A running build stays out of the chat**: "I want to continue doing other things with the coordinator undisturbed. So while a build is running I can just keep on building."
+- **A wider reading space**: the first version was "too tight".
+- **An ordinary chat comes first.** The mock "feels centered around the plans"; it now opens on an everyday conversation.
+- **Questions on the side, not in the centre.** They open on the page, like the report.
 
 ## The design
 
@@ -22,25 +25,26 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
   o--.             Build: filter chats by tag    |   v Save the tag        Core
   o  |             It is building. Next?         |   * Build the filter    Screens
   o  |  You        Yes, plan the pictures.       |     (its question, here)
-  *  |  Coordinator  [ two questions ]           |   o Make search find tags
+  *  |             Two questions for you         |   o Make search find tags
      |  [ message box ]                          |
 ```
 
 | Part | Rule |
 |---|---|
-| The line | Who on the left, what on the right. Finished things fold to one line. Only the conversation with the coordinator changes it |
+| The line | Runs down the left of the chat. Your messages sit in a soft block; the coordinator's are plain text over the full width (about 740 px on a 1440 px screen, 800 px on a larger one), with lists, tables and code. Finished things fold to one line. Only the conversation with the coordinator changes it |
+| Files | A file named in an answer opens on the page, with the part you talked about marked |
 | A build | Leaves the line as a thin branch and joins it again when it is finished: no words, and nothing in the chat moves |
 | The label at the top | A ring that fills; it does not spin. It says when a build needs you or is finished. `b` opens the build |
-| The page | Opens when you ask for it, or when the plan you just answered for is ready. Progress becomes the report. A build's question waits here, not in the chat |
+| The page | Opens when you ask for it, or for the questions and the plan you just asked for; never while you are typing. Progress becomes the report. A build's question waits here, not in the chat |
 | The accent | "This waits for you", and nothing else |
-| A round of questions | One card with the coordinator's own picks first: `1` to `3` picks, `y` agrees with all, or type an answer |
+| A round of questions | On the page, one open at a time, the coordinator's own pick first: a number picks, the last number is your own words, `y` agrees with the rest. The chat stays free, so you can ask about a question before answering it |
 | Movement | The page slides when you open or close it, new messages fade in, and marks turn only on the page you opened to watch |
 
-Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept. Lowest text contrast over all greys, night and day: 5.9 (4.5 is the usual minimum); lowest for the accent marks: 4.2 (3 is the minimum for marks).
+Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept; the same again with a round of questions open. Lowest text contrast over all greys, night and day: 5.9 (4.5 is the usual minimum); lowest for the accent marks: 4.2 (3 is the minimum for marks).
 
 ## Still to pick, in the mock
 
-The grey (Slate, Stone, Moss, Plum, Plain), the accent (Orange, Dusk purple, Sage, Sky, Sand), and under Options: the page at night, headings, how much the label says, and whether a build may add one line to the chat.
+Under Options: the reading width, your messages on the left or the right, the page at night, headings, and whether a build may add one line to the chat. The other greys and accents are still there to compare.
 
 ## What it needs from the backend
 

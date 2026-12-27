@@ -79,7 +79,8 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .ib{min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.5em;border-radius:10px;color:var(--mid);flex:none}
 
 /* ---------- the window ---------- */
-.mx{display:flex;flex-direction:column;height:100%;--w:20px;--lw:clamp(460px,50cqw,720px);--who:7.6em}
+.mx{display:flex;flex-direction:column;height:100%;--w:20px;--lw:clamp(480px,57cqw,880px)}
+.mx.w-m{--lw:clamp(460px,50cqw,720px)}.mx.w-f{--lw:clamp(480px,62cqw,1060px)}
 .head{display:flex;align-items:center;gap:.3em;padding:0 10px;min-height:56px;flex:none}
 .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* a build: one quiet thing at the top. It fills up, it does not spin */
@@ -106,35 +107,51 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .tabs .on::after{content:"";position:absolute;inset:auto .6em -1px;height:2px;background:var(--ink)}.tabs .ib{margin-left:auto}
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:.6em .8em;padding:.8em clamp(14px,3cqw,44px);border-top:1px solid var(--line)}.ask>span{flex:1 1 9em;font-weight:500}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35em 1.2em}.kv dt{color:var(--mid)}.kv dd{font-weight:500;text-align:right}
-pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radius:8px;padding:.8em 1em;overflow-x:auto;color:var(--dim)}pre b{font-weight:500;color:var(--ink)}pre s{color:var(--dim)}
+pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radius:8px;padding:.8em 1em;overflow-x:auto;color:var(--dim)}pre.num{padding:.8em 0}.num span{display:block;padding:0 1em 0 0}.num i{font-style:normal;display:inline-block;width:3.6em;padding-right:1.2em;text-align:right;color:var(--dim)}.num .hl{background:var(--sel);color:var(--ink)}pre b{font-weight:500;color:var(--ink)}pre s{color:var(--dim)}
 .file{display:flex;gap:.7em;align-items:center;margin-top:1.6em}.file code{font:500 .92em var(--mono);flex:1;overflow-wrap:anywhere}
 .row2{display:flex;gap:.8em;align-items:center;width:100%;margin-top:2em;padding:.8em 0 0;border-top:1px solid var(--line);color:var(--mid)}
 
 /* ---------- the line ---------- */
-.ro{position:relative;padding:0 0 .95em calc(var(--w)*2)}
-.ro.dn{padding-bottom:.35em}.ro:has(.card){padding-top:.7em}
-.ro>.mk{position:absolute;left:calc(9px - .55em);top:.45em;z-index:1}.ro:has(.card)>.mk{top:1.15em}
-.kn{position:absolute;left:6px;top:calc(1em - 3px);width:6px;height:6px;border-radius:50%;background:var(--dim)}
-.tk{position:absolute;left:8px;width:2px;top:0;bottom:0;background:var(--line)}
-.tk.m{--y:1em;--gp:.8em;mask:linear-gradient(#000 calc(var(--y) - var(--gp)),#0000 0 calc(var(--y) + var(--gp)),#000 0)}
-.ro:first-child .tk.m{top:.9em;--y:.1em}.ro:has(>.kn) .tk.m{--gp:.5em}.ro:has(.card) .tk.m{--y:1.7em}.ro:last-child .tk.m{bottom:auto;height:1em}
+/* --y: how far down a row its mark sits */
+.ro{--y:1em;--gp:.8em;position:relative;padding:0 0 1.5em calc(var(--w)*2)}
+.ro.dn{padding-bottom:.35em}.ro.dn:has(+.ro:not(.dn)){padding-bottom:1.1em}.ro.mi{--y:1.4em}
+.ro>.mk{position:absolute;left:calc(9px - .55em);top:calc(var(--y) - .55em);z-index:1}
+.ro:has(>.kn){--gp:.5em}.kn{position:absolute;left:6px;top:calc(var(--y) - 3px);width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.tk{position:absolute;left:8px;width:2px;top:0;bottom:0;background:var(--line);mask:linear-gradient(#000 calc(var(--y) - var(--gp)),#0000 0 calc(var(--y) + var(--gp)),#000 0)}
+.ro:first-child .tk{top:calc(var(--y) + var(--gp));mask:none}.ro:last-child .tk{bottom:auto;height:calc(var(--y) - var(--gp));mask:none}
 /* a build leaves the line, runs beside what you talk about, and joins it again: no words, nothing moves */
 .br{--b:color-mix(in srgb,var(--dim) 62%,var(--bg));position:absolute;pointer-events:none;border:0 solid var(--b)}
-.br.out{left:18px;width:11px;top:calc(1em - 1px);bottom:0;border-width:2px 2px 0 0;border-top-right-radius:9px}
+.br.out{left:18px;width:11px;top:calc(var(--y) - 1px);bottom:0;border-width:2px 2px 0 0;border-top-right-radius:9px}
 .br.mid{left:27px;top:0;bottom:0;border-left-width:2px}
-.br.in2{left:18px;width:11px;top:0;height:calc(1em + 1px);border-width:0 2px 2px 0;border-bottom-right-radius:9px}
+.br.in2{left:18px;width:11px;top:0;height:calc(var(--y) + 1px);border-width:0 2px 2px 0;border-bottom-right-radius:9px}
 .br.end{border-color:transparent;border-image:linear-gradient(var(--b) 30%,transparent) 1}.br.out.end{border-image:none;border-color:var(--b);mask:linear-gradient(#000 50%,transparent)}
 .gr{animation:grow .5s var(--out) both}@keyframes grow{from{clip-path:inset(0 100% 100% 0)}}
-.rb{display:grid;grid-template-columns:var(--who) minmax(0,1fr) auto;gap:0 .8em;width:100%;padding:.25em .7em;border-radius:9px;align-items:baseline}
-.rb:has(>.card){align-items:start;padding-right:0}.rb .card{grid-column:2/-1;margin:-.55em 0 .3em}
-.rb .wn,.rb>.rt{color:var(--dim)}.rb>.rt{font-size:.89em}
-button.rb,.ro.dn .rb{min-height:36px;padding-block:.35em}button.rb .wh{font-weight:500}.ro.dn .rb .wh{font-weight:400;color:var(--mid)}
-.rb.on{background:var(--sel)}.rb.on .rt,.rb.on .wn{color:var(--ink)}
+/* one-line rows: something you can open */
+.rb{display:flex;gap:.3em 1em;padding:.35em .7em .35em 7px;margin-left:-7px;width:calc(100% + 7px);border-radius:9px;align-items:baseline;min-height:36px}
+.rb .wh{flex:1;font-weight:500}.ro.dn .rb .wh{font-weight:400;color:var(--mid)}.ro.dn .rb[data-of] .wh{font-weight:500;color:var(--ink)}.rb .rt{color:var(--dim);font-size:.89em;white-space:nowrap}
+.rb.on{background:var(--sel)}.rb.on .rt{color:var(--ink)}
 @media(hover:hover){button.rb:hover{background:var(--up)}button.rb.on:hover{background:var(--sel)}}
+/* messages: yours in a soft block, the answer as plain text to read */
+.me{display:inline-block;max-width:88%;background:var(--up);border-radius:var(--r);padding:.6em 1.05em}
+.m-right .ro.mi{text-align:right}.m-right .me{text-align:left}
+.nm{color:var(--dim);font-size:.93em;display:flex;gap:.45em;align-items:center;margin-bottom:.3em;line-height:1.7}.nm svg.i{width:1.05em;height:1.05em}
+.tx{line-height:1.62}
+.tx>*+*{margin-top:.8em}.tx ul,.tx ol{padding-left:1.25em}.tx ol{list-style:decimal}.tx li{margin:.3em 0}.tx li::marker{color:var(--dim)}
+.tx code{font:.9em var(--mono);background:var(--up);border-radius:5px;padding:.1em .35em}
+.tx .cb{background:var(--up);border-radius:10px;overflow:hidden}.cb>div{display:flex;align-items:center;gap:1em;padding:.2em .4em .2em 1em;border-bottom:1px solid var(--line)}
+.cb button{font:500 .88em var(--mono);color:var(--mid);min-height:36px;border-radius:7px;padding:0 .6em;margin-left:-.6em}.cb .cp{font:inherit;font-size:.89em;color:var(--dim);margin-left:auto}
+.cb pre{margin:0;background:none;color:var(--mid);padding:.9em 1em}
+.fl{font:500 .9em var(--mono);color:var(--ink);border-bottom:1px solid var(--dim);border-radius:3px 3px 0 0;padding:.05em .1em}.fl.on,.cb button.on,.lk.on{background:var(--sel);color:var(--ink)}
+.tx table{border-collapse:collapse;width:100%}.tx :is(th,td){text-align:left;padding:.5em 1em .5em 0;border-bottom:1px solid var(--line);font-weight:400}.tx th{color:var(--dim);font-size:.93em}.tx tr:last-child td{border-bottom:0}
+.lk{display:inline-flex;gap:.5em;align-items:center;color:var(--dim);font-size:.93em;min-height:32px;border-radius:7px;padding:0 .5em;margin-left:-.5em}.lk svg.i{width:1em;height:1em;transition:transform .15s}.lk[aria-expanded=true] svg.i{transform:rotate(90deg)}
+.lks{list-style:none!important;padding-left:1.4em!important;margin-top:.1em!important;color:var(--dim);font-size:.93em}
+@media(hover:hover){.lk:hover,.cb button:hover,.fl:hover{color:var(--ink);background:var(--up)}.cb button:hover{background:var(--sel)}}
 .think{display:flex;gap:.6em;align-items:center;color:var(--dim)}
-.rq{margin-top:1em}.rq>li{padding-bottom:.85em}
-.q0{display:block;width:100%;border-radius:6px}.q0 b{font-weight:500}.q0 small{display:block;color:var(--mid)}li[data-s=plan] .q0 b{font-weight:400;color:var(--mid)}
-.rq .pk{margin:.45em 0 .1em -.8em}.rq li>.mk .t{transition-delay:calc(var(--n)*90ms)}
+/* a round of questions, on the page: the trace, with a picker in the one you are on */
+.rq>li{padding-bottom:1.15em}.q0{display:block;width:100%;border-radius:6px}.q0 b{font-weight:600}.q0 small{display:block;color:var(--mid);font-size:1em}li:not([data-s=wait]) .q0 b{font-weight:400;color:var(--mid)}li[data-s=done] .q0 small{color:var(--ink);font-weight:500}
+.rq .why{color:var(--mid);margin:.15em 0 0}.rq .pk{margin:.7em 0 .1em -.8em}.rq li>.mk .t{transition-delay:calc(var(--n)*90ms)}
+.own{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.85em;padding:.2em .8em;min-height:44px;border-radius:8px}.own:focus-within{box-shadow:inset 0 0 0 1.5px var(--dim)}
+.rq .own{margin-left:-.8em}.card .own{margin:0 -.5em}
 
 /* feel: new things fade in once, a pressed button gives way, moving with the keys is instant */
 .in{animation:in .24s var(--out) both}@keyframes in{from{opacity:0;transform:translateY(5px)}}
@@ -154,13 +171,14 @@ button.rb,.ro.dn .rb{min-height:36px;padding-block:.35em}button.rb .wh{font-weig
 .sw{display:flex;align-items:center}.sw span{margin-right:4px}.sw button{width:36px;height:44px;display:grid;place-items:center}.sw i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 1px #ffffff40}.sw .on i{box-shadow:0 0 0 3px #0b0b0c,0 0 0 5px #e2dfd8}
 #bar .t{padding:8px 6px;min-height:38px}#bar .t:hover,#bar .t[aria-expanded=true]{color:#fff}#bar .g{flex:1}
 #opt{position:absolute;right:10px;top:calc(100% + 2px);width:min(370px,calc(100vw - 20px));background:#19191b;border-radius:12px;padding:16px;box-shadow:0 20px 60px #000c;display:grid;gap:14px;max-height:70vh;overflow:auto}#opt span{display:block;margin-bottom:5px}#opt .c{background:#2c2c2f;color:#e2dfd8;border-radius:8px;text-align:center;min-height:44px}
+#bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}#desk{height:100%}
-@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}.sw span,#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}}
+@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}}
 @container (max-width:800px){
  .wide,.mx kbd{display:none!important}
- .mx{--lw:100cqw;--w:18px;--who:4.9em}.mx.pg .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
+ .mx,.mx.w-m,.mx.w-f{--lw:100cqw;--w:18px}.mx.pg .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
  .lane .scroll{padding:8px 10px 10px 8px}.lane .foot{padding:6px 10px 12px}.head{padding:0 4px}
- .rb:not(.ln),.rb.ln:not(:has(.wn)){grid-template-columns:minmax(0,1fr)}.rb:not(.ln) .card{grid-column:1;margin-top:.3em}.rb{padding-inline:.4em}
+ .me{max-width:100%}.tx table{font-size:.93em}
  .bd{max-width:62cqw}.head h2.hs{display:none}.head [data-do=find]{margin-left:auto}.bd small{display:none}
 }
 </style>
@@ -175,14 +193,15 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- picks ---------- */
 const TONE={slate:['Slate',262,.011],stone:['Stone',80,.009],moss:['Moss',155,.011],plum:['Plum',312,.014],plain:['Plain',0,0]};
 const ACC={orange:['Orange',48,.13],dusk:['Dusk purple',300,.095],sage:['Sage',150,.085],sky:['Sky',245,.09],sand:['Sand',85,.095]};
-const OPTS={page:['The page at night',[['step','A lighter grey'],['pale','Pale, like paper']]],
+const OPTS={wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','Widest']]],
+ mine:['Your messages',[['left','On the left'],['right','On the right']]],
+ page:['The page at night',[['step','A lighter grey'],['pale','Pale, like paper']]],
  read:['Headings',[['serif','Serif'],['same','Same as the text']]],
- chip:['A running build, at the top',[['name','Name and count'],['mark','Only the ring']]],
  tell:['When a build needs you or finishes',[['top','Only at the top'],['chat','Also one line in the chat']]],
  size:['Text size',[['15','15'],['16','16'],['18','18']]],
  fit:['Screen',[['fit','This screen'],['desk','Whole desktop']]]};
-let P={tone:'slate',acc:'orange',light:'night',page:'step',read:'serif',chip:'name',tell:'top',size:'16',fit:'fit'};
-try{P={...P,...JSON.parse(localStorage.dvLine||'{}')}}catch{}
+let P={tone:'slate',acc:'sky',light:'night',wide:'l',mine:'left',page:'step',read:'serif',tell:'top',size:'16',fit:'fit'};
+try{P={...P,...JSON.parse(localStorage.dvLine2||'{}')}}catch{}
 /* ---------- small parts ---------- */
 const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -192,43 +211,61 @@ const ring=f=>`<svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle 
 const WHO={co:['Coordinator','compass'],core:['Core','db'],screens:['Screens','win'],platform:['Platform','lap'],review:['Reviewer','eye']};
 const tag=w=>`<span class="tag ${w}">${ic(WHO[w][1])}<span>${WHO[w][0]}</span></span>`;
 /* ---------- the sample work ---------- */
-const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its messages. Search finds tags too.',say:'Three things to settle before I plan it',fold:'Three things settled',
- R:[['One tag at a time, or several?',[['One','Simple, and all you described'],['Several','Needs a way to say any of them, or all']]],['Should search find tags too?',[['Yes','Search already reads every message'],['No','Search stays as it is']]],['Which tag do old messages get?',[['The tag of their goal','The filter is useful from day one'],['None','Only new messages can be filtered']]]],
+const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its messages. Search finds tags too.',say:'Three things to settle before I plan it.',ask:'Three questions for you',fold:'Three things settled',
+ R:[['One tag at a time, or several?',[['One','Simple, and all you described'],['Several','Needs a way to say any of them, or all']]],['Should search find tags too?',[['Yes','Search already reads every message'],['No','Search stays as it is']]],['Which tag do old messages get?',[['The tag of their goal','The filter is useful from day one'],['None','Only new messages can be filtered']],'There are about 4,000 old messages. Each belongs to a goal already.']],
  J:[['core','Save the tag of each message',['Read how messages are saved','Add a tag to each message','Give old messages their tag','Run the checks']],['screens','Build the filter and its shortcut',['Read the chat screen','Build the filter','Set the planned key','Set the key you picked','Run the checks']],['core','Make search find tags',['Read how search works','Add tags to it','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan','Open some old chats']]],
  q:{j:1,n:3,t:'Which key should filter chats?',d:'The key in the plan already opens Builds.',o:[['Space F','Free today, and close to the one planned'],['Space B F','Builds would then wait for a second key'],['No key','Reach it through the finder only']]},
  end:['Old messages get the tag of the goal they belonged to.','The filter clears when you leave the chat.'],
  c:[[0,'storage/messages.rs','<b>+ tag: Option&lt;Tag&gt;,</b>\n  at: Time,\n<b>+ // old messages take the tag of their goal</b>'],[1,'chat/filter.rs','<b>+ pub fn show_only(tag: &amp;Tag) {</b>\n<b>+     self.shown.retain(|m| m.tag == tag);</b>\n<b>+ }</b>'],[2,'search/index.rs','<s>- index.add(&amp;m.text);</s>\n<b>+ index.add(&amp;m.text, &amp;m.tag);</b>']]},
- {t:'Show pictures in chats',d:'A picture you paste shows small in the chat, and opens full size.',say:'Two things to settle for the pictures',fold:'Two things settled',
+ {t:'Show pictures in chats',d:'A picture you paste shows small in the chat, and opens full size.',say:'Two things to settle before I plan it.',ask:'Two questions for you',fold:'Two things settled',
  R:[['How big should a picture be?',[['Small, and opens full size','The chat stays easy to scan'],['Full width','Nothing to open, but long chats get heavy']]],['How long do we keep them?',[['As long as the chat','Old chats stay complete'],['30 days','Saves space on a small disk']]]],
  J:[['core','Save pictures with the chat',['Read how messages are saved','Save the picture beside them','Run the checks']],['screens','Show them small in the chat',['Read the chat screen','Draw the small picture','Open it full size','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan']]],
  end:['Pictures over 20 MB are made smaller when you paste them.'],
  c:[[0,'storage/pictures.rs','<b>+ pub fn save(chat: ChatId, picture: &amp;[u8]) {</b>'],[1,'chat/picture.rs','<b>+ pub fn small(&amp;self) -> Size {</b>']]}];
 const PAST=[['Logging and usage','Thursday','Dovetail shows what used up your limits, and what went wrong.',[['core','Save every turn'],['screens','Show it in one command'],['review','Check it all against the plan']]],['Mac version','Yesterday','Dovetail installs and runs on a Mac.',[['platform','Keep agents inside their memory limit'],['core','Save files the way a Mac expects'],['review','Check it all against the plan']]]];
 const NOTES={core:['Everything is saved in one place, so nothing else may write to it.','A Mac reports a saved file twice. Ignore the second report.'],screens:['Every key goes through one list.','Screens never wait for storage.'],review:['It has not written any of the work it checks.']};
+/* an ordinary conversation. `x` holds paragraphs, lists, code and tables, as an answer really comes */
+const FILE={n:'storage/watch.rs',at:38,l:['/// A file changed on disk. A Mac reports one save twice.','fn on_change(&mut self, path: &Path) {','    let now = read(path);','    if self.last.path == path','        && self.last.at.elapsed() < Duration::from_millis(200)','        && self.last.text == now','    {','        return; // the same save, reported again','    }','    self.last = Seen::new(path, now);','    self.reload(path);','}']};
+const CHAT=[{y:'you',h:'Morning. What is left from yesterday?'},
+ {y:'say',x:[['p','The Mac version is finished. Two things are yours to try, whenever you are at that computer:'],['ul',['Take a chat over in the terminal, then come back to Dovetail.','Paste a screenshot into a message.']]]},
+ {y:'you',h:'Ok. Why did I lose text on the Mac when a file was saved?'},
+ {y:'say',look:['Read storage/watch.rs','Read chat/draft.rs','Searched for "reload" in 14 files'],x:[['p','Because a Mac reports one save twice: once when the file is written, and again a moment later. Dovetail took the second report for a change by someone else, so it loaded the file again and threw away what you were typing.'],
+  ['table',[['','Linux','Mac'],['Reports for one save','1','2'],['What Dovetail did','Loaded it once','Loaded it twice'],['Your text','Kept','Lost']]],
+  ['p','The fix is to skip the second report when nothing in the file is different:'],
+  ['code','if self.last.path == path\n    && self.last.at.elapsed() < Duration::from_millis(200)\n    && self.last.text == now\n{\n    return; // the same save, reported again\n}'],
+  ['p','I also made the message box keep its text whenever a file loads again, so this cannot happen for any other reason.']]},
+ {y:'you',h:'And if I really save twice, very fast?'},
+ {y:'say',x:[['p','Then both count. It compares the text as well as the time, so a real change always gets through, however fast it comes. The check is in [[file]] if you want to see it.'],['p','Filtering chats by tag is next on your list, whenever you want to plan it.']]}];
+const PHONE=[{y:'you',h:'While that runs: can I use Dovetail from my phone yet?'},
+ {y:'say',x:[['p','Not yet. Today it only runs on the computer you sit at. There are two ways to do it:'],['ol',['**A page on your own network.** Small to build, but it only works at home.','**Through a server.** Works anywhere, but your chats pass through it, so it needs a login and encryption.']],['p','I would start with the first one. It shows quickly whether you really use it from the sofa.']]}];
 const PROJ=[['Dovetail','App for running coding agents'],['Garden planner','Beds, seeds and a planting calendar'],['Invoice tool','Turns timesheets into PDFs']];
 /* ---------- what is going on ---------- */
 let S,timer;
-const fresh=()=>({v:'work',t:0,n:0,pg:null,last:{k:'plan',e:0},cur:'r0-0-0',find:null,open:{},it:[],e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,fold:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
+const fresh=()=>({v:'work',t:0,n:0,pg:null,last:{k:'ask',e:0},cur:null,find:null,open:{},it:[],e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
 const push=x=>{S.it.push({...x,k:'i'+S.n++,b:S.t});return S.it.at(-1)};
-const begin=()=>{S=fresh();clearTimeout(timer);S.t=-1;push({y:'you',h:'I want to filter chats by tag.'});push({y:'round',e:0});S.t=0};
+const begin=()=>{S=fresh();clearTimeout(timer);S.t=-1;CHAT.forEach(push);push({y:'offer',e:0,h:'Plan the tag filter now'});S.t=0};
 const asks=e=>!!E[e].q&&S.e[e].J[E[e].q.j].s==='need';
 const running=()=>S.e.findIndex(x=>x.st==='run');
 const talk=()=>{const x=S.it.find(x=>x.y==='round'&&!S.e[x.e].sent||x.y==='plan'&&S.e[x.e].st==='plan');return x&&{y:x.y,e:x.e}};
 const later=(ms,f)=>{const me=S;setTimeout(()=>S===me&&f(),ms)};
 const val=(a,o)=>typeof a==='string'?a:o[a][0];
 /* chat */
+/* the page opens by itself only for what you just asked for, and never while you are typing */
+const typing=()=>{const t=$('#f-co');return document.activeElement===t&&!!t.value.trim()};
+const show=p=>{if(!S.pg)S.back=S.cur;S.v='work';S.pg=S.last=p;if(p.e!==undefined&&p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
+const askRound=e=>{const x=push({y:'round',e});if(typing())S.cur=x.k;else{show({k:'ask',e});S.cur=`r${e}-0-0`}};
 const sendRound=e=>{const x=S.e[e];x.a=x.a.map(a=>a??0);x.sent=true;S.t++;S.cur=null;draw(true);
- later(800,()=>{x.fold=true;S.t++;push({y:'think'});draw(true)});
- later(2000,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;x.st='plan';S.cur=push({y:'plan',e}).k;show({k:'plan',e});draw(true)})};
-const answer=(e,i,a)=>{const x=S.e[e];if(x.sent)return;x.a[i]=a;const n=x.a.indexOf(null);if(n<0)return sendRound(e);x.i=n;S.cur=`r${e}-${n}-0`;S.t++;draw(true)};
-const show=p=>{S.v='work';S.pg=S.last=p;if(p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
-const go=e=>{const x=S.e[e];if(x.st!=='plan')return;S.t++;S.pg=null;S.cur=null;const wait=running()>=0;x.st='queue';const w=push({y:'say',h:wait?`Added. It starts by itself when ${E[running()].t.toLowerCase()} is finished.`:'It is building, and it stays out of this chat. Showing pictures is next on your list.'});if(!wait)start(e);if(e===0&&S.e[1].st==='talk')S.cur=push({y:'offer'}).k;draw(true);run()};
-const offer=()=>{S.it=S.it.filter(x=>x.y!=='offer');S.t++;push({y:'you',h:'Yes, plan the pictures.'});push({y:'think'});S.cur=null;draw(true);later(900,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;push({y:'round',e:1});S.cur='r1-0-0';draw(true)})};
+ later(1900,()=>{S.t++;x.st='plan';S.cur=push({y:'plan',e}).k;if(S.pg?.k==='ask'&&S.pg.e===e)show({k:'plan',e});draw(true)})};
+const answer=(e,i,a)=>{const x=S.e[e];if(x.sent)return;x.a[i]=a;const n=x.a.indexOf(null);if(n<0)return sendRound(e);x.i=n;S.cur=`r${e}-${n}-0`;S.t++;draw()};
+const NEXTUP='It is building, and it stays out of this chat. Showing pictures is next on your list, whenever you want to plan it.';
+const go=e=>{const x=S.e[e];if(x.st!=='plan')return;S.t++;S.pg=null;S.cur=null;const wait=running()>=0;x.st='queue';push({y:'say',h:wait?`Added. It starts by itself when ${E[running()].t.toLowerCase()} is finished.`:e?'It is building, and it stays out of this chat.':NEXTUP});if(!wait)start(e);if(e===0&&S.e[1].st==='talk')S.cur=push({y:'offer',e:1,h:'Plan the pictures now'}).k;draw(true);run()};
+const offer=e=>{S.it=S.it.filter(x=>x.y!=='offer');S.t++;push({y:'you',h:'Yes, plan it now.'});push({y:'think'});S.cur=null;draw(true);later(1000,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;push({y:'say',h:ASK});askRound(e);draw(true)})};
+const ASK='A few things decide how this works. The questions are beside the chat, so you can ask me about them here first.';
 /* builds: they never touch the chat */
 const start=e=>{const x=S.e[e];x.st='run';x.from=S.it.findLast(i=>i.y==='plan'&&i.e===e)?.k;x.J[0].s='run'};
 const tell=(e,h)=>{if(P.tell==='chat'){S.t++;push({y:'note',e,h})}};
 const step=()=>{const e=running();if(e<0)return;const x=S.e[e],q=E[e].q,J=x.J;
- J.forEach((j,i)=>{if(j.s!=='run')return;j.n++;if(q&&i===q.j&&j.n===q.n&&x.ans===null){j.s='need';S.nq=S.t;if(S.pg?.k==='build')S.cur=null;tell(e,'needs one answer')}else if(j.n>=E[e].J[i][2].length)j.s='done'});
+ J.forEach((j,i)=>{if(j.s!=='run')return;j.n++;if(q&&i===q.j&&j.n===q.n&&x.ans===null){j.s='need';if(S.pg?.k==='build')S.cur='b'+e+'-0';tell(e,'needs one answer')}else if(j.n>=E[e].J[i][2].length)j.s='done'});
  J.forEach((j,i)=>{if(j.s!=='plan'||!i)return;const all=J.slice(0,i).every(p=>p.s==='done');if(all||i<J.length-1&&['done','need'].includes(J[i-1].s)&&J.slice(0,i).every(p=>p.s!=='plan'))j.s='run'});
  if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&S.pg.k!=='past'&&S.pg.e===e)x.read=true;tell(e,'is finished');const n=S.e.findIndex(x=>x.st==='queue');if(n>=0)start(n)}
  draw(P.tell==='chat')};
@@ -239,55 +276,61 @@ const part=e=>{const J=S.e[e].J;return J.reduce((s,j,i)=>s+Math.min(1,j.n/E[e].J
 const F=x=>x.b===S.t&&S.t?' in':'';
 const words=(t,x)=>F(x)?`<span class="wd">${t.split(' ').map((w,i)=>`<i style="--n:${i}">${esc(w)} </i>`).join('')}</span>`:esc(t);
 const picks=(l,id)=>`<div class="pk two">${l.map((x,i)=>`<button data-do="${x[2]}" data-stop="${id}-${i}" class="${S.cur===id+'-'+i?'on':''}"><span><b>${esc(x[0])}${i?'':'<em>what I would pick</em>'}</b><small>${esc(x[1])}</small></span><kbd>${i+1}</kbd></button>`).join('')}</div>`;
-const round=e=>{const x=S.e[e];return `<div class="card"><h2>${E[e].say}</h2><ol class="tr rq">${E[e].R.map((q,i)=>{const now=!x.sent&&i===x.i,s=now?'wait':x.a[i]!==null?'done':'plan';
- return `<li data-k="q${i}" data-s="${s}" style="--n:${i}">${mark(s)}<div><button class="q0" data-do="${now?'none':`rq:${e}-${i}`}" tabindex="${now?-1:0}"><b>${q[0]}</b>${!now&&x.a[i]!==null?`<small class="in" data-k="a">${esc(val(x.a[i],q[1]))}</small>`:''}</button>${now?picks(q[1].map((o,n)=>[...o,`rp:${e}-${i}-${n}`]),`r${e}-${i}`):''}</div></li>`}).join('')}</ol>${x.sent?'':`<div class="turnbar"><button class="btn p" data-do="agree:${e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`}</div>`};
-const rows=()=>{const out=[];let last='';const who=w=>w===last?'<span></span>':(last=w,w==='you'?'<span class="wn">You</span>':`<span>${tag('co')}</span>`),add=o=>out.push(o);
- PAST.forEach((p,i)=>add({k:'p'+i,s:'done',dn:1,go:'past:'+i,b:`<span class="wn">${p[1]}</span><span class="wh">${p[0]}</span>`}));
+const own=(id,n)=>`<form class="own" data-own="${id}"><input id="own" autocomplete="off" aria-label="Your own answer" placeholder="Or say it your own way"><kbd>${n}</kbd></form>`;
+const round=e=>{const x=S.e[e];return `<ol class="tr rq">${E[e].R.map((q,i)=>{const now=!x.sent&&i===x.i,s=now?'wait':x.a[i]!==null?'done':'plan';
+ return `<li data-k="q${i}" data-s="${s}" style="--n:${i}">${mark(s)}<div><button class="q0" data-do="${now||x.sent?'none':`rq:${e}-${i}`}" tabindex="${now||x.sent?-1:0}"><b>${q[0]}</b>${!now&&x.a[i]!==null?`<small class="in" data-k="a">${esc(val(x.a[i],q[1]))}</small>`:''}</button>${now?`${q[2]?`<p class="why">${q[2]}</p>`:''}${picks(q[1].map((o,n)=>[...o,`rp:${e}-${i}-${n}`]),`r${e}-${i}`)}${own(`${e}-${i}`,q[1].length+1)}`:''}</div></li>`}).join('')}</ol>${x.sent&&x.st==='talk'?`<div class="think in" data-k="w" style="margin-top:1.6em">${mark('run')}Writing the plan</div>`:''}`};
+/* what an answer is made of */
+const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b style="font-weight:600">$1</b>').replace(/`(.+?)`/g,'<code>$1</code>').replace('[[file]]',`<button class="fl${S.cur==='file'?' on':''}" data-stop="file" data-do="file">${FILE.n}</button>`);
+const text=(x)=>x.h?`<p>${words(x.h,x)}</p>`:x.x.map((b,i)=>({p:()=>`<p>${inl(b[1])}</p>`,ul:()=>`<ul>${b[1].map(l=>`<li>${inl(l)}</li>`).join('')}</ul>`,ol:()=>`<ol>${b[1].map(l=>`<li>${inl(l)}</li>`).join('')}</ol>`,
+ table:()=>`<table><tr>${b[1][0].map(c=>`<th>${c}</th>`).join('')}</tr>${b[1].slice(1).map(l=>`<tr>${l.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`,
+ code:()=>`<div class="cb"><div><button data-stop="${x.k}c" data-do="file" class="${S.cur===x.k+'c'?'on':''}">${FILE.n}</button><button class="cp" data-do="copy">Copy</button></div><pre>${esc(b[1])}</pre></div>`})[b[0]]()).join('');
+const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last==='co'?'':(last='co',`<div class="nm">${ic('compass')}Coordinator</div>`),line=(t,r='')=>`<span class="wh">${t}</span>${r?`<span class="rt">${r}</span>`:''}`;
+ PAST.forEach((p,i)=>add({k:'p'+i,s:'done',dn:1,go:'past:'+i,b:line(p[0],p[1])}));
  for(const x of S.it){const f=F(x),e=x.e,q=S.e[e];
-  if(x.y==='you')add({k:x.k,f,b:`${who('you')}<div>${esc(x.h)}</div>`});
-  else if(x.y==='round')add(q.fold?{k:x.k,s:'done',dn:1,go:q.st==='talk'?'none':q.from||q.st==='done'?'build:'+e:'plan:'+e,b:`${who('co')}<span class="wh">${E[e].fold}</span>`}:{k:x.k,s:q.sent?'done':'need',b:`${who('co')}${round(e)}`});
-  else if(x.y==='plan'){const w=q.st==='plan',o=S.pg?.k==='plan'&&S.pg.e===e;
-   add(w&&!o?{k:x.k,s:'need',f,b:`${who('co')}<div class="card"><h2>Start this plan?</h2><p style="margin-bottom:0">${E[e].t}, in ${E[e].J.length} jobs.</p><div class="turnbar"><button class="btn p" data-do="go:${e}">Go <kbd>y</kbd></button><button class="btn" data-stop="${x.k}" data-do="plan:${e}">Read it <kbd>l</kbd></button></div></div>`}
-   :{k:x.k,s:w?'need':q.st==='done'?'done':'',dn:!w,f,go:(w||q.st==='queue'?'plan:':'build:')+e,b:`${who('co')}<span class="wh">${w?'The plan, for you to read':'Build: '+E[e].t.toLowerCase()}</span>`})}
-  else if(x.y==='offer')add({k:x.k,f,go:'offer',b:`${who('co')}<span class="wh">Plan the pictures now</span>`});
-  else if(x.y==='note')last='',add({k:x.k,f,dn:1,go:'build:'+e,b:`<span class="wn">Build</span><span class="wh">${E[e].t} ${x.h}</span>`});
-  else if(x.y==='think')add({k:x.k,f,b:`${who('co')}<div class="think">${mark('run')}Thinking</div>`});
-  else add({k:x.k,f,b:`${who('co')}<div>${words(x.h,x)}</div>`})}
+  if(x.y==='you'){last='you';add({k:x.k,f,me:1,b:`<div class="me">${esc(x.h)}</div>`})}
+  else if(x.y==='round')add({k:x.k,f,s:q.sent?'done':'need',dn:q.sent,go:q.st==='talk'?'ask:'+e:['plan','queue'].includes(q.st)?'plan:'+e:'build:'+e,b:line(q.sent?E[e].fold:E[e].ask)});
+  else if(x.y==='plan'){const w=q.st==='plan';add({k:x.k,s:w?'need':q.st==='done'?'done':'',dn:!w,f,go:(w||q.st==='queue'?'plan:':'build:')+e,b:line(w?'The plan is ready to read':'Build: '+E[e].t.toLowerCase())})}
+  else if(x.y==='offer')add({k:x.k,f,dn:1,of:1,go:'offer:'+e,b:line(x.h)});
+  else if(x.y==='note')add({k:x.k,f,dn:1,go:'build:'+e,b:line(E[e].t+' '+x.h)});
+  else if(x.y==='think')add({k:x.k,f,b:`${name()}<div class="think">${mark('run')}Thinking</div>`});
+  else add({k:x.k,f,b:`${name()}<div class="tx">${x.look?`<div><button class="lk${S.cur===x.k+'l'?' on':''}" data-stop="${x.k}l" data-do="look:${x.k}" aria-expanded="${!!S.open[x.k]}">${ic('next')}Looked at ${x.look.length} things</button>${S.open[x.k]?`<ul class="lks">${x.look.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`:''}${text(x)}</div>`})}
  const at=k=>out.findIndex(o=>o.k===k),sp=[];let free=0;
  S.e.forEach((x,e)=>{if(!x.from)return;const a=Math.max(at(x.from),free),z=x.to?at(x.to):-1;if(a<out.length)sp.push([a,z<=a&&x.to?a+1:z,e]);free=z+1});
- return out.map((o,r)=>{let g='<i class="tk m" data-k="t"></i>';
+ return out.map((o,r)=>{let g='<i class="tk" data-k="t"></i>';
   for(const[a,z,e]of sp){const end=r===out.length-1&&(z<0||z>r);if(r===a)g+=`<i class="br out gr${end?' end':''}" data-k="b${e}o"></i>`;else if(r===z)g+=`<i class="br in2 gr" data-k="b${e}i"></i>`;else if(r>a&&(z<0||r<z))g+=`<i class="br mid${end?' end':''}" data-k="b${e}m"></i>`}
-  const line=o.go||o.dn;
-  return `<div class="ro${o.dn?' dn':''}${o.f||''}" data-k="${o.k}">${g}${o.s?mark(o.s):'<i class="kn"></i>'}${o.go&&o.go!=='none'?`<button class="rb ln${S.cur===o.k?' on':''}" data-stop="${o.k}" data-do="${o.go}">${o.b}</button>`:`<div class="rb${line?' ln':''}">${o.b}</div>`}</div>`}).join('')};
+  return `<div class="ro${o.dn?' dn':''}${o.me?' mi':''}${o.f||''}" data-k="${o.k}">${g}${o.s?mark(o.s):'<i class="kn"></i>'}${o.go?`<button class="rb${S.cur===o.k?' on':''}" data-stop="${o.k}" data-do="${o.go}"${o.of?' data-of':''}>${o.b}</button>`:o.b}</div>`}).join('')};
 /* ---------- drawing the page ---------- */
 const li=(k,s,t,r='',kids='',b='')=>`<li data-k="${k}" data-s="${s}">${mark(s)}<div>${b?`<button class="tl" data-do="${b}">`:'<div class="tl">'}<span>${esc(t)}</span>${r}${b?'</button>':'</div>'}${kids}</div></li>`;
 const jobs=e=>{const x=S.e[e];return `<ol class="tr">${E[e].J.map(([w,t,l],i)=>{const j=x.J[i],o=S.open[e+'-'+i],q=E[e].q,now=j.s==='run'?`<span class="now in" data-k="n${j.n}">${esc(l[j.n])}</span>`:'';
  const st=n=>n<j.n||j.s==='done'?'done':n===j.n&&j.s!=='plan'?(j.s==='run'?'run':'wait'):'plan';
- const card=j.s==='need'?`<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(q.o.map((o,n)=>[...o,`re:${e}-${n}`]),'b'+e)}</div>`:'';
+ const card=j.s==='need'?`<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(q.o.map((o,n)=>[...o,`re:${e}-${n}`]),'b'+e)}${own('b'+e,q.o.length+1)}</div>`:'';
  return li('j'+i,j.s,t,tag(w),(o?`<ol class="tr steps">${l.map((t,n)=>li('s'+n,st(n),t)).join('')}</ol>`:now)+card,x.st==='run'||x.st==='done'?`open:${e}-${i}`:'')}).join('')}</ol>`};
 const settled=e=>{const x=S.e[e],q=E[e].q;return x.sent?`<h2>What you settled</h2><dl class="kv">${E[e].R.map((r,i)=>`<dt>${r[0]}</dt><dd>${esc(val(x.a[i],r[1]))}</dd>`).join('')}${x.ans!==null?`<dt>${q.t}</dt><dd>${esc(val(x.ans,q.o))}</dd>`:''}</dl>`:''};
 const page=p=>{const e=p.e,X=E[e];
+ if(p.k==='ask')return `<h1>${X.t}</h1><p class="lead">${X.say}</p>${round(e)}`;
+ if(p.k==='file')return `<h1 style="font:600 1.25em var(--mono);letter-spacing:0">${FILE.n}</h1><p class="lead">From line ${FILE.at}. The part we talked about is marked.</p><pre class="num">${FILE.l.map((l,i)=>`<span class="${i>2&&i<9?'hl':''}"><i>${FILE.at+i}</i>${esc(l)}</span>`).join('')}</pre>`;
  if(p.k==='past'){const x=PAST[e];return `<h1>${x[0]}</h1><p class="lead">${x[2]}</p><ol class="tr">${x[3].map((j,i)=>li('p'+i,'done',j[1],tag(j[0]))).join('')}</ol>`}
  if(p.k==='chg'){const d=X.c.filter(c=>S.e[e].J[c[0]].s==='done');return `<h1>Changes</h1><p class="lead">${d.length?'What each finished job changed.':'Nothing yet. Each finished job adds its files here.'}</p>${d.map(c=>`<div data-k="c${c[0]}" class="in"><div class="file"><code>${c[1]}</code>${tag(X.J[c[0]][0])}</div><pre>${c[2]}</pre></div>`).join('')}`}
  if(p.k==='notes')return `<h1>Notes</h1><p class="lead">What each area keeps for the next build.</p>${[...new Set(X.J.map(j=>j[0]))].map(w=>`<h2>${tag(w)}</h2><ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`).join('')}`;
  const x=S.e[e],n=S.e.findIndex(x=>x.st==='queue');
  return `<h1>${X.t}</h1><p class="lead">${x.st==='done'?'Finished, and checked against the plan by a fresh reviewer. ':''}${X.d}</p>${jobs(e)}${p.k==='plan'||x.st==='done'?settled(e):''}${x.st==='done'?`<h2>Settled without asking you</h2><ul>${X.end.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}${p.k==='build'&&n>=0&&n!==e?`<button class="row2" data-do="plan:${n}">${mark('plan')}<span>Next: ${E[n].t.toLowerCase()}</span></button>`:''}`};
 /* ---------- the window ---------- */
-const chips=()=>S.e.map((x,e)=>{const n=asks(e);if(x.st!=='run'&&!(x.st==='done'&&!x.read))return'';const on=S.pg&&S.pg.k!=='plan'&&S.pg.k!=='past'&&S.pg.e===e&&!n;
- return `<button class="bd${n&&!S.pg?' nd':''}${on?' on':''}${n&&S.nq===S.t?'':''}" data-k="bd${e}${n?'n':''}" data-do="build:${e}" aria-label="${E[e].t}: ${n?'needs you':WORD[x.st]}">${n?mark('need'):x.st==='done'?mark('done'):ring(part(e))}${P.chip==='name'||n||x.st==='done'?`<span>${E[e].t}</span>`:''}${n?'<small style="color:inherit">needs you</small>':x.st==='done'?'<small>finished</small>':P.chip==='name'?`<small>${x.J.filter(j=>j.s==='done').length} of ${x.J.length}</small>`:''}</button>`}).join('');
+const on2=e=>S.pg?.k==='build'&&S.pg.e===e;
+const chips=()=>S.e.map((x,e)=>{const n=asks(e);if(x.st!=='run'&&!(x.st==='done'&&!x.read))return'';const on=S.pg&&['build','chg','notes'].includes(S.pg.k)&&S.pg.e===e&&!n;
+ return `<button class="bd${n&&!on2(e)?' nd':''}${on?' on':''}" data-k="bd${e}${n?'n':''}" data-do="build:${e}" aria-label="${E[e].t}: ${n?'needs you':WORD[x.st]}">${n?mark('need'):x.st==='done'?mark('done'):ring(part(e))}${true?`<span>${E[e].t}</span>`:''}${n?'<small style="color:inherit">needs you</small>':x.st==='done'?'<small>finished</small>':true?`<small>${x.J.filter(j=>j.s==='done').length} of ${x.J.length}</small>`:''}</button>`}).join('');
 const field=(id,ph)=>`<form class="field" data-f="${id}"><textarea id="f-${id}" rows="1" aria-label="${ph}" placeholder="${ph}"></textarea><button class="go" aria-label="Send">${ic('up')}</button></form>`;
 const pageAsks=()=>S.pg?.k==='build'&&asks(S.pg.e);
 const waitsB=()=>S.e.findIndex((x,e)=>asks(e));
-const keys=()=>{const t=talk(),k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,b=S.e.some(x=>x.st==='run'||x.st==='done');
- return `<div class="keys wide">${S.pg?(pageAsks()?k('1 2 3','answer'):S.pg.k==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+k('h','close it')+k('i','type'):t?.y==='round'?k('1 2','pick')+k('y','agree')+k('i','type your own'):t?.y==='plan'?k('y','go')+k('l','read the plan'):k('j k','move')+k('l','open')+k('i','type')}${b&&S.pg?.k!=='build'?k('b','the build'):''}${k('Space','find')}</div>`};
+const keys=()=>{const t=talk(),k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,b=S.e.some(x=>x.st==='run'||x.st==='done'),p=S.pg?.k,wait=needs().length;
+ return `<div class="keys wide">${p==='ask'&&!S.e[S.pg.e].sent?k('1 2','pick')+k('y',S.e[S.pg.e].a.some(a=>a!==null)?'agree with the rest':'agree with all')+k('i','ask about it')+k('h','close'):pageAsks()?k('1 2 3','pick')+k('h','close')+k('i','type'):p?(p==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+k('h','close')+k('i','type'):k('j k','move')+k('l','open')+k('i','type')+(wait?k('n','what waits for you'):'')}${b&&p!=='build'?k('b','the build'):''}${k('Space','find')}</div>`};
 const list=(l,sel=-1,tab=0)=>`<div class="pk">${l.map(x=>x.g?`<h2>${x.g}</h2>`:`<button data-do="${x.do}" class="${x.i===sel?'on':''}" tabindex="${tab}">${x.m||ic(x.ic)}<span><b>${esc(x.t)}</b>${x.d?`<small>${esc(x.d)}</small>`:''}</span>${x.key?`<kbd>${x.key}</kbd>`:'<i></i>'}</button>`).join('')}</div>`;
-const needs=()=>{const t=talk(),b=waitsB();return[...(b>=0?[{do:'build:'+b,m:mark('need'),t:E[b].q.t,d:E[b].t}]:[]),...(t?[{do:'chat',m:mark('need'),t:t.y==='plan'?'Start this plan?':E[t.e].say,d:E[t.e].t}]:[])]};
+const needs=()=>{const t=talk(),b=waitsB();return[...(b>=0?[{do:'build:'+b,m:mark('need'),t:E[b].q.t,d:E[b].t}]:[]),...(t?[{do:(t.y==='plan'?'plan:':'ask:')+t.e,m:mark('need'),t:t.y==='plan'?'Start this plan?':E[t.e].ask,d:E[t.e].t}]:[])]};
 const view=()=>{const home=S.v==='home',p=S.pg||S.last,T=p.k,x=S.e[p.e];
  const head=`<div class="head"><button class="ib" data-do="home" aria-label="Home">${ic('home')}</button><h2 class="${!home&&chips()?'hs':''}">${home?'Home':'Dovetail'}</h2>${home?'':chips()}<button class="ib" data-do="find" aria-label="Find">${ic('find')}</button></div>`;
  if(home)return `<div class="mx">${head}<div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+E[running()].t.toLowerCase():q[1],key:i+1}))])}</div></div></div>`;
- const tabs=T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
- return `<div class="mx${S.pg?' pg':''}">${head}<div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co',talk()?.y==='round'?'Or answer in your own words':'Message the coordinator')}${keys()}</div></div>
- <div class="paper${P.page==='pale'&&P.light==='night'?' pale':''}"${S.pg?'':' inert'}><div class="tabs">${tabs.map(t=>`<button data-do="${t[0]}:${p.e}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="shut" aria-label="Close the page">${ic('x')}<kbd>h</kbd></button></div><div class="scroll" data-k="${T+p.e}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:''}</div></div></div>`};
+ const tabs=T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
+ return `<div class="mx w-${P.wide} m-${P.mine}${S.pg?' pg':''}">${head}<div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
+ <div class="paper${P.page==='pale'&&P.light==='night'?' pale':''}"${S.pg?'':' inert'}><div class="tabs">${tabs.map(t=>`<button data-do="${t[0]}:${p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="shut" aria-label="Close the page">${ic('x')}<kbd>h</kbd></button></div><div class="scroll" data-k="${T+(p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:''}</div></div></div>`};
 /* ---------- finder ---------- */
 const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
 const hits=()=>{const q=S.find.q.toLowerCase().trim();let i=0;return all().filter(x=>!q||!x.g&&x.t.toLowerCase().includes(q)).map(x=>x.g?x:{...x,i:i++})};
@@ -321,56 +364,63 @@ const draw=follow=>{const A=$('.app'),sc=$('#sc'),low=!sc||sc.scrollHeight-sc.sc
 const look=()=>{const A=$('.app'),d=$('#desk'),w=$('#stage');A.classList.toggle('day',P.light==='day');const s=(k,v)=>A.style.setProperty(k,v);
  s('--th',TONE[P.tone][1]);s('--tc',TONE[P.tone][2]);s('--ch',ACC[P.acc][1]);s('--cc',ACC[P.acc][2]);s('--fs',P.size+'px');s('--read',P.read==='serif'?'Literata':'"Atkinson Hyperlegible Next"');
  if(P.fit==='desk'){const k=Math.min(w.clientWidth/1280,w.clientHeight/800);d.style.cssText=`width:1280px;height:800px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1280*k)/2}px`}else d.style.cssText='';
- try{localStorage.dvLine=JSON.stringify(P)}catch{}};
+ try{localStorage.dvLine2=JSON.stringify(P)}catch{}};
 let opt=false;
 const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}:${o[0]}" class="${P[k]===o[0]?'on':''}" aria-pressed="${P[k]===o[0]}">${o[1]}</button>`).join('')}</div>`;
 const sw=(k,n,l,c)=>`<div class="sw" role="group" aria-label="${n}"><span>${n}</span>${Object.entries(l).map(([i,p])=>`<button data-p="${k}:${i}" aria-pressed="${P[k]===i}" aria-label="${p[0]}" title="${p[0]}" class="${P[k]===i?'on':''}"><i style="background:${c(p)}"></i></button>`).join('')}</div>`;
-const bar=()=>{$('#bar').innerHTML=`${sw('tone','Grey',TONE,p=>`oklch(.48 ${p[2]*3} ${p[1]})`)}${sw('acc','Accent',ACC,p=>`oklch(.74 ${p[2]} ${p[1]})`)}${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt">${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
+const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt"><div>${sw('tone','Grey',TONE,p=>`oklch(.48 ${p[2]*3} ${p[1]})`)}</div><div>${sw('acc','Accent',ACC,p=>`oklch(.74 ${p[2]} ${p[1]})`)}</div>${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
 /* ---------- doing things ---------- */
-const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';S.v='work';const k=talk();if(k?.y==='round')return answer(k.e,S.e[k.e].i,v);
- S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'Noted. This is a sample, so I cannot really plan it, but this is how a reply arrives.',b:++S.t});draw(true)})};
+const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';S.v='work';S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'This is a sample, so I cannot really answer that, but this is how a reply arrives: the words fade in as they come, and the line simply grows. Nothing else on the screen moves.',b:++S.t});draw(true)})};
+const ownAns=f=>{const v=$('input',f).value.trim(),id=f.dataset.own;if(!v)return;$('input',f).blur();if(id[0]==='b')reply(+id[1],v);else{const[e,i]=id.split('-').map(Number);answer(e,i,v)}};
 const act=d=>{const[k,v]=d.split(':');if(k!=='close'&&k!=='none')S.find=null;const n=(v||'').split('-').map(Number);
- ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;draw()},chat(){S.v='work';S.pg=null;draw()},shut(){S.pg=null;draw()},
-  plan(){show({k:'plan',e:n[0]});draw()},build(){show({k:'build',e:n[0]});draw();if(asks(n[0]))requestAnimationFrame(()=>$('.paper .card')?.scrollIntoView({block:'nearest'}))},chg(){show({k:'chg',e:n[0]});draw()},notes(){show({k:'notes',e:n[0]});draw()},past(){show({k:'past',e:n[0]});draw()},
-  open(){S.open[v]=!S.open[v];draw()},go(){go(n[0])},offer,agree(){sendRound(n[0])},rp(){answer(...n)},re(){reply(...n)},rq(){const x=S.e[n[0]];if(x.sent)return;x.i=n[1];x.a[n[1]]=null;S.cur=`r${n[0]}-${n[1]}-0`;draw()},
+ ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;draw()},chat(){S.v='work';S.pg=null;draw()},shut(){S.pg=null;const l=talk();S.cur=l?S.it.findLast(x=>x.y===l.y&&x.e===l.e).k:S.back||null;draw()},
+  plan(){show({k:'plan',e:n[0]});draw()},build(){show({k:'build',e:n[0]});if(asks(n[0]))S.cur=`b${n[0]}-0`;draw();if(asks(n[0]))requestAnimationFrame(()=>$('.paper .card')?.scrollIntoView({block:'nearest'}))},chg(){show({k:'chg',e:n[0]});draw()},notes(){show({k:'notes',e:n[0]});draw()},past(){show({k:'past',e:n[0]});draw()},
+  open(){S.open[v]=!S.open[v];draw()},look(){S.open[v]=!S.open[v];draw()},ask(){show({k:'ask',e:n[0]});S.cur=`r${n[0]}-${S.e[n[0]].i}-0`;draw()},file(){show({k:'file'});draw()},copy(){navigator.clipboard?.writeText(CHAT[3].x[3][1]).catch(()=>{})},go(){go(n[0])},offer(){offer(n[0])},agree(){sendRound(n[0])},rp(){answer(...n)},re(){reply(...n)},rq(){const x=S.e[n[0]];if(x.sent)return;x.i=n[1];x.a[n[1]]=null;S.cur=`r${n[0]}-${n[1]}-0`;draw()},
   change(){S.pg=null;draw();$('#f-co')?.focus()}})[k]();if(k==='close'){S.find=null;draw()}};
-document.addEventListener('click',e=>{const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]'),d=e.target.closest('[data-do]');
+document.addEventListener('click',e=>{const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]'),d=e.target.closest('[data-do]'),sh=e.target.closest('[data-s].on,#bar [data-s]');
+ if(sh&&sh.closest('#bar')){opt=false;moment(sh.dataset.s);bar();draw();run();return}
  if(p){const[k,v]=p.dataset.p.split(':');P[k]=v;look();bar();draw();return}
- if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){begin();shown='';draw();opt=false;bar()}else navigator.clipboard.writeText(`Grey: ${TONE[P.tone][0]} / Accent: ${ACC[P.acc][0]} / Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
+ if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Grey: ${TONE[P.tone][0]} / Accent: ${ACC[P.acc][0]} / Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
  if(opt&&!e.target.closest('#opt')){opt=false;bar()}
- if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;act(d.dataset.do)}});
-document.addEventListener('submit',e=>{e.preventDefault();send(e.target)});
+ if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;if(d.dataset.stop)S.cur=d.dataset.stop;act(d.dataset.do)}});
+document.addEventListener('submit',e=>{e.preventDefault();e.target.dataset.own?ownAns(e.target):send(e.target)});
 document.addEventListener('input',e=>{if(e.target.id==='fq'){S.find.q=e.target.value;S.find.i=0;draw()}});
-const move=m=>{const l=$$('.lane [data-stop]').map(n=>n.dataset.stop);if(!l.length)return;const i=l.indexOf(S.cur);S.cur=l[i<0?l.length-1:Math.max(0,Math.min(l.length-1,i+m))];draw();$(`.lane [data-stop="${S.cur}"]`)?.scrollIntoView({block:'nearest'})};
+/* j and k go to the next thing you can open when it is in sight, and scroll the text when it is not */
+const move=m=>{const pg=!!S.pg,box=pg?$('.paper .scroll'):$('#sc'),l=$$(`${pg?'.paper':'.lane'} [data-stop]`);if(!box)return;const v=box.getBoundingClientRect(),see=n=>{const b=n.getBoundingClientRect();return b.top>=v.top-4&&b.bottom<=v.bottom+4};
+ let i=l.findIndex(n=>n.dataset.stop===S.cur&&see(n)),n=i>=0?l[i+m]:S.cur&&m>0?l.find(see):l.findLast(see);
+ if(n&&see(n)){S.cur=n.dataset.stop;draw();return}
+ const was=box.scrollTop;box.scrollBy({top:m*120});if(box.scrollTop===was&&n){S.cur=n.dataset.stop;draw();$(`[data-stop="${S.cur}"]`)?.scrollIntoView({block:'nearest'})}};
 const press=(sel,f)=>{const b=$(sel);b?.classList.add('press');setTimeout(f,b?110:0)};
 document.addEventListener('keydown',e=>{const k=e.key,T=e.target;
  if((e.ctrlKey||e.metaKey)&&k==='k'){e.preventDefault();act(S.find?'close':'find');return}
  if(S.find){const n=hits().filter(x=>!x.g),m=k==='ArrowDown'||e.ctrlKey&&k==='j'?1:k==='ArrowUp'||e.ctrlKey&&k==='p'?-1:0;if(m){e.preventDefault();S.find.i=(S.find.i+m+n.length)%n.length;draw()}else if(k==='Enter'){e.preventDefault();n[S.find.i]&&act(n[S.find.i].do)}else if(k==='Escape')act('close');return}
+ if(T.nodeName==='INPUT'){if(k==='Escape')T.blur();return}
  if(T.nodeName==='TEXTAREA'){if(k==='Enter'&&!e.shiftKey){e.preventDefault();send(T.form)}else if(k==='Escape')T.blur();return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const t=talk(),m={j:1,ArrowDown:1,k:-1,ArrowUp:-1}[k],num=/^[1-9]$/.test(k)?+k-1:-1,home=S.v==='home';
  if(k===' '){if(T.nodeName==='BUTTON'&&T.matches(':focus-visible'))return;e.preventDefault();act('find')}
  else if(k==='i'){e.preventDefault();$('.app textarea')?.focus()}
  else if(k==='b'){const r=[waitsB(),running(),S.e.findIndex(x=>x.st==='done'&&!x.read),S.e.findLastIndex(x=>x.st==='done')].find(i=>i>=0);if(r!==undefined)S.pg?.k==='build'&&S.pg.e===r?act('shut'):act('build:'+r)}
- else if(k==='n'){const l=needs();l.length&&act(l[0].do)}
+ else if(k==='n'){const l=needs(),c=S.pg?S.pg.k+':'+S.pg.e:'';l.length&&act(l[(l.findIndex(x=>x.do===c)+1)%l.length].do)}
  else if(home){if(num>=0)act('chat')}
- else if(num>=0){if(pageAsks()){if(E[S.pg.e].q.o[num])reply(S.pg.e,num)}else if(t?.y==='round'&&E[t.e].R[S.e[t.e].i][1][num])answer(t.e,S.e[t.e].i,num)}
- else if(k==='y'){if(S.pg?.k==='plan'&&S.e[S.pg.e].st==='plan')press('.ask .btn.p',()=>go(S.pg.e));else if(t?.y==='round'&&!S.pg)press('.lane .btn.p',()=>sendRound(t.e));else if(t?.y==='plan'&&!S.pg)press('.lane .btn.p',()=>go(t.e))}
- else if(m){e.preventDefault();S.pg?$('.paper .scroll')?.scrollBy({top:m*110}):move(m)}
+ else if(num>=0){const p=S.pg,o=pageAsks()?E[p.e].q.o:p?.k==='ask'&&!S.e[p.e].sent?E[p.e].R[S.e[p.e].i][1]:null;if(!o)return;if(o[num])p.k==='ask'?answer(p.e,S.e[p.e].i,num):reply(p.e,num);else if(num===o.length){e.preventDefault();$('#own')?.focus()}}
+ else if(k==='y'){const p=S.pg;if(p?.k==='plan'&&S.e[p.e].st==='plan')press('.ask .btn.p',()=>go(p.e));else if(p?.k==='ask'&&!S.e[p.e].sent)press('.ask .btn.p',()=>sendRound(p.e))}
+ else if(m){e.preventDefault();move(m)}
  else if(k==='h'||k==='Escape'||k==='ArrowLeft'){if(S.pg)act('shut');else if(k==='h')act('home')}
- else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){if(!S.pg){const n=$(`.lane [data-stop="${S.cur}"]`);n?act(n.dataset.do):move(0)}}});
+ else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(!S.pg||k==='Enter'))act(n.dataset.do)}});
 addEventListener('resize',look);
-/* a link can open one moment: #talk-night-slate-orange */
-const moment=()=>{const h=location.hash.slice(1).split('-'),w=h[0];if(['day','night'].includes(h[1]))P.light=h[1];if(TONE[h[2]])P.tone=h[2];if(ACC[h[3]])P.acc=h[3];begin();
- const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=x.fold=true;x.st='plan';push({y:'plan',e})},go2=(e,h)=>{S.e[e].st='queue';push({y:'say',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
- if(['plan','ready'].includes(w)){set(0);if(w==='plan')show({k:'plan',e:0});S.cur=S.it.at(-1).k}
- if(['build','talk','needs','answer','both','done','report','changes','notes'].includes(w)){set(0);go2(0,'It is building, and it stays out of this chat. Showing pictures is next on your list.');S.cur=null;
-  if(w==='build'||w==='talk')n(5);else n(9);
-  if(w!=='build'){push({y:'you',h:'Yes, plan the pictures.'});push({y:'round',e:1});S.cur='r1-0-0'}
-  if(w==='answer'){show({k:'build',e:0});S.cur=null}
-  if(['both','done','report','changes','notes'].includes(w)){S.it.pop();push({y:'round',e:1});set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both'&&w!=='done')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
- if(w==='home'){S.v='home'}S.t=0;S.it.forEach(x=>x.b=-1)};
-moment();addEventListener('hashchange',()=>{moment();shown='';look();bar();draw();run()});
+/* the four screens at the top, and links that open one of them: #questions-night-slate-sky */
+const SHOW=[['chat','Regular chat'],['questions','Questions'],['build','While building'],['report','Report']];
+let at='chat';
+const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin();
+ const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=true;x.st='plan';push({y:'plan',e})},ask=e=>{S.it=S.it.filter(x=>x.y!=='offer');push({y:'you',h:'Yes, plan it now.'});push({y:'say',h:ASK});push({y:'round',e})},go2=(e,h)=>{S.e[e].st='queue';push({y:'say',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
+ if(w!=='chat'&&w!=='home'){ask(0);if(w==='questions'){show({k:'ask',e:0});S.cur='r0-0-0'}else{set(0);S.cur=S.it.at(-1).k;if(w==='plan')show({k:'plan',e:0})}}
+ if(['build','needs','answer','both','report','changes','notes'].includes(w)){go2(0,NEXTUP);PHONE.forEach(push);S.cur=push({y:'offer',e:1,h:'Plan the pictures now'}).k;n(w==='build'?5:9);
+  if(w==='answer'){show({k:'build',e:0});S.cur='b0-0'}
+  if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
+ if(w==='home')S.v='home';S.t=0;S.it.forEach(x=>x.b=-1);shown=''};
+const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];if(TONE[h[2]])P.tone=h[2];if(ACC[h[3]])P.acc=h[3];moment(h[0]||'chat')};
+fromLink();addEventListener('hashchange',()=>{fromLink();look();bar();draw();run()});
 look();bar();draw();run();
 document.fonts?.ready.then(()=>{const s=$('#sc');if(s)s.scrollTop=s.scrollHeight});
 }

@@ -33,7 +33,7 @@ Planned for v1.1 and never built: **search** through old chats, notes and decisi
 |---|---|
 | Dovetail's own skills | Nothing: the [plan](dovetail-skills.md) is approved and being built |
 | What to drop | The user's answer on the [feature audit](../research/feature-audit.md), with counts from the work machine |
-| The new GUI | Its colours ([design](gui-design-round-2.md)), what to drop, and a check on a real screen |
+| The new GUI | The last design picks ([design](gui-design-round-2.md)), what to drop, and a check on a real screen |
 | Areas, one plan and one go | The backend rework ([ADR 0038](../adr/0038-areas.md)) |
 
 ## Parked
