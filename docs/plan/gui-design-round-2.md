@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: picked, 2026-12-27.** The chat and the page first ("this default looks good"), then a sidebar that is always there and the colours ("let's go with this"). Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: picked, 2026-12-27.** The chat and the page first ("this default looks good"), then a sidebar that is always there and the colours ("let's go with this"). [Research](#research) was added the same day and waits for the user's look. Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -50,6 +50,7 @@ The user, 2026-12-27: "I still need the viewer, the one containing the build pla
 |---|---|---|
 | Building now | The build and its jobs done, then one row for each area that is on: its job, the step it is on, and a bar with one piece per step. An area with a question shows the question. Areas that are off share one line | The build, the question, or the area |
 | Next | The queue in order, and what each build changes: "Platform switches on, Core closes". `J` and `K`, or the arrow button, change the order | The plan |
+| Research | What is being looked into, with one piece of the bar per question; then the report, in orange while it waits for a choice | The progress, then the report |
 | Being planned | Plans that wait for your answers or your go | The questions or the plan |
 | Finished | Newest first; "new" until you open it | The report |
 
@@ -61,6 +62,38 @@ The user, 2026-12-27: "I still need the viewer, the one containing the build pla
 - **An area's page** has its work, its own chat, and its notes.
 
 Open, for the user: what a build looks like when an area cannot finish.
+
+## Research
+
+The user, 2026-12-27: "I just realize this doesn't cover the research mode." Taken to mean what [research](../research.md) does today, including reading mode ([ADR 0018](../adr/0018-reading-mode-layout.md)). It follows the [feature audit](../research/feature-audit.md): one report with its sources, and no rounds to open and close.
+
+Reading mode's three columns are already in this design, so it is not a separate mode:
+
+| Reading mode today | Here |
+|---|---|
+| Library | The sidebar and the finder |
+| Reading column | The page |
+| Ask | The chat beside the page: with a report open, the message box says "Ask about this report" |
+
+| Step | What you see |
+|---|---|
+| 1. Ask in the chat | "Find out what it takes to use Dovetail from my phone." The coordinator says how many sides it looks at, and one row stays in the chat: "Research: Dovetail on my phone" |
+| 2. It runs | Only in the sidebar. The page shows each question and what its helper is reading; the Sources tab fills as they read |
+| 3. The report is ready | The row turns orange when there is something to choose. A report without a choice goes to Finished, marked "new" |
+| 4. Read it | The answer first and how sure it is, then what was found, the ways side by side, and what is not certain |
+| 5. Check a claim | A number in the text opens its source right under that sentence, so you never lose your place |
+| 6. Ask for more | "Find out" beside anything uncertain. The answer appears in the same spot, also when the answer is "nobody says" |
+| 7. Settle it | `y` takes the recommendation, a number picks another way, or use your own words. The choice stays with the report, and the coordinator offers to plan the build from it; that plan links back to the report |
+
+- **It runs beside a build.** Helpers work inside the coordinator's own session, so research needs no area and no place in the queue. They have no colour, like the reviewer.
+- **Keys:** `]` and `[` go from source to source, `l` opens and closes one, `o` opens it in the browser. The rest is as on every page.
+- **Finished** mixes builds and research, newest first. A book means a report, a check means something was built.
+- **A project with only research** is the same window without areas and builds. The mock only lists one on Home.
+- **A helper's full text** opens from its question on the Sources page. Not in the mock, which shows the short answer only.
+
+The sample report uses real pages, read on 2026-12-27. Its memory figure is made up.
+
+Checked 2026-12-27: while research ran from start to finish beside a build, no row of the chat moved and a half-typed message was kept, in five runs. A run before those logged one move at the start, probably the scroll after a new message; it did not come back. The whole path works by keyboard. Lowest text contrast on these screens: 6.8 at night, 4.8 by day; nothing runs off the side at phone width (375 px). Impeccable's only remark is the chat width the user picked.
 
 ## The colours
 
@@ -91,6 +124,10 @@ Its checker and alignment check, in Chrome, plus one design review by its scorin
 
 - Reports and questions from areas must reach the coordinator without showing in the chat, and must not hold up its answer to the user.
 - A build's progress, changes, notes and questions belong to the build, not to a chat.
+- The same for research. A helper that finishes starts a turn of the coordinator today; writing the report must not show in the chat.
+- What a helper is reading right now, for each question, while it runs.
+- An extra question on a finished report adds to that report. Rounds stay inside, never on screen.
+- The choice is kept with the report and its sources, and the plan made from it points back.
 - Which plan is being discussed and which build runs are separate things. Approved plans wait in the [queue](queue.md) and start by themselves.
 
 ## What the user cares about, as tests
