@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Dovetail design directions</title>
-<meta name="claude:search" content="Clickable design for a desktop app that runs coding agents, with sample data. One line for talking with the coordinator, a page beside it for the plan, progress, report, changes and notes. Builds stay out of the chat and show in a sidebar that is always there: what is building, which areas are on, the queue. Four colour sets in three strengths, to compare.">
+<meta name="claude:search" content="Clickable design for a desktop app that runs coding agents, with sample data. One line for talking with the coordinator, a page beside it for the plan, progress, report, changes and notes. Builds stay out of the chat and show in a sidebar that is always there: what is building, which areas are on, the queue. Greys with a hint of blue, and a soft colour for each thing that means something.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* colour has a job: each area has its own, and it switches on with the area. Orange waits for you, green is finished, the set's own colour is you and the coordinator */
+/* colour has a job: each area has its own, and it switches on with the area. Orange waits for you, green is finished, violet is what you said. Everything else is grey with a hint of blue */
 :root{color-scheme:dark;--out:cubic-bezier(.23,1,.32,1);--mono:"JetBrains Mono",ui-monospace,monospace}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -15,21 +15,16 @@ body{display:flex;flex-direction:column;background:#0b0b0c;color:#d9d7d2;font:15
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
 textarea,input{font:inherit;color:inherit;background:none;border:0;outline:0;width:100%;resize:none;display:block;padding:0}
 h1,h2,p,ol,ul,dl,dd{margin:0;padding:0}ol{list-style:none}
-/* --k: how strong. --ph: the set's own colour, --yh: waits for you, --h1..3: the areas, --mh: your messages */
-.app,.app .night{--bg:oklch(.235 calc(var(--tc)*var(--kb)) var(--th));--page:oklch(.283 calc(var(--tc)*var(--kb)*1.2) var(--th));--up:oklch(.305 calc(var(--tc)*var(--kb)*1.3) var(--th));--sel:oklch(.385 calc(.055*var(--k)) var(--ph));--line:oklch(.41 calc(var(--tc)*1.7) var(--th));--dim:oklch(.785 calc(var(--tc)*.9) var(--th));--mid:oklch(.855 calc(var(--tc)*.7) var(--th));--ink:oklch(.94 calc(var(--tc)*.4) var(--th));
- --pr:oklch(.83 calc(.085*var(--k)) var(--ph));--pf:oklch(.8 .115 var(--ph));--po:oklch(.2 .04 var(--ph));--me:oklch(calc(.3 + .07*var(--k)) calc(.075*var(--k)) var(--mh));--ln:oklch(.46 calc(.05*var(--k)) var(--ph));--rn:oklch(.68 calc(.095*var(--k)) var(--ph));
+.app{--gh:258;--mh:298;--yh:62;--h1:186;--h2:2;--h3:125}
+.app{--bg:oklch(.235 .009 var(--gh));--page:oklch(.283 .01 var(--gh));--up:oklch(.305 .011 var(--gh));--sel:oklch(.385 .014 var(--gh));--line:oklch(.41 .014 var(--gh));--dim:oklch(.785 .01 var(--gh));--mid:oklch(.855 .008 var(--gh));--ink:oklch(.94 .005 var(--gh));
+ --pr:oklch(.87 .018 var(--gh));--pf:oklch(.85 .02 var(--gh));--po:oklch(.22 .015 var(--gh));--me:oklch(.332 .034 var(--mh));--ln:oklch(.46 .013 var(--gh));--rn:oklch(.68 .018 var(--gh));
  --yo:oklch(.83 .125 var(--yh));--yb:oklch(.37 .062 var(--yh));--ok:oklch(.82 .115 152);--okb:oklch(.33 .045 152);--no:oklch(.8 .1 22);--nob:oklch(.33 .05 22);
- --side:oklch(calc(.245 + .035*var(--k)) calc(.045*var(--k)) var(--ph));--sse:oklch(calc(.35 + .035*var(--k)) calc(.055*var(--k)) var(--ph));--sli:oklch(calc(.4 + .03*var(--k)) calc(.05*var(--k)) var(--ph));
- --xl:.85;--xc:calc(.085*var(--k));--bl:.535;--bc:.112;--il:.99;--ic:.01}
-.app.day{--bg:oklch(.95 calc(var(--tc)*var(--kb)*.6) var(--th));--page:oklch(.985 calc(var(--tc)*var(--kb)*.3) var(--th));--up:oklch(.915 calc(var(--tc)*var(--kb)*.9) var(--th));--sel:oklch(.885 calc(.042*var(--k)) var(--ph));--line:oklch(.83 calc(var(--tc)*1.3) var(--th));--dim:oklch(.45 calc(var(--tc)*1.4) var(--th));--mid:oklch(.37 calc(var(--tc)*1.4) var(--th));--ink:oklch(.24 calc(var(--tc)*1.4) var(--th));
- --pr:oklch(.44 calc(.1*var(--k)) var(--ph));--pf:oklch(.47 .13 var(--ph));--po:oklch(.99 .005 var(--ph));--me:oklch(calc(.91 - .03*var(--k)) calc(.05*var(--k)) var(--mh));--ln:oklch(.76 calc(.05*var(--k)) var(--ph));--rn:oklch(.58 calc(.1*var(--k)) var(--ph));
+ --side:oklch(.27 .012 var(--gh));--sse:oklch(.355 .014 var(--gh));--sli:oklch(.415 .014 var(--gh));--xl:.85;--xc:.045;--bl:.38;--bc:.052;--il:.89;--ic:.06}
+.app.day{--bg:oklch(.95 .006 var(--gh));--page:oklch(.985 .003 var(--gh));--up:oklch(.915 .008 var(--gh));--sel:oklch(.88 .011 var(--gh));--line:oklch(.83 .012 var(--gh));--dim:oklch(.45 .015 var(--gh));--mid:oklch(.37 .015 var(--gh));--ink:oklch(.24 .013 var(--gh));
+ --pr:oklch(.4 .022 var(--gh));--pf:oklch(.38 .022 var(--gh));--po:oklch(.99 .003 var(--gh));--me:oklch(.895 .023 var(--mh));--ln:oklch(.76 .013 var(--gh));--rn:oklch(.58 .02 var(--gh));
  --yo:oklch(.5 .125 var(--yh));--yb:oklch(.92 .062 var(--yh));--ok:oklch(.47 .1 152);--okb:oklch(.93 .045 152);--no:oklch(.49 .14 25);--nob:oklch(.93 .035 25);
- --side:oklch(calc(.925 - .03*var(--k)) calc(.034*var(--k)) var(--ph));--sse:oklch(calc(.865 - .02*var(--k)) calc(.045*var(--k)) var(--ph));--sli:oklch(calc(.82 - .03*var(--k)) calc(.045*var(--k)) var(--ph));
- --xl:.385;--xc:calc(.085*var(--k));--bl:.52;--bc:.12;--il:.99;--ic:.01;color-scheme:light}
-.app{--k:1;--kb:1}.app[data-lv=soft]{--k:.45;--kb:.8}.app[data-lv=strong]{--k:1.55;--kb:1.9}
-.app[data-lv=soft]{--bl:.36;--bc:.045;--il:.87;--ic:.06}.app.day[data-lv=soft]{--bl:.88;--bc:.045;--il:.38;--ic:.07}
-.app[data-lv=strong],.app[data-lv=strong] .night{--bl:.8;--bc:.125;--il:.2;--ic:.05}.app.day[data-lv=strong]{--bl:.5;--bc:.15;--il:.99;--ic:.01}
-.core{--h:var(--h1)}.screens{--h:var(--h2)}.platform{--h:var(--h3)}.review{--h:var(--th);--xc:.01!important;--bc:.02!important}.co{--h:var(--ph)}
+ --side:oklch(.905 .009 var(--gh));--sse:oklch(.85 .012 var(--gh));--sli:oklch(.8 .013 var(--gh));--xl:.385;--xc:.05;--bl:.87;--bc:.05;--il:.37;--ic:.07;color-scheme:light}
+.core{--h:var(--h1)}.screens{--h:var(--h2)}.platform{--h:var(--h3)}.review,.co{--h:var(--gh);--xc:.016;--bc:.016;--ic:.016}
 .hu{--tx:oklch(var(--xl) var(--xc) var(--h));--tb:oklch(var(--bl) var(--bc) var(--h));--ti:oklch(var(--il) var(--ic) var(--h))}
 .app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden;--r:12px}
 .app.day{color-scheme:light}
@@ -92,8 +87,7 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 
 /* ---------- the window ---------- */
 /* the sidebar never goes away. On a small screen an open page leaves it its icons, so the chat keeps its width */
-.mx{position:relative;display:flex;flex-direction:column;height:100%;--w:20px;--sf:324px;--so:0;--s:60px;--lw:clamp(480px,(100cqw - var(--s))*.57,880px)}
-.mx.w-m{--lw:clamp(460px,(100cqw - var(--s))*.5,720px)}.mx.w-f{--lw:clamp(480px,(100cqw - var(--s))*.62,1060px)}.mx.s-full{--s:var(--sf)}
+.mx{position:relative;display:flex;flex-direction:column;height:100%;--w:20px;--sf:324px;--so:0;--s:60px;--lw:clamp(460px,(100cqw - var(--s))*.5,720px)}
 @container (min-width:1680px){.mx{--s:var(--sf);--so:1}}
 .head{display:none;align-items:center;gap:.3em;padding:0 10px;min-height:56px;flex:none}
 .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -115,7 +109,6 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .paper .scroll{padding:clamp(20px,3cqw,44px)}.paper .body{max-width:40em;margin:auto}
 .paper h1{margin-bottom:.35em}.paper .lead{color:var(--mid);margin-bottom:1.7em}.paper h2{margin:1.9em 0 .6em}.paper .card h2{margin:0}
 .paper .card{margin:.7em 0 .2em;background:var(--bg)}.paper ul{padding-left:1.1em}.paper ul li{margin:.4em 0}
-.app[data-lv=strong] .tabs{background:var(--sel)}.app[data-lv=strong] .paper h1{color:var(--pr)}
 .tabs{display:flex;align-items:center;gap:.4em;padding:0 clamp(10px,2.4cqw,36px);border-bottom:1px solid var(--line);flex:none}
 .tabs button:not(.ib){padding:.95em .6em;color:var(--dim);font-weight:500;position:relative}.tabs .on{color:var(--ink)!important}
 .tabs .on::after{content:"";position:absolute;inset:auto .6em -1px;height:3px;border-radius:3px 3px 0 0;background:var(--pr)}.tabs .ib{margin-left:auto}
@@ -130,7 +123,7 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 /* the sidebar: what is being built, by whom, and what comes next. Its pictures sit in the first 60px, so the narrow form is the same thing, cut off */
 .side{position:absolute;inset:0 auto 0 0;width:var(--sf);z-index:3;background:var(--side);color:var(--ink);display:flex;flex-direction:column;--line:var(--sli)}
 .slide .side{transition:clip-path .32s var(--out),transform .32s var(--out)}
-.mx.pg .side{clip-path:inset(0 calc(var(--sf) - var(--s)) 0 0)}.mx.pg:not(.sd,.s-full) .side :is(.sr>span:last-child,h2,.offs,.ib){opacity:var(--so)}.mx.pg.sd .side{clip-path:none;box-shadow:0 0 50px #0007}
+.mx.pg .side{clip-path:inset(0 calc(var(--sf) - var(--s)) 0 0)}.mx.pg:not(.sd) .side :is(.sr>span:last-child,h2,.offs,.ib){opacity:var(--so)}.mx.pg.sd .side{clip-path:none;box-shadow:0 0 50px #0007}
 .side :is(.sr>span:last-child,h2,.offs){transition:opacity .2s}.tabs .bk{display:none;align-items:center;gap:.4em;color:var(--mid)!important;margin-right:.6em}.tabs .bk svg.i{width:1.05em;height:1.05em}
 .side .scroll{padding:0 8px 16px;scrollbar-width:none}.side .top{padding:8px 8px 2px;flex:none}
 .side h2{font-size:.9em;font-weight:600;color:var(--mid);padding:1.3em 10px .35em 53px}.side p{padding:.2em 10px .3em 53px;color:var(--mid);font-size:.94em}
@@ -214,16 +207,15 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 /* the mock's own bar, not part of the app */
 #bar{display:flex;align-items:center;gap:4px 16px;padding:6px 14px;flex:none;flex-wrap:wrap;background:#0b0b0c;position:relative;z-index:20;color:#aeaca7}
 .seg{display:inline-flex;background:#1d1d1f;border-radius:9px;padding:3px;flex-wrap:wrap}.seg button{padding:6px 12px;border-radius:7px;min-height:38px;white-space:nowrap}.seg .on{background:#e2dfd8;color:#17171a;font-weight:600}
-.sw{display:flex;align-items:center}.sw span{margin-right:4px}.sw button{width:36px;height:44px;display:grid;place-items:center}.sw i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 1px #ffffff40}.sw .on i{box-shadow:0 0 0 3px #0b0b0c,0 0 0 5px #e2dfd8}
+
 #bar .t{padding:8px 6px;min-height:38px}#bar .t:hover,#bar .t[aria-expanded=true]{color:#fff}#bar .g{flex:1}
 #opt{position:absolute;right:10px;top:calc(100% + 2px);width:min(370px,calc(100vw - 20px));background:#19191b;border-radius:12px;padding:16px;box-shadow:0 20px 60px #000c;display:grid;gap:14px;max-height:70vh;overflow:auto}#opt span{display:block;margin-bottom:5px}#opt .c{background:#2c2c2f;color:#e2dfd8;border-radius:8px;text-align:center;min-height:44px}
 #bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}#bar .sh button{flex:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}#desk{height:100%}
-@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}.lvb{display:none}}
-@media(min-width:621px){#opt .lvp{display:none}}
+@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}}
 @container (max-width:800px){
  .wide,.mx kbd{display:none!important}
- .mx,.mx.w-m,.mx.w-f{--lw:100cqw;--w:18px;--s:0px}.lane{transform:none}.mx.pg .lane,.mx.sd .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
+ .mx{--lw:100cqw;--w:18px;--s:0px}.lane{transform:none}.mx.pg .lane,.mx.sd .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
  .lane .scroll{padding:8px 16px 10px 8px}.lane .foot{padding:6px 16px 12px 12px}.head{display:flex;padding:0 4px}
  .side{width:100cqw;clip-path:none!important;transform:translateX(-100%);visibility:hidden}.mx.sd .side{transform:none;visibility:visible;box-shadow:none}.q1 .ib{opacity:1;min-width:44px;height:44px}.sr.sm,.offs button{min-height:44px}.home{padding-left:20px}.pho{display:grid!important}.ib.pho{display:inline-flex!important}.tabs .bk{display:inline-flex}
  .me{max-width:100%}.tx table{font-size:.93em}
@@ -240,15 +232,10 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- picks ---------- */
-/* a colour set: name, its own colour, what waits for you, the greys under it, Core, Screens and Platform, your messages. The reviewer has none: it belongs to no area */
-const SET={harbour:['Harbour',252,62,262,.013,[186,2,125],298],dusk:['Dusk',305,68,300,.016,[188,8,125],262],matcha:['Matcha',160,58,165,.011,[238,2,305],200],ember:['Ember',40,82,60,.011,[188,350,130],295]};
-const LV=[['soft','Soft'],['mid','Medium'],['strong','Strong']];
-const OPTS={side:['Sidebar while a page is open, on a small screen',[['slim','Only its icons'],['full','All of it']]],
- wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','Widest']]],
- size:['Text size',[['15','15'],['16','16'],['18','18']]],
+const OPTS={size:['Text size',[['15','15'],['16','16'],['18','18']]],
  fit:['Screen',[['fit','This screen'],['desk','Whole desktop']]]};
-let P={set:'harbour',lv:'mid',light:'night',side:'slim',wide:'l',size:'16',fit:'fit'};
-try{P={...P,...JSON.parse(localStorage.dvLine4||'{}')}}catch{}
+let P={light:'night',size:'15',fit:'fit'};
+try{P={...P,...JSON.parse(localStorage.dvLine5||'{}')}}catch{}
 /* ---------- small parts ---------- */
 const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -439,7 +426,7 @@ const view=()=>{const home=S.v==='home',p=S.pg||S.last,T=p.k,x=S.e[p.e];
  const head=`<div class="head"><button class="ib" data-do="home" aria-label="Home">${ic('home')}</button><h2 class="${!home&&running()>=0?'hs':''}">${home?'Home':'Dovetail'}</h2>${home?'':chips()}<button class="ib" data-do="find" aria-label="Find">${ic('find')}</button></div>`;
  if(home)return `<div class="mx">${head}<nav class="side" aria-label="Projects">${homeSide()}</nav><div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}<div class="pho">${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+low(running()):q[1],key:i+1}))])}</div></div></div></div>`;
  const tabs=p.w?[['area','Work'],['achat','Chat'],['anotes','Notes']]:T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
- return `<div class="mx w-${P.wide} m-right s-${P.side}${S.pg?' pg':''}${S.sd?' sd':''}">${head}<nav class="side" aria-label="Builds">${side()}</nav><div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
+ return `<div class="mx m-right${S.pg?' pg':''}${S.sd?' sd':''}">${head}<nav class="side" aria-label="Builds">${side()}</nav><div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
  <div class="paper"${S.pg?'':' inert'}><div class="tabs">${S.via||VIEW.includes(T)?`<button class="bk" data-do="${S.via?'shut':'builds'}" aria-label="All builds">${ic('back')}<span>Builds</span></button>`:''}${tabs.map(t=>`<button data-do="${t[0]}:${p.w??p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="out" aria-label="Close the page">${ic('x')}<kbd>h</kbd></button></div><div class="scroll" data-k="${T+(p.w??p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:T==='achat'?`<div class="ask" data-k="af">${field('area','Message '+WHO[p.w][0])}</div>`:''}</div></div></div>`};
 /* ---------- finder ---------- */
 const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},{do:'builds',ic:'list',t:'The sidebar: builds and the queue'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Areas'},...['core','screens','platform'].map(w=>{const d=doing(w);return{do:'area:'+w,ic:WHO[w][1],t:WHO[w][0],d:d.i===undefined?(d.stay!==undefined?'On':'Off'):E[d.e].J[d.i][1]}}),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
@@ -472,13 +459,12 @@ const draw=follow=>{const A=$('.app'),sc=$('#sc'),low=!sc||sc.scrollHeight-sc.sc
  const q=$('#fq');if(q&&document.activeElement!==q){q.value=S.find.q;q.focus()}
  $('.find .on')?.scrollIntoView({block:'nearest'})};
 const look=()=>{const A=$('.app'),d=$('#desk'),w=$('#stage');A.classList.toggle('day',P.light==='day');const s=(k,v)=>A.style.setProperty(k,v);
- const c=SET[P.set];A.dataset.lv=P.lv;s('--ph',c[1]);s('--yh',c[2]);s('--th',c[3]);s('--mh',c[6]);s('--tc',c[4]);c[5].forEach((h,i)=>s('--h'+(i+1),h));s('--fs',P.size+'px');
+ s('--fs',P.size+'px');
  if(P.fit==='desk'){const k=Math.min(w.clientWidth/1440,w.clientHeight/900);d.style.cssText=`width:1440px;height:900px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1440*k)/2}px`}else d.style.cssText='';
- try{localStorage.dvLine4=JSON.stringify(P)}catch{}};
+ try{localStorage.dvLine5=JSON.stringify(P)}catch{}};
 let opt=false;
 const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}:${o[0]}" class="${P[k]===o[0]?'on':''}" aria-pressed="${P[k]===o[0]}">${o[1]}</button>`).join('')}</div>`;
-const sw=()=>`<div class="sw" role="group" aria-label="Colours">${Object.entries(SET).map(([i,p])=>`<button data-p="set:${i}" aria-pressed="${P.set===i}" aria-label="${p[0]}" title="${p[0]}" class="${P.set===i?'on':''}"><i style="background:conic-gradient(oklch(.74 .13 ${p[1]}) 50%,oklch(.8 .13 ${p[2]}) 0 67%,oklch(.76 .12 ${p[5][0]}) 0 84%,oklch(.76 .12 ${p[5][1]}) 0)"></i></button>`).join('')}</div>`;
-const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${sw()}<span class="lvb">${seg('lv',LV)}</span>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt"><div class="lvp"><span>Strength of the colours</span>${seg('lv',LV)}</div>${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
+const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt">${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
 /* ---------- doing things ---------- */
 const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';if(f.dataset.f==='area'){const w=S.pg.w,l=S.ac[w]??=[];l.push(['you',v]);draw();const low=()=>{const b=$('.paper .scroll');b.scrollTop=b.scrollHeight};low();later(900,()=>{l.push([w,'This is a sample, so I cannot really answer. The coordinator sees what you tell me here.']);draw();if(S.pg?.k==='achat')low()});return}S.v='work';S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'This is a sample, so I cannot really answer that, but this is how a reply arrives: the words fade in as they come, and the line simply grows. Nothing else on the screen moves.',b:++S.t});draw(true)})};
 const ownAns=f=>{const v=$('input',f).value.trim(),id=f.dataset.own;if(!v)return;$('input',f).blur();if(id[0]==='b')reply(+id[1],v);else{const[e,i]=id.split('-').map(Number);answer(e,i,v)}};
@@ -491,7 +477,7 @@ const act=d=>{const[k,v]=d.split(':');if(k!=='close'&&k!=='none')S.find=null;con
 document.addEventListener('click',e=>{const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]'),d=e.target.closest('[data-do]'),sh=e.target.closest('[data-s].on,#bar [data-s]');
  if(sh&&sh.closest('#bar')){opt=false;moment(sh.dataset.s);bar();draw();run();return}
  if(p){const[k,v]=p.dataset.p.split(':');P[k]=v;look();bar();draw();return}
- if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Colours: ${SET[P.set][0]} / Strength: ${LV.find(x=>x[0]===P.lv)[1]} / Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
+ if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
  if(opt&&!e.target.closest('#opt')){opt=false;bar()}
  if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;const c=d.dataset.stop;if(d.closest('.side')&&S.v==='work'){if(c&&!['find','home'].includes(c))toSide(c)}else{if(S.sd)S.sd=false;if(c)S.cur=c}act(d.dataset.do)}});
 document.addEventListener('submit',e=>{e.preventDefault();e.target.dataset.own?ownAns(e.target):send(e.target)});
@@ -521,7 +507,7 @@ document.addEventListener('keydown',e=>{const k=e.key,T=e.target;
  else if(k==='h'||k==='Escape'||k==='ArrowLeft'){if(S.pg||S.sd)act('shut');else if(k==='h')act('home')}
  else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.sd?'.side':S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(S.sd||!S.pg||k==='Enter'||!/^(re|rp):/.test(n.dataset.do)))act(n.dataset.do)}});
 addEventListener('resize',look);
-/* the screens at the top, and links that open one of them: #questions-night-dusk-strong */
+/* the screens at the top, and links that open one of them: #questions-night */
 const SHOW=[['chat','Regular chat'],['questions','Questions'],['builds','Full queue'],['area','An area'],['report','Report']];
 let at='chat';
 const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin(w==='chat');
@@ -532,7 +518,7 @@ const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin(w==='chat');
   if(w==='answer'){show({k:'build',e:0});S.cur='b0-0'}
   if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when “Filter chats by tag” is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
  if(w==='home')S.v='home';S.t=0;S.it.forEach(x=>x.b=-1);shown=''};
-const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];if(SET[h[2]])P.set=h[2];if(LV.some(l=>l[0]===h[3]))P.lv=h[3];moment(h[0]||'chat')};
+const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];moment(h[0]||'chat')};
 fromLink();addEventListener('hashchange',()=>{fromLink();look();bar();draw();run()});
 look();bar();draw();run();
 document.fonts?.ready.then(()=>{const s=$('#sc');if(s)s.scrollTop=s.scrollHeight});
