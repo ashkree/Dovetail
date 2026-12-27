@@ -7,7 +7,7 @@ The user designs the next build while the current one runs. Until Dovetail does 
 | **To try** | [Logging and usage](logging-and-usage.md) | Core | Built. Needs a few days of use on an updated Dovetail, then `dovetail usage` |
 | **To try** | [Dovetail's own skills](dovetail-skills.md) | Core | Built. Needs a real pull request, Home changing a setting, and real work for the plan, review and research skills |
 
-Nothing is being built right now. Not in the queue, because there is no approved plan yet: the GUI ([its direction is picked](gui-design-round-2.md); it also waits for the [Drop list](../research/feature-audit.md) and a check on a real screen), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
+Nothing is being built right now. Not in the queue, because there is no approved plan yet: the GUI ([the plan for its first version](gui-first-version.md) waits for the user's go), and the area system with the backend rework. Other ideas are in [open wishes](open-wishes.md).
 
 ## Rules
 

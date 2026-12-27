@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: picked, 2026-12-27.** The chat and the page first ("this default looks good"), then a sidebar that is always there and the colours ("let's go with this"). [Research](#research) was added the same day and waits for the user's look. Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: accepted, 2026-12-27**: "I'm pretty happy with where we've landed so I want to have a version on the actual app." The plan for that is [the first version](gui-first-version.md). The last changes, made with that message, are the sidebar's sections, [talking about a question](#talking-about-a-question) and [what happens without the AI](#without-the-ai). Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -37,10 +37,31 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 | A build | Leaves the line as a thin branch and joins it again when it is finished: no words, and nothing in the chat moves |
 | The sidebar | Always there: see [The sidebar](#the-sidebar-builds). A step's bar fills when the step is done, and the piece being worked on breathes slowly; nothing spins |
 | The page | Opens when you ask for it, or for the questions and the plan you just asked for; never while you are typing. Progress becomes the report. A build's question waits here, not in the chat |
-| A round of questions | On the page, one open at a time, the coordinator's own pick first: a number picks, the last number is your own words, `y` agrees with the rest. The chat stays free, so you can ask about a question before answering it |
+| A round of questions | On the page, one open at a time, the coordinator's own pick first: a number picks, the last number is your own words, `y` agrees with the rest. The chat stays free: see [Talking about a question](#talking-about-a-question) |
 | Movement | The page slides when you open or close it, new messages fade in, and marks turn only on the page you opened to watch |
 
 Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept; the same again with a round of questions open. Checked again with the sidebar: the chat stayed still through a whole build, start to finish. Lowest text contrast in the picked colours: 6.0 at night, 4.8 by day (4.5 is the usual minimum); lowest for marks and icons: 3.9 (3 is the minimum).
+
+## Talking about a question
+
+The user, 2026-12-27: "it's often not enough for me to just read the options. I want to still be able to use the chat feature to either get more context or get more ideas or talk about my own idea."
+
+| Under every open question | What happens |
+|---|---|
+| **Explain it** (`e`) | The coordinator explains it in the chat, with what each option means for you |
+| **More ideas** (`m`) | It adds another option to the question, marked "new" |
+| **Talk about it** (`i`) | The keys go to the message box, which says "About One tag at a time, or several?" Your idea becomes an option marked "yours", and a number picks it |
+
+- The question stays open beside the chat, and what you already picked stays picked.
+- The message box is about whatever is open on the page: a question, a plan, a report, a file. The cross takes that off, and you talk about something else.
+- The same for a build's question and a report's choice.
+- On a phone, where only one of the two fits, the chat comes to the front and "Open it" leads back to the question.
+
+## Without the AI
+
+The user, 2026-12-27: "actions that don't need intelligence don't have to go through the AI and can just be triggered directly."
+
+**If the AI is involved, you see it as your message in the chat. If not, it just happens**, by mouse or by key: picking an option, Go, the order of the queue, opening anything. Go now leaves one short line ("In the queue, number 2. It starts by itself.") instead of an answer from the coordinator. The full list is in [the plan](gui-first-version.md#direct-actions).
 
 ## The sidebar: Builds
 
@@ -48,12 +69,13 @@ The user, 2026-12-27: "I still need the viewer, the one containing the build pla
 
 | Part, top to bottom | What it shows | What a row opens |
 |---|---|---|
-| Building now | The build and its jobs done, then one row for each area that is on: its job, the step it is on, and a bar with one piece per step. An area with a question shows the question. Areas that are off share one line | The build, the question, or the area |
-| Next | The queue in order, and what each build changes: "Platform switches on, Core closes". `J` and `K`, or the arrow button, change the order | The plan |
+| Building now | The build and its jobs done, then, hanging from it on a line, one row for each area that is on: its job, the step it is on, and a bar with one piece per step. An area with a question shows the question. Areas that are off share one line | The build, the question, or the area |
+| Queue | "Starts by itself, in order", numbered, and what each build changes: "Platform switches on, Core closes". `J` and `K`, or the arrow button, change the order | The plan |
 | Research | What is being looked into, with one piece of the bar per question; then the report, in orange while it waits for a choice | The progress, then the report |
-| Being planned | Plans that wait for your answers or your go | The questions or the plan |
+| Being planned | "Not started": plans that wait for your answers or your go | The questions or the plan |
 | Finished | Newest first; "new" until you open it | The report |
 
+- **Each section is a block of its own**, with its name at the edge and a gap to the next. The first version had small grey headings that read like rows: "it's hard to tell what each section is". Narrow, each block keeps a short name: Now, Report, Queue, Plans, Done.
 - **It never goes away.** While a page is open on a screen narrower than 1680 px it shrinks to its icons, so the chat keeps its reading width and no line of it wraps differently. Each row's picture sits in the first 60 px, so the narrow form is the same sidebar cut off.
 - **`b` moves the keys into the sidebar** and back. From the narrow form it opens to full width while the keys are in it. `h` goes back to where you came from.
 - **The bar at the top is gone.** The sidebar says what the label there said.
@@ -73,7 +95,7 @@ Reading mode's three columns are already in this design, so it is not a separate
 |---|---|
 | Library | The sidebar and the finder |
 | Reading column | The page |
-| Ask | The chat beside the page: with a report open, the message box says "Ask about this report" |
+| Ask | The chat beside the page: with a report open, the message box says "About the report" |
 
 | Step | What you see |
 |---|---|

@@ -13,12 +13,14 @@ Collected on 2026-12-25 from the user's own messages since 2026-11-06, Dovetail'
 | **Colours in code blocks** (syntax highlighting) | Chosen 27 Nov | Not built. The TUI gets fixes only now, so it belongs in the GUI |
 | **An audit of the tests** | 2 Dec | Counted (1,263 then, 1,504 now), never audited. On 25 Dec the user said that 1,000 was already a lot |
 | **The coordinator can message Gemini workers** | 21 Nov | Dovetail's task #53. Today only Claude workers can receive messages |
-| **No model where none is needed** ("`:project add` should not need to use the model") | 26 Dec | `:project add` is done. Found and not built: saying at start that Claude Code is not logged in, choosing the account of a project added from the greeter, adding a second repo from inside the app, editing or removing an effort's criteria, a settings screen |
+| **No model where none is needed** ("`:project add` should not need to use the model"; 27 Dec: "actions that don't need intelligence don't have to go through the AI") | 26 Dec | `:project add` is done. Found and not built: saying at start that Claude Code is not logged in, choosing the account of a project added from the greeter, adding a second repo from inside the app, editing or removing an effort's criteria, a settings screen |
 | **Regions that collapse, like btop** | 11 Nov | Parked by the user the same day |
 
 Planned for v1.1 and never built: **search** through old chats, notes and decisions.
 
 ## For the GUI's build plan to remember
+
+All but the terminal and the phone are in [the plan](gui-first-version.md).
 
 - The mouse works everywhere, as well as the keys (17 Nov: "first class citizen"; 25 Dec: the vim keys stay).
 - It shows that something is running without looking busy (11 Nov).
@@ -33,7 +35,7 @@ Planned for v1.1 and never built: **search** through old chats, notes and decisi
 |---|---|
 | Dovetail's own skills | Nothing: the [plan](dovetail-skills.md) is approved and being built |
 | What to drop | The user's answer on the [feature audit](../research/feature-audit.md), with counts from the work machine |
-| The new GUI | What to drop ([the design](gui-design-round-2.md) is picked), and a check on a real screen |
+| The new GUI | The user's go on [the plan for the first version](gui-first-version.md) |
 | Areas, one plan and one go | The backend rework ([ADR 0038](../adr/0038-areas.md)) |
 
 ## Parked
