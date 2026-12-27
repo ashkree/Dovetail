@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: the direction is picked; the user's screenshots use Slate and Sky, which are now the default.** Started 2026-12-25; picked 2026-12-27. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: picked. The mock's defaults are the design ("this default looks good").** Started 2026-12-25; picked 2026-12-27. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -13,6 +13,7 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 - **A wider reading space**: the first version was "too tight".
 - **An ordinary chat comes first.** The mock "feels centered around the plans"; it now opens on an everyday conversation.
 - **Questions on the side, not in the centre.** They open on the page, like the report.
+- **Their own messages on the right.** Everything else in the mock's defaults stays as it is.
 
 ## The design
 
@@ -31,7 +32,7 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 
 | Part | Rule |
 |---|---|
-| The line | Runs down the left of the chat. Your messages sit in a soft block; the coordinator's are plain text over the full width (about 740 px on a 1440 px screen, 800 px on a larger one), with lists, tables and code. Finished things fold to one line. Only the conversation with the coordinator changes it |
+| The line | Runs down the left of the chat. Your messages sit in a soft block on the right, ending at the same edge as the message box; the coordinator's are plain text over the full width (about 740 px on a 1440 px screen, 800 px on a larger one), with lists, tables and code. Finished things fold to one line. Only the conversation with the coordinator changes it |
 | Files | A file named in an answer opens on the page, with the part you talked about marked |
 | A build | Leaves the line as a thin branch and joins it again when it is finished: no words, and nothing in the chat moves |
 | The label at the top | A ring that fills; it does not spin. It says when a build needs you or is finished. `b` opens the build |
@@ -42,9 +43,9 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 
 Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept; the same again with a round of questions open. Lowest text contrast over all greys, night and day: 5.9 (4.5 is the usual minimum); lowest for the accent marks: 4.2 (3 is the minimum for marks).
 
-## Still to pick, in the mock
+## The defaults
 
-Under Options: the reading width, your messages on the left or the right, the page at night, headings, and whether a build may add one line to the chat. The other greys and accents are still there to compare.
+Slate grey, Sky blue, night; the wide reading width; the page a lighter grey at night; serif headings on the page; a build that needs you or finishes shows only at the top. The mock's Options still hold the other choices to compare.
 
 ## What it needs from the backend
 

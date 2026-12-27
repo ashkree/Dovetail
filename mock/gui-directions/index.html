@@ -200,8 +200,8 @@ const OPTS={wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','
  tell:['When a build needs you or finishes',[['top','Only at the top'],['chat','Also one line in the chat']]],
  size:['Text size',[['15','15'],['16','16'],['18','18']]],
  fit:['Screen',[['fit','This screen'],['desk','Whole desktop']]]};
-let P={tone:'slate',acc:'sky',light:'night',wide:'l',mine:'left',page:'step',read:'serif',tell:'top',size:'16',fit:'fit'};
-try{P={...P,...JSON.parse(localStorage.dvLine2||'{}')}}catch{}
+let P={tone:'slate',acc:'sky',light:'night',wide:'l',mine:'right',page:'step',read:'serif',tell:'top',size:'16',fit:'fit'};
+try{P={...P,...JSON.parse(localStorage.dvLine3||'{}')}}catch{}
 /* ---------- small parts ---------- */
 const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -364,7 +364,7 @@ const draw=follow=>{const A=$('.app'),sc=$('#sc'),low=!sc||sc.scrollHeight-sc.sc
 const look=()=>{const A=$('.app'),d=$('#desk'),w=$('#stage');A.classList.toggle('day',P.light==='day');const s=(k,v)=>A.style.setProperty(k,v);
  s('--th',TONE[P.tone][1]);s('--tc',TONE[P.tone][2]);s('--ch',ACC[P.acc][1]);s('--cc',ACC[P.acc][2]);s('--fs',P.size+'px');s('--read',P.read==='serif'?'Literata':'"Atkinson Hyperlegible Next"');
  if(P.fit==='desk'){const k=Math.min(w.clientWidth/1280,w.clientHeight/800);d.style.cssText=`width:1280px;height:800px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1280*k)/2}px`}else d.style.cssText='';
- try{localStorage.dvLine2=JSON.stringify(P)}catch{}};
+ try{localStorage.dvLine3=JSON.stringify(P)}catch{}};
 let opt=false;
 const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}:${o[0]}" class="${P[k]===o[0]?'on':''}" aria-pressed="${P[k]===o[0]}">${o[1]}</button>`).join('')}</div>`;
 const sw=(k,n,l,c)=>`<div class="sw" role="group" aria-label="${n}"><span>${n}</span>${Object.entries(l).map(([i,p])=>`<button data-p="${k}:${i}" aria-pressed="${P[k]===i}" aria-label="${p[0]}" title="${p[0]}" class="${P[k]===i?'on':''}"><i style="background:${c(p)}"></i></button>`).join('')}</div>`;
