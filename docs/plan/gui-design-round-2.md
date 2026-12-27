@@ -1,8 +1,52 @@
 # GUI design, round 2
 
-**Status: open, the user is choosing.** Started 2026-12-25. The user sees the vision in the [first mock](../../mock/gui-next/index.html) but finds it not clean enough, and asked for new directions that are not held back by earlier choices. Until they choose, the first mock's look is no longer settled; React in a Tauri window, the vim keys and the memory limits still are.
+**Status: the direction is picked, the grey and the accent are not.** Started 2026-12-25; picked 2026-12-27. React in a Tauri window, the vim keys and the memory limits still stand.
 
-Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html).
+Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
+
+## What the user picked (2026-12-27)
+
+- **One line** for the chat, "a good concept", with Glass's **page beside it** for the report, changes and notes.
+- **A solid background.** Glass would make it harder to read.
+- **Greys with a slight tone and one accent.** The palettes were too colourful. Areas are told apart by icon and name, not colour.
+- **A running build stays out of the chat**: "I want to continue doing other things with the coordinator undisturbed. So while a build is running I can just keep on building."
+
+## The design
+
+```
+ home  Dovetail                       (ring) Filter chats by tag  2 of 4    find
+ ------------------------------------------------------------------------------
+  v  Yesterday     Mac version                   |  Progress  Changes  Notes
+  o  You           I want to filter chats...     |
+  v  Coordinator   Three things settled          |  Filter chats by tag
+  o--.             Build: filter chats by tag    |   v Save the tag        Core
+  o  |             It is building. Next?         |   * Build the filter    Screens
+  o  |  You        Yes, plan the pictures.       |     (its question, here)
+  *  |  Coordinator  [ two questions ]           |   o Make search find tags
+     |  [ message box ]                          |
+```
+
+| Part | Rule |
+|---|---|
+| The line | Who on the left, what on the right. Finished things fold to one line. Only the conversation with the coordinator changes it |
+| A build | Leaves the line as a thin branch and joins it again when it is finished: no words, and nothing in the chat moves |
+| The label at the top | A ring that fills; it does not spin. It says when a build needs you or is finished. `b` opens the build |
+| The page | Opens when you ask for it, or when the plan you just answered for is ready. Progress becomes the report. A build's question waits here, not in the chat |
+| The accent | "This waits for you", and nothing else |
+| A round of questions | One card with the coordinator's own picks first: `1` to `3` picks, `y` agrees with all, or type an answer |
+| Movement | The page slides when you open or close it, new messages fade in, and marks turn only on the page you opened to watch |
+
+Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept. Lowest text contrast over all greys, night and day: 5.9 (4.5 is the usual minimum); lowest for the accent marks: 4.2 (3 is the minimum for marks).
+
+## Still to pick, in the mock
+
+The grey (Slate, Stone, Moss, Plum, Plain), the accent (Orange, Dusk purple, Sage, Sky, Sand), and under Options: the page at night, headings, how much the label says, and whether a build may add one line to the chat.
+
+## What it needs from the backend
+
+- Reports and questions from areas must reach the coordinator without showing in the chat, and must not hold up its answer to the user.
+- A build's progress, changes, notes and questions belong to the build, not to a chat.
+- Which plan is being discussed and which build runs are separate things. Approved plans wait in the [queue](queue.md) and start by themselves.
 
 ## What the user cares about, as tests
 
@@ -11,38 +55,6 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html).
 | Easy to read and look at all day, consistent, clear at a glance | Contrast of every text colour in every palette; words on screen; the screen blurred, to see if what needs the user still stands out; one look for each idea |
 | The UI supports what a feature is for | Steps needed to start a plan, answer a question, see an area's work, read something long |
 | Feel that something happens, without overdoing it | What moves and why; how many things move at once; nothing moves when a screen opens |
-
-## One system under every direction
-
-**Colour says who. Shape says what is happening. Orange means it is the user's turn, and is used for nothing else.**
-
-Six parts, used wherever their idea comes up: the mark (five shapes, also the only loader), the name (icon and colour of an area), the trace (plan, progress, report, steps and builds are the same list), the picker (questions, projects, finder), "your turn", and the field.
-
-Movement: one moving mark per working area, the trace's line fills when a step is done, new things fade in within a quarter of a second, a pressed button gives way. Moving with the keys is instant.
-
-## The directions
-
-| | Glass | One line | Columns |
-|---|---|---|---|
-| Idea | See-through window, chat beside a page to read from | One column; areas branch off a line and join it again | Every chat beside the others, `h` and `l` move between them |
-| Words on screen while a question waits | 151 | 78 | 222 |
-| See an area's work | One press | One press | Already there |
-| Read something long | Best: it has its own page | Scroll | Scroll |
-| Weak spot | At night half the screen is bright, and draws the eye from the question | Older work scrolls away | Most to look at |
-
-Lowest contrast in any palette: main text 7.1, faint text 4.9, names 4.6 (4.5 is the usual minimum). Counted at 1280 × 860 with sample work, so these compare the directions and say nothing about real chats.
-
-## Palettes the user picked
-
-| Palette | Dark | Pale |
-|---|---|---|
-| Slate and oat | `#40434E` | `#F8F4EF` |
-| Gunmetal and mist | `#2A3439` | `#C7D5E4` |
-| Oatmilk and orange | `#2D2926`, ours: theirs has no dark | `#EBEBDF`, with `#E9631A` |
-| Coal and matcha | `#222222` | `#C2D8C4` |
-| Graphite and lavender | `#303030` | `#EADFC8`, with `#92A9E1` for headings |
-
-Each has a night and a day version; every grey is mixed from the pair. Atomic Orange became the "your turn" colour in all of them.
 
 ## Skills looked at
 
@@ -59,5 +71,4 @@ Popularity on GitHub, 2026-12-25. Nothing was installed. Few reviews are indepen
 
 ## For the build
 
-- Blur the background picture once and reuse it. Blurring live behind panels costs memory and power on every redraw. Not measured yet.
-- Whether the real desktop can show through depends on the user's window manager.
+- Nothing is see-through any more, so there is no blur to pay for in memory or power.

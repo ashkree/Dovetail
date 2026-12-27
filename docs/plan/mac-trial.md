@@ -1,5 +1,7 @@
 # Mac trial checklist
 
+**Result, 2026-12-27: works on the user's MacBook, no issues reported.** They installed it, logged in to Claude Code and added a project. They did not say which steps below they ran, so the boxes are left open; the memory limit (part 3) is the one worth running before heavy work.
+
 For the first run on a real Mac (step 4 of `native-platform.md`). CI passes on macOS, but these need a person, a screen or a real session. Use a throwaway git repo, not a real project. Allow about half an hour, plus the first build.
 
 ## 1. Install
