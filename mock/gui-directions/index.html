@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Dovetail design directions</title>
-<meta name="claude:search" content="Clickable design for a desktop app that runs coding agents, with sample data. One line for talking with the coordinator, a page beside it for the plan, progress, report, changes and notes. Builds stay out of the chat, so the next one can be planned while one runs. Greys with a slight tone and one accent, to compare.">
+<meta name="claude:search" content="Clickable design for a desktop app that runs coding agents, with sample data. One line for talking with the coordinator, a page beside it for the plan, progress, report, changes and notes. Builds stay out of the chat and show in a sidebar that is always there: what is building, which areas are on, the queue. Four colour sets in three strengths, to compare.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* greys with a slight tone, and one accent. The accent means "this waits for you" and is used for nothing else */
+/* colour has a job: each area has its own, and it switches on with the area. Orange waits for you, green is finished, the set's own colour is you and the coordinator */
 :root{color-scheme:dark;--out:cubic-bezier(.23,1,.32,1);--mono:"JetBrains Mono",ui-monospace,monospace}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -15,14 +15,26 @@ body{display:flex;flex-direction:column;background:#0b0b0c;color:#d9d7d2;font:15
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
 textarea,input{font:inherit;color:inherit;background:none;border:0;outline:0;width:100%;resize:none;display:block;padding:0}
 h1,h2,p,ol,ul,dl,dd{margin:0;padding:0}ol{list-style:none}
-.app,.app .night{--bg:oklch(.25 var(--tc) var(--th));--page:oklch(.295 var(--tc) var(--th));--up:oklch(.31 var(--tc) var(--th));--sel:oklch(.375 var(--tc) var(--th));--line:oklch(.41 var(--tc) var(--th));--dim:oklch(.77 calc(var(--tc)*.8) var(--th));--mid:oklch(.845 calc(var(--tc)*.7) var(--th));--ink:oklch(.935 calc(var(--tc)*.5) var(--th));
- --ac:oklch(.76 var(--cc) var(--ch));--fill:oklch(.74 var(--cc) var(--ch));--on:oklch(.2 .03 var(--ch))}
-.app.day,.app .pale{--bg:oklch(.935 calc(var(--tc)*.6) var(--th));--page:oklch(.975 calc(var(--tc)*.4) var(--th));--up:oklch(.965 calc(var(--tc)*.5) var(--th));--sel:oklch(.865 calc(var(--tc)*.8) var(--th));--line:oklch(.83 calc(var(--tc)*.8) var(--th));--dim:oklch(.46 var(--tc) var(--th));--mid:oklch(.38 var(--tc) var(--th));--ink:oklch(.25 var(--tc) var(--th));
- --ac:oklch(.53 var(--cc) var(--ch));--fill:oklch(.74 var(--cc) var(--ch));--on:oklch(.2 .03 var(--ch));color-scheme:light}
+/* --k: how strong. --ph: the set's own colour, --yh: waits for you, --h1..3: the areas, --mh: your messages */
+.app,.app .night{--bg:oklch(.235 calc(var(--tc)*var(--kb)) var(--th));--page:oklch(.283 calc(var(--tc)*var(--kb)*1.2) var(--th));--up:oklch(.305 calc(var(--tc)*var(--kb)*1.3) var(--th));--sel:oklch(.385 calc(.055*var(--k)) var(--ph));--line:oklch(.41 calc(var(--tc)*1.7) var(--th));--dim:oklch(.785 calc(var(--tc)*.9) var(--th));--mid:oklch(.855 calc(var(--tc)*.7) var(--th));--ink:oklch(.94 calc(var(--tc)*.4) var(--th));
+ --pr:oklch(.83 calc(.085*var(--k)) var(--ph));--pf:oklch(.8 .115 var(--ph));--po:oklch(.2 .04 var(--ph));--me:oklch(calc(.3 + .07*var(--k)) calc(.075*var(--k)) var(--mh));--ln:oklch(.46 calc(.05*var(--k)) var(--ph));--rn:oklch(.68 calc(.095*var(--k)) var(--ph));
+ --yo:oklch(.83 .125 var(--yh));--yb:oklch(.37 .062 var(--yh));--ok:oklch(.82 .115 152);--okb:oklch(.33 .045 152);--no:oklch(.8 .1 22);--nob:oklch(.33 .05 22);
+ --side:oklch(calc(.245 + .035*var(--k)) calc(.045*var(--k)) var(--ph));--sse:oklch(calc(.35 + .035*var(--k)) calc(.055*var(--k)) var(--ph));--sli:oklch(calc(.4 + .03*var(--k)) calc(.05*var(--k)) var(--ph));
+ --xl:.85;--xc:calc(.085*var(--k));--bl:.535;--bc:.112;--il:.99;--ic:.01}
+.app.day{--bg:oklch(.95 calc(var(--tc)*var(--kb)*.6) var(--th));--page:oklch(.985 calc(var(--tc)*var(--kb)*.3) var(--th));--up:oklch(.915 calc(var(--tc)*var(--kb)*.9) var(--th));--sel:oklch(.885 calc(.042*var(--k)) var(--ph));--line:oklch(.83 calc(var(--tc)*1.3) var(--th));--dim:oklch(.45 calc(var(--tc)*1.4) var(--th));--mid:oklch(.37 calc(var(--tc)*1.4) var(--th));--ink:oklch(.24 calc(var(--tc)*1.4) var(--th));
+ --pr:oklch(.44 calc(.1*var(--k)) var(--ph));--pf:oklch(.47 .13 var(--ph));--po:oklch(.99 .005 var(--ph));--me:oklch(calc(.91 - .03*var(--k)) calc(.05*var(--k)) var(--mh));--ln:oklch(.76 calc(.05*var(--k)) var(--ph));--rn:oklch(.58 calc(.1*var(--k)) var(--ph));
+ --yo:oklch(.5 .125 var(--yh));--yb:oklch(.92 .062 var(--yh));--ok:oklch(.47 .1 152);--okb:oklch(.93 .045 152);--no:oklch(.49 .14 25);--nob:oklch(.93 .035 25);
+ --side:oklch(calc(.925 - .03*var(--k)) calc(.034*var(--k)) var(--ph));--sse:oklch(calc(.865 - .02*var(--k)) calc(.045*var(--k)) var(--ph));--sli:oklch(calc(.82 - .03*var(--k)) calc(.045*var(--k)) var(--ph));
+ --xl:.385;--xc:calc(.085*var(--k));--bl:.52;--bc:.12;--il:.99;--ic:.01;color-scheme:light}
+.app{--k:1;--kb:1}.app[data-lv=soft]{--k:.45;--kb:.8}.app[data-lv=strong]{--k:1.55;--kb:1.9}
+.app[data-lv=soft]{--bl:.36;--bc:.045;--il:.87;--ic:.06}.app.day[data-lv=soft]{--bl:.88;--bc:.045;--il:.38;--ic:.07}
+.app[data-lv=strong],.app[data-lv=strong] .night{--bl:.8;--bc:.125;--il:.2;--ic:.05}.app.day[data-lv=strong]{--bl:.5;--bc:.15;--il:.99;--ic:.01}
+.core{--h:var(--h1)}.screens{--h:var(--h2)}.platform{--h:var(--h3)}.review{--h:var(--th);--xc:.01!important;--bc:.02!important}.co{--h:var(--ph)}
+.hu{--tx:oklch(var(--xl) var(--xc) var(--h));--tb:oklch(var(--bl) var(--bc) var(--h));--ti:oklch(var(--il) var(--ic) var(--h))}
 .app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden;--r:12px}
 .app.day{color-scheme:light}
 .app ::placeholder{color:var(--dim);opacity:1}.app *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.app :focus-visible{outline:2px solid var(--mid);outline-offset:2px}
+.app :focus-visible{outline:2px solid var(--pr);outline-offset:2px}
 .app :is(textarea,input):focus-visible{outline:none}
 .app h1{font:600 1.85em/1.15 var(--read,Literata),serif;letter-spacing:-.015em;text-wrap:balance}
 .app h2{font-size:1.04em;font-weight:600;line-height:1.35}.app .pk h2{font-size:.89em;font-weight:500}
@@ -35,24 +47,24 @@ kbd{font:500 .875em/1 var(--mono);color:var(--dim);white-space:nowrap}
 .mk svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
 .mk svg>*{transform-box:fill-box;transform-origin:center;transition:opacity .2s,transform .25s var(--out),stroke-dashoffset .5s var(--out)}
 .mk .r{opacity:.55}.mk .a,.mk .d,.mk .q{opacity:0}.mk .t{stroke-dasharray:1;stroke-dashoffset:1;opacity:0;stroke-width:2.2}
-.mk .d{fill:currentColor;stroke:none;transform:scale(.3)}.mk .q{fill:var(--ac);stroke:none;transform:rotate(45deg) scale(.4)}
+.mk .d{fill:currentColor;stroke:none;transform:scale(.3)}.mk .q{fill:var(--yo);stroke:none;transform:rotate(45deg) scale(.4)}
+.mk[data-s=run]{color:var(--pr)}.mk[data-s=done]{color:var(--ok)}
 .mk[data-s=wait] .d{opacity:1;transform:none}
 .mk[data-s=run] .r{opacity:.3}.mk[data-s=run] .a{opacity:1}
 .mk[data-s=need] .r{opacity:0}.mk[data-s=need] .q{opacity:1;transform:rotate(45deg) scale(1)}
 .mk[data-s=done] .r{opacity:0;transform:scale(.6)}.mk[data-s=done] .t{opacity:1;stroke-dashoffset:0}
-/* the only thing that keeps moving, and only on the page you opened to watch it */
+/* turns only on the page you opened to watch */
 .paper .mk[data-s=run] .a,.think .mk .a{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 .ring{width:1.15em;height:1.15em;flex:none;transform:rotate(-90deg);fill:none;stroke-width:2.6}
-.ring .b{stroke:var(--line)}.ring .f{stroke:var(--mid);stroke-linecap:round;transition:stroke-dashoffset .8s var(--out)}
-.tag{display:inline-flex;align-items:baseline;gap:.4em;color:var(--mid);font-weight:500;white-space:nowrap}.tag svg.i{width:1.05em;height:1.05em;align-self:center;color:var(--dim)}
-.tag.co{color:var(--ink);font-weight:600}
+.ring .b{stroke:var(--line)}.ring .f{stroke:var(--pr);stroke-linecap:round;transition:stroke-dashoffset .8s var(--out)}
+.tag{display:inline-flex;align-items:baseline;gap:.4em;color:var(--mid);font-weight:500;white-space:nowrap}.tag svg.i{width:1.05em;height:1.05em;align-self:center;color:var(--tx)}.tag.hu{color:var(--tx)}
 
 /* the trace: a plan, its progress and its report are the same list */
 .tr>li{display:grid;grid-template-columns:1.1em minmax(0,1fr);gap:.85em;position:relative;padding-bottom:1em}
 .tr>li:last-child{padding-bottom:0}.tr>li>.mk{margin-top:.22em}
 .tr>li:not(:last-child)::before,.tr>li:not(:last-child)::after{content:"";position:absolute;left:calc(.55em - .75px);top:1.65em;bottom:-.1em;width:1.5px;border-radius:1px;background:var(--line)}
-.tr>li:not(:last-child)::after{background:var(--dim);transform:scaleY(0);transform-origin:top;transition:transform .45s var(--out)}
+.tr>li:not(:last-child)::after{background:var(--ok);transform:scaleY(0);transform-origin:top;transition:transform .45s var(--out)}
 .tr>li[data-s=done]:not(:last-child)::after{transform:none}
 .tl{display:flex;flex-wrap:wrap;gap:0 .8em;justify-content:space-between;width:100%}.tl>span:first-child{font-weight:500}
 li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
@@ -72,65 +84,87 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .card>p{color:var(--mid);margin:.25em 0 .9em}.card>.pk{margin:0 -.5em}
 .turnbar{display:flex;flex-wrap:wrap;gap:.6em;margin-top:1.1em}
 .btn{display:inline-flex;gap:.65em;align-items:center;min-height:44px;padding:.4em 1.1em;border-radius:9px;background:var(--sel);font-weight:500}
-.btn kbd{color:var(--mid)}.btn.p{background:var(--fill);color:var(--on);font-weight:600}.btn.p kbd{color:inherit;opacity:.8}
+.btn kbd{color:var(--mid)}.btn.p{background:var(--pf);color:var(--po);font-weight:600}.btn.p kbd{color:inherit;opacity:.8}
 .field{display:flex;gap:.6em;align-items:flex-end;background:var(--up);border-radius:var(--r);padding:.45em .45em .45em 1em;box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .15s}
-.field textarea{padding:.6em 0;height:2.75em;line-height:1.55}.field:focus-within{box-shadow:inset 0 0 0 1.5px var(--dim)}
-.go{width:44px;height:44px;border-radius:9px;background:var(--sel);display:grid;place-items:center;flex:none}
+.field textarea{padding:.6em 0;height:2.75em;line-height:1.55}.field:focus-within{box-shadow:inset 0 0 0 1.5px var(--pr)}
+.go{width:44px;height:44px;border-radius:9px;background:var(--pf);color:var(--po);display:grid;place-items:center;flex:none}
 .ib{min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.5em;border-radius:10px;color:var(--mid);flex:none}
 
 /* ---------- the window ---------- */
-.mx{display:flex;flex-direction:column;height:100%;--w:20px;--lw:clamp(480px,57cqw,880px)}
-.mx.w-m{--lw:clamp(460px,50cqw,720px)}.mx.w-f{--lw:clamp(480px,62cqw,1060px)}
-.head{display:flex;align-items:center;gap:.3em;padding:0 10px;min-height:56px;flex:none}
+/* the sidebar never goes away. On a small screen an open page leaves it its icons, so the chat keeps its width */
+.mx{position:relative;display:flex;flex-direction:column;height:100%;--w:20px;--sf:324px;--so:0;--s:60px;--lw:clamp(480px,(100cqw - var(--s))*.57,880px)}
+.mx.w-m{--lw:clamp(460px,(100cqw - var(--s))*.5,720px)}.mx.w-f{--lw:clamp(480px,(100cqw - var(--s))*.62,1060px)}.mx.s-full{--s:var(--sf)}
+@container (min-width:1680px){.mx{--s:var(--sf);--so:1}}
+.head{display:none;align-items:center;gap:.3em;padding:0 10px;min-height:56px;flex:none}
 .head h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* a build: one quiet thing at the top. It fills up, it does not spin */
-.bd{display:inline-flex;align-items:center;gap:.6em;min-height:40px;padding:0 .85em;border-radius:9px;color:var(--mid);white-space:nowrap}
-.bd>span{overflow:hidden;text-overflow:ellipsis}.bd small{color:var(--dim)}.bd.on{background:var(--up)}.bd.nd{color:var(--ink);font-weight:500;box-shadow:inset 0 0 0 1.5px var(--ac)}
-@media(hover:hover){.bd:hover,.ib:hover{background:var(--up)}}
+.bd{display:inline-flex;align-items:center;gap:.55em;min-height:46px;padding:0 .7em;border-radius:12px;color:var(--ink);white-space:nowrap;background:var(--side);--line:var(--sli)}
+.bd .sq{width:30px;height:30px;border-radius:9px}.bd .ring{width:28px;height:28px;stroke-width:2.2}.bd small{color:var(--mid);padding-left:.2em}
+@media(hover:hover){.ib:hover{background:var(--up)}}
 .sp2{position:relative;flex:1;min-height:0;overflow:hidden}
 /* the line keeps its width, so its text never rewraps: it slides over to make room for the page */
-.lane{position:absolute;inset:0 auto 0 0;width:var(--lw);display:flex;flex-direction:column;transform:translateX(calc(50cqw - var(--lw)/2))}
+.lane{position:absolute;inset:0 auto 0 0;width:var(--lw);display:flex;flex-direction:column;transform:translateX(calc(var(--sf) + (100cqw - var(--sf) - var(--lw))/2))}
 .slide .lane{transition:transform .32s var(--out)}
-.mx.pg .lane{transform:none}
+.mx.pg .lane{transform:translateX(var(--s))}
 .scroll{overflow-y:auto;flex:1;overscroll-behavior:contain}
-.lane .scroll{padding:8px 22px 10px 16px;display:flex;flex-direction:column;mask:linear-gradient(#0000,#000 16px)}.lane .scroll::before{content:"";flex:1}.lane .scroll>div{flex:none}
+.lane .scroll{padding:20px 22px 10px 16px;display:flex;flex-direction:column;mask:linear-gradient(#0000,#000 16px)}.lane .scroll::before{content:"";flex:1}.lane .scroll>div{flex:none}
 .lane .foot{padding:6px 22px 14px calc(16px + var(--w)*2)}
 .keys{display:flex;flex-wrap:wrap;gap:.2em 1.3em;margin-top:.75em;color:var(--dim);font-size:.875em}.keys kbd{color:var(--mid);margin-right:.45em;font-size:1em}
-.paper{position:absolute;inset:0 10px 10px calc(var(--lw) + 6px);border-radius:var(--r);background:var(--page);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;visibility:hidden;opacity:0;transform:translateX(36px)}
+.paper{position:absolute;inset:10px 10px 10px calc(var(--s) + var(--lw) + 6px);border-radius:var(--r);background:var(--page);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;visibility:hidden;opacity:0;transform:translateX(36px)}
 .slide .paper{transition:transform .32s var(--out),opacity .2s,visibility 0s .32s}
 .mx.pg .paper{visibility:visible;opacity:1;transform:none}.slide .pg .paper{transition:transform .32s var(--out),opacity .2s}
 .paper .scroll{padding:clamp(20px,3cqw,44px)}.paper .body{max-width:40em;margin:auto}
 .paper h1{margin-bottom:.35em}.paper .lead{color:var(--mid);margin-bottom:1.7em}.paper h2{margin:1.9em 0 .6em}.paper .card h2{margin:0}
 .paper .card{margin:.7em 0 .2em;background:var(--bg)}.paper ul{padding-left:1.1em}.paper ul li{margin:.4em 0}
+.app[data-lv=strong] .tabs{background:var(--sel)}.app[data-lv=strong] .paper h1{color:var(--pr)}
 .tabs{display:flex;align-items:center;gap:.4em;padding:0 clamp(10px,2.4cqw,36px);border-bottom:1px solid var(--line);flex:none}
 .tabs button:not(.ib){padding:.95em .6em;color:var(--dim);font-weight:500;position:relative}.tabs .on{color:var(--ink)!important}
-.tabs .on::after{content:"";position:absolute;inset:auto .6em -1px;height:2px;background:var(--ink)}.tabs .ib{margin-left:auto}
+.tabs .on::after{content:"";position:absolute;inset:auto .6em -1px;height:3px;border-radius:3px 3px 0 0;background:var(--pr)}.tabs .ib{margin-left:auto}
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:.6em .8em;padding:.8em clamp(14px,3cqw,44px);border-top:1px solid var(--line)}.ask>span{flex:1 1 9em;font-weight:500}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35em 1.2em}.kv dt{color:var(--mid)}.kv dd{font-weight:500;text-align:right}
-pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radius:8px;padding:.8em 1em;overflow-x:auto;color:var(--dim)}pre.num{padding:.8em 0}.num span{display:block;padding:0 1em 0 0}.num i{font-style:normal;display:inline-block;width:3.6em;padding-right:1.2em;text-align:right;color:var(--dim)}.num .hl{background:var(--sel);color:var(--ink)}pre b{font-weight:500;color:var(--ink)}pre s{color:var(--dim)}
+pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radius:8px;padding:.8em 1em;overflow-x:auto;color:var(--dim)}pre.num{padding:.8em 0}.num span{display:block;padding:0 1em 0 0}.num i{font-style:normal;display:inline-block;width:3.6em;padding-right:1.2em;text-align:right;color:var(--dim)}.num .hl{background:var(--sel);color:var(--ink)}pre b,pre s{font-weight:400;text-decoration:none;display:inline-block;min-width:100%;padding:0 1em;margin:0 -1em;box-sizing:content-box}pre b{color:var(--ok);background:var(--okb)}pre s{color:var(--no);background:var(--nob)}
+/* code reads by colour, as in an editor */
+.k{color:var(--pr)}.ty{color:oklch(var(--xl) var(--xc) var(--h1))}.fn{color:oklch(var(--xl) var(--xc) var(--h2))}.nu{color:var(--yo)}.cm{color:var(--dim)}
 .file{display:flex;gap:.7em;align-items:center;margin-top:1.6em}.file code{font:500 .92em var(--mono);flex:1;overflow-wrap:anywhere}
 .row2{display:flex;gap:.8em;align-items:center;width:100%;margin-top:2em;padding:.8em 0 0;border-top:1px solid var(--line);color:var(--mid)}
 
-/* the viewer: what is being built, by whom, and what comes next */
-.vw{margin:0 -.8em}.vw .num{width:1.1em;text-align:center;color:var(--dim);font-variant-numeric:tabular-nums}.vw .r{color:var(--dim);font-size:.89em;white-space:nowrap}.pk .on .r,.pk .on .num,.pk .on .tag svg.i{color:var(--ink)}
-.vw .now1 b{font-weight:600}.vw .ar{grid-template-columns:auto 6.6em minmax(0,1fr);align-items:start}.vw .ar>.mk{margin-top:.2em}.vw .ar>span b{font-weight:400}.vw .ar .tag{color:var(--ink)}
-.vw .yo{color:var(--ink);font-weight:500}.paper .sum{font-size:1.12em;line-height:1.5;margin-bottom:0;text-wrap:pretty}.paper .sum+h2{margin-top:1.6em}.vw button{padding-block:.4em}.vw .q1{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-.offs[hidden]{display:none!important}.offs{display:grid;grid-template-columns:1.1em minmax(0,1fr);gap:.85em;align-items:center;padding:0 .8em;color:var(--dim)}.offs>div{display:flex;flex-wrap:wrap;align-items:center;margin-left:-.6em}.offs>div>span{padding-left:.3em}.offs button{padding:0 .6em;min-height:44px;display:inline-flex;align-items:center;border-radius:8px}.offs button.on{background:var(--sel)}
-.offs .tag{color:var(--mid);font-weight:400}.paper h1 svg.i{display:inline-block;vertical-align:-.13em;margin-right:.35em;width:.9em;height:.9em;color:var(--dim)}
-.tabs .bk{display:inline-flex;align-items:center;gap:.4em;color:var(--mid)!important;margin-right:.6em}.tabs .bk svg.i{width:1.05em;height:1.05em}
-@media(hover:hover){.offs button:hover{background:color-mix(in srgb,var(--sel) 45%,transparent)}}
-.talks>*+*{margin-top:1.3em}.paper .talks .me{background:var(--sel)}.talks .y{text-align:right}.talks .y>*{text-align:left}.paper .ask .field{flex:1;background:var(--bg)}
+/* the sidebar: what is being built, by whom, and what comes next. Its pictures sit in the first 60px, so the narrow form is the same thing, cut off */
+.side{position:absolute;inset:0 auto 0 0;width:var(--sf);z-index:3;background:var(--side);color:var(--ink);display:flex;flex-direction:column;--line:var(--sli)}
+.slide .side{transition:clip-path .32s var(--out),transform .32s var(--out)}
+.mx.pg .side{clip-path:inset(0 calc(var(--sf) - var(--s)) 0 0)}.mx.pg:not(.sd,.s-full) .side :is(.sr>span:last-child,h2,.offs,.ib){opacity:var(--so)}.mx.pg.sd .side{clip-path:none;box-shadow:0 0 50px #0007}
+.side :is(.sr>span:last-child,h2,.offs){transition:opacity .2s}.tabs .bk{display:none;align-items:center;gap:.4em;color:var(--mid)!important;margin-right:.6em}.tabs .bk svg.i{width:1.05em;height:1.05em}
+.side .scroll{padding:0 8px 16px;scrollbar-width:none}.side .top{padding:8px 8px 2px;flex:none}
+.side h2{font-size:.9em;font-weight:600;color:var(--mid);padding:1.3em 10px .35em 53px}.side p{padding:.2em 10px .3em 53px;color:var(--mid);font-size:.94em}
+.sr{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 12px;align-items:center;width:100%;min-height:44px;padding:6px 10px 6px 7px;border-radius:11px;font-size:.95em;line-height:1.4;transition:background .12s}
+.sr>.mk{justify-self:center}.sr>.ring{width:32px;height:32px;stroke-width:2;justify-self:center}.sr.on,.sr.op{background:var(--sse)}.sr.on{box-shadow:inset 0 0 0 1.5px var(--pr)}
+.sr .a{display:flex;justify-content:space-between;align-items:baseline;gap:.8em}.sr .a b{font-weight:600;flex:none;max-width:100%}.sr .a small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mid)}
+.sr .b{display:block;color:var(--mid)}.sr .hu.a b{color:var(--tx)}.sr .hu~.b{color:var(--ink)}
+.sr.top1{align-items:start;padding-block:8px}.sr.top1>.sq,.sr.top1>.ring{margin-top:2px}
+.sr.ne{background:var(--yb)}.sr.ne .a small{color:var(--yo);font-weight:600}.sr.ne .b{font-weight:600}.sr.ne.on{box-shadow:inset 0 0 0 1.5px var(--yo)}
+.sr.sm{min-height:36px;padding-block:3px}.sr.sm .a b{font-weight:400}.sr.sm.nw .a b{font-weight:600}.sr.sm.nw .a small{color:var(--ok);font-weight:600}
+.sr small{font-size:.925em}.sr kbd{color:var(--mid);font-size:.93em}.sr small kbd{font-size:1em}
+@media(hover:hover){.sr:hover{background:var(--sse)}.sr.ne:hover{background:color-mix(in oklab,var(--yb),var(--yo) 9%)}}
+.q1{position:relative}.q1 .ib{position:absolute;right:4px;top:4px;min-width:34px;height:34px;opacity:0;background:var(--sse)}.q1:hover .ib,.q1 .on+.ib,.q1 .ib:focus-visible{opacity:1}
+/* a picture for each area: outlined while it waits, in its colour once it is on */
+.sq{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--tb);color:var(--ti);flex:none;font-weight:600;transition:background .5s,color .5s}
+.sq[data-s=plan],.sq[data-s=off]{background:none;color:var(--mid);box-shadow:inset 0 0 0 1.5px var(--line)}.sq>.mk{position:absolute;right:-6px;bottom:-6px;width:17px;height:17px;border-radius:50%;background:var(--side);padding:1px}.sr.ne .sq>.mk{background:var(--yb)}
+/* the steps of a job. One fills when it is done; the one being worked on breathes */
+.sg{display:flex;gap:3px;margin:.5em 0 .15em}.sg i{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.sg i::before{content:"";display:block;height:100%;background:var(--tx);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--out)}
+.sg i.d::before{transform:none}.sg i.r::before{transform:scaleX(.5);animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{from{opacity:.35}}
+.offs{display:flex;flex-wrap:wrap;align-items:center;padding:.1em 8px 0 45px;color:var(--mid);font-size:.94em}.offs button{padding:0 8px;min-height:38px;display:inline-flex;align-items:center;border-radius:8px}.offs button:is(.on,.op){background:var(--sse)}.offs .tag.hu{color:var(--mid);font-weight:400}.offs>span{padding-left:2px}
+.paper h1 .sq{display:inline-grid;vertical-align:-.16em;margin-right:.4em;width:38px;height:38px;font-size:16px}
+.talks>*+*{margin-top:1.3em}.talks .y{text-align:right}.talks .y>*{text-align:left}.paper .ask .field{flex:1;background:var(--bg)}
+@media(hover:hover){.offs button:hover{background:var(--sse)}}
 
 /* ---------- the line ---------- */
 /* --y: how far down a row its mark sits */
-.ro{--y:1em;--gp:.8em;position:relative;padding:0 0 1.5em calc(var(--w)*2)}
-.ro.dn{padding-bottom:.35em}.ro.dn:has(+.ro:not(.dn)){padding-bottom:1.1em}.ro.mi{--y:1.4em}
+.ro{--y:.8em;--gp:.8em;position:relative;padding:0 0 1.5em calc(var(--w)*2)}
+.ro.dn,.ro:has(>.rb){--y:1.1em}.ro:has(.nm){--y:.78em}.ro.dn{padding-bottom:.35em}.ro.dn:has(+.ro:not(.dn)){padding-bottom:1.1em}.ro.mi{--y:1.4em}
 .ro>.mk{position:absolute;left:calc(9px - .55em);top:calc(var(--y) - .55em);z-index:1}
-.ro:has(>.kn){--gp:.5em}.kn{position:absolute;left:6px;top:calc(var(--y) - 3px);width:6px;height:6px;border-radius:50%;background:var(--dim)}
-.tk{position:absolute;left:8px;width:2px;top:0;bottom:0;background:var(--line);mask:linear-gradient(#000 calc(var(--y) - var(--gp)),#0000 0 calc(var(--y) + var(--gp)),#000 0)}
+.ro:has(>.kn){--gp:.5em}.kn{position:absolute;left:6px;top:calc(var(--y) - 3px);width:6px;height:6px;border-radius:50%;background:var(--ln)}.ro.mi .kn{background:oklch(var(--xl) var(--xc) var(--mh))}
+.tk{position:absolute;left:8px;width:2px;top:0;bottom:0;background:var(--ln);mask:linear-gradient(#000 calc(var(--y) - var(--gp)),#0000 0 calc(var(--y) + var(--gp)),#000 0)}
 .ro:first-child .tk{top:calc(var(--y) + var(--gp));mask:none}.ro:last-child .tk{bottom:auto;height:calc(var(--y) - var(--gp));mask:none}
 /* a build leaves the line, runs beside what you talk about, and joins it again: no words, nothing moves */
-.br{--b:color-mix(in srgb,var(--dim) 62%,var(--bg));position:absolute;pointer-events:none;border:0 solid var(--b)}
+.br{--b:var(--rn);position:absolute;pointer-events:none;border:0 solid var(--b)}
 .br.out{left:18px;width:11px;top:calc(var(--y) - 1px);bottom:0;border-width:2px 2px 0 0;border-top-right-radius:9px}
 .br.mid{left:27px;top:0;bottom:0;border-left-width:2px}
 .br.in2{left:18px;width:11px;top:0;height:calc(var(--y) + 1px);border-width:0 2px 2px 0;border-bottom-right-radius:9px}
@@ -142,23 +176,25 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 .rb.on{background:var(--sel)}.rb.on .rt{color:var(--ink)}
 @media(hover:hover){button.rb:hover{background:var(--up)}button.rb.on:hover{background:var(--sel)}}
 /* messages: yours in a soft block, the answer as plain text to read */
-.me{display:inline-block;max-width:88%;background:var(--up);border-radius:var(--r);padding:.6em 1.05em}
+.me{display:inline-block;max-width:88%;background:var(--me);border-radius:var(--r);padding:.6em 1.05em}
 .m-right .ro.mi{text-align:right}.m-right .me{text-align:left}
-.nm{color:var(--dim);font-size:.93em;display:flex;gap:.45em;align-items:center;margin-bottom:.3em;line-height:1.7}.nm svg.i{width:1.05em;height:1.05em}
-.tx{line-height:1.62}
-.tx>*+*{margin-top:.8em}.tx ul,.tx ol{padding-left:1.25em}.tx ol{list-style:decimal}.tx li{margin:.3em 0}.tx li::marker{color:var(--dim)}
+.nm .sq{width:24px;height:24px;border-radius:7px}.nm.hu{color:var(--tx);font-weight:600}
+.nm{font-size:.95em;display:flex;gap:.55em;align-items:center;margin-bottom:.3em;line-height:1.7}.nm svg.i{width:1.05em;height:1.05em}
+.tx{line-height:1.62}.tx p,.tx li,.lead{text-wrap:pretty}
+.tx>*+*{margin-top:.8em}.tx ul,.tx ol{padding-left:1.25em}.tx ol{list-style:decimal}.tx li{margin:.3em 0}.tx li::marker{color:var(--pr)}
 .tx code{font:.9em var(--mono);background:var(--up);border-radius:5px;padding:.1em .35em}
 .tx .cb{background:var(--up);border-radius:10px;overflow:hidden}.cb>div{display:flex;align-items:center;gap:1em;padding:.2em .4em .2em 1em;border-bottom:1px solid var(--line)}
 .cb button{font:500 .88em var(--mono);color:var(--mid);min-height:36px;border-radius:7px;padding:0 .6em;margin-left:-.6em}.cb .cp{font:inherit;font-size:.89em;color:var(--dim);margin-left:auto}
 .cb pre{margin:0;background:none;color:var(--mid);padding:.9em 1em}
-.fl{font:500 .9em var(--mono);color:var(--ink);border-bottom:1px solid var(--dim);border-radius:3px 3px 0 0;padding:.05em .1em}.fl.on,.cb button.on,.lk.on{background:var(--sel);color:var(--ink)}
-.tx table{border-collapse:collapse;width:100%}.tx :is(th,td){text-align:left;padding:.5em 1em .5em 0;border-bottom:1px solid var(--line);font-weight:400}.tx th{color:var(--dim);font-size:.93em}.tx tr:last-child td{border-bottom:0}
+.fl{font:500 .9em var(--mono);color:var(--ink);border-bottom:1.5px solid var(--pr);border-radius:3px 3px 0 0;padding:.05em .1em}.fl.on,.cb button.on,.lk.on{background:var(--sel);color:var(--ink)}
+.tx table{border-collapse:collapse;width:100%}.tx :is(th,td){text-align:left;padding:.5em 1em .5em 0;border-bottom:1px solid var(--line);font-weight:400}.tx th{color:var(--pr);font-weight:600;font-size:.93em}.tx tr:last-child td{border-bottom:0}
 .lk{display:inline-flex;gap:.5em;align-items:center;color:var(--dim);font-size:.93em;min-height:32px;border-radius:7px;padding:0 .5em;margin-left:-.5em}.lk svg.i{width:1em;height:1em;transition:transform .15s}.lk[aria-expanded=true] svg.i{transform:rotate(90deg)}
 .lks{list-style:none!important;padding-left:1.4em!important;margin-top:.1em!important;color:var(--dim);font-size:.93em}
 @media(hover:hover){.lk:hover,.cb button:hover,.fl:hover{color:var(--ink);background:var(--up)}.cb button:hover{background:var(--sel)}}
 .think{display:flex;gap:.6em;align-items:center;color:var(--dim)}
 /* a round of questions, on the page: the trace, with a picker in the one you are on */
 .rq>li{padding-bottom:1.15em}.q0{display:block;width:100%;border-radius:6px}.q0 b{font-weight:600}.q0 small{display:block;color:var(--mid);font-size:1em}li:not([data-s=wait]) .q0 b{font-weight:400;color:var(--mid)}li[data-s=done] .q0 small{color:var(--ink);font-weight:500}
+.pk .on em{color:var(--pr)!important}.pk kbd{min-width:1.9em;text-align:center;padding:.4em 0;border-radius:6px;background:var(--up)}.card .pk kbd,.own kbd{background:none}.pk .on kbd{background:var(--pf);color:var(--po)!important}
 .rq .why{color:var(--mid);margin:.15em 0 0}.rq .pk{margin:.7em 0 .1em -.8em}.rq li>.mk .t{transition-delay:calc(var(--n)*90ms)}
 .own{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.85em;padding:.2em .8em;min-height:44px;border-radius:8px}.own:focus-within{box-shadow:inset 0 0 0 1.5px var(--dim)}
 .rq .own{margin-left:-.8em}.card .own{margin:0 -.5em}
@@ -167,10 +203,10 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 .in{animation:in .24s var(--out) both}@keyframes in{from{opacity:0;transform:translateY(5px)}}
 .wd i{font-style:normal;animation:wd .22s ease both;animation-delay:calc(var(--n)*18ms)}@keyframes wd{from{opacity:0}}
 .btn,.go,.pk button{transition:transform .15s var(--out),background .12s}.btn:active,.go:active,.press{transform:scale(.96)}
-.nudge{animation:nudge 1.1s var(--out)}@keyframes nudge{0%{outline:2px solid var(--ac);outline-offset:0}100%{outline:2px solid transparent;outline-offset:8px}}
-@media(prefers-reduced-motion:reduce){.lane,.paper{transition:none!important}.in,.nudge,.br{animation-name:wd}.mk .a{animation-duration:3s!important}}
+.nudge{animation:nudge 1.1s var(--out)}@keyframes nudge{0%{outline:2px solid var(--yo);outline-offset:0}100%{outline:2px solid transparent;outline-offset:8px}}
+@media(prefers-reduced-motion:reduce){.lane,.paper{transition:none!important}.in,.nudge,.br{animation-name:wd}.mk .a{animation-duration:3s!important}.sg i::before{animation:none!important}}
 
-.home{flex:1;overflow-y:auto;padding:clamp(28px,11cqh,110px) 20px 30px}.home>div{max-width:640px;margin:0 auto}.home h1{margin-bottom:.7em}.home .pk{margin-top:1.1em}
+.home{flex:1;overflow-y:auto;padding:clamp(28px,11cqh,110px) 20px 30px calc(var(--sf) + 20px)}.pho{display:none!important}.home>div{max-width:640px;margin:0 auto}.home h1{margin-bottom:.7em}.home .pk{margin-top:1.1em}
 .over{position:absolute;inset:0;background:#0008;display:flex;justify-content:center;align-items:flex-start;padding:9% 16px 16px;z-index:9}
 .find{width:100%;max-width:600px;background:var(--page);border-radius:14px;box-shadow:0 30px 80px #0009;overflow:hidden;max-height:80%;display:flex;flex-direction:column}
 .find .q{display:flex;gap:.8em;align-items:center;padding:0 1.1em;border-bottom:1px solid var(--line)}.find input{padding:1em 0;font-size:max(1em,16px)}.find .pk{overflow-y:auto;padding:6px 8px 10px}
@@ -183,14 +219,16 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 #opt{position:absolute;right:10px;top:calc(100% + 2px);width:min(370px,calc(100vw - 20px));background:#19191b;border-radius:12px;padding:16px;box-shadow:0 20px 60px #000c;display:grid;gap:14px;max-height:70vh;overflow:auto}#opt span{display:block;margin-bottom:5px}#opt .c{background:#2c2c2f;color:#e2dfd8;border-radius:8px;text-align:center;min-height:44px}
 #bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}#bar .sh button{flex:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}#desk{height:100%}
-@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}}
+@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}.lvb{display:none}}
+@media(min-width:621px){#opt .lvp{display:none}}
 @container (max-width:800px){
  .wide,.mx kbd{display:none!important}
- .mx,.mx.w-m,.mx.w-f{--lw:100cqw;--w:18px}.mx.pg .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
- .lane .scroll{padding:8px 10px 10px 8px}.lane .foot{padding:6px 10px 12px}.head{padding:0 4px}
+ .mx,.mx.w-m,.mx.w-f{--lw:100cqw;--w:18px;--s:0px}.lane{transform:none}.mx.pg .lane,.mx.sd .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
+ .lane .scroll{padding:8px 16px 10px 8px}.lane .foot{padding:6px 16px 12px 12px}.head{display:flex;padding:0 4px}
+ .side{width:100cqw;clip-path:none!important;transform:translateX(-100%);visibility:hidden}.mx.sd .side{transform:none;visibility:visible;box-shadow:none}.q1 .ib{opacity:1;min-width:44px;height:44px}.sr.sm,.offs button{min-height:44px}.home{padding-left:20px}.pho{display:grid!important}.ib.pho{display:inline-flex!important}.tabs .bk{display:inline-flex}
  .me{max-width:100%}.tx table{font-size:.93em}
- .bd{max-width:62cqw;min-height:44px}.head h2.hs{display:none}.head [data-do=find]{margin-left:auto}.bd small{display:none}
- .vw .ar{grid-template-columns:auto minmax(0,1fr)}.vw .ar>span:last-child{grid-column:2}.bk span{display:none}
+ .head h2.hs{display:none}.head [data-do=find]{margin-left:auto}
+ .bk span{display:none}
 }
 </style>
 </head>
@@ -202,17 +240,15 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- picks ---------- */
-const TONE={slate:['Slate',262,.011],stone:['Stone',80,.009],moss:['Moss',155,.011],plum:['Plum',312,.014],plain:['Plain',0,0]};
-const ACC={orange:['Orange',48,.13],dusk:['Dusk purple',300,.095],sage:['Sage',150,.085],sky:['Sky',245,.09],sand:['Sand',85,.095]};
-const OPTS={wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','Widest']]],
- mine:['Your messages',[['left','On the left'],['right','On the right']]],
- page:['The page at night',[['step','A lighter grey'],['pale','Pale, like paper']]],
- read:['Headings',[['serif','Serif'],['same','Same as the text']]],
- tell:['When a build needs you or finishes',[['top','Only at the top'],['chat','Also one line in the chat']]],
+/* a colour set: name, its own colour, what waits for you, the greys under it, Core, Screens and Platform, your messages. The reviewer has none: it belongs to no area */
+const SET={harbour:['Harbour',252,62,262,.013,[186,2,125],298],dusk:['Dusk',305,68,300,.016,[188,8,125],262],matcha:['Matcha',160,58,165,.011,[238,2,305],200],ember:['Ember',40,82,60,.011,[188,350,130],295]};
+const LV=[['soft','Soft'],['mid','Medium'],['strong','Strong']];
+const OPTS={side:['Sidebar while a page is open, on a small screen',[['slim','Only its icons'],['full','All of it']]],
+ wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','Widest']]],
  size:['Text size',[['15','15'],['16','16'],['18','18']]],
  fit:['Screen',[['fit','This screen'],['desk','Whole desktop']]]};
-let P={tone:'slate',acc:'sky',light:'night',wide:'l',mine:'right',page:'step',read:'serif',tell:'top',size:'16',fit:'fit'};
-try{P={...P,...JSON.parse(localStorage.dvLine3||'{}')}}catch{}
+let P={set:'harbour',lv:'mid',light:'night',side:'slim',wide:'l',size:'16',fit:'fit'};
+try{P={...P,...JSON.parse(localStorage.dvLine4||'{}')}}catch{}
 /* ---------- small parts ---------- */
 const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -220,7 +256,9 @@ const WORD={plan:'Not started',wait:'Waiting',run:'Working',need:'Needs you',don
 const mark=(s)=>`<span class="mk" data-s="${s}" role="img" aria-label="${WORD[s]}"><svg viewBox="0 0 16 16"><circle class="r" cx="8" cy="8" r="5.7"/><circle class="a" cx="8" cy="8" r="5.7" stroke-dasharray="11 40"/><circle class="d" cx="8" cy="8" r="2.3"/><path class="t" pathLength="1" d="m3.5 8.6 3.1 3 5.900-6.900"/><rect class="q" x="3.2" y="3.2" width="9.6" height="9.600" rx="2"/></svg></span>`;
 const ring=f=>`<svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="b" cx="8" cy="8" r="6"/><circle class="f" cx="8" cy="8" r="6" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${(1-Math.max(.04,f)).toFixed(3)}"/></svg>`;
 const WHO={co:['Coordinator','compass'],core:['Core','db'],screens:['Screens','win'],platform:['Platform','lap'],review:['Reviewer','eye']};
-const tag=w=>`<span class="tag ${w}">${ic(WHO[w][1])}<span>${WHO[w][0]}</span></span>`;
+const sq=(w,st='')=>`<span class="sq hu ${w}" data-s="${st}">${ic(WHO[w][1])}${st==='need'||st==='done'?mark(st):''}</span>`;
+const who=w=>`<div class="nm hu ${w}">${sq(w)}${WHO[w][0]}</div>`;
+const tag=w=>`<span class="tag hu ${w}">${ic(WHO[w][1])}<span>${WHO[w][0]}</span></span>`;
 /* ---------- the sample work ---------- */
 const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its messages. Search finds tags too.',say:'Three things to settle before I plan it.',ask:'Three questions for you',fold:'Three things settled',plan:'Plan the tag filter now',me:'Yes, plan it now.',hi:'A few things decide how this works. The questions are beside the chat, so you can ask me about them here first.',
  R:[['One tag at a time, or several?',[['One','Simple, and all you described'],['Several','Needs a way to say any of them, or all']]],['Should search find tags too?',[['Yes','Search already reads every message'],['No','Search stays as it is']]],['Which tag do old messages get?',[['The tag of their goal','The filter is useful from day one'],['None','Only new messages can be filtered']],'There are about 4,000 old messages. Each belongs to a goal already.']],
@@ -240,7 +278,11 @@ const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its mess
  {t:'Add a second repo',d:'Add another repo to a project without leaving Dovetail.',say:'Two things to settle before I plan it.',ask:'Two questions for you',fold:'Two things settled',plan:'Plan the second repo now',me:'And let me add a second repo from the app.',hi:'This changes how projects are saved, so I have two questions first.',
  R:[['Where do you add it?',[['In the finder','Type a folder and press Enter'],['On the Home screen','Beside the project']]],['Can one build change both repos?',[['Yes','One plan and one report'],['No','One build for each repo']]]],
  J:[['core','Keep more than one repo in a project',['Read how projects are saved','Add the second repo','Run the checks']],['screens','Add it from the finder',['Read the finder','Accept a folder','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan']]],
- end:['A repo that is already in another project is refused, with the reason.'],c:[[0,'projects/repos.rs','<b>+ pub fn add_repo(&amp;mut self, at: &amp;Path) {</b>']]}];
+ end:['A repo that is already in another project is refused, with the reason.'],c:[[0,'projects/repos.rs','<b>+ pub fn add_repo(&amp;mut self, at: &amp;Path) {</b>']]},
+ {bg:1,t:'Show what is left of my limits',d:'See it beside the message box, before you run out.',
+ R:[['Where should it show?',[['Beside the message box','You see it while you type'],['On the Home screen','Out of the way']]]],
+ J:[['platform','Ask each account what is left',['Read how accounts are found','Ask for the limits','Ask again every few minutes','Run the checks']],['screens','Show it beside the message box',['Read the message box','Draw what is left','Warn when it is nearly gone','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan','Try it on two accounts']]],
+ end:['It turns orange when less than a tenth is left.'],c:[[0,'accounts/limits.rs','<b>+ pub fn left(&amp;self) -> Percent {</b>'],[1,'chat/limits.rs','<b>+ pub fn draw(&amp;self, left: Percent) {</b>']]}];
 const AREA={core:'Saves and finds everything: storage, search and projects.',screens:'Everything you see and press.',platform:'Installing, accounts, and what differs between computers.',review:'Checks finished work against the plan. It starts fresh each time, so it never checks work it has seen before.'};
 /* what an area says when a job is done */
 const SAID={'0-0':'Every message has its tag now. The old ones took the tag of their goal.','0-1':'The filter works, with the key you picked.','0-2':'Search finds tags. Old searches still give the same results.'};
@@ -263,9 +305,9 @@ const PHONE=[{y:'you',h:'While that runs: can I use Dovetail from my phone yet?'
 const PROJ=[['Dovetail','App for running coding agents'],['Garden planner','Beds, seeds and a planting calendar'],['Invoice tool','Turns timesheets into PDFs']];
 /* ---------- what is going on ---------- */
 let S,timer;
-const fresh=()=>({v:'work',t:0,n:0,pg:null,last:{k:'ask',e:0},cur:null,find:null,open:{},it:[],q:[],o:0,via:null,ac:{},e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
+const fresh=()=>({v:'work',t:0,n:0,pg:null,sd:false,back:null,last:{k:'ask',e:0},cur:null,find:null,open:{},it:[],q:[],o:0,via:null,ac:{},e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
 const push=x=>{S.it.push({...x,k:'i'+S.n++,b:S.t});return S.it.at(-1)};
-const begin=()=>{S=fresh();clearTimeout(timer);S.t=-1;CHAT.forEach(push);push({y:'offer',e:0,h:E[0].plan});S.t=0};
+const begin=busy=>{S=fresh();clearTimeout(timer);S.t=-1;CHAT.forEach((c,i)=>push(busy&&i===1?{...c,x:[['p','The Mac version is finished, and showing your limits is being built now. Two things are yours to try, whenever you are at that computer:'],c.x[1]]}:c));if(busy){const e=E.findIndex(x=>x.bg),x=S.e[e];x.a=[0];x.sent=true;start(e);x.J[0].n=1}push({y:'offer',e:0,h:E[0].plan});S.t=0};
 const asks=e=>!!E[e].q&&S.e[e].J[E[e].q.j].s==='need';
 const running=()=>S.e.findIndex(x=>x.st==='run');
 const talk=()=>{const x=S.it.find(x=>x.y==='round'&&!S.e[x.e].sent||x.y==='plan'&&S.e[x.e].st==='plan');return x&&{y:x.y,e:x.e}};
@@ -275,36 +317,36 @@ const val=(a,o)=>typeof a==='string'?a:o[a][0];
 /* the page opens by itself only for what you just asked for, and never while you are typing */
 const typing=()=>{const t=$('#f-co');return document.activeElement===t&&!!t.value.trim()};
 /* opened from the viewer, a page goes back to it; opened from the chat, it closes */
-const grp=p=>p.k==='builds'?'v':p.w?'a'+p.w:['build','chg','notes'].includes(p.k)?'b'+p.e:['ask','plan'].includes(p.k)?'p'+p.e:p.k+p.e;
-const show=p=>{const o=S.v==='work'&&S.pg;if(!o){S.back=S.cur;S.via=null}else if(p.k==='builds')S.via=null;else if(o.k==='builds')S.via=S.cur||'x';else if(grp(o)!==grp(p))S.via=null;
- S.v='work';S.pg=S.last=p;if(p.k==='builds')S.e.forEach(x=>{if(x.st==='done')x.read=true});if(p.e!==undefined&&p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
+const grp=p=>p.w?'a'+p.w:['build','chg','notes'].includes(p.k)?'b'+p.e:['ask','plan'].includes(p.k)?'p'+p.e:p.k+p.e;
+const show=p=>{const o=S.v==='work'&&S.pg;if(S.sd){S.via=S.cur||'now';S.sd=false}else if(!o){S.back=S.cur;S.via=null}else if(grp(o)!==grp(p))S.via=null;
+ S.v='work';S.pg=S.last=p;if(p.e!==undefined&&p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
+const toSide=c=>{if(!S.sd){if(S.pg)S.was=S.cur;else S.back=S.cur}S.sd=true;S.cur=c};
 const askRound=e=>{const x=push({y:'round',e});if(typing())S.cur=x.k;else{show({k:'ask',e});S.cur=`r${e}-0-0`}};
 const sendRound=e=>{const x=S.e[e];x.a=x.a.map(a=>a??0);x.sent=true;S.t++;S.cur=null;draw(true);
  later(1900,()=>{S.t++;x.st='plan';S.cur=push({y:'plan',e}).k;if(S.pg?.k==='ask'&&S.pg.e===e)show({k:'plan',e});draw(true)})};
 const answer=(e,i,a)=>{const x=S.e[e];if(x.sent)return;x.a[i]=a;const n=x.a.indexOf(null);if(n<0)return sendRound(e);x.i=n;S.cur=`r${e}-${n}-0`;S.t++;draw()};
 const NEXTUP='It is building, and it stays out of this chat. Showing pictures is next on your list, whenever you want to plan it.';
 const go=e=>{const x=S.e[e];if(x.st!=='plan')return;const v=S.via;S.t++;S.pg=null;S.cur=null;const r=running();x.st='queue';S.q.push(e);
- push({y:'say',h:r<0?(e?'It is building, and it stays out of this chat.':NEXTUP):S.q.length<2?`Added. It starts by itself when ${low(r)} is finished.`:`Added. It is number ${S.q.length} in the queue, and starts by itself.`});
- if(r<0)start(e);const n=S.e.findIndex((x,i)=>x.st==='talk'&&!S.it.some(y=>y.y==='round'&&y.e===i));if(n>=0)S.cur=push({y:'offer',e:n,h:E[n].plan}).k;
- if(v){show({k:'builds'});S.cur=r<0?'now':'q'+e}draw(true);run()};
+ push({y:'say',h:r<0?(e?'It is building, and it stays out of this chat.':NEXTUP):S.q.length<2?`Added. It starts by itself when “${E[r].t}” is finished.`:`Added. It is number ${S.q.length} in the queue, and starts by itself.`});
+ if(r<0)start(e);const n=S.e.findIndex((x,i)=>x.st==='talk'&&!E[i].bg&&!S.it.some(y=>y.y==='round'&&y.e===i));if(n>=0)S.cur=push({y:'offer',e:n,h:E[n].plan}).k;
+ if(v){S.via=null;S.sd=true;S.cur=r<0?'now':'q'+e}draw(true);run()};
 const offer=e=>{S.it=S.it.filter(x=>x.y!=='offer');S.t++;push({y:'you',h:E[e].me});push({y:'think'});S.cur=null;draw(true);later(1000,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;push({y:'say',h:E[e].hi});askRound(e);draw(true)})};
 /* builds: they never touch the chat */
 const start=e=>{const x=S.e[e];x.st='run';x.o=++S.o;S.q=S.q.filter(i=>i!==e);x.from=S.it.findLast(i=>i.y==='plan'&&i.e===e)?.k;x.J[0].s='run'};
-const tell=(e,h)=>{if(P.tell==='chat'){S.t++;push({y:'note',e,h})}};
 const step=()=>{const e=running();if(e<0)return;const x=S.e[e],q=E[e].q,J=x.J;
- J.forEach((j,i)=>{if(j.s!=='run')return;j.n++;if(q&&i===q.j&&j.n===q.n&&x.ans===null){j.s='need';if(S.pg?.k==='build')S.cur='b'+e+'-0';tell(e,'needs one answer')}else if(j.n>=E[e].J[i][2].length)j.s='done'});
+ J.forEach((j,i)=>{if(j.s!=='run')return;j.n++;if(q&&i===q.j&&j.n===q.n&&x.ans===null){j.s='need';if(!S.sd&&S.pg?.k==='build'&&S.pg.e===e)S.cur='b'+e+'-0';}else if(j.n>=E[e].J[i][2].length)j.s='done'});
  J.forEach((j,i)=>{if(j.s!=='plan'||!i)return;const all=J.slice(0,i).every(p=>p.s==='done');if(all||i<J.length-1&&['done','need'].includes(J[i-1].s)&&J.slice(0,i).every(p=>p.s!=='plan'))j.s='run'});
- if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&(S.pg.k==='builds'||S.pg.k!=='past'&&S.pg.e===e))x.read=true;tell(e,'is finished');if(S.q.length)start(S.q[0])}
- draw(P.tell==='chat')};
+ if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&S.pg.k!=='past'&&S.pg.e===e)x.read=true;if(S.q.length)start(S.q[0])}
+ draw()};
 const run=()=>{clearTimeout(timer);const e=running();if(e<0||!S.e[e].J.some(j=>j.s==='run'))return;timer=setTimeout(()=>{if(!document.hidden&&!S.find)step();run()},2300)};
 const reply=(e,a)=>{const x=S.e[e];if(!asks(e))return;x.ans=a;x.J[E[e].q.j].s='run';draw();run()};
 /* the queue: the order you approved them in, until you change it */
-const moveQ=(e,d)=>{const i=S.q.indexOf(e),j=i+d;if(i<0||j<0||j>=S.q.length)return;const at=()=>new Map($$('.vw .q1').map(n=>[n.dataset.k,n.getBoundingClientRect().top])),was=at();[S.q[i],S.q[j]]=[S.q[j],S.q[i]];S.cur='q'+e;draw();
- if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const n of $$('.vw .q1')){const y=was.get(n.dataset.k)-n.getBoundingClientRect().top;if(y)n.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:220,easing:'cubic-bezier(.23,1,.32,1)'})}};
+const moveQ=(e,d)=>{const i=S.q.indexOf(e),j=i+d;if(i<0||j<0||j>=S.q.length)return;const at=()=>new Map($$('.side .q1').map(n=>[n.dataset.k,n.getBoundingClientRect().top])),was=at();[S.q[i],S.q[j]]=[S.q[j],S.q[i]];S.cur='q'+e;draw();
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const n of $$('.side .q1')){const y=was.get(n.dataset.k)-n.getBoundingClientRect().top;if(y)n.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:220,easing:'cubic-bezier(.23,1,.32,1)'})}};
 /* areas: on while they have a job, or while the next build needs them */
 const used=e=>[...new Set(E[e].J.map(j=>j[0]))].filter(w=>w!=='review');
 const and=l=>l.map(w=>WHO[w][0]).join(' and ');
-const swap=(a,b)=>{const A=a===undefined?[]:used(a),B=used(b),st=B.filter(w=>A.includes(w)),on=B.filter(w=>!A.includes(w)),off=A.filter(w=>!B.includes(w)),one=(l,o,m)=>l.length?[`${and(l)} ${l.length>1?m:o}`]:[];return[...one(st,'stays on','stay on'),...one(on,'switches on','switch on'),...one(off,'closes','close')].join(', ')};
+const swap=(a,b)=>{const A=a===undefined?[]:used(a),B=used(b),st=B.filter(w=>A.includes(w)),on=B.filter(w=>!A.includes(w)),off=S.q.at(-1)===b&&a===undefined?[]:A.filter(w=>!B.includes(w)),one=(l,o,m)=>l.length?[`${and(l)} ${l.length>1?m:o}`]:[];return[...(on.length||off.length?[]:one(st,'stays on','stay on')),...one(on,'switches on','switch on'),...one(off,'closes','close')].join(', ')};
 const doing=w=>{const e=running();if(e<0)return{s:'off'};const J=S.e[e].J,l=E[e].J.map((j,i)=>j[0]===w?i:-1).filter(i=>i>=0),by=s=>l.find(i=>J[i].s===s);if(!l.length)return{s:'off'};
  for(const s of['need','run','plan']){const i=by(s);if(i!==undefined)return{s,e,i}}return S.q.length&&used(S.q[0]).includes(w)?{s:'done',e,stay:S.q[0]}:{s:'off'}};
 const part=e=>{const J=S.e[e].J;return J.reduce((s,j,i)=>s+Math.min(1,j.n/E[e].J[i][2].length),0)/J.length};
@@ -315,19 +357,19 @@ const picks=(l,id)=>`<div class="pk two">${l.map((x,i)=>`<button data-do="${x[2]
 const own=(id,n)=>`<form class="own" data-own="${id}"><input id="own" autocomplete="off" aria-label="Your own answer" placeholder="Or say it your own way"><kbd>${n}</kbd></form>`;
 const round=e=>{const x=S.e[e];return `<ol class="tr rq">${E[e].R.map((q,i)=>{const now=!x.sent&&i===x.i,s=now?'wait':x.a[i]!==null?'done':'plan';
  return `<li data-k="q${i}" data-s="${s}" style="--n:${i}">${mark(s)}<div><button class="q0" data-do="${now||x.sent?'none':`rq:${e}-${i}`}" tabindex="${now||x.sent?-1:0}"><b>${q[0]}</b>${!now&&x.a[i]!==null?`<small class="in" data-k="a">${esc(val(x.a[i],q[1]))}</small>`:''}</button>${now?`${q[2]?`<p class="why">${q[2]}</p>`:''}${picks(q[1].map((o,n)=>[...o,`rp:${e}-${i}-${n}`]),`r${e}-${i}`)}${own(`${e}-${i}`,q[1].length+1)}`:''}</div></li>`}).join('')}</ol>${x.sent&&x.st==='talk'?`<div class="think in" data-k="w" style="margin-top:1.6em">${mark('run')}Writing the plan</div>`:''}`};
+const hl=t=>t.split(/(\/\/.*|"[^"]*"|\b\w+\b)/).map((w,i,a)=>{if(!(i%2))return esc(w);const c=/^\/\//.test(w)?'cm':/^(if|else|return|let|fn|pub|mut|self|for|in|match)$/.test(w)?'k':/^[A-Z]/.test(w)?'ty':/^(\d|")/.test(w)?'nu':a[i+1]?.[0]==='('?'fn':'';return c?`<span class="${c}">${esc(w)}</span>`:esc(w)}).join('');
 /* what an answer is made of */
 const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b style="font-weight:600">$1</b>').replace(/`(.+?)`/g,'<code>$1</code>').replace('[[file]]',`<button class="fl${S.cur==='file'?' on':''}" data-stop="file" data-do="file">${FILE.n}</button>`);
 const text=(x)=>x.h?`<p>${words(x.h,x)}</p>`:x.x.map((b,i)=>({p:()=>`<p>${inl(b[1])}</p>`,ul:()=>`<ul>${b[1].map(l=>`<li>${inl(l)}</li>`).join('')}</ul>`,ol:()=>`<ol>${b[1].map(l=>`<li>${inl(l)}</li>`).join('')}</ol>`,
  table:()=>`<table><tr>${b[1][0].map(c=>`<th>${c}</th>`).join('')}</tr>${b[1].slice(1).map(l=>`<tr>${l.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`,
- code:()=>`<div class="cb"><div><button data-stop="${x.k}c" data-do="file" class="${S.cur===x.k+'c'?'on':''}">${FILE.n}</button><button class="cp" data-do="copy">Copy</button></div><pre>${esc(b[1])}</pre></div>`})[b[0]]()).join('');
-const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last==='co'?'':(last='co',`<div class="nm">${ic('compass')}Coordinator</div>`),line=(t,r='')=>`<span class="wh">${t}</span>${r?`<span class="rt">${r}</span>`:''}`;
+ code:()=>`<div class="cb"><div><button data-stop="${x.k}c" data-do="file" class="${S.cur===x.k+'c'?'on':''}">${FILE.n}</button><button class="cp" data-do="copy">Copy</button></div><pre>${hl(b[1])}</pre></div>`})[b[0]]()).join('');
+const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last==='co'?'':(last='co',who('co')),line=(t,r='')=>`<span class="wh">${t}</span>${r?`<span class="rt">${r}</span>`:''}`;
  PAST.forEach((p,i)=>add({k:'p'+i,s:'done',dn:1,go:'past:'+i,b:line(p[0],p[1])}));
  for(const x of S.it){const f=F(x),e=x.e,q=S.e[e];
   if(x.y==='you'){last='you';add({k:x.k,f,me:1,b:`<div class="me">${esc(x.h)}</div>`})}
   else if(x.y==='round')add({k:x.k,f,s:q.sent?'done':'need',dn:q.sent,go:q.st==='talk'?'ask:'+e:['plan','queue'].includes(q.st)?'plan:'+e:'build:'+e,b:line(q.sent?E[e].fold:E[e].ask)});
   else if(x.y==='plan'){const w=q.st==='plan';add({k:x.k,s:w?'need':q.st==='done'?'done':'',dn:!w,f,go:(w||q.st==='queue'?'plan:':'build:')+e,b:line(w?'The plan is ready to read':'Build: '+low(e))})}
   else if(x.y==='offer')add({k:x.k,f,dn:1,of:1,go:'offer:'+e,b:line(x.h)});
-  else if(x.y==='note')add({k:x.k,f,dn:1,go:'build:'+e,b:line(E[e].t+' '+x.h)});
   else if(x.y==='think')add({k:x.k,f,b:`${name()}<div class="think">${mark('run')}Thinking</div>`});
   else add({k:x.k,f,b:`${name()}<div class="tx">${x.look?`<div><button class="lk${S.cur===x.k+'l'?' on':''}" data-stop="${x.k}l" data-do="look:${x.k}" aria-expanded="${!!S.open[x.k]}">${ic('next')}Looked at ${x.look.length} things</button>${S.open[x.k]?`<ul class="lks">${x.look.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`:''}${text(x)}</div>`})}
  const at=k=>out.findIndex(o=>o.k===k),sp=[];let free=0;
@@ -343,57 +385,64 @@ const jobs=e=>{const x=S.e[e];return `<ol class="tr">${E[e].J.map(([w,t,l],i)=>{
  return li('j'+i,j.s,t,tag(w),(o?`<ol class="tr steps">${l.map((t,n)=>li('s'+n,st(n),t)).join('')}</ol>`:now)+card,x.st==='run'||x.st==='done'?`open:${e}-${i}`:'')}).join('')}</ol>`};
 const settled=e=>{const x=S.e[e],q=E[e].q;return x.sent?`<h2>What you settled</h2><dl class="kv">${E[e].R.map((r,i)=>`<dt>${r[0]}</dt><dd>${esc(val(x.a[i],r[1]))}</dd>`).join('')}${x.ans!==null?`<dt>${q.t}</dt><dd>${esc(val(x.ans,q.o))}</dd>`:''}</dl>`:''};
 const low=e=>E[e].t[0].toLowerCase()+E[e].t.slice(1);
-const NUM=['No','One','Two','Three','Four'];
-const vr=(k,go,m,t,sub='',right='')=>`<button data-stop="${k}" data-do="${go}" class="${S.cur===k?'on':''}">${m}<span><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span>${right?`<span class="r">${right}</span>`:'<i></i>'}</button>`;
 const askCard=e=>{const q=E[e].q;return `<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(q.o.map((o,n)=>[...o,`re:${e}-${n}`]),'b'+e)}${own('b'+e,q.o.length+1)}</div>`};
 const planning=()=>S.e.map((x,e)=>({x,e})).filter(({x,e})=>x.st==='plan'||x.st==='talk'&&S.it.some(i=>i.y==='round'&&i.e===e));
-const builds=()=>{const r=running(),q=S.q,who=['core','screens','platform'],on=[...who,'review'].map(w=>[w,doing(w)]).filter(x=>x[1].s!=='off'),off=who.filter(w=>doing(w).s==='off'),pl=planning(),fin=S.e.map((x,e)=>({x,e})).filter(o=>o.x.st==='done').sort((a,b)=>b.x.o-a.x.o);
- const lead=r<0?'Nothing is building. Say what you want in the chat, and its plan shows up here.':`One build is running${asks(r)?', and it needs an answer from you':''}. ${q.length?`${NUM[q.length]} more ${q.length>1?'are':'is'} next.`:'Nothing is queued behind it.'}`;
- const area=([w,d])=>{const J=E[d.e].J,j=S.e[d.e].J[d.i],t=d.stay!==undefined?'Finished here':J[d.i][1],sub=d.stay!==undefined?`Stays on for the next build`:{need:`Asks you: ${E[d.e].q?.t}`,run:J[d.i][2][j?.n],plan:w==='review'?'Starts when the others are done':'Not started yet'}[d.s];
-  return `<div data-k="a${w}"><button class="ar${S.cur==='a-'+w?' on':''}" data-stop="a-${w}" data-do="${d.s==='need'?'build:'+d.e:'area:'+w}">${mark(d.s)}${tag(w)}<span><b>${t}</b><small${d.s==='need'?' class="yo"':''}>${sub}</small></span></button></div>`};
- return `<p class="sum">${lead}</p>
- ${r<0?'':`<h2>Building now</h2><div class="pk vw"><div class="now1" data-k="now${r}">${vr('now','build:'+r,ring(part(r)),E[r].t,'',`${S.e[r].J.filter(j=>j.s==='done').length} of ${S.e[r].J.length} jobs done`)}</div>${on.map(area).join('')}</div>`}
- ${r<0?'<h2>Areas</h2>':''}<div class="vw offs" data-k="off"${off.length?'':' hidden'}><i></i><div>${off.map(w=>`<button data-stop="o-${w}" data-do="area:${w}" class="${S.cur==='o-'+w?'on':''}">${tag(w)}</button>`).join('')}<span>${off.length>1?'are off':'is off'}</span></div></div>
- ${q.length?`<h2>Next</h2><div class="pk vw">${q.map((e,i)=>`<div class="q1" data-k="q${e}">${vr('q'+e,'plan:'+e,`<span class="num">${i+1}</span>`,E[e].t,swap(i?q[i-1]:r<0?undefined:r,e))}${i?`<button class="ib" data-do="up:${e}" aria-label="Move ${E[e].t} up">${ic('up')}</button>`:''}</div>`).join('')}</div>`:''}
- ${pl.length?`<h2>Being planned</h2><div class="pk vw">${pl.map(({x,e})=>`<div data-k="p${e}">${x.st==='plan'?vr('p'+e,'plan:'+e,mark('need'),E[e].t,'The plan is ready, and waits for your go'):x.sent?vr('p'+e,'ask:'+e,mark('run'),E[e].t,'Writing the plan'):vr('p'+e,'ask:'+e,mark('need'),E[e].t,E[e].ask)}</div>`).join('')}</div>`:''}
- <h2>Finished</h2><div class="pk vw">${fin.map(({e})=>`<div data-k="d${e}">${vr('d'+e,'build:'+e,mark('done'),E[e].t,'','Today')}</div>`).join('')}${PAST.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div data-k="f${i}">${vr('f'+i,'past:'+i,mark('done'),x[0],'',x[1])}</div>`).join('')}</div>`};
+const opn=()=>{const p=S.pg;return !p?'':p.w?'area:'+p.w:['build','chg','notes'].includes(p.k)?'build:'+p.e:p.k+':'+p.e};
+const sr=(k,go,lead,body,c='')=>`<button class="sr ${c}${S.sd&&S.cur===k?' on':''}${opn()===go?' op':''}" data-stop="${k}" data-do="${go}">${lead}<span>${body}</span></button>`;
+const two=(a,b='',c='',w='')=>`<span class="a${w?' hu '+w:''}"><b>${a}</b>${b?`<small>${b}</small>`:''}</span>${c?`<span class="b">${c}</span>`:''}`;
+const seg2=(w,j,l)=>`<span class="sg hu ${w}" aria-hidden="true">${l.map((_,n)=>`<i class="${n<j.n?'d':n===j.n?'r':''}"></i>`).join('')}</span>`;
+const side=()=>{const r=running(),q=S.q,all3=['core','screens','platform'],on=[...all3,'review'].map(w=>[w,doing(w)]).filter(x=>x[1].s!=='off'),off=all3.filter(w=>doing(w).s==='off'),pl=planning(),fin=S.e.map((x,e)=>({x,e})).filter(o=>o.x.st==='done').sort((a,b)=>b.x.o-a.x.o);
+ const area=([w,d])=>{const J=E[d.e].J,j=d.i===undefined?null:S.e[d.e].J[d.i],n=WHO[w][0],row=(...a)=>`<div data-k="a${w}">${sr('a-'+w,...a)}</div>`;
+  if(!j)return row('area:'+w,sq(w,'done'),two(n,'done','Stays on for the next build',w),'top1');
+  if(d.s==='need')return row('answer:'+d.e,sq(w,'need'),two(n,'asks you',E[d.e].q.t,w),'top1 ne');
+  if(d.s==='run')return row('area:'+w,sq(w,'run'),two(n,J[d.i][2][j.n],J[d.i][1],w)+seg2(w,j,J[d.i][2]),'top1');
+  return row('area:'+w,sq(w,'plan'),two(n,w==='review'?'when the others are done':'up next'))};
+ const chip=w=>`<button data-stop="o-${w}" data-do="area:${w}" class="${S.sd&&S.cur==='o-'+w?'on':''}${opn()==='area:'+w?' op':''}">${tag(w)}</button>`;
+ return `<div class="top"><button class="ib pho" data-do="out" aria-label="Back to the chat" style="float:right">${ic('x')}</button>${sr('home','home','<span class="sq hu co">D</span>','<span class="a"><b>Dovetail</b></span>')}${sr('find','find',ic('find').replace('class="i"','class="i" style="justify-self:center"'),'<span class="a"><span>Find</span><kbd>Space</kbd></span>')}</div>
+ <div class="scroll" data-k="sc"><h2>${r<0?'Builds':'Building now'}</h2>${r<0?`<p>Nothing is building. Say what you want in the chat.</p>`:`<div data-k="now${r}">${sr('now','build:'+r,ring(part(r)),two(E[r].t,'',`${S.e[r].J.filter(j=>j.s==='done').length} of ${S.e[r].J.length} jobs done`),'top1')}</div>${on.map(area).join('')}`}
+ ${r<0?'<h2>Areas, all off</h2>':''}<div class="offs" data-k="off"${off.length?'':' style="display:none"'}>${off.map(chip).join('')}${r<0?'':`<span>${off.length>1?'are off':'is off'}</span>`}</div>
+ ${q.length?`<h2>Next</h2>${q.map((e,i)=>`<div class="q1" data-k="q${e}">${sr('q'+e,'plan:'+e,`<span class="sq" data-s="plan">${i+1}</span>`,two(E[e].t,'',swap(i?q[i-1]:r<0?undefined:r,e)),'top1')}${i?`<button class="ib" data-do="up:${e}" aria-label="Move ${E[e].t} up">${ic('up')}</button>`:''}</div>`).join('')}`:''}
+ ${pl.length?`<h2>Being planned</h2>${pl.map(({x,e})=>`<div data-k="p${e}">${x.st==='plan'?sr('p'+e,'plan:'+e,mark('need'),two(E[e].t,'','The plan waits for your go')):x.sent?sr('p'+e,'ask:'+e,mark('run'),two(E[e].t,'','Writing the plan')):sr('p'+e,'ask:'+e,mark('need'),two(E[e].t,'',E[e].ask))}</div>`).join('')}`:''}
+ <h2>Finished</h2>${fin.map(({x,e})=>`<div data-k="d${e}">${sr('d'+e,'build:'+e,mark('done'),two(E[e].t,x.read?'Today':'new'),'sm'+(x.read?'':' nw'))}</div>`).join('')}${PAST.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div data-k="f${i}">${sr('f'+i,'past:'+i,mark('done'),two(x[0],x[1]),'sm')}</div>`).join('')}</div>`};
+const homeSide=()=>`<div class="top">${sr('find','find',ic('find').replace('class="i"','class="i" style="justify-self:center"'),'<span class="a"><span>Find</span><kbd>Space</kbd></span>')}</div><div class="scroll" data-k="hs"><h2>Projects</h2>${PROJ.map((q,i)=>sr('pr'+i,'chat',`<span class="sq hu ${['co','core','screens'][i]}">${q[0][0]}</span>`,two(q[0],'<kbd>'+(i+1)+'</kbd>',!i&&running()>=0?'Building: '+low(running()):q[1]),'top1')).join('')}</div>`;
 /* an area: its work, its own chat, and the notes it keeps */
-const areaPage=(k,w)=>{const d=doing(w),h=`<h1>${ic(WHO[w][1])}${WHO[w][0]}</h1><p class="lead">${AREA[w]}</p>`;
+const areaPage=(k,w)=>{const d=doing(w),h=`<h1>${sq(w)}${WHO[w][0]}</h1><p class="lead">${AREA[w]}</p>`;
  if(k==='anotes')return `${h}<ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`;
  if(k==='achat'){const l=[];S.e.map((x,e)=>[x,e]).filter(x=>x[0].o).sort((a,b)=>a[0].o-b[0].o).forEach(([x,e])=>E[e].J.forEach((j,i)=>{if(j[0]!==w||x.J[i].s==='plan')return;l.push(['co',`${j[1]}. It is part of “${E[e].t}”.`]);if(E[e].q?.j===i&&(x.J[i].s==='need'||x.ans!==null))l.push([w,`${E[e].q.d} I asked you for a choice.`]);if(x.J[i].s==='done')l.push([w,SAID[e+'-'+i]||'Done, and the checks pass.'])}));
-  return `${h}<div class="talks">${l.length||S.ac[w]?'':'<p style="color:var(--mid)">Nothing here today. Its earlier chats are kept.</p>'}${[...l,...(S.ac[w]||[])].map(([a,t],i)=>a==='you'?`<div class="y" data-k="m${i}"><div class="me">${esc(t)}</div></div>`:`<div data-k="m${i}"><div class="nm">${ic(WHO[a][1])}${WHO[a][0]}</div><p>${esc(t)}</p></div>`).join('')}</div>`}
+  return `${h}<div class="talks">${l.length||S.ac[w]?'':'<p style="color:var(--mid)">Nothing here today. Its earlier chats are kept.</p>'}${[...l,...(S.ac[w]||[])].map(([a,t],i)=>a==='you'?`<div class="y" data-k="m${i}"><div class="me">${esc(t)}</div></div>`:`<div data-k="m${i}">${who(a)}<p>${esc(t)}</p></div>`).join('')}</div>`}
  const next=[],was=[];if(d.e!==undefined)E[d.e].J.forEach((j,i)=>{if(j[0]===w&&i!==d.i)(S.e[d.e].J[i].s==='done'?was:next).push([j[1],E[d.e].t])});S.q.forEach(e=>E[e].J.forEach(j=>{if(j[0]===w)next.push([j[1],E[e].t])}));S.e.forEach((x,e)=>{if(x.st==='done')E[e].J.forEach(j=>{if(j[0]===w)was.push([j[1],E[e].t])})});PAST.slice().reverse().forEach(p=>p[3].forEach(j=>{if(j[0]===w)was.push([j[1],p[0]])}));
  const l=(a,s)=>`<ol class="tr">${a.map((x,i)=>li(s+i,s,x[0],`<small>${x[1]}</small>`)).join('')}</ol>`;
  return `${h}<h2>Now</h2>${d.i===undefined?`<p style="color:var(--mid)">${d.stay!==undefined?'Finished here. It stays on for the next build.':'Off. It uses no memory until it has a job.'}</p>`:`<ol class="tr">${li('j',d.s,E[d.e].J[d.i][1],`<small>${E[d.e].t}</small>`,`<ol class="tr steps">${E[d.e].J[d.i][2].map((t,n)=>{const j=S.e[d.e].J[d.i];return li('s'+n,n<j.n?'done':n===j.n&&d.s!=='plan'?(d.s==='run'?'run':'wait'):'plan',t)}).join('')}</ol>`)}</ol>`}${next.length?`<h2>Next</h2>${l(next,'plan')}`:''}${was.length?`<h2>Finished</h2>${l(was,'done')}`:''}`};
 const page=p=>{const e=p.e,X=E[e];
- if(p.k==='builds')return builds();if(p.w)return areaPage(p.k,p.w);
+ if(p.w)return areaPage(p.k,p.w);
  if(p.k==='ask')return `<h1>${X.t}</h1><p class="lead">${X.say}</p>${round(e)}`;
- if(p.k==='file')return `<h1 style="font:600 1.25em var(--mono);letter-spacing:0">${FILE.n}</h1><p class="lead">From line ${FILE.at}. The part we talked about is marked.</p><pre class="num">${FILE.l.map((l,i)=>`<span class="${i>2&&i<9?'hl':''}"><i>${FILE.at+i}</i>${esc(l)}</span>`).join('')}</pre>`;
+ if(p.k==='file')return `<h1 style="font:600 1.25em var(--mono);letter-spacing:0">${FILE.n}</h1><p class="lead">From line ${FILE.at}. The part we talked about is marked.</p><pre class="num">${FILE.l.map((l,i)=>`<span class="${i>2&&i<9?'hl':''}"><i>${FILE.at+i}</i>${hl(l)}</span>`).join('')}</pre>`;
  if(p.k==='past'){const x=PAST[e];return `<h1>${x[0]}</h1><p class="lead">${x[2]}</p><ol class="tr">${x[3].map((j,i)=>li('p'+i,'done',j[1],tag(j[0]))).join('')}</ol>`}
  if(p.k==='chg'){const d=X.c.filter(c=>S.e[e].J[c[0]].s==='done');return `<h1>Changes</h1><p class="lead">${d.length?'What each finished job changed.':'Nothing yet. Each finished job adds its files here.'}</p>${d.map(c=>`<div data-k="c${c[0]}" class="in"><div class="file"><code>${c[1]}</code>${tag(X.J[c[0]][0])}</div><pre>${c[2]}</pre></div>`).join('')}`}
  if(p.k==='notes')return `<h1>Notes</h1><p class="lead">What each area keeps for the next build.</p>${[...new Set(X.J.map(j=>j[0]))].map(w=>`<h2>${tag(w)}</h2><ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`).join('')}`;
  const x=S.e[e];
  return `<h1>${X.t}</h1><p class="lead">${x.st==='done'?'Finished, and checked against the plan by a fresh reviewer. ':''}${X.d}</p>${jobs(e)}${p.k==='plan'||x.st==='done'?settled(e):''}${x.st==='done'?`<h2>Settled without asking you</h2><ul>${X.end.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}`};
 /* ---------- the window ---------- */
-const VIEW=['builds','build','chg','notes','area','achat','anotes','past'];
-const chips=()=>{const w=waitsB(),d=S.e.findIndex(x=>x.st==='done'&&!x.read),r=running(),[s,e]=w>=0?['need',w]:d>=0?['done',d]:r>=0?['run',r]:['idle',''],q=S.q.length;
- return `<button class="bd${s==='need'&&!(S.pg?.k==='builds'||S.pg?.k==='build'&&S.pg.e===e)?' nd':''}${VIEW.includes(S.pg?.k)?' on':''}" data-k="bd${s+e}" data-do="${['need','done'].includes(s)?'build:'+e:'builds'}">${s==='idle'?`${ic('list')}<span>Builds</span>`:`${s==='run'?ring(part(e)):mark(s)}<span>${E[e].t}</span><small>${s==='need'?'needs you':s==='done'?'finished':`${S.e[e].J.filter(j=>j.s==='done').length} of ${S.e[e].J.length}${q?`, ${q} next`:''}`}</small>`}</button>`};
+const VIEW=['build','chg','notes','area','achat','anotes','past'];
+/* a phone has no room for the sidebar: its icons stay at the top, and open it */
+const chips=()=>{const r=running(),q=S.q.length,d=S.e.some(x=>x.st==='done'&&!x.read),on=r<0?[]:['core','screens','platform','review'].map(w=>[w,doing(w)]).filter(x=>x[1].s!=='off');
+ return `<button class="bd" data-do="builds" aria-label="Builds${waitsB()>=0?', one needs you':''}">${r<0?`${d?mark('done'):ic('list')}<span>${d?'Finished':'Builds'}</span>`:`${ring(part(r))}${on.map(([w,d])=>sq(w,d.s)).join('')}${q?`<small>${q} next</small>`:''}`}</button>`};
 const field=(id,ph)=>`<form class="field" data-f="${id}"><textarea id="f-${id}" rows="1" aria-label="${ph}" placeholder="${ph}"></textarea><button class="go" aria-label="Send">${ic('up')}</button></form>`;
 const waitsB=()=>S.e.findIndex((x,e)=>asks(e));
 const askE=()=>{const p=S.pg,e=p?.k==='build'?p.e:-1;return e>=0&&asks(e)?e:-1};
 const pageAsks=()=>askE()>=0;
-const keys=()=>{const k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,p=S.pg?.k,h=k('h',S.via?'back':'close'),v=p==='builds';
- return `<div class="keys wide">${p==='ask'&&!S.e[S.pg.e].sent?k('1 2','pick')+k('y',S.e[S.pg.e].a.some(a=>a!==null)?'agree with the rest':'agree with all')+k('i','ask about it')+h:v?k('j k','move')+k('l','open')+(S.q.length>1?k('J K','change the order'):'')+h:pageAsks()?k('1 2 3','pick')+h+k('i','type'):p?(p==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+h+k('i','type'):k('j k','move')+k('l','open')+k('i','type')+(needs().length?k('n','what waits for you'):'')}${VIEW.includes(p)?'':k('b','builds')}${k('Space','find')}</div>`};
+const keys=()=>{const k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,p=S.pg?.k,h=k('h',S.sd?'back to the chat':S.via?'back':'close');
+ return `<div class="keys wide">${S.sd?k('j k','move')+k('l','open')+(S.q.length>1?k('J K','change the order'):'')+h:p==='ask'&&!S.e[S.pg.e].sent?k('1 2','pick')+k('y',S.e[S.pg.e].a.some(a=>a!==null)?'agree with the rest':'agree with all')+k('i','ask about it')+h:pageAsks()?k('1 2 3','pick')+h+k('i','type'):p?(p==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+h+k('i','type'):k('j k','move')+k('l','open')+k('i','type')+(needs().length?k('n','what waits for you'):'')}${S.sd?'':k('b','sidebar')}</div>`};
 const list=(l,sel=-1,tab=0)=>`<div class="pk">${l.map(x=>x.g?`<h2>${x.g}</h2>`:`<button data-do="${x.do}" class="${x.i===sel?'on':''}" tabindex="${tab}">${x.m||ic(x.ic)}<span><b>${esc(x.t)}</b>${x.d?`<small>${esc(x.d)}</small>`:''}</span>${x.key?`<kbd>${x.key}</kbd>`:'<i></i>'}</button>`).join('')}</div>`;
 const needs=()=>{const t=talk(),b=waitsB();return[...(b>=0?[{do:'build:'+b,m:mark('need'),t:E[b].q.t,d:E[b].t}]:[]),...(t?[{do:(t.y==='plan'?'plan:':'ask:')+t.e,m:mark('need'),t:t.y==='plan'?'Start this plan?':E[t.e].ask,d:E[t.e].t}]:[])]};
 const view=()=>{const home=S.v==='home',p=S.pg||S.last,T=p.k,x=S.e[p.e];
  const head=`<div class="head"><button class="ib" data-do="home" aria-label="Home">${ic('home')}</button><h2 class="${!home&&running()>=0?'hs':''}">${home?'Home':'Dovetail'}</h2>${home?'':chips()}<button class="ib" data-do="find" aria-label="Find">${ic('find')}</button></div>`;
- if(home)return `<div class="mx">${head}<div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+low(running()):q[1],key:i+1}))])}</div></div></div>`;
- const tabs=T==='builds'?[['builds','Builds']]:p.w?[['area','Work'],['achat','Chat'],['anotes','Notes']]:T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
- return `<div class="mx w-${P.wide} m-${P.mine}${S.pg?' pg':''}">${head}<div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
- <div class="paper${P.page==='pale'&&P.light==='night'?' pale':''}"${S.pg?'':' inert'}><div class="tabs">${S.via||VIEW.includes(T)&&T!=='builds'?`<button class="bk" data-do="${S.via?'shut':'builds'}" aria-label="All builds">${ic('back')}<span>Builds</span>${S.via?'<kbd>h</kbd>':''}</button>`:''}${tabs.map(t=>`<button data-do="${t[0]}:${p.w??p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="out" aria-label="Close the page">${ic('x')}${S.via?'':'<kbd>h</kbd>'}</button></div><div class="scroll" data-k="${T+(p.w??p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:T==='achat'?`<div class="ask" data-k="af">${field('area','Message '+WHO[p.w][0])}</div>`:''}</div></div></div>`};
+ if(home)return `<div class="mx">${head}<nav class="side" aria-label="Projects">${homeSide()}</nav><div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}<div class="pho">${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+low(running()):q[1],key:i+1}))])}</div></div></div></div>`;
+ const tabs=p.w?[['area','Work'],['achat','Chat'],['anotes','Notes']]:T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
+ return `<div class="mx w-${P.wide} m-right s-${P.side}${S.pg?' pg':''}${S.sd?' sd':''}">${head}<nav class="side" aria-label="Builds">${side()}</nav><div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
+ <div class="paper"${S.pg?'':' inert'}><div class="tabs">${S.via||VIEW.includes(T)?`<button class="bk" data-do="${S.via?'shut':'builds'}" aria-label="All builds">${ic('back')}<span>Builds</span></button>`:''}${tabs.map(t=>`<button data-do="${t[0]}:${p.w??p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="out" aria-label="Close the page">${ic('x')}<kbd>h</kbd></button></div><div class="scroll" data-k="${T+(p.w??p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:T==='achat'?`<div class="ask" data-k="af">${field('area','Message '+WHO[p.w][0])}</div>`:''}</div></div></div>`};
 /* ---------- finder ---------- */
-const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},{do:'builds',ic:'list',t:'All builds and the queue'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Areas'},...['core','screens','platform'].map(w=>{const d=doing(w);return{do:'area:'+w,ic:WHO[w][1],t:WHO[w][0],d:d.i===undefined?(d.stay!==undefined?'On':'Off'):E[d.e].J[d.i][1]}}),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
+const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},{do:'builds',ic:'list',t:'The sidebar: builds and the queue'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Areas'},...['core','screens','platform'].map(w=>{const d=doing(w);return{do:'area:'+w,ic:WHO[w][1],t:WHO[w][0],d:d.i===undefined?(d.stay!==undefined?'On':'Off'):E[d.e].J[d.i][1]}}),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
 const hits=()=>{const q=S.find.q.toLowerCase().trim();let i=0;return all().filter(x=>!q||!x.g&&x.t.toLowerCase().includes(q)).map(x=>x.g?x:{...x,i:i++})};
 const finder=()=>S.find?`<div class="over" data-k="over" data-do="close"><div class="find" role="dialog" aria-label="Find"><div class="q">${ic('find')}<input id="fq" autocomplete="off" aria-label="Find" placeholder="Find a build, an area or a project"></div>${hits().length?list(hits(),S.find.i,-1):'<p style="padding:1.2em"><small>Nothing matches. Try fewer letters.</small></p>'}</div></div>`:'';
 /* ---------- putting it on screen: only what changed is touched, so movement is never cut off ---------- */
@@ -412,43 +461,43 @@ const morph=(a,b)=>{if(a.nodeType!==b.nodeType||a.nodeName!==b.nodeName){a.repla
   if(k){const o=old.get(k);if(o){if(o!==c)a.insertBefore(o,c||null);morph(o,n)}else a.insertBefore(n,c||null)}
   else if(c&&!key(c))morph(c,n);else a.insertBefore(n,c||null);i++}
  while(a.childNodes.length>i)a.lastChild.remove()};
-let shown='',wasOpen=false,slid;
+let shown='',wasOpen='false-false',slid;
 const draw=follow=>{const A=$('.app'),sc=$('#sc'),low=!sc||sc.scrollHeight-sc.scrollTop-sc.clientHeight<200;
  const t=document.createElement('template');t.innerHTML=`<div>${view()}${finder()}</div>`;
- const id=S.v,open=!!S.pg;if(open!==wasOpen&&id===shown){A.classList.add('slide');clearTimeout(slid);slid=setTimeout(()=>A.classList.remove('slide'),400)}wasOpen=open;if(!A.firstElementChild||id!==shown){$$('.in,.nudge,.wd,.gr',t.content).forEach(n=>n.classList.remove(...NEW));A.replaceChildren(t.content.firstElementChild)}else morph(A.firstElementChild,t.content.firstElementChild);
+ const id=S.v,open=!!S.pg+'-'+!!S.sd;if(open!==wasOpen&&id===shown){A.classList.add('slide');clearTimeout(slid);slid=setTimeout(()=>A.classList.remove('slide'),400)}wasOpen=open;if(!A.firstElementChild||id!==shown){$$('.in,.nudge,.wd,.gr',t.content).forEach(n=>n.classList.remove(...NEW));A.replaceChildren(t.content.firstElementChild)}else morph(A.firstElementChild,t.content.firstElementChild);
  A.firstElementChild.style.height='100%';
  const jump=id!==shown;shown=id;const s=$('#sc');
  if(s&&(jump||follow&&low))s.scrollTo({top:s.scrollHeight,behavior:jump||matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
- const b=waitsB();if(b>=0&&!S.told){S.told=true;$('.bd.nd')?.classList.add('nudge')}
+ const b=waitsB();if(b>=0&&!S.told){S.told=true;$$('.bd,.sr.ne').forEach(n=>n.classList.add('nudge'))}
  const q=$('#fq');if(q&&document.activeElement!==q){q.value=S.find.q;q.focus()}
  $('.find .on')?.scrollIntoView({block:'nearest'})};
 const look=()=>{const A=$('.app'),d=$('#desk'),w=$('#stage');A.classList.toggle('day',P.light==='day');const s=(k,v)=>A.style.setProperty(k,v);
- s('--th',TONE[P.tone][1]);s('--tc',TONE[P.tone][2]);s('--ch',ACC[P.acc][1]);s('--cc',ACC[P.acc][2]);s('--fs',P.size+'px');s('--read',P.read==='serif'?'Literata':'"Atkinson Hyperlegible Next"');
- if(P.fit==='desk'){const k=Math.min(w.clientWidth/1280,w.clientHeight/800);d.style.cssText=`width:1280px;height:800px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1280*k)/2}px`}else d.style.cssText='';
- try{localStorage.dvLine3=JSON.stringify(P)}catch{}};
+ const c=SET[P.set];A.dataset.lv=P.lv;s('--ph',c[1]);s('--yh',c[2]);s('--th',c[3]);s('--mh',c[6]);s('--tc',c[4]);c[5].forEach((h,i)=>s('--h'+(i+1),h));s('--fs',P.size+'px');
+ if(P.fit==='desk'){const k=Math.min(w.clientWidth/1440,w.clientHeight/900);d.style.cssText=`width:1440px;height:900px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1440*k)/2}px`}else d.style.cssText='';
+ try{localStorage.dvLine4=JSON.stringify(P)}catch{}};
 let opt=false;
 const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}:${o[0]}" class="${P[k]===o[0]?'on':''}" aria-pressed="${P[k]===o[0]}">${o[1]}</button>`).join('')}</div>`;
-const sw=(k,n,l,c)=>`<div class="sw" role="group" aria-label="${n}"><span>${n}</span>${Object.entries(l).map(([i,p])=>`<button data-p="${k}:${i}" aria-pressed="${P[k]===i}" aria-label="${p[0]}" title="${p[0]}" class="${P[k]===i?'on':''}"><i style="background:${c(p)}"></i></button>`).join('')}</div>`;
-const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt"><div>${sw('tone','Grey',TONE,p=>`oklch(.48 ${p[2]*3} ${p[1]})`)}</div><div>${sw('acc','Accent',ACC,p=>`oklch(.74 ${p[2]} ${p[1]})`)}</div>${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
+const sw=()=>`<div class="sw" role="group" aria-label="Colours">${Object.entries(SET).map(([i,p])=>`<button data-p="set:${i}" aria-pressed="${P.set===i}" aria-label="${p[0]}" title="${p[0]}" class="${P.set===i?'on':''}"><i style="background:conic-gradient(oklch(.74 .13 ${p[1]}) 50%,oklch(.8 .13 ${p[2]}) 0 67%,oklch(.76 .12 ${p[5][0]}) 0 84%,oklch(.76 .12 ${p[5][1]}) 0)"></i></button>`).join('')}</div>`;
+const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${sw()}<span class="lvb">${seg('lv',LV)}</span>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt"><div class="lvp"><span>Strength of the colours</span>${seg('lv',LV)}</div>${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
 /* ---------- doing things ---------- */
 const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';if(f.dataset.f==='area'){const w=S.pg.w,l=S.ac[w]??=[];l.push(['you',v]);draw();const low=()=>{const b=$('.paper .scroll');b.scrollTop=b.scrollHeight};low();later(900,()=>{l.push([w,'This is a sample, so I cannot really answer. The coordinator sees what you tell me here.']);draw();if(S.pg?.k==='achat')low()});return}S.v='work';S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'This is a sample, so I cannot really answer that, but this is how a reply arrives: the words fade in as they come, and the line simply grows. Nothing else on the screen moves.',b:++S.t});draw(true)})};
 const ownAns=f=>{const v=$('input',f).value.trim(),id=f.dataset.own;if(!v)return;$('input',f).blur();if(id[0]==='b')reply(+id[1],v);else{const[e,i]=id.split('-').map(Number);answer(e,i,v)}};
 const act=d=>{const[k,v]=d.split(':');if(k!=='close'&&k!=='none')S.find=null;const n=(v||'').split('-').map(Number);
- ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;draw()},chat(){S.v='work';S.pg=null;draw()},shut(){if(S.via){const c=S.via;show({k:'builds'});S.cur=c;draw();$(`.paper [data-stop="${c}"]`)?.scrollIntoView({block:'nearest'});return}S.pg=null;const l=talk();S.cur=l?S.it.findLast(x=>x.y===l.y&&x.e===l.e).k:S.back||null;draw()},
-  out(){S.via=null;act('shut')},builds(){const d=S.e.findIndex(x=>x.st==='done'&&!x.read),w=waitsB();show({k:'builds'});S.cur=w>=0?'a-'+E[w].J[E[w].q.j][0]:d>=0?'d'+d:running()>=0?'now':planning().length?'p'+planning()[0].e:'f1';draw()},area(){show({k:'area',w:v});draw()},achat(){show({k:'achat',w:v});draw()},anotes(){show({k:'anotes',w:v});draw()},up(){moveQ(n[0],-1)},
+ ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;S.sd=false;draw()},chat(){S.v='work';S.pg=null;S.sd=false;S.cur=S.back;draw()},shut(){if(S.sd){S.sd=false;S.cur=S.pg?S.was:S.back;draw();return}if(S.via){S.sd=true;S.cur=S.via;S.via=null;S.pg=null;draw();$('.side .on')?.scrollIntoView({block:'nearest'});return}S.pg=null;const l=talk();S.cur=l?S.it.findLast(x=>x.y===l.y&&x.e===l.e).k:S.back||null;draw()},
+  out(){S.via=null;act('shut')},builds(){const d=S.e.findIndex(x=>x.st==='done'&&!x.read),w=waitsB();S.v='work';toSide(w>=0?'a-'+E[w].J[E[w].q.j][0]:d>=0?'d'+d:running()>=0?'now':planning().length?'p'+planning()[0].e:'f1');draw();$('.side .on')?.scrollIntoView({block:'nearest'})},answer(){act('build:'+v)},area(){show({k:'area',w:v});draw()},achat(){show({k:'achat',w:v});draw()},anotes(){show({k:'anotes',w:v});draw()},up(){moveQ(n[0],-1)},
   plan(){show({k:'plan',e:n[0]});draw()},build(){show({k:'build',e:n[0]});if(asks(n[0]))S.cur=`b${n[0]}-0`;draw();if(asks(n[0]))requestAnimationFrame(()=>$('.paper .card')?.scrollIntoView({block:'nearest'}))},chg(){show({k:'chg',e:n[0]});draw()},notes(){show({k:'notes',e:n[0]});draw()},past(){show({k:'past',e:n[0]});draw()},
   open(){S.open[v]=!S.open[v];draw()},look(){S.open[v]=!S.open[v];draw()},ask(){show({k:'ask',e:n[0]});S.cur=`r${n[0]}-${S.e[n[0]].i}-0`;draw()},file(){show({k:'file'});draw()},copy(){navigator.clipboard?.writeText(CHAT[3].x[3][1]).catch(()=>{})},go(){go(n[0])},offer(){offer(n[0])},agree(){sendRound(n[0])},rp(){answer(...n)},re(){reply(...n)},rq(){const x=S.e[n[0]];if(x.sent)return;x.i=n[1];x.a[n[1]]=null;S.cur=`r${n[0]}-${n[1]}-0`;draw()},
   change(){S.pg=null;draw();$('#f-co')?.focus()}})[k]();if(k==='close'){S.find=null;draw()}};
 document.addEventListener('click',e=>{const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]'),d=e.target.closest('[data-do]'),sh=e.target.closest('[data-s].on,#bar [data-s]');
  if(sh&&sh.closest('#bar')){opt=false;moment(sh.dataset.s);bar();draw();run();return}
  if(p){const[k,v]=p.dataset.p.split(':');P[k]=v;look();bar();draw();return}
- if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Grey: ${TONE[P.tone][0]} / Accent: ${ACC[P.acc][0]} / Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
+ if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Colours: ${SET[P.set][0]} / Strength: ${LV.find(x=>x[0]===P.lv)[1]} / Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
  if(opt&&!e.target.closest('#opt')){opt=false;bar()}
- if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;if(d.dataset.stop)S.cur=d.dataset.stop;act(d.dataset.do)}});
+ if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;const c=d.dataset.stop;if(d.closest('.side')&&S.v==='work'){if(c&&!['find','home'].includes(c))toSide(c)}else{if(S.sd)S.sd=false;if(c)S.cur=c}act(d.dataset.do)}});
 document.addEventListener('submit',e=>{e.preventDefault();e.target.dataset.own?ownAns(e.target):send(e.target)});
 document.addEventListener('input',e=>{if(e.target.id==='fq'){S.find.q=e.target.value;S.find.i=0;draw()}});
 /* j and k go to the next thing you can open when it is in sight, and scroll the text when it is not */
-const move=m=>{const pg=!!S.pg,box=pg?$('.paper .scroll'):$('#sc'),l=$$(`${pg?'.paper':'.lane'} [data-stop]`);if(!box)return;const v=box.getBoundingClientRect(),see=n=>{const b=n.getBoundingClientRect();return b.top>=v.top-4&&b.bottom<=v.bottom+4};
+const move=m=>{const z=S.sd?'.side':S.pg?'.paper':'.lane',box=$(z+' .scroll'),l=$$(z+' .scroll [data-stop]');if(!box)return;const v=box.getBoundingClientRect(),see=n=>{const b=n.getBoundingClientRect();return b.top>=v.top-4&&b.bottom<=v.bottom+4};
  let i=l.findIndex(n=>n.dataset.stop===S.cur&&see(n)),n=i>=0?l[i+m]:S.cur&&m>0?l.find(see):l.findLast(see);
  if(n&&see(n)){S.cur=n.dataset.stop;draw();return}
  const was=box.scrollTop;box.scrollBy({top:m*120});if(box.scrollTop===was&&n){S.cur=n.dataset.stop;draw();$(`[data-stop="${S.cur}"]`)?.scrollIntoView({block:'nearest'})}};
@@ -462,28 +511,28 @@ document.addEventListener('keydown',e=>{const k=e.key,T=e.target;
  const t=talk(),m={j:1,ArrowDown:1,k:-1,ArrowUp:-1}[k],num=/^[1-9]$/.test(k)?+k-1:-1,home=S.v==='home';
  if(k===' '){if(T.nodeName==='BUTTON'&&T.matches(':focus-visible'))return;e.preventDefault();act('find')}
  else if(k==='i'){e.preventDefault();($('.mx.pg .paper textarea')||$('.app textarea'))?.focus()}
- else if(k==='b'){S.pg?.k==='builds'&&!home?act('out'):act('builds')}
- else if((k==='J'||k==='K')&&S.pg?.k==='builds'&&/^q\d/.test(S.cur)){moveQ(+S.cur.slice(1),k==='J'?1:-1)}
+ else if(k==='b'){S.sd&&!home?act('shut'):act('builds')}
+ else if((k==='J'||k==='K')&&S.sd&&/^q\d/.test(S.cur)){moveQ(+S.cur.slice(1),k==='J'?1:-1)}
  else if(k==='n'){const l=needs(),c=S.pg?S.pg.k+(S.pg.e===undefined?'':':'+S.pg.e):'';l.length&&act(l[(l.findIndex(x=>x.do===c)+1)%l.length].do)}
  else if(home){if(num>=0)act('chat')}
  else if(num>=0){const p=S.pg,a=askE(),o=a>=0?E[a].q.o:p?.k==='ask'&&!S.e[p.e].sent?E[p.e].R[S.e[p.e].i][1]:null;if(!o)return;if(o[num])p.k==='ask'?answer(p.e,S.e[p.e].i,num):reply(a,num);else if(num===o.length){e.preventDefault();$('#own')?.focus()}}
  else if(k==='y'){const p=S.pg;if(p?.k==='plan'&&S.e[p.e].st==='plan')press('.ask .btn.p',()=>go(p.e));else if(p?.k==='ask'&&!S.e[p.e].sent)press('.ask .btn.p',()=>sendRound(p.e))}
  else if(m){e.preventDefault();move(m)}
- else if(k==='h'||k==='Escape'||k==='ArrowLeft'){if(S.pg)act('shut');else if(k==='h')act('home')}
- else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(!S.pg||k==='Enter'||!/^(re|rp):/.test(n.dataset.do)))act(n.dataset.do)}});
+ else if(k==='h'||k==='Escape'||k==='ArrowLeft'){if(S.pg||S.sd)act('shut');else if(k==='h')act('home')}
+ else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.sd?'.side':S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(S.sd||!S.pg||k==='Enter'||!/^(re|rp):/.test(n.dataset.do)))act(n.dataset.do)}});
 addEventListener('resize',look);
-/* the screens at the top, and links that open one of them: #questions-night-slate-sky */
-const SHOW=[['chat','Regular chat'],['questions','Questions'],['build','While building'],['builds','Builds'],['report','Report']];
+/* the screens at the top, and links that open one of them: #questions-night-dusk-strong */
+const SHOW=[['chat','Regular chat'],['questions','Questions'],['builds','Full queue'],['area','An area'],['report','Report']];
 let at='chat';
-const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin();
+const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin(w==='chat');
  const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=true;x.st='plan';push({y:'plan',e})},ask=e=>{S.it=S.it.filter(x=>x.y!=='offer');push({y:'you',h:E[e].me});push({y:'say',h:E[e].hi});push({y:'round',e})},go2=(e,h)=>{S.e[e].st='queue';S.q.push(e);push({y:'say',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
  if(w!=='chat'&&w!=='home'){ask(0);if(w==='questions'){show({k:'ask',e:0});S.cur='r0-0-0'}else{set(0);S.cur=S.it.at(-1).k;if(w==='plan')show({k:'plan',e:0})}}
  if(['build','needs','answer','both','report','changes','notes','builds','area','areachat'].includes(w)){go2(0,NEXTUP);PHONE.forEach(push);S.cur=push({y:'offer',e:1,h:E[1].plan}).k;n(w==='build'?5:9);
-  if(['builds','area','areachat'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');ask(2);set(2);go2(2,'Added. It is number 2 in the queue, and starts by itself.');ask(3);S.cur=null;show({k:'builds'});S.cur='a-screens';if(w!=='builds'){S.cur='a-core';show({k:w==='area'?'area':'achat',w:'core'})}}
+  if(['builds','area','areachat'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when “Filter chats by tag” is finished.');ask(2);set(2);go2(2,'Added. It is number 2 in the queue, and starts by itself.');ask(3);S.cur=null;if(w!=='builds'){toSide('a-core');show({k:w==='area'?'area':'achat',w:'core'})}}
   if(w==='answer'){show({k:'build',e:0});S.cur='b0-0'}
-  if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
+  if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when “Filter chats by tag” is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
  if(w==='home')S.v='home';S.t=0;S.it.forEach(x=>x.b=-1);shown=''};
-const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];if(TONE[h[2]])P.tone=h[2];if(ACC[h[3]])P.acc=h[3];moment(h[0]||'chat')};
+const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];if(SET[h[2]])P.set=h[2];if(LV.some(l=>l[0]===h[3]))P.lv=h[3];moment(h[0]||'chat')};
 fromLink();addEventListener('hashchange',()=>{fromLink();look();bar();draw();run()});
 look();bar();draw();run();
 document.fonts?.ready.then(()=>{const s=$('#sc');if(s)s.scrollTop=s.scrollHeight});
