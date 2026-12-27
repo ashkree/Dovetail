@@ -43,6 +43,25 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 
 Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept; the same again with a round of questions open. Lowest text contrast over all greys, night and day: 5.9 (4.5 is the usual minimum); lowest for the accent marks: 4.2 (3 is the minimum for marks).
 
+## The viewer: Builds
+
+The user, 2026-12-27: "I still need the viewer, the one containing the build plans, which area agents are running, what they're working on, the queue." It is the page beside the chat, opened with `b`.
+
+| Part, top to bottom | What it shows | What a row opens |
+|---|---|---|
+| Summary | One sentence: what runs, whether it needs you, how many are next | |
+| Building now | The build and its jobs done, then one row for each area that is on: its job and its current step, or the question it asks you. Areas that are off share one line | The build, the question, or the area |
+| Next | The queue in order, and what each build does to the areas: "Screens stays on, Platform switches on, Core closes". `J` and `K`, or the arrow button, change the order | The plan |
+| Being planned | Plans that wait for your answers or your go | The questions or the plan |
+| Finished | Newest first | The report |
+
+- **An area's page** has its work (now, next, finished), its own chat, and its notes.
+- **`h` goes back** to where you came from: the viewer, or the chat.
+- **The label at the top goes to what it names**: the question when a build needs you, the report when one is finished, otherwise the viewer. `b` always opens the viewer.
+- **A question is one row here** and is answered on the build's page. Shown in full it pushed the queue off the screen.
+
+Open, for the user: how to stop or pause a running build and take one out of the queue, and what a build looks like when an area cannot finish.
+
 ## The defaults
 
 Slate grey, Sky blue, night; the wide reading width; the page a lighter grey at night; serif headings on the page; a build that needs you or finishes shows only at the top. The mock's Options still hold the other choices to compare.
@@ -63,7 +82,7 @@ Slate grey, Sky blue, night; the wide reading width; the page a lighter grey at 
 
 ## Skills looked at
 
-Popularity on GitHub, 2026-12-25. Nothing was installed. Few reviews are independent: most are by people who sell a design tool.
+Popularity on GitHub, 2026-12-25. Impeccable 4.13.21 was installed on the user's Linux computer on 2026-12-27, for all projects and without its automatic check; nothing is in this repo. Few reviews are independent: most are by people who sell a design tool.
 
 | Skill | Stars | Used here |
 |---|---|---|

@@ -111,6 +111,16 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 .file{display:flex;gap:.7em;align-items:center;margin-top:1.6em}.file code{font:500 .92em var(--mono);flex:1;overflow-wrap:anywhere}
 .row2{display:flex;gap:.8em;align-items:center;width:100%;margin-top:2em;padding:.8em 0 0;border-top:1px solid var(--line);color:var(--mid)}
 
+/* the viewer: what is being built, by whom, and what comes next */
+.vw{margin:0 -.8em}.vw .num{width:1.1em;text-align:center;color:var(--dim);font-variant-numeric:tabular-nums}.vw .r{color:var(--dim);font-size:.89em;white-space:nowrap}.pk .on .r,.pk .on .num,.pk .on .tag svg.i{color:var(--ink)}
+.vw .now1 b{font-weight:600}.vw .ar{grid-template-columns:auto 6.6em minmax(0,1fr);align-items:start}.vw .ar>.mk{margin-top:.2em}.vw .ar>span b{font-weight:400}.vw .ar .tag{color:var(--ink)}
+.vw .yo{color:var(--ink);font-weight:500}.paper .sum{font-size:1.12em;line-height:1.5;margin-bottom:0;text-wrap:pretty}.paper .sum+h2{margin-top:1.6em}.vw button{padding-block:.4em}.vw .q1{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.offs[hidden]{display:none!important}.offs{display:grid;grid-template-columns:1.1em minmax(0,1fr);gap:.85em;align-items:center;padding:0 .8em;color:var(--dim)}.offs>div{display:flex;flex-wrap:wrap;align-items:center;margin-left:-.6em}.offs>div>span{padding-left:.3em}.offs button{padding:0 .6em;min-height:44px;display:inline-flex;align-items:center;border-radius:8px}.offs button.on{background:var(--sel)}
+.offs .tag{color:var(--mid);font-weight:400}.paper h1 svg.i{display:inline-block;vertical-align:-.13em;margin-right:.35em;width:.9em;height:.9em;color:var(--dim)}
+.tabs .bk{display:inline-flex;align-items:center;gap:.4em;color:var(--mid)!important;margin-right:.6em}.tabs .bk svg.i{width:1.05em;height:1.05em}
+@media(hover:hover){.offs button:hover{background:color-mix(in srgb,var(--sel) 45%,transparent)}}
+.talks>*+*{margin-top:1.3em}.paper .talks .me{background:var(--sel)}.talks .y{text-align:right}.talks .y>*{text-align:left}.paper .ask .field{flex:1;background:var(--bg)}
+
 /* ---------- the line ---------- */
 /* --y: how far down a row its mark sits */
 .ro{--y:1em;--gp:.8em;position:relative;padding:0 0 1.5em calc(var(--w)*2)}
@@ -171,7 +181,7 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
 .sw{display:flex;align-items:center}.sw span{margin-right:4px}.sw button{width:36px;height:44px;display:grid;place-items:center}.sw i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 1px #ffffff40}.sw .on i{box-shadow:0 0 0 3px #0b0b0c,0 0 0 5px #e2dfd8}
 #bar .t{padding:8px 6px;min-height:38px}#bar .t:hover,#bar .t[aria-expanded=true]{color:#fff}#bar .g{flex:1}
 #opt{position:absolute;right:10px;top:calc(100% + 2px);width:min(370px,calc(100vw - 20px));background:#19191b;border-radius:12px;padding:16px;box-shadow:0 20px 60px #000c;display:grid;gap:14px;max-height:70vh;overflow:auto}#opt span{display:block;margin-bottom:5px}#opt .c{background:#2c2c2f;color:#e2dfd8;border-radius:8px;text-align:center;min-height:44px}
-#bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+#bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}#bar .sh button{flex:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}#desk{height:100%}
 @media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}.sw button{width:31px}.sw i{width:21px;height:21px}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}}
 @container (max-width:800px){
@@ -179,7 +189,8 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);background:var(--bg);border-radi
  .mx,.mx.w-m,.mx.w-f{--lw:100cqw;--w:18px}.mx.pg .lane{transform:translateX(-18%)}.paper{inset:0;border-radius:0;transform:translateX(100%);opacity:1}
  .lane .scroll{padding:8px 10px 10px 8px}.lane .foot{padding:6px 10px 12px}.head{padding:0 4px}
  .me{max-width:100%}.tx table{font-size:.93em}
- .bd{max-width:62cqw}.head h2.hs{display:none}.head [data-do=find]{margin-left:auto}.bd small{display:none}
+ .bd{max-width:62cqw;min-height:44px}.head h2.hs{display:none}.head [data-do=find]{margin-left:auto}.bd small{display:none}
+ .vw .ar{grid-template-columns:auto minmax(0,1fr)}.vw .ar>span:last-child{grid-column:2}.bk span{display:none}
 }
 </style>
 </head>
@@ -203,7 +214,7 @@ const OPTS={wide:['Reading width',[['m','Narrow, as before'],['l','Wide'],['f','
 let P={tone:'slate',acc:'sky',light:'night',wide:'l',mine:'right',page:'step',read:'serif',tell:'top',size:'16',fit:'fit'};
 try{P={...P,...JSON.parse(localStorage.dvLine3||'{}')}}catch{}
 /* ---------- small parts ---------- */
-const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
+const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const WORD={plan:'Not started',wait:'Waiting',run:'Working',need:'Needs you',done:'Finished'};
 const mark=(s)=>`<span class="mk" data-s="${s}" role="img" aria-label="${WORD[s]}"><svg viewBox="0 0 16 16"><circle class="r" cx="8" cy="8" r="5.7"/><circle class="a" cx="8" cy="8" r="5.7" stroke-dasharray="11 40"/><circle class="d" cx="8" cy="8" r="2.3"/><path class="t" pathLength="1" d="m3.5 8.6 3.1 3 5.900-6.900"/><rect class="q" x="3.2" y="3.2" width="9.6" height="9.600" rx="2"/></svg></span>`;
@@ -211,19 +222,30 @@ const ring=f=>`<svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle 
 const WHO={co:['Coordinator','compass'],core:['Core','db'],screens:['Screens','win'],platform:['Platform','lap'],review:['Reviewer','eye']};
 const tag=w=>`<span class="tag ${w}">${ic(WHO[w][1])}<span>${WHO[w][0]}</span></span>`;
 /* ---------- the sample work ---------- */
-const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its messages. Search finds tags too.',say:'Three things to settle before I plan it.',ask:'Three questions for you',fold:'Three things settled',
+const E=[{t:'Filter chats by tag',d:'Pick a tag and the chat shows only its messages. Search finds tags too.',say:'Three things to settle before I plan it.',ask:'Three questions for you',fold:'Three things settled',plan:'Plan the tag filter now',me:'Yes, plan it now.',hi:'A few things decide how this works. The questions are beside the chat, so you can ask me about them here first.',
  R:[['One tag at a time, or several?',[['One','Simple, and all you described'],['Several','Needs a way to say any of them, or all']]],['Should search find tags too?',[['Yes','Search already reads every message'],['No','Search stays as it is']]],['Which tag do old messages get?',[['The tag of their goal','The filter is useful from day one'],['None','Only new messages can be filtered']],'There are about 4,000 old messages. Each belongs to a goal already.']],
  J:[['core','Save the tag of each message',['Read how messages are saved','Add a tag to each message','Give old messages their tag','Run the checks']],['screens','Build the filter and its shortcut',['Read the chat screen','Build the filter','Set the planned key','Set the key you picked','Run the checks']],['core','Make search find tags',['Read how search works','Add tags to it','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan','Open some old chats']]],
  q:{j:1,n:3,t:'Which key should filter chats?',d:'The key in the plan already opens Builds.',o:[['Space F','Free today, and close to the one planned'],['Space B F','Builds would then wait for a second key'],['No key','Reach it through the finder only']]},
  end:['Old messages get the tag of the goal they belonged to.','The filter clears when you leave the chat.'],
  c:[[0,'storage/messages.rs','<b>+ tag: Option&lt;Tag&gt;,</b>\n  at: Time,\n<b>+ // old messages take the tag of their goal</b>'],[1,'chat/filter.rs','<b>+ pub fn show_only(tag: &amp;Tag) {</b>\n<b>+     self.shown.retain(|m| m.tag == tag);</b>\n<b>+ }</b>'],[2,'search/index.rs','<s>- index.add(&amp;m.text);</s>\n<b>+ index.add(&amp;m.text, &amp;m.tag);</b>']]},
- {t:'Show pictures in chats',d:'A picture you paste shows small in the chat, and opens full size.',say:'Two things to settle before I plan it.',ask:'Two questions for you',fold:'Two things settled',
+ {t:'Show pictures in chats',d:'A picture you paste shows small in the chat, and opens full size.',say:'Two things to settle before I plan it.',ask:'Two questions for you',fold:'Two things settled',plan:'Plan the pictures now',me:'Now the pictures.',hi:'Two things are yours to decide here. They are beside the chat again.',
  R:[['How big should a picture be?',[['Small, and opens full size','The chat stays easy to scan'],['Full width','Nothing to open, but long chats get heavy']]],['How long do we keep them?',[['As long as the chat','Old chats stay complete'],['30 days','Saves space on a small disk']]]],
  J:[['core','Save pictures with the chat',['Read how messages are saved','Save the picture beside them','Run the checks']],['screens','Show them small in the chat',['Read the chat screen','Draw the small picture','Open it full size','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan']]],
  end:['Pictures over 20 MB are made smaller when you paste them.'],
- c:[[0,'storage/pictures.rs','<b>+ pub fn save(chat: ChatId, picture: &amp;[u8]) {</b>'],[1,'chat/picture.rs','<b>+ pub fn small(&amp;self) -> Size {</b>']]}];
+ c:[[0,'storage/pictures.rs','<b>+ pub fn save(chat: ChatId, picture: &amp;[u8]) {</b>'],[1,'chat/picture.rs','<b>+ pub fn small(&amp;self) -> Size {</b>']]},
+ {t:'Warn me when I am logged out',d:'Dovetail says so when it opens, before you type anything.',say:'One thing to settle before I plan it.',ask:'One question for you',fold:'One thing settled',plan:'Plan the login warning now',me:'I also want a warning when I am logged out.',hi:'One thing to decide, then I can plan it.',
+ R:[['Where should it say so?',[['Above the message box','You see it before you type'],['At the top','Out of the way, but easier to miss']]]],
+ J:[['platform','Check the login when Dovetail opens',['Read how accounts are found','Ask for the login state','Run the checks']],['screens','Show the warning and how to log in',['Read the message box','Show the warning above it','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan']]],
+ end:['The warning goes away by itself once you are logged in.'],c:[[0,'accounts/login.rs','<b>+ pub fn logged_in(&amp;self) -> bool {</b>'],[1,'chat/warning.rs','<b>+ pub fn log_in_first() -> Notice {</b>']]},
+ {t:'Add a second repo',d:'Add another repo to a project without leaving Dovetail.',say:'Two things to settle before I plan it.',ask:'Two questions for you',fold:'Two things settled',plan:'Plan the second repo now',me:'And let me add a second repo from the app.',hi:'This changes how projects are saved, so I have two questions first.',
+ R:[['Where do you add it?',[['In the finder','Type a folder and press Enter'],['On the Home screen','Beside the project']]],['Can one build change both repos?',[['Yes','One plan and one report'],['No','One build for each repo']]]],
+ J:[['core','Keep more than one repo in a project',['Read how projects are saved','Add the second repo','Run the checks']],['screens','Add it from the finder',['Read the finder','Accept a folder','Run the checks']],['review','Check it all against the plan',['Compare the jobs with the plan']]],
+ end:['A repo that is already in another project is refused, with the reason.'],c:[[0,'projects/repos.rs','<b>+ pub fn add_repo(&amp;mut self, at: &amp;Path) {</b>']]}];
+const AREA={core:'Saves and finds everything: storage, search and projects.',screens:'Everything you see and press.',platform:'Installing, accounts, and what differs between computers.',review:'Checks finished work against the plan. It starts fresh each time, so it never checks work it has seen before.'};
+/* what an area says when a job is done */
+const SAID={'0-0':'Every message has its tag now. The old ones took the tag of their goal.','0-1':'The filter works, with the key you picked.','0-2':'Search finds tags. Old searches still give the same results.'};
 const PAST=[['Logging and usage','Thursday','Dovetail shows what used up your limits, and what went wrong.',[['core','Save every turn'],['screens','Show it in one command'],['review','Check it all against the plan']]],['Mac version','Yesterday','Dovetail installs and runs on a Mac.',[['platform','Keep agents inside their memory limit'],['core','Save files the way a Mac expects'],['review','Check it all against the plan']]]];
-const NOTES={core:['Everything is saved in one place, so nothing else may write to it.','A Mac reports a saved file twice. Ignore the second report.'],screens:['Every key goes through one list.','Screens never wait for storage.'],review:['It has not written any of the work it checks.']};
+const NOTES={core:['Everything is saved in one place, so nothing else may write to it.','A Mac reports a saved file twice. Ignore the second report.'],screens:['Every key goes through one list.','Screens never wait for storage.'],platform:['A Mac keeps its own copy of an installed app. Ask before updating it.','Memory limits work differently on a Mac.'],review:['It has not written any of the work it checks.']};
 /* an ordinary conversation. `x` holds paragraphs, lists, code and tables, as an answer really comes */
 const FILE={n:'storage/watch.rs',at:38,l:['/// A file changed on disk. A Mac reports one save twice.','fn on_change(&mut self, path: &Path) {','    let now = read(path);','    if self.last.path == path','        && self.last.at.elapsed() < Duration::from_millis(200)','        && self.last.text == now','    {','        return; // the same save, reported again','    }','    self.last = Seen::new(path, now);','    self.reload(path);','}']};
 const CHAT=[{y:'you',h:'Morning. What is left from yesterday?'},
@@ -241,9 +263,9 @@ const PHONE=[{y:'you',h:'While that runs: can I use Dovetail from my phone yet?'
 const PROJ=[['Dovetail','App for running coding agents'],['Garden planner','Beds, seeds and a planting calendar'],['Invoice tool','Turns timesheets into PDFs']];
 /* ---------- what is going on ---------- */
 let S,timer;
-const fresh=()=>({v:'work',t:0,n:0,pg:null,last:{k:'ask',e:0},cur:null,find:null,open:{},it:[],e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
+const fresh=()=>({v:'work',t:0,n:0,pg:null,last:{k:'ask',e:0},cur:null,find:null,open:{},it:[],q:[],o:0,via:null,ac:{},e:E.map(x=>({st:'talk',i:0,a:x.R.map(()=>null),sent:false,J:x.J.map(()=>({s:'plan',n:0})),ans:null,from:null,to:null,read:false}))});
 const push=x=>{S.it.push({...x,k:'i'+S.n++,b:S.t});return S.it.at(-1)};
-const begin=()=>{S=fresh();clearTimeout(timer);S.t=-1;CHAT.forEach(push);push({y:'offer',e:0,h:'Plan the tag filter now'});S.t=0};
+const begin=()=>{S=fresh();clearTimeout(timer);S.t=-1;CHAT.forEach(push);push({y:'offer',e:0,h:E[0].plan});S.t=0};
 const asks=e=>!!E[e].q&&S.e[e].J[E[e].q.j].s==='need';
 const running=()=>S.e.findIndex(x=>x.st==='run');
 const talk=()=>{const x=S.it.find(x=>x.y==='round'&&!S.e[x.e].sent||x.y==='plan'&&S.e[x.e].st==='plan');return x&&{y:x.y,e:x.e}};
@@ -252,25 +274,39 @@ const val=(a,o)=>typeof a==='string'?a:o[a][0];
 /* chat */
 /* the page opens by itself only for what you just asked for, and never while you are typing */
 const typing=()=>{const t=$('#f-co');return document.activeElement===t&&!!t.value.trim()};
-const show=p=>{if(!S.pg)S.back=S.cur;S.v='work';S.pg=S.last=p;if(p.e!==undefined&&p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
+/* opened from the viewer, a page goes back to it; opened from the chat, it closes */
+const grp=p=>p.k==='builds'?'v':p.w?'a'+p.w:['build','chg','notes'].includes(p.k)?'b'+p.e:['ask','plan'].includes(p.k)?'p'+p.e:p.k+p.e;
+const show=p=>{const o=S.v==='work'&&S.pg;if(!o){S.back=S.cur;S.via=null}else if(p.k==='builds')S.via=null;else if(o.k==='builds')S.via=S.cur||'x';else if(grp(o)!==grp(p))S.via=null;
+ S.v='work';S.pg=S.last=p;if(p.k==='builds')S.e.forEach(x=>{if(x.st==='done')x.read=true});if(p.e!==undefined&&p.k!=='past'&&S.e[p.e].st==='done')S.e[p.e].read=true};
 const askRound=e=>{const x=push({y:'round',e});if(typing())S.cur=x.k;else{show({k:'ask',e});S.cur=`r${e}-0-0`}};
 const sendRound=e=>{const x=S.e[e];x.a=x.a.map(a=>a??0);x.sent=true;S.t++;S.cur=null;draw(true);
  later(1900,()=>{S.t++;x.st='plan';S.cur=push({y:'plan',e}).k;if(S.pg?.k==='ask'&&S.pg.e===e)show({k:'plan',e});draw(true)})};
 const answer=(e,i,a)=>{const x=S.e[e];if(x.sent)return;x.a[i]=a;const n=x.a.indexOf(null);if(n<0)return sendRound(e);x.i=n;S.cur=`r${e}-${n}-0`;S.t++;draw()};
 const NEXTUP='It is building, and it stays out of this chat. Showing pictures is next on your list, whenever you want to plan it.';
-const go=e=>{const x=S.e[e];if(x.st!=='plan')return;S.t++;S.pg=null;S.cur=null;const wait=running()>=0;x.st='queue';push({y:'say',h:wait?`Added. It starts by itself when ${E[running()].t.toLowerCase()} is finished.`:e?'It is building, and it stays out of this chat.':NEXTUP});if(!wait)start(e);if(e===0&&S.e[1].st==='talk')S.cur=push({y:'offer',e:1,h:'Plan the pictures now'}).k;draw(true);run()};
-const offer=e=>{S.it=S.it.filter(x=>x.y!=='offer');S.t++;push({y:'you',h:'Yes, plan it now.'});push({y:'think'});S.cur=null;draw(true);later(1000,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;push({y:'say',h:ASK});askRound(e);draw(true)})};
-const ASK='A few things decide how this works. The questions are beside the chat, so you can ask me about them here first.';
+const go=e=>{const x=S.e[e];if(x.st!=='plan')return;const v=S.via;S.t++;S.pg=null;S.cur=null;const r=running();x.st='queue';S.q.push(e);
+ push({y:'say',h:r<0?(e?'It is building, and it stays out of this chat.':NEXTUP):S.q.length<2?`Added. It starts by itself when ${low(r)} is finished.`:`Added. It is number ${S.q.length} in the queue, and starts by itself.`});
+ if(r<0)start(e);const n=S.e.findIndex((x,i)=>x.st==='talk'&&!S.it.some(y=>y.y==='round'&&y.e===i));if(n>=0)S.cur=push({y:'offer',e:n,h:E[n].plan}).k;
+ if(v){show({k:'builds'});S.cur=r<0?'now':'q'+e}draw(true);run()};
+const offer=e=>{S.it=S.it.filter(x=>x.y!=='offer');S.t++;push({y:'you',h:E[e].me});push({y:'think'});S.cur=null;draw(true);later(1000,()=>{S.it=S.it.filter(x=>x.y!=='think');S.t++;push({y:'say',h:E[e].hi});askRound(e);draw(true)})};
 /* builds: they never touch the chat */
-const start=e=>{const x=S.e[e];x.st='run';x.from=S.it.findLast(i=>i.y==='plan'&&i.e===e)?.k;x.J[0].s='run'};
+const start=e=>{const x=S.e[e];x.st='run';x.o=++S.o;S.q=S.q.filter(i=>i!==e);x.from=S.it.findLast(i=>i.y==='plan'&&i.e===e)?.k;x.J[0].s='run'};
 const tell=(e,h)=>{if(P.tell==='chat'){S.t++;push({y:'note',e,h})}};
 const step=()=>{const e=running();if(e<0)return;const x=S.e[e],q=E[e].q,J=x.J;
  J.forEach((j,i)=>{if(j.s!=='run')return;j.n++;if(q&&i===q.j&&j.n===q.n&&x.ans===null){j.s='need';if(S.pg?.k==='build')S.cur='b'+e+'-0';tell(e,'needs one answer')}else if(j.n>=E[e].J[i][2].length)j.s='done'});
  J.forEach((j,i)=>{if(j.s!=='plan'||!i)return;const all=J.slice(0,i).every(p=>p.s==='done');if(all||i<J.length-1&&['done','need'].includes(J[i-1].s)&&J.slice(0,i).every(p=>p.s!=='plan'))j.s='run'});
- if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&S.pg.k!=='past'&&S.pg.e===e)x.read=true;tell(e,'is finished');const n=S.e.findIndex(x=>x.st==='queue');if(n>=0)start(n)}
+ if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&(S.pg.k==='builds'||S.pg.k!=='past'&&S.pg.e===e))x.read=true;tell(e,'is finished');if(S.q.length)start(S.q[0])}
  draw(P.tell==='chat')};
 const run=()=>{clearTimeout(timer);const e=running();if(e<0||!S.e[e].J.some(j=>j.s==='run'))return;timer=setTimeout(()=>{if(!document.hidden&&!S.find)step();run()},2300)};
 const reply=(e,a)=>{const x=S.e[e];if(!asks(e))return;x.ans=a;x.J[E[e].q.j].s='run';draw();run()};
+/* the queue: the order you approved them in, until you change it */
+const moveQ=(e,d)=>{const i=S.q.indexOf(e),j=i+d;if(i<0||j<0||j>=S.q.length)return;const at=()=>new Map($$('.vw .q1').map(n=>[n.dataset.k,n.getBoundingClientRect().top])),was=at();[S.q[i],S.q[j]]=[S.q[j],S.q[i]];S.cur='q'+e;draw();
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const n of $$('.vw .q1')){const y=was.get(n.dataset.k)-n.getBoundingClientRect().top;if(y)n.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:220,easing:'cubic-bezier(.23,1,.32,1)'})}};
+/* areas: on while they have a job, or while the next build needs them */
+const used=e=>[...new Set(E[e].J.map(j=>j[0]))].filter(w=>w!=='review');
+const and=l=>l.map(w=>WHO[w][0]).join(' and ');
+const swap=(a,b)=>{const A=a===undefined?[]:used(a),B=used(b),st=B.filter(w=>A.includes(w)),on=B.filter(w=>!A.includes(w)),off=A.filter(w=>!B.includes(w)),one=(l,o,m)=>l.length?[`${and(l)} ${l.length>1?m:o}`]:[];return[...one(st,'stays on','stay on'),...one(on,'switches on','switch on'),...one(off,'closes','close')].join(', ')};
+const doing=w=>{const e=running();if(e<0)return{s:'off'};const J=S.e[e].J,l=E[e].J.map((j,i)=>j[0]===w?i:-1).filter(i=>i>=0),by=s=>l.find(i=>J[i].s===s);if(!l.length)return{s:'off'};
+ for(const s of['need','run','plan']){const i=by(s);if(i!==undefined)return{s,e,i}}return S.q.length&&used(S.q[0]).includes(w)?{s:'done',e,stay:S.q[0]}:{s:'off'}};
 const part=e=>{const J=S.e[e].J;return J.reduce((s,j,i)=>s+Math.min(1,j.n/E[e].J[i][2].length),0)/J.length};
 /* ---------- drawing the line ---------- */
 const F=x=>x.b===S.t&&S.t?' in':'';
@@ -289,13 +325,13 @@ const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last=
  for(const x of S.it){const f=F(x),e=x.e,q=S.e[e];
   if(x.y==='you'){last='you';add({k:x.k,f,me:1,b:`<div class="me">${esc(x.h)}</div>`})}
   else if(x.y==='round')add({k:x.k,f,s:q.sent?'done':'need',dn:q.sent,go:q.st==='talk'?'ask:'+e:['plan','queue'].includes(q.st)?'plan:'+e:'build:'+e,b:line(q.sent?E[e].fold:E[e].ask)});
-  else if(x.y==='plan'){const w=q.st==='plan';add({k:x.k,s:w?'need':q.st==='done'?'done':'',dn:!w,f,go:(w||q.st==='queue'?'plan:':'build:')+e,b:line(w?'The plan is ready to read':'Build: '+E[e].t.toLowerCase())})}
+  else if(x.y==='plan'){const w=q.st==='plan';add({k:x.k,s:w?'need':q.st==='done'?'done':'',dn:!w,f,go:(w||q.st==='queue'?'plan:':'build:')+e,b:line(w?'The plan is ready to read':'Build: '+low(e))})}
   else if(x.y==='offer')add({k:x.k,f,dn:1,of:1,go:'offer:'+e,b:line(x.h)});
   else if(x.y==='note')add({k:x.k,f,dn:1,go:'build:'+e,b:line(E[e].t+' '+x.h)});
   else if(x.y==='think')add({k:x.k,f,b:`${name()}<div class="think">${mark('run')}Thinking</div>`});
   else add({k:x.k,f,b:`${name()}<div class="tx">${x.look?`<div><button class="lk${S.cur===x.k+'l'?' on':''}" data-stop="${x.k}l" data-do="look:${x.k}" aria-expanded="${!!S.open[x.k]}">${ic('next')}Looked at ${x.look.length} things</button>${S.open[x.k]?`<ul class="lks">${x.look.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`:''}${text(x)}</div>`})}
  const at=k=>out.findIndex(o=>o.k===k),sp=[];let free=0;
- S.e.forEach((x,e)=>{if(!x.from)return;const a=Math.max(at(x.from),free),z=x.to?at(x.to):-1;if(a<out.length)sp.push([a,z<=a&&x.to?a+1:z,e]);free=z+1});
+ S.e.map((x,e)=>[x,e]).filter(x=>x[0].from).sort((a,b)=>a[0].o-b[0].o).forEach(([x,e])=>{const a=Math.max(at(x.from),free),z=x.to?at(x.to):-1;if(a<out.length)sp.push([a,z<=a&&x.to?a+1:z,e]);free=z+1});
  return out.map((o,r)=>{let g='<i class="tk" data-k="t"></i>';
   for(const[a,z,e]of sp){const end=r===out.length-1&&(z<0||z>r);if(r===a)g+=`<i class="br out gr${end?' end':''}" data-k="b${e}o"></i>`;else if(r===z)g+=`<i class="br in2 gr" data-k="b${e}i"></i>`;else if(r>a&&(z<0||r<z))g+=`<i class="br mid${end?' end':''}" data-k="b${e}m"></i>`}
   return `<div class="ro${o.dn?' dn':''}${o.me?' mi':''}${o.f||''}" data-k="${o.k}">${g}${o.s?mark(o.s):'<i class="kn"></i>'}${o.go?`<button class="rb${S.cur===o.k?' on':''}" data-stop="${o.k}" data-do="${o.go}"${o.of?' data-of':''}>${o.b}</button>`:o.b}</div>`}).join('')};
@@ -303,38 +339,63 @@ const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last=
 const li=(k,s,t,r='',kids='',b='')=>`<li data-k="${k}" data-s="${s}">${mark(s)}<div>${b?`<button class="tl" data-do="${b}">`:'<div class="tl">'}<span>${esc(t)}</span>${r}${b?'</button>':'</div>'}${kids}</div></li>`;
 const jobs=e=>{const x=S.e[e];return `<ol class="tr">${E[e].J.map(([w,t,l],i)=>{const j=x.J[i],o=S.open[e+'-'+i],q=E[e].q,now=j.s==='run'?`<span class="now in" data-k="n${j.n}">${esc(l[j.n])}</span>`:'';
  const st=n=>n<j.n||j.s==='done'?'done':n===j.n&&j.s!=='plan'?(j.s==='run'?'run':'wait'):'plan';
- const card=j.s==='need'?`<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(q.o.map((o,n)=>[...o,`re:${e}-${n}`]),'b'+e)}${own('b'+e,q.o.length+1)}</div>`:'';
+ const card=j.s==='need'?askCard(e):'';
  return li('j'+i,j.s,t,tag(w),(o?`<ol class="tr steps">${l.map((t,n)=>li('s'+n,st(n),t)).join('')}</ol>`:now)+card,x.st==='run'||x.st==='done'?`open:${e}-${i}`:'')}).join('')}</ol>`};
 const settled=e=>{const x=S.e[e],q=E[e].q;return x.sent?`<h2>What you settled</h2><dl class="kv">${E[e].R.map((r,i)=>`<dt>${r[0]}</dt><dd>${esc(val(x.a[i],r[1]))}</dd>`).join('')}${x.ans!==null?`<dt>${q.t}</dt><dd>${esc(val(x.ans,q.o))}</dd>`:''}</dl>`:''};
+const low=e=>E[e].t[0].toLowerCase()+E[e].t.slice(1);
+const NUM=['No','One','Two','Three','Four'];
+const vr=(k,go,m,t,sub='',right='')=>`<button data-stop="${k}" data-do="${go}" class="${S.cur===k?'on':''}">${m}<span><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span>${right?`<span class="r">${right}</span>`:'<i></i>'}</button>`;
+const askCard=e=>{const q=E[e].q;return `<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(q.o.map((o,n)=>[...o,`re:${e}-${n}`]),'b'+e)}${own('b'+e,q.o.length+1)}</div>`};
+const planning=()=>S.e.map((x,e)=>({x,e})).filter(({x,e})=>x.st==='plan'||x.st==='talk'&&S.it.some(i=>i.y==='round'&&i.e===e));
+const builds=()=>{const r=running(),q=S.q,who=['core','screens','platform'],on=[...who,'review'].map(w=>[w,doing(w)]).filter(x=>x[1].s!=='off'),off=who.filter(w=>doing(w).s==='off'),pl=planning(),fin=S.e.map((x,e)=>({x,e})).filter(o=>o.x.st==='done').sort((a,b)=>b.x.o-a.x.o);
+ const lead=r<0?'Nothing is building. Say what you want in the chat, and its plan shows up here.':`One build is running${asks(r)?', and it needs an answer from you':''}. ${q.length?`${NUM[q.length]} more ${q.length>1?'are':'is'} next.`:'Nothing is queued behind it.'}`;
+ const area=([w,d])=>{const J=E[d.e].J,j=S.e[d.e].J[d.i],t=d.stay!==undefined?'Finished here':J[d.i][1],sub=d.stay!==undefined?`Stays on for the next build`:{need:`Asks you: ${E[d.e].q?.t}`,run:J[d.i][2][j?.n],plan:w==='review'?'Starts when the others are done':'Not started yet'}[d.s];
+  return `<div data-k="a${w}"><button class="ar${S.cur==='a-'+w?' on':''}" data-stop="a-${w}" data-do="${d.s==='need'?'build:'+d.e:'area:'+w}">${mark(d.s)}${tag(w)}<span><b>${t}</b><small${d.s==='need'?' class="yo"':''}>${sub}</small></span></button></div>`};
+ return `<p class="sum">${lead}</p>
+ ${r<0?'':`<h2>Building now</h2><div class="pk vw"><div class="now1" data-k="now${r}">${vr('now','build:'+r,ring(part(r)),E[r].t,'',`${S.e[r].J.filter(j=>j.s==='done').length} of ${S.e[r].J.length} jobs done`)}</div>${on.map(area).join('')}</div>`}
+ ${r<0?'<h2>Areas</h2>':''}<div class="vw offs" data-k="off"${off.length?'':' hidden'}><i></i><div>${off.map(w=>`<button data-stop="o-${w}" data-do="area:${w}" class="${S.cur==='o-'+w?'on':''}">${tag(w)}</button>`).join('')}<span>${off.length>1?'are off':'is off'}</span></div></div>
+ ${q.length?`<h2>Next</h2><div class="pk vw">${q.map((e,i)=>`<div class="q1" data-k="q${e}">${vr('q'+e,'plan:'+e,`<span class="num">${i+1}</span>`,E[e].t,swap(i?q[i-1]:r<0?undefined:r,e))}${i?`<button class="ib" data-do="up:${e}" aria-label="Move ${E[e].t} up">${ic('up')}</button>`:''}</div>`).join('')}</div>`:''}
+ ${pl.length?`<h2>Being planned</h2><div class="pk vw">${pl.map(({x,e})=>`<div data-k="p${e}">${x.st==='plan'?vr('p'+e,'plan:'+e,mark('need'),E[e].t,'The plan is ready, and waits for your go'):x.sent?vr('p'+e,'ask:'+e,mark('run'),E[e].t,'Writing the plan'):vr('p'+e,'ask:'+e,mark('need'),E[e].t,E[e].ask)}</div>`).join('')}</div>`:''}
+ <h2>Finished</h2><div class="pk vw">${fin.map(({e})=>`<div data-k="d${e}">${vr('d'+e,'build:'+e,mark('done'),E[e].t,'','Today')}</div>`).join('')}${PAST.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div data-k="f${i}">${vr('f'+i,'past:'+i,mark('done'),x[0],'',x[1])}</div>`).join('')}</div>`};
+/* an area: its work, its own chat, and the notes it keeps */
+const areaPage=(k,w)=>{const d=doing(w),h=`<h1>${ic(WHO[w][1])}${WHO[w][0]}</h1><p class="lead">${AREA[w]}</p>`;
+ if(k==='anotes')return `${h}<ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`;
+ if(k==='achat'){const l=[];S.e.map((x,e)=>[x,e]).filter(x=>x[0].o).sort((a,b)=>a[0].o-b[0].o).forEach(([x,e])=>E[e].J.forEach((j,i)=>{if(j[0]!==w||x.J[i].s==='plan')return;l.push(['co',`${j[1]}. It is part of “${E[e].t}”.`]);if(E[e].q?.j===i&&(x.J[i].s==='need'||x.ans!==null))l.push([w,`${E[e].q.d} I asked you for a choice.`]);if(x.J[i].s==='done')l.push([w,SAID[e+'-'+i]||'Done, and the checks pass.'])}));
+  return `${h}<div class="talks">${l.length||S.ac[w]?'':'<p style="color:var(--mid)">Nothing here today. Its earlier chats are kept.</p>'}${[...l,...(S.ac[w]||[])].map(([a,t],i)=>a==='you'?`<div class="y" data-k="m${i}"><div class="me">${esc(t)}</div></div>`:`<div data-k="m${i}"><div class="nm">${ic(WHO[a][1])}${WHO[a][0]}</div><p>${esc(t)}</p></div>`).join('')}</div>`}
+ const next=[],was=[];if(d.e!==undefined)E[d.e].J.forEach((j,i)=>{if(j[0]===w&&i!==d.i)(S.e[d.e].J[i].s==='done'?was:next).push([j[1],E[d.e].t])});S.q.forEach(e=>E[e].J.forEach(j=>{if(j[0]===w)next.push([j[1],E[e].t])}));S.e.forEach((x,e)=>{if(x.st==='done')E[e].J.forEach(j=>{if(j[0]===w)was.push([j[1],E[e].t])})});PAST.slice().reverse().forEach(p=>p[3].forEach(j=>{if(j[0]===w)was.push([j[1],p[0]])}));
+ const l=(a,s)=>`<ol class="tr">${a.map((x,i)=>li(s+i,s,x[0],`<small>${x[1]}</small>`)).join('')}</ol>`;
+ return `${h}<h2>Now</h2>${d.i===undefined?`<p style="color:var(--mid)">${d.stay!==undefined?'Finished here. It stays on for the next build.':'Off. It uses no memory until it has a job.'}</p>`:`<ol class="tr">${li('j',d.s,E[d.e].J[d.i][1],`<small>${E[d.e].t}</small>`,`<ol class="tr steps">${E[d.e].J[d.i][2].map((t,n)=>{const j=S.e[d.e].J[d.i];return li('s'+n,n<j.n?'done':n===j.n&&d.s!=='plan'?(d.s==='run'?'run':'wait'):'plan',t)}).join('')}</ol>`)}</ol>`}${next.length?`<h2>Next</h2>${l(next,'plan')}`:''}${was.length?`<h2>Finished</h2>${l(was,'done')}`:''}`};
 const page=p=>{const e=p.e,X=E[e];
+ if(p.k==='builds')return builds();if(p.w)return areaPage(p.k,p.w);
  if(p.k==='ask')return `<h1>${X.t}</h1><p class="lead">${X.say}</p>${round(e)}`;
  if(p.k==='file')return `<h1 style="font:600 1.25em var(--mono);letter-spacing:0">${FILE.n}</h1><p class="lead">From line ${FILE.at}. The part we talked about is marked.</p><pre class="num">${FILE.l.map((l,i)=>`<span class="${i>2&&i<9?'hl':''}"><i>${FILE.at+i}</i>${esc(l)}</span>`).join('')}</pre>`;
  if(p.k==='past'){const x=PAST[e];return `<h1>${x[0]}</h1><p class="lead">${x[2]}</p><ol class="tr">${x[3].map((j,i)=>li('p'+i,'done',j[1],tag(j[0]))).join('')}</ol>`}
  if(p.k==='chg'){const d=X.c.filter(c=>S.e[e].J[c[0]].s==='done');return `<h1>Changes</h1><p class="lead">${d.length?'What each finished job changed.':'Nothing yet. Each finished job adds its files here.'}</p>${d.map(c=>`<div data-k="c${c[0]}" class="in"><div class="file"><code>${c[1]}</code>${tag(X.J[c[0]][0])}</div><pre>${c[2]}</pre></div>`).join('')}`}
  if(p.k==='notes')return `<h1>Notes</h1><p class="lead">What each area keeps for the next build.</p>${[...new Set(X.J.map(j=>j[0]))].map(w=>`<h2>${tag(w)}</h2><ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`).join('')}`;
- const x=S.e[e],n=S.e.findIndex(x=>x.st==='queue');
- return `<h1>${X.t}</h1><p class="lead">${x.st==='done'?'Finished, and checked against the plan by a fresh reviewer. ':''}${X.d}</p>${jobs(e)}${p.k==='plan'||x.st==='done'?settled(e):''}${x.st==='done'?`<h2>Settled without asking you</h2><ul>${X.end.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}${p.k==='build'&&n>=0&&n!==e?`<button class="row2" data-do="plan:${n}">${mark('plan')}<span>Next: ${E[n].t.toLowerCase()}</span></button>`:''}`};
+ const x=S.e[e];
+ return `<h1>${X.t}</h1><p class="lead">${x.st==='done'?'Finished, and checked against the plan by a fresh reviewer. ':''}${X.d}</p>${jobs(e)}${p.k==='plan'||x.st==='done'?settled(e):''}${x.st==='done'?`<h2>Settled without asking you</h2><ul>${X.end.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}`};
 /* ---------- the window ---------- */
-const on2=e=>S.pg?.k==='build'&&S.pg.e===e;
-const chips=()=>S.e.map((x,e)=>{const n=asks(e);if(x.st!=='run'&&!(x.st==='done'&&!x.read))return'';const on=S.pg&&['build','chg','notes'].includes(S.pg.k)&&S.pg.e===e&&!n;
- return `<button class="bd${n&&!on2(e)?' nd':''}${on?' on':''}" data-k="bd${e}${n?'n':''}" data-do="build:${e}" aria-label="${E[e].t}: ${n?'needs you':WORD[x.st]}">${n?mark('need'):x.st==='done'?mark('done'):ring(part(e))}${true?`<span>${E[e].t}</span>`:''}${n?'<small style="color:inherit">needs you</small>':x.st==='done'?'<small>finished</small>':true?`<small>${x.J.filter(j=>j.s==='done').length} of ${x.J.length}</small>`:''}</button>`}).join('');
+const VIEW=['builds','build','chg','notes','area','achat','anotes','past'];
+const chips=()=>{const w=waitsB(),d=S.e.findIndex(x=>x.st==='done'&&!x.read),r=running(),[s,e]=w>=0?['need',w]:d>=0?['done',d]:r>=0?['run',r]:['idle',''],q=S.q.length;
+ return `<button class="bd${s==='need'&&!(S.pg?.k==='builds'||S.pg?.k==='build'&&S.pg.e===e)?' nd':''}${VIEW.includes(S.pg?.k)?' on':''}" data-k="bd${s+e}" data-do="${['need','done'].includes(s)?'build:'+e:'builds'}">${s==='idle'?`${ic('list')}<span>Builds</span>`:`${s==='run'?ring(part(e)):mark(s)}<span>${E[e].t}</span><small>${s==='need'?'needs you':s==='done'?'finished':`${S.e[e].J.filter(j=>j.s==='done').length} of ${S.e[e].J.length}${q?`, ${q} next`:''}`}</small>`}</button>`};
 const field=(id,ph)=>`<form class="field" data-f="${id}"><textarea id="f-${id}" rows="1" aria-label="${ph}" placeholder="${ph}"></textarea><button class="go" aria-label="Send">${ic('up')}</button></form>`;
-const pageAsks=()=>S.pg?.k==='build'&&asks(S.pg.e);
 const waitsB=()=>S.e.findIndex((x,e)=>asks(e));
-const keys=()=>{const t=talk(),k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,b=S.e.some(x=>x.st==='run'||x.st==='done'),p=S.pg?.k,wait=needs().length;
- return `<div class="keys wide">${p==='ask'&&!S.e[S.pg.e].sent?k('1 2','pick')+k('y',S.e[S.pg.e].a.some(a=>a!==null)?'agree with the rest':'agree with all')+k('i','ask about it')+k('h','close'):pageAsks()?k('1 2 3','pick')+k('h','close')+k('i','type'):p?(p==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+k('h','close')+k('i','type'):k('j k','move')+k('l','open')+k('i','type')+(wait?k('n','what waits for you'):'')}${b&&p!=='build'?k('b','the build'):''}${k('Space','find')}</div>`};
+const askE=()=>{const p=S.pg,e=p?.k==='build'?p.e:-1;return e>=0&&asks(e)?e:-1};
+const pageAsks=()=>askE()>=0;
+const keys=()=>{const k=(a,b)=>`<span><kbd>${a}</kbd>${b}</span>`,p=S.pg?.k,h=k('h',S.via?'back':'close'),v=p==='builds';
+ return `<div class="keys wide">${p==='ask'&&!S.e[S.pg.e].sent?k('1 2','pick')+k('y',S.e[S.pg.e].a.some(a=>a!==null)?'agree with the rest':'agree with all')+k('i','ask about it')+h:v?k('j k','move')+k('l','open')+(S.q.length>1?k('J K','change the order'):'')+h:pageAsks()?k('1 2 3','pick')+h+k('i','type'):p?(p==='plan'&&S.e[S.pg.e].st==='plan'?k('y','go'):'')+k('j k','scroll the page')+h+k('i','type'):k('j k','move')+k('l','open')+k('i','type')+(needs().length?k('n','what waits for you'):'')}${VIEW.includes(p)?'':k('b','builds')}${k('Space','find')}</div>`};
 const list=(l,sel=-1,tab=0)=>`<div class="pk">${l.map(x=>x.g?`<h2>${x.g}</h2>`:`<button data-do="${x.do}" class="${x.i===sel?'on':''}" tabindex="${tab}">${x.m||ic(x.ic)}<span><b>${esc(x.t)}</b>${x.d?`<small>${esc(x.d)}</small>`:''}</span>${x.key?`<kbd>${x.key}</kbd>`:'<i></i>'}</button>`).join('')}</div>`;
 const needs=()=>{const t=talk(),b=waitsB();return[...(b>=0?[{do:'build:'+b,m:mark('need'),t:E[b].q.t,d:E[b].t}]:[]),...(t?[{do:(t.y==='plan'?'plan:':'ask:')+t.e,m:mark('need'),t:t.y==='plan'?'Start this plan?':E[t.e].ask,d:E[t.e].t}]:[])]};
 const view=()=>{const home=S.v==='home',p=S.pg||S.last,T=p.k,x=S.e[p.e];
- const head=`<div class="head"><button class="ib" data-do="home" aria-label="Home">${ic('home')}</button><h2 class="${!home&&chips()?'hs':''}">${home?'Home':'Dovetail'}</h2>${home?'':chips()}<button class="ib" data-do="find" aria-label="Find">${ic('find')}</button></div>`;
- if(home)return `<div class="mx">${head}<div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+E[running()].t.toLowerCase():q[1],key:i+1}))])}</div></div></div>`;
- const tabs=T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
+ const head=`<div class="head"><button class="ib" data-do="home" aria-label="Home">${ic('home')}</button><h2 class="${!home&&running()>=0?'hs':''}">${home?'Home':'Dovetail'}</h2>${home?'':chips()}<button class="ib" data-do="find" aria-label="Find">${ic('find')}</button></div>`;
+ if(home)return `<div class="mx">${head}<div class="home"><div><h1>What are we working on?</h1>${field('home','Tell me what you want to do')}${needs().length?list([{g:'Waits for you'},...needs()]):''}${list([{g:'Projects'},...PROJ.map((q,i)=>({do:'chat',ic:'fold',t:q[0],d:!i&&running()>=0?'Building: '+low(running()):q[1],key:i+1}))])}</div></div></div>`;
+ const tabs=T==='builds'?[['builds','Builds']]:p.w?[['area','Work'],['achat','Chat'],['anotes','Notes']]:T==='ask'?[['ask','Questions']]:T==='file'?[['file','File']]:T==='plan'?[['plan','Plan']]:T==='past'?[['past',PAST[p.e][1]]]:[['build',x.st==='done'?'Report':'Progress'],['chg','Changes'],['notes','Notes']];
  return `<div class="mx w-${P.wide} m-${P.mine}${S.pg?' pg':''}">${head}<div class="sp2"><div class="lane"><div class="scroll" id="sc"><div>${rows()}</div></div><div class="foot">${field('co','Message the coordinator')}${keys()}</div></div>
- <div class="paper${P.page==='pale'&&P.light==='night'?' pale':''}"${S.pg?'':' inert'}><div class="tabs">${tabs.map(t=>`<button data-do="${t[0]}:${p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="shut" aria-label="Close the page">${ic('x')}<kbd>h</kbd></button></div><div class="scroll" data-k="${T+(p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:''}</div></div></div>`};
+ <div class="paper${P.page==='pale'&&P.light==='night'?' pale':''}"${S.pg?'':' inert'}><div class="tabs">${S.via||VIEW.includes(T)&&T!=='builds'?`<button class="bk" data-do="${S.via?'shut':'builds'}" aria-label="All builds">${ic('back')}<span>Builds</span>${S.via?'<kbd>h</kbd>':''}</button>`:''}${tabs.map(t=>`<button data-do="${t[0]}:${p.w??p.e??''}" class="${T===t[0]?'on':''}">${t[1]}</button>`).join('')}<button class="ib" data-do="out" aria-label="Close the page">${ic('x')}${S.via?'':'<kbd>h</kbd>'}</button></div><div class="scroll" data-k="${T+(p.w??p.e??'')}"><div class="body">${page(p)}</div></div>${T==='plan'&&x.st==='plan'?`<div class="ask" data-k="ask"><span>Start this plan?</span><button class="btn" data-do="change">Change something</button><button class="btn p" data-do="go:${p.e}">Go <kbd>y</kbd></button></div>`:T==='ask'&&!x.sent?`<div class="ask" data-k="agree"><span></span><button class="btn p" data-do="agree:${p.e}">${x.a.some(a=>a!==null)?'Agree with the rest':'Agree with all'} <kbd>y</kbd></button></div>`:T==='achat'?`<div class="ask" data-k="af">${field('area','Message '+WHO[p.w][0])}</div>`:''}</div></div></div>`};
 /* ---------- finder ---------- */
-const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
+const all=()=>[...(needs().length?[{g:'Waits for you'},...needs()]:[]),{g:'Builds'},{do:'builds',ic:'list',t:'All builds and the queue'},...S.e.map((x,e)=>x.st==='talk'?null:{do:(['plan','queue'].includes(x.st)?'plan:':'build:')+e,m:mark(asks(e)?'need':{plan:'plan',queue:'plan'}[x.st]||x.st),t:E[e].t,d:{plan:'Waits for your go',queue:'Next',run:'Building',done:'Finished'}[x.st]}).filter(Boolean),...PAST.map((p,i)=>({do:'past:'+i,m:mark('done'),t:p[0],d:p[1]})),{g:'Areas'},...['core','screens','platform'].map(w=>{const d=doing(w);return{do:'area:'+w,ic:WHO[w][1],t:WHO[w][0],d:d.i===undefined?(d.stay!==undefined?'On':'Off'):E[d.e].J[d.i][1]}}),{g:'Projects'},...PROJ.map(p=>({do:'chat',ic:'fold',t:p[0],d:p[1]})),{g:'Go to'},{do:'home',ic:'home',t:'Home'}];
 const hits=()=>{const q=S.find.q.toLowerCase().trim();let i=0;return all().filter(x=>!q||!x.g&&x.t.toLowerCase().includes(q)).map(x=>x.g?x:{...x,i:i++})};
-const finder=()=>S.find?`<div class="over" data-k="over" data-do="close"><div class="find" role="dialog" aria-label="Find"><div class="q">${ic('find')}<input id="fq" autocomplete="off" aria-label="Find" placeholder="Find a build or a project"></div>${hits().length?list(hits(),S.find.i,-1):'<p style="padding:1.2em"><small>Nothing matches. Try fewer letters.</small></p>'}</div></div>`:'';
+const finder=()=>S.find?`<div class="over" data-k="over" data-do="close"><div class="find" role="dialog" aria-label="Find"><div class="q">${ic('find')}<input id="fq" autocomplete="off" aria-label="Find" placeholder="Find a build, an area or a project"></div>${hits().length?list(hits(),S.find.i,-1):'<p style="padding:1.2em"><small>Nothing matches. Try fewer letters.</small></p>'}</div></div>`:'';
 /* ---------- putting it on screen: only what changed is touched, so movement is never cut off ---------- */
 const key=n=>n.dataset&&n.dataset.k;
 /* only things that have just appeared may move in: never what was there already, and nothing when a screen opens */
@@ -370,10 +431,11 @@ const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}
 const sw=(k,n,l,c)=>`<div class="sw" role="group" aria-label="${n}"><span>${n}</span>${Object.entries(l).map(([i,p])=>`<button data-p="${k}:${i}" aria-pressed="${P[k]===i}" aria-label="${p[0]}" title="${p[0]}" class="${P[k]===i?'on':''}"><i style="background:${c(p)}"></i></button>`).join('')}</div>`;
 const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt"><div>${sw('tone','Grey',TONE,p=>`oklch(.48 ${p[2]*3} ${p[1]})`)}</div><div>${sw('acc','Accent',ACC,p=>`oklch(.74 ${p[2]} ${p[1]})`)}</div>${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
 /* ---------- doing things ---------- */
-const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';S.v='work';S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'This is a sample, so I cannot really answer that, but this is how a reply arrives: the words fade in as they come, and the line simply grows. Nothing else on the screen moves.',b:++S.t});draw(true)})};
+const send=f=>{const t=$('textarea',f),v=t.value.trim();if(!v)return;t.value='';if(f.dataset.f==='area'){const w=S.pg.w,l=S.ac[w]??=[];l.push(['you',v]);draw();const low=()=>{const b=$('.paper .scroll');b.scrollTop=b.scrollHeight};low();later(900,()=>{l.push([w,'This is a sample, so I cannot really answer. The coordinator sees what you tell me here.']);draw();if(S.pg?.k==='achat')low()});return}S.v='work';S.t++;push({y:'you',h:v});const x=push({y:'think'});draw(true);later(1000,()=>{Object.assign(x,{y:'say',h:'This is a sample, so I cannot really answer that, but this is how a reply arrives: the words fade in as they come, and the line simply grows. Nothing else on the screen moves.',b:++S.t});draw(true)})};
 const ownAns=f=>{const v=$('input',f).value.trim(),id=f.dataset.own;if(!v)return;$('input',f).blur();if(id[0]==='b')reply(+id[1],v);else{const[e,i]=id.split('-').map(Number);answer(e,i,v)}};
 const act=d=>{const[k,v]=d.split(':');if(k!=='close'&&k!=='none')S.find=null;const n=(v||'').split('-').map(Number);
- ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;draw()},chat(){S.v='work';S.pg=null;draw()},shut(){S.pg=null;const l=talk();S.cur=l?S.it.findLast(x=>x.y===l.y&&x.e===l.e).k:S.back||null;draw()},
+ ({none(){},close(){draw()},find(){S.find={q:'',i:0};draw()},home(){S.v='home';S.pg=null;draw()},chat(){S.v='work';S.pg=null;draw()},shut(){if(S.via){const c=S.via;show({k:'builds'});S.cur=c;draw();$(`.paper [data-stop="${c}"]`)?.scrollIntoView({block:'nearest'});return}S.pg=null;const l=talk();S.cur=l?S.it.findLast(x=>x.y===l.y&&x.e===l.e).k:S.back||null;draw()},
+  out(){S.via=null;act('shut')},builds(){const d=S.e.findIndex(x=>x.st==='done'&&!x.read),w=waitsB();show({k:'builds'});S.cur=w>=0?'a-'+E[w].J[E[w].q.j][0]:d>=0?'d'+d:running()>=0?'now':planning().length?'p'+planning()[0].e:'f1';draw()},area(){show({k:'area',w:v});draw()},achat(){show({k:'achat',w:v});draw()},anotes(){show({k:'anotes',w:v});draw()},up(){moveQ(n[0],-1)},
   plan(){show({k:'plan',e:n[0]});draw()},build(){show({k:'build',e:n[0]});if(asks(n[0]))S.cur=`b${n[0]}-0`;draw();if(asks(n[0]))requestAnimationFrame(()=>$('.paper .card')?.scrollIntoView({block:'nearest'}))},chg(){show({k:'chg',e:n[0]});draw()},notes(){show({k:'notes',e:n[0]});draw()},past(){show({k:'past',e:n[0]});draw()},
   open(){S.open[v]=!S.open[v];draw()},look(){S.open[v]=!S.open[v];draw()},ask(){show({k:'ask',e:n[0]});S.cur=`r${n[0]}-${S.e[n[0]].i}-0`;draw()},file(){show({k:'file'});draw()},copy(){navigator.clipboard?.writeText(CHAT[3].x[3][1]).catch(()=>{})},go(){go(n[0])},offer(){offer(n[0])},agree(){sendRound(n[0])},rp(){answer(...n)},re(){reply(...n)},rq(){const x=S.e[n[0]];if(x.sent)return;x.i=n[1];x.a[n[1]]=null;S.cur=`r${n[0]}-${n[1]}-0`;draw()},
   change(){S.pg=null;draw();$('#f-co')?.focus()}})[k]();if(k==='close'){S.find=null;draw()}};
@@ -399,23 +461,25 @@ document.addEventListener('keydown',e=>{const k=e.key,T=e.target;
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const t=talk(),m={j:1,ArrowDown:1,k:-1,ArrowUp:-1}[k],num=/^[1-9]$/.test(k)?+k-1:-1,home=S.v==='home';
  if(k===' '){if(T.nodeName==='BUTTON'&&T.matches(':focus-visible'))return;e.preventDefault();act('find')}
- else if(k==='i'){e.preventDefault();$('.app textarea')?.focus()}
- else if(k==='b'){const r=[waitsB(),running(),S.e.findIndex(x=>x.st==='done'&&!x.read),S.e.findLastIndex(x=>x.st==='done')].find(i=>i>=0);if(r!==undefined)S.pg?.k==='build'&&S.pg.e===r?act('shut'):act('build:'+r)}
- else if(k==='n'){const l=needs(),c=S.pg?S.pg.k+':'+S.pg.e:'';l.length&&act(l[(l.findIndex(x=>x.do===c)+1)%l.length].do)}
+ else if(k==='i'){e.preventDefault();($('.mx.pg .paper textarea')||$('.app textarea'))?.focus()}
+ else if(k==='b'){S.pg?.k==='builds'&&!home?act('out'):act('builds')}
+ else if((k==='J'||k==='K')&&S.pg?.k==='builds'&&/^q\d/.test(S.cur)){moveQ(+S.cur.slice(1),k==='J'?1:-1)}
+ else if(k==='n'){const l=needs(),c=S.pg?S.pg.k+(S.pg.e===undefined?'':':'+S.pg.e):'';l.length&&act(l[(l.findIndex(x=>x.do===c)+1)%l.length].do)}
  else if(home){if(num>=0)act('chat')}
- else if(num>=0){const p=S.pg,o=pageAsks()?E[p.e].q.o:p?.k==='ask'&&!S.e[p.e].sent?E[p.e].R[S.e[p.e].i][1]:null;if(!o)return;if(o[num])p.k==='ask'?answer(p.e,S.e[p.e].i,num):reply(p.e,num);else if(num===o.length){e.preventDefault();$('#own')?.focus()}}
+ else if(num>=0){const p=S.pg,a=askE(),o=a>=0?E[a].q.o:p?.k==='ask'&&!S.e[p.e].sent?E[p.e].R[S.e[p.e].i][1]:null;if(!o)return;if(o[num])p.k==='ask'?answer(p.e,S.e[p.e].i,num):reply(a,num);else if(num===o.length){e.preventDefault();$('#own')?.focus()}}
  else if(k==='y'){const p=S.pg;if(p?.k==='plan'&&S.e[p.e].st==='plan')press('.ask .btn.p',()=>go(p.e));else if(p?.k==='ask'&&!S.e[p.e].sent)press('.ask .btn.p',()=>sendRound(p.e))}
  else if(m){e.preventDefault();move(m)}
  else if(k==='h'||k==='Escape'||k==='ArrowLeft'){if(S.pg)act('shut');else if(k==='h')act('home')}
- else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(!S.pg||k==='Enter'))act(n.dataset.do)}});
+ else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(!S.pg||k==='Enter'||!/^(re|rp):/.test(n.dataset.do)))act(n.dataset.do)}});
 addEventListener('resize',look);
-/* the four screens at the top, and links that open one of them: #questions-night-slate-sky */
-const SHOW=[['chat','Regular chat'],['questions','Questions'],['build','While building'],['report','Report']];
+/* the screens at the top, and links that open one of them: #questions-night-slate-sky */
+const SHOW=[['chat','Regular chat'],['questions','Questions'],['build','While building'],['builds','Builds'],['report','Report']];
 let at='chat';
 const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin();
- const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=true;x.st='plan';push({y:'plan',e})},ask=e=>{S.it=S.it.filter(x=>x.y!=='offer');push({y:'you',h:'Yes, plan it now.'});push({y:'say',h:ASK});push({y:'round',e})},go2=(e,h)=>{S.e[e].st='queue';push({y:'say',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
+ const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=true;x.st='plan';push({y:'plan',e})},ask=e=>{S.it=S.it.filter(x=>x.y!=='offer');push({y:'you',h:E[e].me});push({y:'say',h:E[e].hi});push({y:'round',e})},go2=(e,h)=>{S.e[e].st='queue';S.q.push(e);push({y:'say',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
  if(w!=='chat'&&w!=='home'){ask(0);if(w==='questions'){show({k:'ask',e:0});S.cur='r0-0-0'}else{set(0);S.cur=S.it.at(-1).k;if(w==='plan')show({k:'plan',e:0})}}
- if(['build','needs','answer','both','report','changes','notes'].includes(w)){go2(0,NEXTUP);PHONE.forEach(push);S.cur=push({y:'offer',e:1,h:'Plan the pictures now'}).k;n(w==='build'?5:9);
+ if(['build','needs','answer','both','report','changes','notes','builds','area','areachat'].includes(w)){go2(0,NEXTUP);PHONE.forEach(push);S.cur=push({y:'offer',e:1,h:E[1].plan}).k;n(w==='build'?5:9);
+  if(['builds','area','areachat'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');ask(2);set(2);go2(2,'Added. It is number 2 in the queue, and starts by itself.');ask(3);S.cur=null;show({k:'builds'});S.cur='a-screens';if(w!=='builds'){S.cur='a-core';show({k:w==='area'?'area':'achat',w:'core'})}}
   if(w==='answer'){show({k:'build',e:0});S.cur='b0-0'}
   if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'Added. It starts by itself when filter chats by tag is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
  if(w==='home')S.v='home';S.t=0;S.it.forEach(x=>x.b=-1);shown=''};
