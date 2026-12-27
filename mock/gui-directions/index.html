@@ -5,7 +5,7 @@
 <title>Dovetail design directions</title>
 <meta name="claude:search" content="Clickable design for a desktop app that runs coding agents, with sample data. One line for talking with the coordinator, a page beside it for the plan, progress, report, changes and notes. Research gives a short report with numbered sources. Builds and research stay out of the chat and show in a sidebar that is always there: what is building, which areas are on, the queue. Greys with a hint of blue, and a soft colour for each thing that means something.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&family=JetBrains+Mono:wght@400;500&family=Chakra+Petch:wght@500;600&display=swap">
 <style>
 /* colour has a job: each area has its own, and it switches on with the area. Orange waits for you, green is finished. Everything else is grey with a hint of blue.
    one background, and no cards: a single line divides one part from the next */
@@ -27,7 +27,7 @@ h1,h2,p,ol,ul,dl,dd{margin:0;padding:0}ol{list-style:none}
  --side:var(--bg);--sse:oklch(.85 .012 var(--gh));--sli:oklch(.8 .013 var(--gh));--xl:.385;--xc:.05;--bl:.87;--bc:.05;--il:.37;--ic:.07;color-scheme:light}
 .core{--h:var(--h1)}.screens{--h:var(--h2)}.platform{--h:var(--h3)}.review,.co,.res{--h:var(--gh);--xc:.016;--bc:.016;--ic:.016}
 .hu{--tx:oklch(var(--xl) var(--xc) var(--h));--tb:oklch(var(--bl) var(--bc) var(--h));--ti:oklch(var(--il) var(--ic) var(--h))}
-.app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden;--r:12px}
+.app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--grain) 0 0/var(--gz) var(--bg);overflow:hidden;--r:12px}
 .app.day{color-scheme:light}
 .app ::placeholder{color:var(--dim);opacity:1}.app *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .app :focus-visible{outline:2px solid var(--pr);outline-offset:2px}
@@ -83,7 +83,7 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 @media(hover:hover){.pk button:hover{background:color-mix(in srgb,var(--sel) 45%,transparent)}.pk button.on:hover{background:var(--sel)}}
 .pk h2{color:var(--dim);font-weight:500;font-size:.89em;padding:.9em .9em .2em}
 .tr>li[data-s=need]:not(:last-child)::before{background:var(--yo)}
-.card>p{color:var(--mid);margin:.15em 0 .7em}.card>.pk{margin:0 0 0 -.8em}
+
 .turnbar{display:flex;flex-wrap:wrap;gap:.6em;margin-top:1.1em}
 .btn{display:inline-flex;gap:.65em;align-items:center;min-height:44px;padding:.4em 1.1em;border-radius:9px;background:var(--sel);font-weight:500}
 .btn kbd{color:var(--mid)}.btn.p{background:var(--pf);color:var(--po);font-weight:600}.btn.p kbd{color:inherit;opacity:.8}
@@ -91,6 +91,14 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .field textarea{padding:.6em 0;height:2.75em;line-height:1.55}
 .go{width:44px;height:44px;border-radius:8px;background:var(--pf);color:var(--po);display:grid;place-items:center;flex:none}
 .ib{min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.5em;border-radius:10px;color:var(--mid);flex:none}
+
+/* dark paper: a fine grain under everything, and at the top of the chat the lines of graph paper, or of a dovetail joint, that fade into it.
+   They belong to the chat, so they move with it, and one of them is the line the chat hangs from */
+.app{--grain:none;--gz:256px;--gl:oklch(1 0 0/.17);--gd:33%;--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23000'%3E%3Cpath stroke-opacity='.5' d='M24.5 0V120M0 24.5H120M48.5 0V120M0 48.5H120M72.5 0V120M0 72.5H120M96.5 0V120M0 96.5H120'/%3E%3Cpath d='M.5 0V120M0 .5H120'/%3E%3C/svg%3E");--ps:120px 120px}.app.day{--gl:oklch(.3 .03 var(--gh)/.2)}
+.app.clear{--gl:oklch(1 0 0/.27)}.app.day.clear{--gl:oklch(.3 .03 var(--gh)/.32)}
+.app.dove{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='104' fill='none' stroke='%23000'%3E%3Cpath d='M-144 38.5L-98 38.5L-108 12.5L-62 12.5L-72 38.5L-26 38.5L-36 12.5L10 12.5L0 38.5L46 38.5L36 12.5L82 12.5L72 38.5L118 38.5L108 12.5L154 12.5L144 38.5L190 38.5L180 12.5L226 12.5L190 64.5L144 64.5L154 90.5L108 90.5L118 64.5L72 64.5L82 90.5L36 90.5L46 64.5L0 64.5L10 90.5L-36 90.5L-26 64.5L-72 64.5L-62 90.5L-108 90.5L-98 64.5L-144 64.5L-134 90.5L-180 90.5Z' fill='%23000' fill-opacity='.16' stroke='none'/%3E%3Cpath d='M-144 38.5L-98 38.5L-108 12.5L-62 12.5L-72 38.5L-26 38.5L-36 12.5L10 12.5L0 38.5L46 38.5L36 12.5L82 12.5L72 38.5L118 38.5L108 12.5L154 12.5L144 38.5L190 38.5L180 12.5L226 12.5M-180 90.5L-134 90.5L-144 64.5L-98 64.5L-108 90.5L-62 90.5L-72 64.5L-26 64.5L-36 90.5L10 90.5L0 64.5L46 64.5L36 90.5L82 90.5L72 64.5L118 64.5L108 90.5L154 90.5L144 64.5L190 64.5'/%3E%3C/svg%3E");--ps:72px 104px}
+.lane,.home{isolation:isolate}.lane::before,.home::before{content:"";position:absolute;z-index:-1;inset:0 -100vw auto;height:var(--gd);background:var(--gl);pointer-events:none;mask:var(--pat) calc(100vw + 9px) 0/var(--ps),linear-gradient(#000,#000c 30%,#0005 65%,#0000) 0 0/100% 100% no-repeat;mask-composite:intersect}
+.home{position:relative}.home::before{inset:0 0 auto;mask-position:calc(50% + 162px) 0,0 0}
 
 /* ---------- the window ---------- */
 /* the sidebar never goes away. On a small screen an open page leaves it its icons, so the chat keeps its width */
@@ -111,7 +119,7 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .lane .scroll{padding:20px 22px 10px 16px;display:flex;flex-direction:column;mask:linear-gradient(#0000,#000 16px)}.lane .scroll::before{content:"";flex:1}.lane .scroll>div{flex:none}
 .lane .foot{margin:0 22px 0 calc(16px + var(--w)*2);padding:6px 0 14px;border-top:1px solid var(--line);transition:border-color .15s}.lane .foot:focus-within,.ask:focus-within:has(textarea){border-color:var(--pr)}
 .keys{display:flex;flex-wrap:wrap;gap:.2em 1.3em;margin-top:.5em;color:var(--dim);font-size:.875em}.keys kbd{color:var(--mid);margin-right:.45em;font-size:1em}
-.paper{position:absolute;inset:0 0 0 calc(var(--s) + var(--lw));border-left:1px solid var(--line);background:var(--page);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;visibility:hidden;opacity:0;transform:translateX(36px)}
+.paper{position:absolute;inset:0 0 0 calc(var(--s) + var(--lw));border-left:1px solid var(--line);background:var(--grain) 0 0/var(--gz) var(--page);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;visibility:hidden;opacity:0;transform:translateX(36px)}
 .slide .paper{transition:transform .32s var(--out),opacity .2s,visibility 0s .32s}
 .mx.pg .paper{visibility:visible;opacity:1;transform:none}.slide .pg .paper{transition:transform .32s var(--out),opacity .2s}
 .paper .scroll{padding:clamp(20px,3cqw,44px)}.paper .body{max-width:40em;margin:auto}
@@ -124,7 +132,7 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .ct{display:inline-grid;place-items:center;position:relative;min-width:1.6em;height:1.45em;padding:0 .35em;margin:0 .1em 0 .25em;border-radius:6px;background:var(--sel);color:var(--ink);font-size:.89em;line-height:1;vertical-align:.06em}.ct::after{content:"";position:absolute;inset:-9px -5px}
 .ct.on{background:var(--pf);color:var(--po)}.ct[data-at]:not(.on){box-shadow:0 0 0 2px var(--page),0 0 0 3.5px var(--pr)}.fi>*+*{margin-top:1.05em}
 .sb{border-left:2px solid var(--rn);padding:.05em 0 .05em 1em;margin-top:.6em}.sb b{font-weight:600;display:block}.sb small{display:block}.sb p{margin:.45em 0 0}.sb a{display:inline-flex;align-items:center;gap:.6em;min-height:40px;margin-top:.2em;color:var(--ink);text-decoration:underline;text-decoration-color:var(--ln);text-underline-offset:.25em}
-.paper .big{font-size:1.16em;font-weight:600;line-height:1.5;text-wrap:pretty}.paper .big+p{margin-top:.5em}.sure{color:var(--mid)}.sure b{font-weight:600;color:var(--ink)}.tx.rp .tr{padding-left:0}.tr.sep>li::before,.tr.sep>li::after{display:none}.tx.rp h2{margin-top:1.9em}.tx.rp .pk{margin-left:-.8em}.tx.rp .own{margin-left:-.8em}
+.paper .big{font-size:1.16em;font-weight:600;line-height:1.5;text-wrap:pretty}.paper .big+p{margin-top:.5em}.sure{color:var(--mid)}.sure b{font-weight:600;color:var(--ink)}.tx.rp .tr{padding-left:0}.tr.sep>li::before,.tr.sep>li::after{display:none}.tx.rp h2{margin-top:1.9em}.tx.rp .qa{margin-top:2em}
 .mo{display:flex;gap:.3em 1em;width:calc(100% + 1.2em);margin:-.35em -.6em;padding:.35em .6em;align-items:baseline;justify-content:space-between}.mo b{font-weight:500}.mo small{white-space:nowrap}.mo.on small{color:var(--ink)}
 .rd{display:grid;gap:2px;margin:.3em 0 0 -.8em}.rd>div>button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.85em;width:100%;padding:.5em .8em;align-items:baseline;min-height:44px}.rd b{font-weight:500;display:block}.rd .ct{margin:0}.rd .sb{margin:.2em 0 .6em .8em}
 @media(hover:hover){.mo:hover,.rd>div>button:hover{background:var(--up)}.ct:hover{background:var(--line)}.ct.on:hover{background:var(--pf)}}
@@ -137,7 +145,7 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 .row2{display:flex;gap:.8em;align-items:center;width:100%;margin-top:2em;padding:.8em 0 0;border-top:1px solid var(--line);color:var(--mid)}
 
 /* the sidebar: what is being built, by whom, and what comes next. Its pictures sit in the first 60px, so the narrow form is the same thing, cut off */
-.side{position:absolute;inset:0 auto 0 0;width:var(--sf);z-index:3;background:var(--side);color:var(--ink);display:flex;flex-direction:column;--line:var(--sli)}
+.side{position:absolute;inset:0 auto 0 0;width:var(--sf);z-index:3;background:var(--grain) 0 0/var(--gz) var(--side);color:var(--ink);display:flex;flex-direction:column;--line:var(--sli)}
 .slide .side{transition:clip-path .32s var(--out),transform .32s var(--out)}
 .mx.pg .side{clip-path:inset(0 calc(var(--sf) - var(--s)) 0 0)}.mx.pg:not(.sd) .side :is(.sr>span:last-child,h2>*,.gp p,.offs,.ib){opacity:var(--so)}.mx.pg:not(.sd) .gp h2::before{opacity:calc(1 - var(--so))}.mx.pg.sd .side{clip-path:none;box-shadow:0 0 50px #0007}
 .side :is(.sr>span:last-child,h2>*,h2::before,.offs){transition:opacity .2s}.tabs .bk{display:none;align-items:center;gap:.4em;color:var(--mid)!important;margin-right:.6em}.tabs .bk svg.i{width:1.05em;height:1.05em}
@@ -147,7 +155,7 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 .gp h2 small{color:var(--mid);font:400 13.5px/1.35 "Atkinson Hyperlegible Next",system-ui,sans-serif;white-space:nowrap}.gp h2::before{content:attr(data-n);position:absolute;left:0;width:60px;text-align:center;font:500 13px/1.6 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--mid);opacity:0}
 .gp p{padding:.1em 14px .5em 14px;color:var(--mid);font-size:.94em}
 /* the areas hang from the build they work on */
-.wk>div{position:relative}.wk>div::before{content:"";position:absolute;left:29px;top:0;bottom:0;width:2px;background:var(--line)}.wk>div:first-child::before{top:-12px}.wk>div:last-child::before{bottom:auto;height:8px}.wk>div:first-child:last-child::before{height:20px}.wk .sr{position:relative}.wk .sq:is([data-s=plan],[data-s=off]){background:var(--bg)!important}
+.wk>div{position:relative}.wk>div::before{content:"";position:absolute;left:29px;top:0;bottom:0;width:2px;background:var(--line)}.wk>div:first-child::before{top:-12px}.wk>div:last-child::before{bottom:auto;height:8px}.wk>div:first-child:last-child::before{height:20px}.wk .sr{position:relative}.wk .sq:is([data-s=plan],[data-s=off]){background:var(--grain) 0 0/var(--gz) var(--bg)!important}
 .sr{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 12px;align-items:center;width:100%;min-height:44px;padding:6px 14px 6px 13px;font-size:.95em;line-height:1.4;transition:background .12s}
 .sr>.mk{justify-self:center}.sr>.ring{width:32px;height:32px;stroke-width:2;justify-self:center}.sr.on,.sr.op{background:var(--sse)}.sr.on{box-shadow:inset 3px 0 0 var(--pr)}
 .sr .a{display:flex;justify-content:space-between;align-items:baseline;gap:.8em}.sr .a b{font-weight:600;flex:none;max-width:100%}.sr .a small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mid)}
@@ -161,9 +169,7 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 /* a picture for each area: outlined while it waits, in its colour once it is on */
 .sq{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--tb);color:var(--ti);flex:none;font-weight:600;transition:background .5s,color .5s}
 .sq[data-s=plan],.sq[data-s=off]{background:none;color:var(--mid);box-shadow:inset 0 0 0 1.5px var(--line)}.sq>.mk{position:absolute;right:-6px;bottom:-6px;width:17px;height:17px;border-radius:50%;background:var(--bg);padding:1px}.sr:is(.on,.op) .sq>.mk{background:var(--sse)}
-/* the steps of a job. One fills when it is done; the one being worked on breathes */
-.sg{display:flex;gap:3px;margin:.5em 0 .15em}.sg i{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.sg i::before{content:"";display:block;height:100%;background:var(--tx);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--out)}
-.sg i.d::before{transform:none}.sg i.r::before{transform:scaleX(.5);animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{from{opacity:.35}}
+@keyframes breathe{from{opacity:.35}}
 .offs{display:flex;flex-wrap:wrap;align-items:center;padding:.1em 8px 0 59px;color:var(--mid);font-size:.94em}.offs button{padding:0 8px;min-height:38px;display:inline-flex;align-items:center;border-radius:8px}.offs button:is(.on,.op){background:var(--sse)}.offs .tag.hu{color:var(--mid);font-weight:400}.offs>span{padding-right:4px}
 .paper h1 .sq{display:inline-grid;vertical-align:-.16em;margin-right:.4em;width:38px;height:38px;font-size:16px}
 .paper .ask .field{flex:1}
@@ -209,9 +215,8 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 /* a round of questions, on the page: the trace, with a picker in the one you are on */
 .rq>li{padding-bottom:1.15em}.q0{display:block;width:100%;border-radius:6px}.q0 b{font-weight:600}.q0 small{display:block;color:var(--mid);font-size:1em}li:not([data-s=wait]) .q0 b{font-weight:400;color:var(--mid)}li[data-s=done] .q0 small{color:var(--ink);font-weight:500}
 .pk .on em{color:var(--pr)!important}.pk kbd{min-width:1.9em;text-align:center;padding:.4em 0;border-radius:6px;background:var(--up)}.own kbd{background:none}.pk .on kbd{background:var(--pf);color:var(--po)!important}
-.rq .why{color:var(--mid);margin:.15em 0 0}.rq .pk{margin:.7em 0 .1em -.8em}.rq li>.mk .t{transition-delay:calc(var(--n)*90ms)}
+.rq .why{color:var(--mid);margin:.15em 0 0}.rq li>.mk .t{transition-delay:calc(var(--n)*90ms)}
 .own{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.85em;padding:.2em .8em;min-height:44px;border-radius:8px}.own:focus-within{box-shadow:inset 0 0 0 1.5px var(--dim)}
-.rq .own{margin-left:-.8em}.card .own{margin-left:-.8em}
 
 /* feel: new things fade in once, a pressed button gives way, moving with the keys is instant */
 .in{animation:in .24s var(--out) both}@keyframes in{from{opacity:0;transform:translateY(5px)}}
@@ -222,18 +227,94 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 
 .home{flex:1;overflow-y:auto;padding:clamp(28px,11cqh,110px) 20px 30px calc(var(--sf) + 20px)}.pho{display:none!important}.home>div{max-width:640px;margin:0 auto}.home h1{margin-bottom:.7em}.home .pk{margin-top:1.1em}
 .over{position:absolute;inset:0;background:#0008;display:flex;justify-content:center;align-items:flex-start;padding:9% 16px 16px;z-index:9}
-.find{width:100%;max-width:600px;background:var(--page);border:1px solid var(--line);border-radius:8px;box-shadow:0 30px 80px #0009;overflow:hidden;max-height:80%;display:flex;flex-direction:column}
+.find{width:100%;max-width:600px;background:var(--grain) 0 0/var(--gz) var(--page);border:1px solid var(--line);border-radius:8px;box-shadow:0 30px 80px #0009;overflow:hidden;max-height:80%;display:flex;flex-direction:column}
 .find .q{display:flex;gap:.8em;align-items:center;padding:0 1.1em;border-bottom:1px solid var(--line)}.find input{padding:1em 0;font-size:max(1em,16px)}.find .pk{overflow-y:auto;padding:6px 8px 10px}
 
+/* ---------- hairline ---------- */
+/* every shape is an outline, one pixel wide. Filled means one thing: this is the one you are about to press */
+.app.depth{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2400' height='300' viewBox='0 0 2400 300' preserveAspectRatio='none' fill='none' stroke='%23000'%3E%3Cpath vector-effect='non-scaling-stroke' stroke-opacity='.52' d='M0 269.2L457.1 300M-0 267.2L475.7 300M0 265L494.3 300M-0 262.7L512.9 300M0 260.3L531.4 300M-0 257.7L550 300M0 255L568.6 300M-0 252.1L587.1 300M0 249L605.7 300M0 245.8L624.3 300M0 242.3L642.9 300M0 238.6L661.4 300M0 234.6L680 300M0 230.3L698.6 300M-0 225.7L717.1 300M0 220.8L735.7 300M0 215.4L754.3 300M0 209.5L772.9 300M0 203.1L791.4 300M0 196.2L810 300M0 188.5L828.6 300M0 180L847.1 300M0 170.5L865.7 300M0 160L884.3 300M0 148.1L902.9 300M0 134.6L921.4 300M0 119.2L940 300M0 101.5L958.6 300M0 80.8L977.1 300M0 56.3L995.7 300M0 26.9L1014.3 300M30 0L1032.9 300M160 0L1051.4 300M290 0L1070 300M420 0L1088.6 300M550 0L1107.1 300M680 0L1125.7 300M810 0L1144.3 300M940 0L1162.9 300M1070 0L1181.4 300M1200 0L1200 300M1330 0L1218.6 300M1460 0L1237.1 300M1590 0L1255.7 300M1720 0L1274.3 300M1850 0L1292.9 300M1980 0L1311.4 300M2110 0L1330 300M2240 0L1348.6 300M2370 0L1367.1 300M2400 26.9L1385.7 300M2400 56.3L1404.3 300M2400 80.8L1422.9 300M2400 101.5L1441.4 300M2400 119.2L1460 300M2400 134.6L1478.6 300M2400 148.1L1497.1 300M2400 160L1515.7 300M2400 170.5L1534.3 300M2400 180L1552.9 300M2400 188.5L1571.4 300M2400 196.2L1590 300M2400 203.1L1608.6 300M2400 209.5L1627.1 300M2400 215.4L1645.7 300M2400 220.8L1664.3 300M2400 225.7L1682.9 300M2400 230.3L1701.4 300M2400 234.6L1720 300M2400 238.6L1738.6 300M2400 242.3L1757.1 300M2400 245.8L1775.7 300M2400 249L1794.3 300M2400 252.1L1812.9 300M2400 255L1831.4 300M2400 257.7L1850 300M2400 260.3L1868.6 300M2400 262.7L1887.1 300M2400 265L1905.7 300M2400 267.2L1924.3 300M2400 269.2L1942.9 300M0 74.4H2400M0 122.7H2400M0 156.6H2400M0 181.7H2400M0 201.1H2400M0 216.4H2400M0 228.9H2400M0 239.2H2400M0 248H2400M0 255.4H2400M0 261.8H2400M0 267.5H2400M0 272.4H2400M0 276.8H2400M0 280.7H2400'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke-width='2.6' stroke-linecap='square' d='M9.2 216.4h.01M108.4 216.4h.01M93.6 201.1h.01M207.6 216.4h.01M75 181.7h.01M204.3 201.1h.01M306.9 216.4h.01M50.8 156.6h.01M200 181.7h.01M314.9 201.1h.01M406.1 216.4h.01M122.7 156.6h.01M18.2 122.7h.01M194.5 156.6h.01M325 181.7h.01M425.5 201.1h.01M505.3 216.4h.01M102.6 122.7h.01M266.3 156.6h.01M187 122.7h.01M338.1 156.6h.01M450 181.7h.01M536.2 201.1h.01M604.6 216.4h.01M74 74.4h.01M271.4 122.7h.01M409.9 156.6h.01M176.4 74.4h.01M355.8 122.7h.01M481.8 156.6h.01M575 181.7h.01M646.8 201.1h.01M703.8 216.4h.01M278.7 74.4h.01M440.3 122.7h.01M553.6 156.6h.01M381.1 74.4h.01M524.7 122.7h.01M625.4 156.6h.01M700 181.7h.01M757.4 201.1h.01M803.1 216.4h.01M483.5 74.4h.01M609.1 122.7h.01M697.2 156.6h.01M585.8 74.4h.01M693.5 122.7h.01M769.1 156.6h.01M825 181.7h.01M868.1 201.1h.01M902.3 216.4h.01M688.2 74.4h.01M777.9 122.7h.01M840.9 156.6h.01M790.6 74.4h.01M862.3 122.7h.01M912.7 156.6h.01M950 181.7h.01M978.7 201.1h.01M1001.5 216.4h.01M892.9 74.4h.01M946.8 122.7h.01M984.5 156.6h.01M995.3 74.4h.01M1031.2 122.7h.01M1056.4 156.6h.01M1075 181.7h.01M1089.4 201.1h.01M1100.8 216.4h.01M1097.6 74.4h.01M1115.6 122.7h.01M1128.2 156.6h.01M1200 74.4h.01M1200 122.7h.01M1200 156.6h.01M1200 181.7h.01M1200 201.1h.01M1200 216.4h.01M1302.4 74.4h.01M1284.4 122.7h.01M1271.8 156.6h.01M1404.7 74.4h.01M1368.8 122.7h.01M1343.6 156.6h.01M1325 181.7h.01M1310.6 201.1h.01M1299.2 216.4h.01M1507.1 74.4h.01M1453.2 122.7h.01M1415.5 156.6h.01M1609.4 74.4h.01M1537.7 122.7h.01M1487.3 156.6h.01M1450 181.7h.01M1421.3 201.1h.01M1398.5 216.4h.01M1711.8 74.4h.01M1622.1 122.7h.01M1559.1 156.6h.01M1814.2 74.4h.01M1706.5 122.7h.01M1630.9 156.6h.01M1575 181.7h.01M1531.9 201.1h.01M1497.7 216.4h.01M1916.5 74.4h.01M1790.9 122.7h.01M1702.8 156.6h.01M2018.9 74.4h.01M1875.3 122.7h.01M1774.6 156.6h.01M1700 181.7h.01M1642.6 201.1h.01M1596.9 216.4h.01M2121.3 74.4h.01M1959.7 122.7h.01M1846.4 156.6h.01M2223.6 74.4h.01M2044.2 122.7h.01M1918.2 156.6h.01M1825 181.7h.01M1753.2 201.1h.01M1696.2 216.4h.01M2326 74.4h.01M2128.6 122.7h.01M1990.1 156.6h.01M2213 122.7h.01M2061.9 156.6h.01M1950 181.7h.01M1863.8 201.1h.01M1795.4 216.4h.01M2297.4 122.7h.01M2133.7 156.6h.01M2381.8 122.7h.01M2205.5 156.6h.01M2075 181.7h.01M1974.5 201.1h.01M1894.7 216.4h.01M2277.3 156.6h.01M2349.2 156.6h.01M2200 181.7h.01M2085.1 201.1h.01M1993.9 216.4h.01M2325 181.7h.01M2195.7 201.1h.01M2093.1 216.4h.01M2306.4 201.1h.01M2192.4 216.4h.01M2291.6 216.4h.01M2390.8 216.4h.01'/%3E%3C/svg%3E");--ps:2400px 100%;--gl:oklch(1 0 0/.28)}.app.depth.day{--gl:oklch(.3 .03 var(--gh)/.42)}.app.depth.clear{--gl:oklch(1 0 0/.52)}.app.depth.day.clear{--gl:oklch(.3 .03 var(--gh)/.6)}
+.app.depth .lane::before{mask-position:calc(50% + 14px) 0,0 0}.app.depth .home::before{mask-position:calc(50% + var(--sf)/2) 0,0 0}
+.app.rule{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='72' fill='none' stroke='%23000'%3E%3Cpath d='M0 .5H120M.5 0V18M60.5 0V12'/%3E%3Cpath stroke-opacity='.7' d='M12.5 0V6M24.5 0V6M36.5 0V6M48.5 0V6M72.5 0V6M84.5 0V6M96.5 0V6M108.5 0V6'/%3E%3C/svg%3E");--ps:120px 72px}
+.app svg.i{stroke-width:1.5}.app .ring{stroke-width:1.3}.app .tabs .on::after{height:2px}.app .wk>div::before{width:1px}
+.hair .sq{background:none;color:var(--tx);box-shadow:inset 0 0 0 1px var(--tx);border-radius:5px}.hair .sq:is([data-s=plan],[data-s=off]){color:var(--mid);box-shadow:inset 0 0 0 1px var(--ln)}
+.app .nm .sq{width:auto;height:auto;box-shadow:none;background:none;color:var(--tx)}.hair .wk .sq{background:var(--grain) 0 0/var(--gz) var(--bg)!important}.hair .wk .sr:is(.on,.op) .sq{background:var(--up)!important}
+/* what you are on stands between four corners, as in a viewfinder; what is open beside the chat has a quiet band */
+.hair{--c:linear-gradient(var(--pr),var(--pr));--co:var(--c) 0 0/9px 1px,var(--c) 0 0/1px 9px,var(--c) 100% 0/9px 1px,var(--c) 100% 0/1px 9px,var(--c) 0 100%/9px 1px,var(--c) 0 100%/1px 9px,var(--c) 100% 100%/9px 1px,var(--c) 100% 100%/1px 9px;--gw:radial-gradient(120% 160% at 50% 50%,var(--sel),color-mix(in srgb,var(--sel) 35%,transparent) 75%)}
+.hair :is(.sr,.pk button,.rb,.mo,.rd button).on,.hair .as .pk.two button.on{background:var(--co),var(--gw);background-repeat:no-repeat;box-shadow:none;border-color:transparent;border-radius:0}.hair .sr.op:not(.on){background:var(--up)}
+.hair .sr.on{width:calc(100% - 12px);margin:0 6px;padding-inline:7px 8px}.hair .sr.ne:not(.on){box-shadow:inset 2px 0 0 var(--yo)}
+.hair :is(h1,.gp h2,.qa h2,.side .top .a b,.paper h2){font-family:"Chakra Petch","Atkinson Hyperlegible Next",sans-serif;letter-spacing:0}.hair .gp h2 small{font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif}
+.hair .btn,.hair .go{border-radius:5px}.hair .no{border-radius:4px}.hair .find{border-radius:6px}
+.app .side kbd,.app .btn kbd{padding:.15em .5em;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent);font-size:.86em}.app .btn.p kbd{opacity:1}
+.app .tk{left:9px;width:1px}.app .kn{left:6.5px}.app .ro>.mk{left:calc(9.5px - .55em)}.app .me{border-right-width:1px}
+.app .br.out{border-width:1px 1px 0 0}.app .br.mid{left:28px;border-left-width:1px}.app .br.in2{border-width:0 1px 1px 0}
+.hair .go{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--rn)}.hair .field:has(textarea:not(:placeholder-shown)) .go{background:var(--pf);color:var(--po);box-shadow:none}
+/* progress. The same rule in every version: drawn is done, moving is being worked on, still and orange waits for you, faint is to come */
+@property --p{syntax:'<number>';inherits:true;initial-value:0}.st .r{animation:go 18s cubic-bezier(.1,.7,.25,1) forwards}@keyframes go{to{--p:1}}
+.st{display:block;max-width:100%;margin:.55em 0 .2em;overflow:visible;fill:none;stroke-width:1}
+.st .gd{stroke:var(--line);opacity:.5}.st .u{stroke:var(--rn);stroke-dasharray:2 3;opacity:.75}
+.st .g{stroke:var(--tx);stroke-width:1.6;stroke-dasharray:1 1;stroke-dashoffset:1;transition:stroke-dashoffset .6s var(--out),fill .5s}
+.st .l{stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-dasharray:.1 1.4;stroke-dashoffset:.1;opacity:0}.st .hd{opacity:0;stroke:var(--tx)}.st .hd circle{fill:var(--bg);stroke-width:1.6}.st .hd path{opacity:.55}
+.st .d .g{stroke-dashoffset:0}.st .d .u{opacity:0}.app.dove .st .d .g{fill:color-mix(in srgb,var(--tx) 20%,transparent)}
+.st .r .g{stroke-dashoffset:calc(1 - (1 - var(--e))*var(--p));transition:none}.st .r .l{opacity:1;animation:runs 1.9s cubic-bezier(.45,.1,.55,.9) infinite}.st .r .hd{opacity:1;transform:translateX(calc(var(--d)*var(--p)))}
+.st .h{--tx:var(--yo)}.st .h .g{stroke-dashoffset:calc(1 - (1 - var(--e))*.6)}.st .h .hd{opacity:1;transform:translateX(calc(var(--d)*.6))}
+@keyframes runs{to{stroke-dashoffset:-1.05}}
+.dp .u{stroke-dasharray:none;opacity:.4}.dp .g{stroke-width:1.2}.dp :is(.r,.h) .pt{stroke-dashoffset:1}.dp .l{stroke-width:2.6;stroke-linecap:square;stroke-dasharray:.02 1.4;stroke-dashoffset:.02}.dp .nd{stroke:var(--rn);stroke-width:2.6;stroke-linecap:square;transition:stroke .5s}.dp .d .nd{stroke:var(--ink)}
+.st.ru{display:flex;height:20px;border-bottom:1px solid var(--rn);--tm:repeating-linear-gradient(90deg,#000 0 1px,#0000 0 5px) 0 100%/100% 8px no-repeat,linear-gradient(#000,#000) 0 0/1px 100% no-repeat}
+.ru i{flex:1;position:relative}.ru i::before{content:"";position:absolute;inset:0;background:var(--rn);opacity:.7;mask:var(--tm)}
+.ru b{position:absolute;inset:0;background:linear-gradient(90deg,#0000,var(--ink),#0000) -60px 0/50px 100% no-repeat,var(--tx);mask:var(--tm);clip-path:inset(0 100% 0 0);transition:clip-path .6s var(--out)}
+.ru .d b{clip-path:inset(0)}.ru .r b{clip-path:inset(0 calc(100% - 86%*var(--p)) 0 0);transition:none;animation:glint 1.9s linear infinite}
+.ru i::after{content:"";position:absolute;inset:-5px 0 0 -4px;opacity:0;background:conic-gradient(from -45deg at 50% 100%,var(--tx) 90deg,#0000 0) 0 0/9px 5px no-repeat,linear-gradient(var(--tx),var(--tx)) 4px 0/1px 100% no-repeat}
+.ru .r::after{opacity:1;transform:translateX(calc(86%*var(--p)))}.ru .h b{clip-path:inset(0 45% 0 0)}.ru .h::after{opacity:1;transform:translateX(55%)}
+@keyframes glint{to{background-position:calc(100% + 60px) 0,0 0}}
+/* where only the pictures fit, the light runs round the picture of whoever is working */
+.ob{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-dasharray:.16 .84;display:none;animation:orb 2.2s linear infinite}@keyframes orb{to{stroke-dashoffset:-1}}
+.mx.pg:not(.sd) .side .ob{display:block;opacity:calc(1 - var(--so))}.bd .ob,.ob.al{display:block}
+.paper li:has(>div>.st) .mk[data-s=run] .a{animation:none;stroke-dasharray:none}.paper li:has(>div>.st) .mk[data-s=run] .d{opacity:1;transform:none}
+/* a question never looks like its answers: it is large, in the reading type, above a line. The answers hang under the line, each with the number that picks it */
+.ql{display:block;color:var(--yo);font-weight:600;font-size:.9em;line-height:1.5}.qa h2{font:600 1.4em/1.3 Literata,serif;margin:.1em 0 0;letter-spacing:-.01em;text-wrap:balance}.app .paper .qa h2{margin:.1em 0 0}.qa>p{color:var(--mid);margin:.35em 0 0}
+.ln{display:flex;height:9px;margin:1em 0 0;color:var(--rn)}.ln svg{display:none;width:52px;height:9px;fill:none;stroke:currentColor;flex:none}.ln i{flex:1;border-top:1px solid}
+.dove .ln svg{display:block}.dove .ln{height:13px}.rule .ln i::after{content:"";display:block;height:6px;background:repeating-linear-gradient(90deg,currentColor 0 1px,#0000 0 6px);mask:linear-gradient(90deg,#000,#0000 70%)}
+.as{padding-left:1.5em}.paper .as .pk.two{margin:0;gap:0}.as .pk.two button,.as .own{grid-template-columns:1.8em minmax(0,1fr);gap:1em;padding:.65em .8em .65em .7em;border-bottom:1px solid var(--line);border-radius:0;min-height:48px}
+.as .own{margin:0!important;border-bottom:0}.as .own:focus-within{box-shadow:none;border-bottom:1px solid var(--pr)}
+.no{display:grid;place-items:center;width:1.8em;height:1.8em;font:500 .93em var(--mono);font-style:normal;border-radius:6px;box-shadow:inset 0 0 0 1px var(--rn);color:var(--ink)}.own .no{box-shadow:inset 0 0 0 1px var(--ln);color:var(--mid)}
+.pk .on .no{background:var(--pf);color:var(--po);box-shadow:none}.as .pk.two button.on{background:color-mix(in srgb,var(--sel) 62%,transparent)}
+.as+.hp{border-top:1px solid var(--rn);margin:.1em 0 .2em;padding-top:.45em}
+.q0{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1em}.q0 small.in{width:100%}.q0 .qn{color:var(--dim);font-size:.9em}
+@media(prefers-reduced-motion:reduce){.st .l,.ob,.ru .r b,.pl .r b{animation:none!important}.st .r{--p:.5;animation:breathe 1.6s ease-in-out infinite alternate}}
+/* ---------- soft ---------- */
+/* light falls from above: what is raised has a lit top edge and a small shadow under it, what you type in is sunk. One sheet carries the chat and the page; there are no other panels */
+.soft{--rim:oklch(1 0 0/.11);--lo:oklch(0 0 0/.38);--bg:oklch(.2 .007 var(--gh));--page:oklch(.243 .009 var(--gh));--up:oklch(.29 .01 var(--gh));--line:oklch(.345 .011 var(--gh));--sli:var(--line);
+ --hi:linear-gradient(oklch(.365 .013 var(--gh)),oklch(.315 .012 var(--gh)));--rs:inset 0 1px 0 var(--rim),0 0 0 1px oklch(0 0 0/.3),0 2px 5px var(--lo)}
+.soft.day{--rim:oklch(1 0 0/.95);--lo:oklch(.3 .02 var(--gh)/.13);--bg:oklch(.915 .008 var(--gh));--page:oklch(.965 .004 var(--gh));--up:oklch(.93 .007 var(--gh));--line:oklch(.86 .01 var(--gh));--hi:linear-gradient(oklch(.995 .002 var(--gh)),oklch(.965 .004 var(--gh)));--rs:inset 0 1px 0 var(--rim),0 0 0 1px oklch(.3 .02 var(--gh)/.13),0 2px 5px var(--lo)}
+.soft .mx::before{inset:8px 0 0;width:auto;z-index:0;border-radius:16px 0 0;background:linear-gradient(oklch(1 0 0/.045),#0000 260px),var(--grain) 0 0/var(--gz) var(--page);box-shadow:inset 1px 1px 0 var(--rim),0 0 24px var(--lo);transform:translateX(var(--at))}
+.soft .sp2{margin-top:8px}.soft .paper{background:linear-gradient(oklch(1 0 0/.045),#0000 260px),var(--grain) 0 0/var(--gz) var(--page);border-color:var(--line);box-shadow:inset 0 1px 0 var(--rim)}.soft .mx:not(.pg) .home{position:relative}
+.soft .gp{border:0;position:relative;padding-top:4px}.soft .gp::before{content:"";position:absolute;inset:0 14px auto;height:2px;background:linear-gradient(var(--lo) 50%,var(--rim) 0);opacity:.6}
+.soft :is(h1,.gp h2,.qa h2,.paper h2){font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif;letter-spacing:-.012em}
+.soft .sr{width:calc(100% - 16px);margin:1px 8px;padding-inline:5px 8px;border-radius:10px}.soft .sr.ne{box-shadow:none}
+.soft :is(.sr.on,.sr.op,.pk button.on,.rb.on,.mo.on,.rd button.on),.soft .as .pk.two button.on{background:var(--hi);box-shadow:var(--rs);border-radius:10px;border-color:transparent}.soft .sr.op:not(.on){background:var(--up);box-shadow:none}
+@container (max-width:800px){.app.soft .sp2{margin-top:0}.app.soft .mx{background:var(--page)}}
+@container (max-width:1679px) and (min-width:801px){.soft .mx.pg:not(.sd) .sr{clip-path:inset(0 calc(100% - 44px) 0 0 round 10px)}.soft .mx.pg:not(.sd) .sr:has(.sq>.mk){clip-path:inset(0 calc(100% - 48px) 0 0)}}
+.soft .sq{border-radius:9px;background:linear-gradient(oklch(1 0 0/.1),#0000 70%) var(--tb);box-shadow:inset 0 1px 0 var(--rim),0 1px 3px var(--lo)}.soft .sq:is([data-s=plan],[data-s=off]){background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.soft .nm .sq{box-shadow:none;background:none}
+.soft .btn,.soft .no,.app.soft :is(.side,.btn) kbd{background:var(--hi);box-shadow:var(--rs)}.soft .btn.p,.soft .pk .on .no{background:linear-gradient(oklch(.93 .012 var(--gh)),oklch(.82 .018 var(--gh))) var(--pf);color:oklch(.22 .015 var(--gh));box-shadow:inset 0 1px 0 #fff8,0 1px 3px var(--lo)}.app.soft .btn.p kbd{background:oklch(0 0 0/.12);box-shadow:none}
+.soft.day .btn.p,.soft.day .pk .on .no{background:linear-gradient(oklch(.45 .022 var(--gh)),oklch(.36 .022 var(--gh))) var(--pf);color:#fff;box-shadow:inset 0 1px 0 #fff3,0 1px 3px var(--lo)}
+.soft .field{background:oklch(0 0 0/.2);border-radius:13px;padding:5px 5px 5px 14px;box-shadow:inset 0 1px 3px var(--lo),inset 0 0 0 1px oklch(0 0 0/.25),0 1px 0 var(--rim)}.soft.day .field{background:oklch(1 0 0/.75)}.soft .field:focus-within{box-shadow:inset 0 1px 3px var(--lo),0 0 0 1.5px var(--rn)}
+.soft .lane .foot{border:0}.soft .home .field{border:0;padding-bottom:5px}.soft .go{border-radius:9px;background:var(--hi);color:var(--ink);box-shadow:var(--rs)}.soft .field:has(textarea:not(:placeholder-shown)) .go{background:var(--pf);color:var(--po)}
+.soft .side [data-do=find]{background:oklch(0 0 0/.2);box-shadow:inset 0 1px 3px var(--lo),0 1px 0 var(--rim)}.soft.day .side [data-do=find]{background:oklch(1 0 0/.6)}
+/* plain: a groove for each step. Light fills it, and a gleam passes through the one being worked on */
+.app.plain :is(.lane,.home)::before{display:none}
+.pl{display:flex;gap:4px;padding:3px 0}.pl i{flex:1;height:5px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--rn) 45%,transparent)}.soft .pl i{background:oklch(0 0 0/.3);box-shadow:inset 0 1px 2px var(--lo),0 1px 0 var(--rim)}.soft.day .pl i{background:oklch(.3 .02 var(--gh)/.18)}
+.pl b{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#0000,oklch(1 0 0/.95),#0000) -70px 0/60px 100% no-repeat,var(--tx);clip-path:inset(0 100% 0 0 round 3px);transition:clip-path .6s var(--out)}
+.pl .d b{clip-path:inset(0 round 3px)}.pl .r b{clip-path:inset(0 calc(100% - 86%*var(--p)) 0 0 round 3px);transition:none;animation:gleam 1.8s cubic-bezier(.4,0,.6,1) infinite}.pl .h b{clip-path:inset(0 45% 0 0 round 3px)}@keyframes gleam{to{background-position:calc(100% + 70px) 0,0 0}}
+/* ---------- the mock's bar ---------- */
 /* the mock's own bar, not part of the app */
-#bar{display:flex;align-items:center;gap:4px 16px;padding:6px 14px;flex:none;flex-wrap:wrap;background:#0b0b0c;position:relative;z-index:20;color:#aeaca7}
-.seg{display:inline-flex;background:#1d1d1f;border-radius:9px;padding:3px;flex-wrap:wrap}.seg button{padding:6px 12px;border-radius:7px;min-height:38px;white-space:nowrap}.seg .on{background:#e2dfd8;color:#17171a;font-weight:600}
+#bar{display:flex;align-items:center;gap:4px 12px;padding:6px 14px;flex:none;flex-wrap:wrap;background:#0b0b0c;position:relative;z-index:20;color:#aeaca7}
+.seg{display:inline-flex;background:#1d1d1f;border-radius:9px;padding:3px;flex-wrap:wrap}.seg button{padding:6px 11px;border-radius:7px;min-height:38px;white-space:nowrap}.seg .on{background:#e2dfd8;color:#17171a;font-weight:600}
 
 #bar .t{padding:8px 6px;min-height:38px}#bar .t:hover,#bar .t[aria-expanded=true]{color:#fff}#bar .g{flex:1}
 #opt{position:absolute;right:10px;top:calc(100% + 2px);width:min(370px,calc(100vw - 20px));background:#19191b;border-radius:12px;padding:16px;box-shadow:0 20px 60px #000c;display:grid;gap:14px;max-height:70vh;overflow:auto}#opt span{display:block;margin-bottom:5px}#opt .c{background:#2c2c2f;color:#e2dfd8;border-radius:8px;text-align:center;min-height:44px}
-#bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}#bar .sh button{flex:none}
+#bar .vs{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none}#bar .vs .seg{flex:none;flex-wrap:nowrap}#bar .sh{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}#bar .sh button{flex:none}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}#desk{height:100%}
-@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}}
+@media(max-width:620px){#bar{padding:4px 8px;gap:0 10px}#bar .g,#bar>[data-b=again]{display:none}#bar .seg button{padding:6px 9px}#bar>.t{margin-left:auto}#bar .sh{width:100%}#bar .vs{flex:1;gap:6px}}
 @container (max-width:800px){
  .wide,.mx kbd{display:none!important}
  .mx{--lw:100cqw;--w:18px;--s:0px}.lane{transform:none}.mx.pg .lane,.mx.sd .lane{transform:translateX(-18%)}.mx::before{display:none}.head{border-bottom:1px solid var(--line)}.paper{inset:0;border:0;transform:translateX(100%);opacity:1}
@@ -253,10 +334,13 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- picks ---------- */
-const OPTS={size:['Text size',[['15','15'],['16','16'],['18','18']]],
+const PAT=[['sq','Graph paper'],['dove','Dovetail'],['depth','Depth'],['rule','Ruler'],['plain','Plain']];
+const STY=[['hair','Hairline'],['soft','Soft']];
+const OPTS={light:['Light',[['night','Night'],['day','Day']]],deep:['How far the pattern comes down',[['25','A quarter'],['33','A third']]],lines:['Its lines',[['faint','Faint'],['clear','Clearer']]],grain:['Paper grain',[['soft','Soft'],['strong','Strong']]],
+ size:['Text size',[['15','15'],['16','16'],['18','18']]],
  fit:['Screen',[['fit','This screen'],['desk','Whole desktop']]]};
-let P={light:'night',size:'15',fit:'fit'};
-try{P={...P,...JSON.parse(localStorage.dvLine5||'{}')}}catch{}
+let P={light:'night',sty:'hair',pat:'sq',deep:'33',lines:'faint',grain:'soft',size:'15',fit:'fit'};
+try{P={...P,...JSON.parse(localStorage.dvLine7||'{}')}}catch{}
 /* ---------- small parts ---------- */
 const IC={compass:'<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z"/>',db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9h18M9 9v11"/>',lap:'<rect x="4" y="4.500" width="16" height="11" rx="2"/><path d="M2 19.500h20"/>',eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',home:'<path d="m3.500 10.500 8.500-7 8.500 7V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.500 21v-7h5v7"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>',page:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',next:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',fold:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',x:'<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',book:'<path d="M12 7C10 5.500 7 5 3.500 5v13.500C7 18.500 10 19 12 20.500c2-1.500 5-2 8.500-2V5C17 5 14 5.500 12 7zM12 7v13"/>',key:'<rect x="3" y="6" width="18" height="12" rx="2.500"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -264,7 +348,8 @@ const WORD={plan:'Not started',wait:'Waiting',run:'Working',need:'Needs you',don
 const mark=(s)=>`<span class="mk" data-s="${s}" role="img" aria-label="${WORD[s]}"><svg viewBox="0 0 16 16"><circle class="r" cx="8" cy="8" r="5.7"/><circle class="a" cx="8" cy="8" r="5.7" stroke-dasharray="11 40"/><circle class="d" cx="8" cy="8" r="2.3"/><path class="t" pathLength="1" d="m3.5 8.6 3.1 3 5.900-6.900"/><rect class="q" x="3.2" y="3.2" width="9.6" height="9.600" rx="2"/></svg></span>`;
 const ring=f=>`<svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="b" cx="8" cy="8" r="6"/><circle class="f" cx="8" cy="8" r="6" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${(1-Math.max(.04,f)).toFixed(3)}"/></svg>`;
 const WHO={co:['Coordinator','compass'],core:['Core','db'],screens:['Screens','win'],platform:['Platform','lap'],review:['Reviewer','eye'],res:['Research','book']};
-const sq=(w,st='')=>`<span class="sq hu ${w}" data-s="${st}">${ic(WHO[w][1])}${st==='need'||st==='done'?mark(st):''}</span>`;
+const ob=c=>`<svg class="ob ${c}" viewBox="0 0 34 34" aria-hidden="true"><rect x=".75" y=".75" width="32.5" height="32.5" rx="7.5" pathLength="1"/></svg>`;
+const sq=(w,st='')=>`<span class="sq hu ${w}" data-s="${st}">${ic(WHO[w][1])}${st==='run'?ob(''):''}${st==='need'||st==='done'?mark(st):''}</span>`;
 const who=w=>`<div class="nm hu ${w}">${sq(w)}${WHO[w][0]}</div>`;
 const tag=w=>`<span class="tag hu ${w}">${ic(WHO[w][1])}<span>${WHO[w][0]}</span></span>`;
 /* ---------- the sample work ---------- */
@@ -392,7 +477,7 @@ const step=()=>{const e=running();if(e<0)return;const x=S.e[e],q=E[e].q,J=x.J;
  J.forEach((j,i)=>{if(j.s!=='plan'||!i)return;const all=J.slice(0,i).every(p=>p.s==='done');if(all||i<J.length-1&&['done','need'].includes(J[i-1].s)&&J.slice(0,i).every(p=>p.s!=='plan'))j.s='run'});
  if(J.every(j=>j.s==='done')){x.st='done';x.to=S.it.at(-1).k;if(S.pg&&S.pg.k!=='past'&&S.pg.e===e)x.read=true;if(S.q.length)start(S.q[0])}
  draw()};
-const run=()=>{clearTimeout(timer);const e=running(),b=e>=0&&S.e[e].J.some(j=>j.s==='run');if(!b&&!digs())return;timer=setTimeout(()=>{if(!document.hidden&&!S.find){dig();b?step():draw()}run()},2300)};
+const run=()=>{clearTimeout(timer);const e=running(),b=e>=0&&S.e[e].J.some(j=>j.s==='run');if(!b&&!digs())return;timer=setTimeout(()=>{if(!document.hidden&&!S.find){dig();b?step():draw()}run()},3200)};
 const reply=(e,a)=>{const x=S.e[e];if(!asks(e))return;x.ans=a;x.J[E[e].q.j].s='run';draw();run()};
 /* the queue: the order you approved them in, until you change it */
 const moveQ=(e,d)=>{const i=S.q.indexOf(e),j=i+d;if(i<0||j<0||j>=S.q.length)return;const at=()=>new Map($$('.side .q1').map(n=>[n.dataset.k,n.getBoundingClientRect().top])),was=at();[S.q[i],S.q[j]]=[S.q[j],S.q[i]];S.cur='q'+e;draw();
@@ -407,11 +492,13 @@ const part=e=>{const J=S.e[e].J;return J.reduce((s,j,i)=>s+Math.min(1,j.n/E[e].J
 /* ---------- drawing the line ---------- */
 const F=x=>x.b===S.t&&S.t?' in':'';
 const words=(t,x)=>F(x)?`<span class="wd">${t.split(' ').map((w,i)=>`<i style="--n:${i}">${esc(w)} </i>`).join('')}</span>`:esc(t);
-const picks=(l,id)=>`<div class="pk two">${l.map((x,i)=>`<button data-do="${x[2]}" data-stop="${id}-${i}" class="${S.cur===id+'-'+i?'on':''}"><span><b>${esc(x[0])}${x[3]?`<em class="nw">${x[3]}</em>`:i?'':'<em>what I would pick</em>'}</b><small>${esc(x[1])}</small></span><kbd>${i+1}</kbd></button>`).join('')}</div>`;
+const picks=(l,id)=>`<div class="pk two">${l.map((x,i)=>`<button data-do="${x[2]}" data-stop="${id}-${i}" class="${S.cur===id+'-'+i?'on':''}"><i class="no">${i+1}</i><span><b>${esc(x[0])}${x[3]?`<em class="nw">${x[3]}</em>`:i?'':'<em>what I would pick</em>'}</b><small>${esc(x[1])}</small></span></button>`).join('')}</div>`;
 const help=`<div class="hp"><span>Not sure?</span><button data-do="why">Explain it <kbd>e</kbd></button><button data-do="ideas">More ideas <kbd>m</kbd></button><button data-do="talk">Talk about it <kbd>i</kbd></button></div>`;
-const own=(id,n)=>`<form class="own" data-own="${id}"><input id="own" autocomplete="off" aria-label="Your own answer" placeholder="Or say it your own way"><kbd>${n}</kbd></form>`;
+const own=(id,n)=>`<form class="own" data-own="${id}"><i class="no">${n}</i><input id="own" autocomplete="off" aria-label="Your own answer" placeholder="Or say it your own way"></form>`;
+/* one question: who asks, the question, a line, the answers, a line, the ways to talk about it */
+const qa=(who,q,why,l,id,oid,at='')=>`<div class="qa"${at}><small class="ql">${who}</small><h2>${q}</h2>${why?`<p>${why}</p>`:''}<div class="ln" aria-hidden="true"><svg viewBox="0 0 52 9"><path d="M0 .5H16L11 8.5H41L36 .5H52"/></svg><i></i></div><div class="as">${picks(l,id)}${own(oid,l.length+1)}</div>${help}</div>`;
 const round=e=>{const x=S.e[e];return `<ol class="tr rq">${E[e].R.map((q,i)=>{const now=!x.sent&&i===x.i,s=now?'wait':x.a[i]!==null?'done':'plan';
- return `<li data-k="q${i}" data-s="${s}" style="--n:${i}">${mark(s)}<div><button class="q0" data-do="${now||x.sent?'none':`rq:${e}-${i}`}" tabindex="${now||x.sent?-1:0}"><b>${q[0]}</b>${!now&&x.a[i]!==null?`<small class="in" data-k="a">${esc(val(x.a[i],opts(q[0],q[1])))}</small>`:''}</button>${now?`${q[2]?`<p class="why">${q[2]}</p>`:''}${picks(opts(q[0],q[1]).map((o,n)=>[o[0],o[1],`rp:${e}-${i}-${n}`,o[2]]),`r${e}-${i}`)}${own(`${e}-${i}`,opts(q[0],q[1]).length+1)}${help}`:''}</div></li>`}).join('')}</ol>${x.sent&&x.st==='talk'?`<div class="think in" data-k="w" style="margin-top:1.6em">${mark('run')}Writing the plan</div>`:''}`};
+ return `<li data-k="q${i}" data-s="${s}" style="--n:${i}">${mark(s)}<div>${now?qa(`Question ${i+1} of ${E[e].R.length}`,q[0],q[2],opts(q[0],q[1]).map((o,n)=>[o[0],o[1],`rp:${e}-${i}-${n}`,o[2]]),`r${e}-${i}`,`${e}-${i}`):`<button class="q0" data-do="${x.sent?'none':`rq:${e}-${i}`}" tabindex="${x.sent?-1:0}"><b>${q[0]}</b>${x.a[i]!==null?`<small class="in" data-k="a">${esc(val(x.a[i],opts(q[0],q[1])))}</small>`:`<span class="qn">Question ${i+1}</span>`}</button>`}</div></li>`}).join('')}</ol>${x.sent&&x.st==='talk'?`<div class="think in" data-k="w" style="margin-top:1.6em">${mark('run')}Writing the plan</div>`:''}`};
 const hl=t=>t.split(/(\/\/.*|"[^"]*"|\b\w+\b)/).map((w,i,a)=>{if(!(i%2))return esc(w);const c=/^\/\//.test(w)?'cm':/^(if|else|return|let|fn|pub|mut|self|for|in|match)$/.test(w)?'k':/^[A-Z]/.test(w)?'ty':/^(\d|")/.test(w)?'nu':a[i+1]?.[0]==='('?'fn':'';return c?`<span class="${c}">${esc(w)}</span>`:esc(w)}).join('');
 /* what an answer is made of */
 const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b style="font-weight:600">$1</b>').replace(/`(.+?)`/g,'<code>$1</code>').replace('[[file]]',`<button class="fl${S.cur==='file'?' on':''}" data-stop="file" data-do="file">${FILE.n}</button>`);
@@ -436,28 +523,34 @@ const rows=()=>{const out=[];let last='';const add=o=>out.push(o),name=()=>last=
   return `<div class="ro${o.dn?' dn':''}${o.me?' mi':''}${o.f||''}" data-k="${o.k}">${g}${o.s?mark(o.s):'<i class="kn"></i>'}${o.go?`<button class="rb${S.cur===o.k?' on':''}" data-stop="${o.k}" data-do="${o.go}"${o.of?' data-of':''}>${o.b}</button>`:o.b}</div>`}).join('')};
 /* ---------- drawing the page ---------- */
 const li=(k,s,t,r='',kids='',b='')=>`<li data-k="${k}" data-s="${s}">${mark(s)}<div>${b?`<button class="tl" data-do="${b}">`:'<div class="tl">'}<span>${esc(t)}</span>${r}${b?'</button>':'</div>'}${kids}</div></li>`;
-const jobs=e=>{const x=S.e[e];return `<ol class="tr">${E[e].J.map(([w,t,l],i)=>{const j=x.J[i],o=S.open[e+'-'+i],q=E[e].q,now=j.s==='run'?`<span class="now in" data-k="n${j.n}">${esc(l[j.n])}</span>`:'';
+/* progress, one piece for each step: d is done, r runs, h is held up by a question, u is to come */
+const segs=(j,l)=>l.map((_,n)=>j.s==='done'||n<j.n?'d':n>j.n?'u':{run:'r',need:'h'}[j.s]||'u');
+const strip=(w,g,W=250)=>{const n=g.length,s=W/n,f=x=>+x.toFixed(1);if(P.pat==='rule'||P.pat==='plain')return `<span class="st ${P.pat==='rule'?'ru':'pl'} hu ${w}" data-k="st" style="width:${W}px" aria-hidden="true">${g.map(c=>`<i class="${c}"><b></b></i>`).join('')}</span>`;
+ if(P.pat==='depth'){const p=t=>(1/(1-t*.45)-1)/(1/.55-1),h=t=>3.5+12.5*p(t),X=t=>f(1.5+(W-3)*p(t)),Y=(t,k)=>f(17+k*h(t));
+  return `<svg class="st dp hu ${w}" data-k="st" viewBox="0 0 ${W} 34" style="width:${W}px" aria-hidden="true"><g class="d"><path class="g" pathLength="1" d="M${X(0)} ${Y(0,-1)}V${Y(0,1)}"/></g>${g.map((c,k)=>{const a=k/n,b=(k+1)/n,l=[-1,0,1].map(v=>`M${X(a)} ${Y(a,v)}L${X(b)} ${Y(b,v)}`),post=`M${X(b)} ${Y(b,-1)}V${Y(b,1)}`;return `<g class="${c}" style="--e:.14"><path class="u" d="${l.join('')}${post}"/>${l.map(d=>`<path class="g" pathLength="1" d="${d}"/>`).join('')}<path class="g pt" pathLength="1" d="${post}"/>${l.map(d=>`<path class="l" pathLength="1" d="${d}"/>`).join('')}<path class="nd" d="${[-1,0,1].map(v=>`M${X(b)} ${Y(b,v)}h.01`).join('')}"/></g>`}).join('')}</svg>`}
+ const sq=P.pat==='sq',H=sq?34:25,up=28/n,y=k=>f(31-up*k),fl=Math.min(8,s*.15),path=k=>{const x=k*s;return sq?`M${f(x)} ${y(k)}H${f(x+s)}V${y(k+1)}`:`M${f(x)} 22H${f(x+s*.24)}L${f(x+s*.24-fl)} 4H${f(x+s*.76+fl)}L${f(x+s*.76)} 22H${f(x+s)}`};
+ return `<svg class="st hu ${w}" data-k="st" viewBox="0 0 ${W} ${H}" style="width:${W}px" aria-hidden="true">${sq?`<path class="gd" d="${Array.from({length:W/10+1},(_,i)=>`M${i*10} 1V33`).join('')}${[1,9,17,25,33].map(v=>`M0 ${v}H${W}`).join('')}"/>`:''}${g.map((c,k)=>{const d=path(k),e=sq?f(1-.86*s/(s+up)*1):.14;return `<g class="${c}" style="--e:${e};--d:${f(s*.86)}px"><path class="u" d="${d}"/><path class="g" pathLength="1" d="${d}"/><path class="l" pathLength="1" d="${d}"/>${sq?`<g class="hd"><path d="M${f(k*s)} 1V33"/><circle cx="${f(k*s)}" cy="${y(k)}" r="2.6"/></g>`:''}</g>`}).join('')}</svg>`};
+const jobs=e=>{const x=S.e[e];return `<ol class="tr">${E[e].J.map(([w,t,l],i)=>{const j=x.J[i],o=S.open[e+'-'+i],q=E[e].q,now=j.s==='run'?strip(w,segs(j,l),380)+`<span class="now in" data-k="n${j.n}">${esc(l[j.n])}</span>`:'';
  const st=n=>n<j.n||j.s==='done'?'done':n===j.n&&j.s!=='plan'?(j.s==='run'?'run':'wait'):'plan';
  const card=j.s==='need'?askCard(e):'';
  return li('j'+i,j.s,t,tag(w),(o?`<ol class="tr steps">${l.map((t,n)=>li('s'+n,st(n),t)).join('')}</ol>`:now)+card,x.st==='run'||x.st==='done'?`open:${e}-${i}`:'')}).join('')}</ol>`};
 const settled=e=>{const x=S.e[e],q=E[e].q;return x.sent?`<h2>What you settled</h2><dl class="kv">${E[e].R.map((r,i)=>`<dt>${r[0]}</dt><dd>${esc(val(x.a[i],opts(r[0],r[1])))}</dd>`).join('')}${x.ans!==null?`<dt>${q.t}</dt><dd>${esc(val(x.ans,opts(q.t,q.o)))}</dd>`:''}</dl>`:''};
 const low=e=>E[e].t[0].toLowerCase()+E[e].t.slice(1);
-const askCard=e=>{const q=E[e].q;return `<div class="card" data-k="q"><h2>${q.t}</h2><p>${q.d}</p>${picks(opts(q.t,q.o).map((o,n)=>[o[0],o[1],`re:${e}-${n}`,o[2]]),'b'+e)}${own('b'+e,opts(q.t,q.o).length+1)}${help}</div>`};
+const askCard=e=>{const q=E[e].q;return `<div class="card" data-k="q">${qa(WHO[E[e].J[q.j][0]][0]+' asks you',q.t,q.d,opts(q.t,q.o).map((o,n)=>[o[0],o[1],`re:${e}-${n}`,o[2]]),'b'+e,'b'+e)}</div>`};
 const planning=()=>S.e.map((x,e)=>({x,e})).filter(({x,e})=>x.st==='plan'||x.st==='talk'&&S.it.some(i=>i.y==='round'&&i.e===e));
 const opn=()=>{const p=S.pg;return !p?'':p.w?'area:'+p.w:['build','chg','notes'].includes(p.k)?'build:'+p.e:p.r!==undefined?'res:'+p.r:p.k+':'+p.e};
 const sr=(k,go,lead,body,c='')=>`<button class="sr ${c}${S.sd&&S.cur===k?' on':''}${opn()===go?' op':''}" data-stop="${k}" data-do="${go}">${lead}<span>${body}</span></button>`;
 const two=(a,b='',c='',w='')=>`<span class="a${w?' hu '+w:''}"><b>${a}</b>${b?`<small>${b}</small>`:''}</span>${c?`<span class="b">${c}</span>`:''}`;
-const seg2=(w,j,l)=>`<span class="sg hu ${w}" aria-hidden="true">${l.map((_,n)=>`<i class="${n<j.n?'d':n===j.n?'r':''}"></i>`).join('')}</span>`;
 const gp=(k,name,short,note,body)=>`<section class="gp" data-k="g-${k}"><h2 data-n="${short}"><span>${name}</span>${note?`<small>${note}</small>`:''}</h2>${body}</section>`;
 const side=()=>{const r=running(),q=S.q,all3=['core','screens','platform'],on=[...all3,'review'].map(w=>[w,doing(w)]).filter(x=>x[1].s!=='off'),off=all3.filter(w=>doing(w).s==='off'),pl=planning(),fin=S.e.map((x,e)=>({x,e})).filter(o=>o.x.st==='done').sort((a,b)=>b.x.o-a.x.o);
  const area=([w,d])=>{const J=E[d.e].J,j=d.i===undefined?null:S.e[d.e].J[d.i],n=WHO[w][0],row=(...a)=>`<div data-k="a${w}">${sr('a-'+w,...a)}</div>`;
   if(!j)return row('area:'+w,sq(w,'done'),two(n,'done','Stays on for the next build',w),'top1');
-  if(d.s==='need')return row('answer:'+d.e,sq(w,'need'),two(n,'asks you',E[d.e].q.t,w),'top1 ne');
-  if(d.s==='run')return row('area:'+w,sq(w,'run'),two(n,J[d.i][2][j.n],J[d.i][1],w)+seg2(w,j,J[d.i][2]),'top1');
+  if(d.s==='need')return row('answer:'+d.e,sq(w,'need'),two(n,'asks you',E[d.e].q.t,w)+strip(w,segs(j,J[d.i][2])),'top1 ne');
+  if(d.s==='run')return row('area:'+w,sq(w,'run'),two(n,J[d.i][2][j.n],J[d.i][1],w)+strip(w,segs(j,J[d.i][2])),'top1');
   return row('area:'+w,sq(w,'plan'),two(n,w==='review'?'when the others are done':'up next'))};
  const chip=w=>`<button data-stop="o-${w}" data-do="area:${w}" class="${S.sd&&S.cur==='o-'+w?'on':''}${opn()==='area:'+w?' op':''}">${tag(w)}</button>`;
  const study=S.r.map((x,r)=>({x,r})).filter(({x})=>x.st==='run'||more(x)||x.st==='done'&&x.ans===null),res=({x,r})=>{const o=R[r],n=x.Q.filter(q=>q.s==='done').length,row=(...a)=>`<div data-k="r${r}">${sr('r'+r,'res:'+r,...a)}</div>`;
-  if(x.st==='run')return row(sq('res','run'),two(o.t,'',`${n} of ${x.Q.length} questions answered`)+`<span class="sg hu res" aria-hidden="true">${x.Q.map(q=>`<i class="${q.s==='done'?'d':'r'}"></i>`).join('')}</span>`,'top1');
+  if(x.st==='run')return row(sq('res','run'),two(o.t,'',`${n} of ${x.Q.length} questions answered`)+strip('res',x.Q.map(q=>q.s==='done'?'d':'r')),'top1');
   if(more(x))return row(sq('res','run'),two(o.t,'','Finding out one more thing'),'top1');
   return row(sq('res','need'),two(o.t,x.read?'asks you':'new',x.read?o.q.t:'The report is ready'),'top1 ne')};
  return `<div class="top"><button class="ib pho" data-do="out" aria-label="Back to the chat" style="float:right">${ic('x')}</button>${sr('home','home','<span class="sq hu co">D</span>','<span class="a"><b>Dovetail</b></span>')}${sr('find','find',ic('find').replace('class="i"','class="i" style="justify-self:center"'),'<span class="a"><span>Find</span><kbd>Space</kbd></span>')}</div>
@@ -467,7 +560,7 @@ const side=()=>{const r=running(),q=S.q,all3=['core','screens','platform'],on=[.
  ${pl.length?gp('pl','Being planned','Plans','not started',`${pl.map(({x,e})=>`<div data-k="p${e}">${x.st==='plan'?sr('p'+e,'plan:'+e,mark('need'),two(E[e].t,'','The plan waits for your go'),'ne'):x.sent?sr('p'+e,'ask:'+e,mark('run'),two(E[e].t,'','Writing the plan')):sr('p'+e,'ask:'+e,mark('need'),two(E[e].t,'',E[e].ask),'ne')}</div>`).join('')}`):''}
  ${gp('fin','Finished','Done','',`${S.r.map((x,r)=>x.st==='done'&&x.ans!==null&&!more(x)?`<div data-k="r${r}">${sr('r'+r,'res:'+r,bk,two(R[r].t,x.read?'Today':'new'),'sm'+(x.read?'':' nw'))}</div>`:'').join('')}${fin.map(({x,e})=>`<div data-k="d${e}">${sr('d'+e,'build:'+e,mark('done'),two(E[e].t,x.read?'Today':'new'),'sm'+(x.read?'':' nw'))}</div>`).join('')}${PAST.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div data-k="f${i}">${sr('f'+i,'past:'+i,x[4]?bk:mark('done'),two(x[0],x[1]),'sm')}</div>`).join('')}`)}</div>`};
 const bk=ic('book').replace('class="i"','class="i" style="justify-self:center;color:var(--ok)"');
-const homeSide=()=>`<div class="top">${sr('find','find',ic('find').replace('class="i"','class="i" style="justify-self:center"'),'<span class="a"><span>Find</span><kbd>Space</kbd></span>')}</div><div class="scroll" data-k="hs">${gp('pj','Projects','Projects','',PROJ.map((q,i)=>sr('pr'+i,'chat',`<span class="sq hu ${['co','core','screens','res'][i]}">${q[0][0]}</span>`,two(q[0],'<kbd>'+(i+1)+'</kbd>',!i&&running()>=0?'Building: '+low(running()):q[1]),'top1')).join(''))}</div>`;
+const homeSide=()=>`<div class="top">${sr('find','find',ic('find').replace('class="i"','class="i" style="justify-self:center"'),'<span class="a"><span>Find</span><kbd>Space</kbd></span>')}</div><div class="scroll" data-k="hs">${gp('pj','Projects','Projects','',PROJ.map((q,i)=>sr('pr'+i,'chat',`<span class="sq hu ${['co','core','screens','res'][i]}">${q[0][0]}${!i&&running()>=0?ob('al'):''}</span>`,two(q[0],'<kbd>'+(i+1)+'</kbd>',!i&&running()>=0?'Building: '+low(running()):q[1]),'top1')).join(''))}</div>`;
 /* an area: its work, its own chat, and the notes it keeps */
 const areaPage=(k,w)=>{const d=doing(w),h=`<h1>${sq(w)}${WHO[w][0]}</h1><p class="lead">${AREA[w]}</p>`;
  if(k==='anotes')return `${h}<ul>${NOTES[w].map(n=>`<li>${n}</li>`).join('')}</ul>`;
@@ -475,17 +568,17 @@ const areaPage=(k,w)=>{const d=doing(w),h=`<h1>${sq(w)}${WHO[w][0]}</h1><p class
   return `${h}<div class="talks">${l.length||S.ac[w]?'':'<p style="color:var(--mid)">Nothing here today. Its earlier chats are kept.</p>'}${[...l,...(S.ac[w]||[])].map(([a,t],i)=>a==='you'?`<div class="ro mi" data-k="m${i}"><i class="tk"></i><i class="kn"></i><div class="me">${esc(t)}</div></div>`:`<div class="ro" data-k="m${i}"><i class="tk"></i><i class="kn"></i>${who(a)}<p>${esc(t)}</p></div>`).join('')}</div>`}
  const next=[],was=[];if(d.e!==undefined)E[d.e].J.forEach((j,i)=>{if(j[0]===w&&i!==d.i)(S.e[d.e].J[i].s==='done'?was:next).push([j[1],E[d.e].t])});S.q.forEach(e=>E[e].J.forEach(j=>{if(j[0]===w)next.push([j[1],E[e].t])}));S.e.forEach((x,e)=>{if(x.st==='done')E[e].J.forEach(j=>{if(j[0]===w)was.push([j[1],E[e].t])})});PAST.slice().reverse().forEach(p=>p[3].forEach(j=>{if(j[0]===w)was.push([j[1],p[0]])}));
  const l=(a,s)=>`<ol class="tr">${a.map((x,i)=>li(s+i,s,x[0],`<small>${x[1]}</small>`)).join('')}</ol>`;
- return `${h}<h2>Now</h2>${d.i===undefined?`<p style="color:var(--mid)">${d.stay!==undefined?'Finished here. It stays on for the next build.':'Off. It uses no memory until it has a job.'}</p>`:`<ol class="tr">${li('j',d.s,E[d.e].J[d.i][1],`<small>${E[d.e].t}</small>`,`<ol class="tr steps">${E[d.e].J[d.i][2].map((t,n)=>{const j=S.e[d.e].J[d.i];return li('s'+n,n<j.n?'done':n===j.n&&d.s!=='plan'?(d.s==='run'?'run':'wait'):'plan',t)}).join('')}</ol>`)}</ol>`}${next.length?`<h2>Next</h2>${l(next,'plan')}`:''}${was.length?`<h2>Finished</h2>${l(was,'done')}`:''}`};
+ return `${h}<h2>Now</h2>${d.i===undefined?`<p style="color:var(--mid)">${d.stay!==undefined?'Finished here. It stays on for the next build.':'Off. It uses no memory until it has a job.'}</p>`:`<ol class="tr">${li('j',d.s,E[d.e].J[d.i][1],`<small>${E[d.e].t}</small>`,(d.s==='plan'?'':strip(w,segs(S.e[d.e].J[d.i],E[d.e].J[d.i][2]),380))+`<ol class="tr steps">${E[d.e].J[d.i][2].map((t,n)=>{const j=S.e[d.e].J[d.i];return li('s'+n,n<j.n?'done':n===j.n&&d.s!=='plan'?(d.s==='run'?'run':'wait'):'plan',t)}).join('')}</ol>`)}</ol>`}${next.length?`<h2>Next</h2>${l(next,'plan')}`:''}${was.length?`<h2>Finished</h2>${l(was,'done')}`:''}`};
 /* a source opens where you are, and closes with the same key */
 const src=(r,n)=>{const s=R[r].S[n-1],web=!/file/.test(s[1]);return `<div class="sb in" data-k="sb${n}"><b>${s[0]}</b><small>${s[1]}</small><p>${s[2]}</p><a href="${s[3]}" target="_blank" rel="noopener">Open the ${web?'page':'file'} <kbd>o</kbd></a></div>`};
 const cite=(r,t,id)=>{const on=S.ct?.id===id?S.ct.n:0;return `<div data-k="${id}"><p>${esc(t).replace(/\[(\d)\]/g,(_,n)=>`<button class="ct${on===+n?' on':''}" data-stop="${id}-${n}" data-do="cite:${id}-${n}" aria-expanded="${on===+n}" aria-label="Source ${n}: ${esc(R[r].S[n-1][0])}"${S.cur===id+'-'+n?' data-at':''}>${n}</button>`)}</p>${on?src(r,on):''}</div>`};
 const report=(k,r)=>{const x=S.r[r],o=R[r],live=x.st==='run',h=`<h1>${o.t}</h1><p class="lead">${o.b}</p>`;
  if(k==='src'){const seen=read(r);return `<h1>Sources</h1><p class="lead">${seen.length?'Everything the helpers read, under the question it was for. The short text is what a helper noted, not the whole page.':'Nothing yet. Each page shows here once a helper has read it.'}</p>${o.Q.map((q,i)=>{const l=q[2].filter(n=>seen.includes(n));return l.length?`<div data-k="g${i}"><h2>${q[0]}</h2>${x.Q[i].s==='done'?`<p style="color:var(--mid)">${q[3]}</p>`:''}<div class="rd">${l.map(n=>`<div data-k="s${n}"><button data-stop="s-${n}" data-do="cite:s${n}-${n}" class="${S.cur==='s-'+n?'on':''}" aria-expanded="${S.ct?.id==='s'+n}"><span class="ct">${n}</span><span><b>${o.S[n-1][0]}</b><small>${o.S[n-1][1]}</small></span></button>${S.ct?.id==='s'+n?src(r,n):''}</div>`).join('')}</div></div>`:''}).join('')}`}
- if(live)return `${h}<ol class="tr sep">${o.Q.map((q,i)=>{const j=x.Q[i],n=q[2].filter((_,m)=>j.s==='done'||j.n>m).length;return li('q'+i,j.s,q[0],n?`<small>${n} source${n>1?'s':''}</small>`:'',j.s==='run'?`<span class="now in" data-k="n${j.n}">${q[1][j.n]}</span>`:`<span class="now in" data-k="a">${q[3]}</span>`)}).join('')}</ol>`;
+ if(live)return `${h}<ol class="tr sep">${o.Q.map((q,i)=>{const j=x.Q[i],n=q[2].filter((_,m)=>j.s==='done'||j.n>m).length;return li('q'+i,j.s,q[0],n?`<small>${n} source${n>1?'s':''}</small>`:'',j.s==='run'?strip('res',segs(j,q[1]),380)+`<span class="now in" data-k="n${j.n}">${q[1][j.n]}</span>`:`<span class="now in" data-k="a">${q[3]}</span>`)}).join('')}</ol>`;
  return `${h}<div class="tx rp"><p class="big">${o.A}</p><p>${o.why}</p><p class="sure">${o.sure}</p><h2>What I found</h2><div class="fi">${o.F.map((f,i)=>cite(r,f,'c'+i)).join('')}</div>
  <h2>The ways, side by side</h2><table>${o.T.map((l,i)=>`<tr>${l.map(c=>i?`<td>${c}</td>`:`<th>${c}</th>`).join('')}</tr>`).join('')}</table><p><small>${o.Tn}</small></p>
  <h2>Not certain</h2><ol class="tr sep">${o.M.map((m,i)=>{const j=x.M[i],id='m-'+i;return `<li data-k="${id}" data-s="${j.s}">${mark(j.s)}<div>${j.s==='plan'?`<button class="mo${S.cur===id?' on':''}" data-stop="${id}" data-do="more:${r}-${i}"><b>${m[0]}</b><small>Find out</small></button><span class="now">${m[1]}</span>`:`<div class="tl"><span>${m[0]}</span></div>${j.s==='run'?`<span class="now in" data-k="n${j.n}">${m[2][j.n]}</span>`:`<p class="in" data-k="a">${m[3]}</p>`}`}</div></li>`}).join('')}</ol>
- ${x.ans===null?`<h2 id="ways">${o.q.t}</h2>${picks(opts(o.q.t,o.q.o).map((w,n)=>[w[0],w[1],`rs:${r}-${n}`,w[2]]),'w'+r)}${own('w'+r,opts(o.q.t,o.q.o).length+1)}${help}`:`<h2>What you settled</h2><dl class="kv"><dt>${o.q.me}</dt><dd>${esc(val(x.ans,opts(o.q.t,o.q.o)))}</dd></dl>`}</div>`};
+ ${x.ans===null?qa('Your choice',o.q.t,'',opts(o.q.t,o.q.o).map((w,n)=>[w[0],w[1],`rs:${r}-${n}`,w[2]]),'w'+r,'w'+r,' id="ways"'):`<h2>What you settled</h2><dl class="kv"><dt>${o.q.me}</dt><dd>${esc(val(x.ans,opts(o.q.t,o.q.o)))}</dd></dl>`}</div>`};
 const page=p=>{const e=p.e,X=E[e];
  if(p.w)return areaPage(p.k,p.w);
  if(p.k==='ask')return `<h1>${X.t}</h1><p class="lead">${X.say}</p>${round(e)}`;
@@ -550,13 +643,18 @@ const draw=follow=>{const A=$('.app'),sc=$('#sc'),low=!sc||sc.scrollHeight-sc.sc
  const b=waitsB();if(b>=0&&!S.told){S.told=true;$$('.bd,.sr.ne').forEach(n=>n.classList.add('nudge'))}
  const q=$('#fq');if(q&&document.activeElement!==q){q.value=S.find.q;q.focus()}
  $('.find .on')?.scrollIntoView({block:'nearest'})};
+/* one small tile of grain, drawn once: fine specks, and a slow unevenness as in real paper. Its edges meet, so it repeats without a seam */
+const made={},paper=k=>made[k]??=(()=>{const n=256,c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),d=x.createImageData(n,n);let z=7;const rnd=()=>{z=z+0x6D2B79F5|0;let t=Math.imul(z^z>>>15,1|z);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/2147483648-1};
+ const soft=g=>{const m=n/g,l=Array.from({length:m*m},rnd),e=t=>t*t*(3-2*t);return(i,j)=>{const a=i/g|0,b=j/g|0,u=e(i/g-a),v=e(j/g-b),q=(p,r)=>l[(r%m)*m+p%m];return(q(a,b)*(1-u)+q(a+1,b)*u)*(1-v)+(q(a,b+1)*(1-u)+q(a+1,b+1)*u)*v}};
+ const h=soft(4),day=k.endsWith('day'),k2=k.startsWith('strong')?1.9:1;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((rnd()+rnd())*.5*.06+h(i,j)*.016)*k2,o=(j*n+i)*4;d.data[o]=d.data[o+1]=d.data[o+2]=v>0?255:0;d.data[o+3]=Math.min(255,Math.abs(v)*(day?v>0?255:125:v>0?255:510))}
+ x.putImageData(d,0,0);return c.toDataURL()})();
 const look=()=>{const A=$('.app'),d=$('#desk'),w=$('#stage');A.classList.toggle('day',P.light==='day');const s=(k,v)=>A.style.setProperty(k,v);
- s('--fs',P.size+'px');
+ s('--fs',P.size+'px');for(const k of['dove','depth','rule','plain'])A.classList.toggle(k,P.pat===k);for(const k of['hair','soft'])A.classList.toggle(k,P.sty===k);A.classList.toggle('clear',P.lines==='clear');s('--gd',P.deep+'%');s('--grain',`url(${paper(P.grain+(P.light==='day'?'-day':''))})`);s('--gz',256/(devicePixelRatio||1)+'px');
  if(P.fit==='desk'){const k=Math.min(w.clientWidth/1440,w.clientHeight/900);d.style.cssText=`width:1440px;height:900px;transform:scale(${k});transform-origin:0 0;margin-left:${(w.clientWidth-1440*k)/2}px`}else d.style.cssText='';
- try{localStorage.dvLine5=JSON.stringify(P)}catch{}};
+ try{localStorage.dvLine7=JSON.stringify(P)}catch{}};
 let opt=false;
 const seg=(k,l)=>`<div class="seg" role="group">${l.map(o=>`<button data-p="${k}:${o[0]}" class="${P[k]===o[0]?'on':''}" aria-pressed="${P[k]===o[0]}">${o[1]}</button>`).join('')}</div>`;
-const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>${seg('light',[['night','Night'],['day','Day']])}<span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt">${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
+const bar=()=>{$('#bar').innerHTML=`<div class="seg sh" role="group" aria-label="Screen">${SHOW.map(x=>`<button data-s="${x[0]}" class="${at===x[0]?'on':''}">${x[1]}</button>`).join('')}</div><div class="vs">${seg('sty',STY)}${seg('pat',PAT)}</div><span class="g"></span><button class="t" data-b="again">Start over</button><button class="t" data-b="opt" aria-expanded="${opt}">Options</button>${opt?`<div id="opt">${Object.entries(OPTS).map(([k,o])=>`<div><span>${o[0]}</span>${seg(k,o[1])}</div>`).join('')}<button class="c" data-b="again">Start over</button><button class="c" data-b="copy">Copy my picks</button><small style="color:#96938c">Sample work, nothing real is running.</small></div>`:''}`};
 /* ---------- doing things ---------- */
 /* talking about a question: the answer comes in the chat, the question stays open, and an idea becomes something you can pick */
 const cut=t=>{t=t.trim();return t.length>60?t.slice(0,58).replace(/\s+\S*$/,'')+'…':t};
@@ -578,7 +676,7 @@ const act=d=>{const[k,v]=d.split(':');if(k!=='close'&&k!=='none')S.find=null;con
 document.addEventListener('click',e=>{const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]'),d=e.target.closest('[data-do]'),sh=e.target.closest('[data-s].on,#bar [data-s]');
  if(sh&&sh.closest('#bar')){opt=false;moment(sh.dataset.s);bar();draw();run();return}
  if(p){const[k,v]=p.dataset.p.split(':');P[k]=v;look();bar();draw();return}
- if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Light: ${P.light} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
+ if(b){const k=b.dataset.b;if(k==='opt'){opt=!opt;bar()}else if(k==='again'){moment('chat');draw();opt=false;bar()}else navigator.clipboard.writeText(`Style: ${STY.find(x=>x[0]===P.sty)[1]} / Pattern: ${PAT.find(x=>x[0]===P.pat)[1]} / `+Object.entries(OPTS).filter(([k])=>k!=='fit').map(([k,o])=>o[0]+': '+o[1].find(x=>x[0]===P[k])[1]).join(' / ')).then(()=>b.textContent='Copied',()=>b.textContent='Copying was refused');return}
  if(opt&&!e.target.closest('#opt')){opt=false;bar()}
  if(d){if(d.dataset.do==='close'&&e.target.closest('.find'))return;const c=d.dataset.stop;if(d.closest('.side')&&S.v==='work'){if(c&&!['find','home'].includes(c))toSide(c)}else{if(S.sd)S.sd=false;if(c)S.cur=c}act(d.dataset.do)}});
 document.addEventListener('submit',e=>{e.preventDefault();e.target.dataset.own?ownAns(e.target):send(e.target)});
@@ -614,7 +712,7 @@ document.addEventListener('keydown',e=>{const k=e.key,T=e.target;
  else if(k==='l'||k==='ArrowRight'||k==='Enter'&&!T.matches?.('.app button')){const n=$(`${S.sd?'.side':S.pg?'.paper':'.lane'} [data-stop="${S.cur}"]`);if(n&&(S.sd||!S.pg||k==='Enter'||!/^(re|rp|rs):/.test(n.dataset.do)))act(n.dataset.do)}});
 addEventListener('resize',look);
 /* the screens at the top, and links that open one of them: #questions-night */
-const SHOW=[['chat','Regular chat'],['questions','Questions'],['talk','Talk it over'],['builds','Full queue'],['area','An area'],['report','Build report'],['research','Research'],['reading','Research report']];
+const SHOW=[['chat','Chat'],['questions','Questions'],['talk','Talk it over'],['builds','Queue'],['area','Area'],['report','Build report'],['research','Research'],['reading','Its report']];
 let at='chat';
 const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin(w==='chat');
  const set=e=>{const x=S.e[e];x.a=x.a.map(()=>0);x.sent=true;x.st='plan';push({y:'plan',e})},ask=e=>{S.it=S.it.filter(x=>x.y!=='offer');push({y:'you',h:E[e].me});push({y:'say',h:E[e].hi});push({y:'round',e})},go2=(e,h)=>{S.e[e].st='queue';S.q.push(e);push({y:'did',h});if(running()<0)start(e)},n=c=>{while(c--)step()};
@@ -625,7 +723,7 @@ const moment=w=>{at=SHOW.some(x=>x[0]===w)?w:'';begin(w==='chat');
   if(w==='answer'){show({k:'build',e:0});S.cur='b0-0'}
   if(['both','report','changes','notes'].includes(w)){ask(1);set(1);go2(1,'In the queue. It starts by itself when “Filter chats by tag” is finished.');S.cur=null;S.e[0].ans=0;S.e[0].J[1].s='run';n(w==='both'?1:4);if(w!=='both')show({k:{report:'build',changes:'chg',notes:'notes'}[w],e:0})}}
  if(w==='home')S.v='home';S.t=0;S.it.forEach(x=>x.b=-1);shown=''};
-const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];moment(h[0]||'chat')};
+const fromLink=()=>{const h=location.hash.slice(1).split('-');if(['day','night'].includes(h[1]))P.light=h[1];for(const v of h.slice(2)){if(PAT.some(x=>x[0]===v))P.pat=v;if(STY.some(x=>x[0]===v))P.sty=v}moment(h[0]||'chat')};
 fromLink();addEventListener('hashchange',()=>{fromLink();look();bar();draw();run()});
 look();bar();draw();run();
 document.fonts?.ready.then(()=>{const s=$('#sc');if(s)s.scrollTop=s.scrollHeight});

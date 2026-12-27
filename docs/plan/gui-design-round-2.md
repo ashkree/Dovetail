@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: accepted, 2026-12-27**: "I'm pretty happy with where we've landed so I want to have a version on the actual app." The plan for that is [the first version](gui-first-version.md). The last changes, made with that message, are the sidebar's sections, [talking about a question](#talking-about-a-question) and [what happens without the AI](#without-the-ai). Then: [lines instead of cards, and no purple](#lines-not-cards). Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: accepted, 2026-12-27**: "I'm pretty happy with where we've landed so I want to have a version on the actual app." The plan for that is [the first version](gui-first-version.md). The last changes, made with that message, are the sidebar's sections, [talking about a question](#talking-about-a-question) and [what happens without the AI](#without-the-ai). Then: [lines instead of cards, and no purple](#lines-not-cards). Open since that evening: [the style, the pattern and how progress moves](#hairline-or-soft), waiting for the user's pick. Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -60,6 +60,33 @@ There is one background, and nothing sits in a box. A single line does each job:
 | An area's own chat | The same line as the main chat |
 
 Still filled, because they are pressed or looked up: buttons, number keys, the areas' pictures. The finder keeps its frame, because it lies on top of everything.
+
+## Hairline or Soft
+
+**Status: to pick.** The user, 2026-12-27, in four messages: "give it this dark paper kind of grainy look with white line or gray squares, think of it like a graphing paper look but dark mode. The chat area will mainly stay empty but the top part like 1/3 or 1/4 would have the graphing paper texture that fades into the background. We could even replace the square graph with a dovetail pattern." Then: "Suggest a few versions of the UI with that concept, think of it like hairline kind of. One critical requirement for me is visual sign posting of progress, basically something that moves or indicates that something is moving. I would need a better delimiter between the options and the question, right now I can't tell what is what at a glance." Then two pictures: a dark sidebar lit from above ("minimal but it feels premium like a mac") and one with corner marks round the selected row ("a more retro vibe, could be useful for the hairline style"). Then a page of wallpapers: hairline grids in perspective with lit points.
+
+Two choices in the mock's top bar. Every style goes with every pattern.
+
+| Style | What makes it |
+|---|---|
+| Hairline | Every shape is an outline one pixel wide. The selected row stands between four corner marks. Squared headings (Chakra Petch). |
+| Soft | Light from above: a raised thing has a lit top edge and a small shadow, a field is sunk. One raised sheet carries the chat and the page; no cards inside it. Plain headings. |
+
+| Pattern | At the top of the chat | How a running job moves |
+|---|---|---|
+| Graph paper | Squares of 24 px, every fifth line stronger | A pen climbs one stair for each step |
+| Dovetail | Rows of joints | One joint is cut for each step |
+| Depth | A grid in perspective, lit where lines cross | Lights run along three rails to the next post |
+| Ruler | Rows of measuring marks | A pointer slides over the marks |
+| Plain | Nothing | A gleam passes through a bar |
+
+**One rule for progress, whatever the pattern:** drawn is done, moving is being worked on, still and orange waits for the user, faint is to come. It shows on every running area in the sidebar, on the job on the build's page, on an area's page and on each question of a research run. When the sidebar has shrunk to its pictures, and on a phone, a light runs round the picture of whoever is working. Nothing about a build moves in the chat.
+
+**A question and its answers:** a small orange line says who asks, or which question of how many. The question is large, in the heading's type. A line follows. The answers hang under it, further in, each behind the number that picks it, with a thin line between them. Another line, then the ways to talk about it.
+
+**The paper:** one small tile of grain, drawn once, under everything. The pattern takes the top third (or quarter), belongs to the chat and slides with it, and the page covers it. Text on top of its lines keeps a contrast of at least 6 at night; the few lit points of Depth are the exception, and are 3 pixels wide.
+
+**For the build:** movement must be true. A step has no known length, so its line slows down and never reaches the end by itself; when an area has been quiet for a while, the light should stop. The power this movement uses still has to be measured in the real window; it stops when the window is hidden, and with "reduce motion" it only fades in and out.
 
 ## Talking about a question
 
