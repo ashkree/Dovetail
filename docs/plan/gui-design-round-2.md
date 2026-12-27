@@ -63,7 +63,7 @@ Still filled, because they are pressed or looked up: buttons, number keys, the a
 
 ## Hairline or Soft
 
-**Status: to pick.** The user, 2026-12-27, in four messages: "give it this dark paper kind of grainy look with white line or gray squares, think of it like a graphing paper look but dark mode. The chat area will mainly stay empty but the top part like 1/3 or 1/4 would have the graphing paper texture that fades into the background. We could even replace the square graph with a dovetail pattern." Then: "Suggest a few versions of the UI with that concept, think of it like hairline kind of. One critical requirement for me is visual sign posting of progress, basically something that moves or indicates that something is moving. I would need a better delimiter between the options and the question, right now I can't tell what is what at a glance." Then two pictures: a dark sidebar lit from above ("minimal but it feels premium like a mac") and one with corner marks round the selected row ("a more retro vibe, could be useful for the hairline style"). Then a page of wallpapers: hairline grids in perspective with lit points.
+**Status: to pick.** The user, 2026-12-27, in four messages: "give it this dark paper kind of grainy look with white line or gray squares, think of it like a graphing paper look but dark mode. The chat area will mainly stay empty but the top part like 1/3 or 1/4 would have the graphing paper texture that fades into the background. We could even replace the square graph with a dovetail pattern." Then: "Suggest a few versions of the UI with that concept, think of it like hairline kind of. One critical requirement for me is visual sign posting of progress, basically something that moves or indicates that something is moving. I would need a better delimiter between the options and the question, right now I can't tell what is what at a glance." Then two pictures: a dark sidebar lit from above ("minimal but it feels premium like a mac") and one with corner marks round the selected row ("a more retro vibe, could be useful for the hairline style"). Then a page of wallpapers: hairline grids in perspective with lit points. Then another, with meshes of thin lines and points, "add a version as well that uses this kind of style", and: "the grain is a little too strong especially on the main chat view, just fade the grain towards 1/4 line as well and reduce overall graininess everywhere. I want to see the grain but I don't want it to take over."
 
 Two choices in the mock's top bar. Every style goes with every pattern.
 
@@ -77,6 +77,7 @@ Two choices in the mock's top bar. Every style goes with every pattern.
 | Graph paper | Squares of 24 px, every fifth line stronger | A pen climbs one stair for each step |
 | Dovetail | Rows of joints | One joint is cut for each step |
 | Depth | A grid in perspective, lit where lines cross | Lights run along three rails to the next post |
+| Mesh | Thin lines between lit points, a few faint faces, fewest where the text is | A lit point runs along the threads; two triangles close for each step |
 | Ruler | Rows of measuring marks | A pointer slides over the marks |
 | Plain | Nothing | A gleam passes through a bar |
 
@@ -84,7 +85,7 @@ Two choices in the mock's top bar. Every style goes with every pattern.
 
 **A question and its answers:** a small orange line says who asks, or which question of how many. The question is large, in the heading's type. A line follows. The answers hang under it, further in, each behind the number that picks it, with a thin line between them. Another line, then the ways to talk about it.
 
-**The paper:** one small tile of grain, drawn once, under everything. The pattern takes the top third (or quarter), belongs to the chat and slides with it, and the page covers it. Text on top of its lines keeps a contrast of at least 6 at night; the few lit points of Depth are the exception, and are 3 pixels wide.
+**The paper:** one small tile of grain, drawn once, at about half its first strength. The sidebar has it from top to bottom; in the chat and on the page it fades out at the same line as the pattern. That line is a quarter of the way down (a third is an option). The pattern belongs to the chat and slides with it, and the page covers it. Text on top of its lines keeps a contrast of at least 6 at night; the few lit points of Depth and Mesh are the exception, and are 3 pixels wide.
 
 **For the build:** movement must be true. A step has no known length, so its line slows down and never reaches the end by itself; when an area has been quiet for a while, the light should stop. The power this movement uses still has to be measured in the real window; it stops when the window is hidden, and with "reduce motion" it only fades in and out.
 
