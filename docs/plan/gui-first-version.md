@@ -39,7 +39,7 @@
 
 **Not in the design yet, and needed.** I would add them in its style and show them while building:
 
-- **A permission request**: a card like a build's question, with Allow, Always allow and Deny.
+- **A permission request**: shown like a build's question, with Allow, Always allow and Deny.
 - **Model, effort and permission mode**: at the right end of the line under the message box, for example "Opus, high, asks first". Pressing it opens a short list.
 - **"Claude Code is not logged in"**: a line above the message box with what to do. This is what stopped the user on the Mac.
 

@@ -1,6 +1,6 @@
 # GUI design, round 2
 
-**Status: accepted, 2026-12-27**: "I'm pretty happy with where we've landed so I want to have a version on the actual app." The plan for that is [the first version](gui-first-version.md). The last changes, made with that message, are the sidebar's sections, [talking about a question](#talking-about-a-question) and [what happens without the AI](#without-the-ai). Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
+**Status: accepted, 2026-12-27**: "I'm pretty happy with where we've landed so I want to have a version on the actual app." The plan for that is [the first version](gui-first-version.md). The last changes, made with that message, are the sidebar's sections, [talking about a question](#talking-about-a-question) and [what happens without the AI](#without-the-ai). Then: [lines instead of cards, and no purple](#lines-not-cards). Started 2026-12-25. React in a Tauri window, the vim keys and the memory limits still stand.
 
 Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). It holds only the picked direction; the first three directions and the five palettes are in git before this date.
 
@@ -32,7 +32,7 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 
 | Part | Rule |
 |---|---|
-| The line | Runs down the left of the chat. Your messages sit in a soft block on the right, ending at the same edge as the message box; the coordinator's are plain text over the full width (up to 640 px), with lists, tables and code. Finished things fold to one line. Only the conversation with the coordinator changes it |
+| The line | Runs down the left of the chat. Your messages are on the right, held by a short line of their own that ends at the same edge as the message box; the coordinator's are plain text over the full width (up to 640 px), with lists, tables and code. Finished things fold to one line. Only the conversation with the coordinator changes it |
 | Files | A file named in an answer opens on the page, with the part you talked about marked |
 | A build | Leaves the line as a thin branch and joins it again when it is finished: no words, and nothing in the chat moves |
 | The sidebar | Always there: see [The sidebar](#the-sidebar-builds). A step's bar fills when the step is done, and the piece being worked on breathes slowly; nothing spins |
@@ -41,6 +41,25 @@ Mock: [`mock/gui-directions/index.html`](../../mock/gui-directions/index.html). 
 | Movement | The page slides when you open or close it, new messages fade in, and marks turn only on the page you opened to watch |
 
 Checked 2026-12-27: with a build running for 18 seconds and a half-typed answer in the message box, no row of the chat moved, its text did not change and the typing was kept; the same again with a round of questions open. Checked again with the sidebar: the chat stayed still through a whole build, start to finish. Lowest text contrast in the picked colours: 6.0 at night, 4.8 by day (4.5 is the usual minimum); lowest for marks and icons: 3.9 (3 is the minimum).
+
+## Lines, not cards
+
+The user, 2026-12-27: "I actually don't like the purple here. And can we move away from the card centric format, let's do the one line style as a divider."
+
+There is one background, and nothing sits in a box. A single line does each job:
+
+| Part | Line |
+|---|---|
+| Sidebar, chat and page | One line down between them |
+| Sections of the sidebar | One line across, from edge to edge, with the name under it in the serif of the page's headings |
+| Your own messages | A short line at their right edge |
+| What is selected | A line at its left edge, on a quiet band |
+| What waits for you | The same line in orange, with orange words, for an area's question, a plan and a report alike |
+| A build's question | The line of the build turns orange beside it |
+| Code, changes, the message box | A line above and below, or only above |
+| An area's own chat | The same line as the main chat |
+
+Still filled, because they are pressed or looked up: buttons, number keys, the areas' pictures. The finder keeps its frame, because it lies on top of everything.
 
 ## Talking about a question
 
@@ -75,7 +94,7 @@ The user, 2026-12-27: "I still need the viewer, the one containing the build pla
 | Being planned | "Not started": plans that wait for your answers or your go | The questions or the plan |
 | Finished | Newest first; "new" until you open it | The report |
 
-- **Each section is a block of its own**, with its name at the edge and a gap to the next. The first version had small grey headings that read like rows: "it's hard to tell what each section is". Narrow, each block keeps a short name: Now, Report, Queue, Plans, Done.
+- **Each section starts with a line from edge to edge**, and its name stands at the edge in serif, where no row starts. The first version had small grey headings that read like rows: "it's hard to tell what each section is". Narrow, each section keeps a short name: Now, Report, Queue, Plans, Done.
 - **It never goes away.** While a page is open on a screen narrower than 1680 px it shrinks to its icons, so the chat keeps its reading width and no line of it wraps differently. Each row's picture sits in the first 60 px, so the narrow form is the same sidebar cut off.
 - **`b` moves the keys into the sidebar** and back. From the narrow form it opens to full width while the keys are in it. `h` goes back to where you came from.
 - **The bar at the top is gone.** The sidebar says what the label there said.
@@ -115,7 +134,7 @@ Reading mode's three columns are already in this design, so it is not a separate
 
 The sample report uses real pages, read on 2026-12-27. Its memory figure is made up.
 
-Checked 2026-12-27: while research ran from start to finish beside a build, no row of the chat moved and a half-typed message was kept, in five runs. A run before those logged one move at the start, probably the scroll after a new message; it did not come back. The whole path works by keyboard. Lowest text contrast on these screens: 6.8 at night, 4.8 by day; nothing runs off the side at phone width (375 px). Impeccable's only remark is the chat width the user picked.
+Checked 2026-12-27: while research ran from start to finish beside a build, no row of the chat moved and a half-typed message was kept, apart from the chat finishing its own smooth scroll after your last message, which the test browser draws very slowly. With that scroll turned off, nothing moved in four of four runs. The whole path works by keyboard. With the lines instead of cards, the lowest text contrast on all screens is 6.6 at night and 5.4 by day; nothing runs off the side at phone width (375 px). Impeccable's only remark is the chat width the user picked.
 
 ## The colours
 
@@ -127,7 +146,8 @@ Picked by the user, 2026-12-27: Harbour, soft, at night, then "swap out the blue
 | One for each area, soft: teal Core, rose Screens, lime Platform | That area: its picture, name and progress. It is grey until the area is switched on. The reviewer has no colour, because it belongs to no area |
 | Orange | Waits for you, and nothing else |
 | Green | Finished, and added lines |
-| Soft violet | Your own messages |
+
+Your own messages have no colour: they were soft violet until the user dropped the purple the same day.
 
 Shapes and words say the same as each colour, so nothing depends on telling two colours apart. Code is coloured as in an editor.
 
@@ -140,7 +160,7 @@ Night; text size 15; the narrower reading width (half the window beside the side
 Its checker and alignment check, in Chrome, plus one design review by its scoring list (one pass, not its two separate reviewers).
 
 - **Fixed:** everything had the same grey weight; builds were hidden behind a key; faint letters on the project pictures; text under 12 px; dots 3 px below their line; text too close to the edge on a phone.
-- **Left:** chat lines of about 90 characters in the picked width (it wants under 80), and the frame around a question's choices. Its warning about purple and teal went away with the picked colours.
+- **Left:** chat lines of about 90 characters in the picked width (it wants under 80). Its warning about purple and teal went away with the picked colours.
 
 ## What it needs from the backend
 
