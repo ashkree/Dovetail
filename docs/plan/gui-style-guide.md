@@ -1,0 +1,129 @@
+# The style guide and parts library
+
+**Status: waits for the user's OK.** Asked for on 2026-12-27: "a style guide and component library so I can look at all of the components myself, point out what needs changing so we can make everything consistent. We'll cover selection styles and icons as well." The page itself is not built yet.
+
+It comes before [the first real version](gui-first-version.md): that build takes its colours, sizes and parts from here.
+
+## What it is
+
+One interactive page, night and day, published as its own private artifact. It is laid out like the user's examples: one large sheet in columns, thin lines between the sections, the real value under every sample, and each part shown in all its states side by side. No cards, as in the design.
+
+Every part has a number, such as **B3**, so a change can be named in a few words. Beside each part the user can mark *Fine* or *Change* and add a note. The notes collect in one list.
+
+## Why it is needed
+
+Measured in the mock on 2026-12-27, Hairline style, over 13 screens:
+
+| | In use now | Proposed |
+|---|---|---|
+| Text sizes | 17, the smallest 11.3 px | 6: 13, 14, 15, 17, 21, 28 px |
+| Heights of things you press | 16 | 3: small 32, one line 44, two lines 60 px. Rows with progress grow |
+| Icon sizes | 8 | 2: 16 px beside text, 20 px on its own |
+| Roundness of outlines | 5 | 1: 4 px. Only dots are round |
+
+The page shows the tidied version. Where that changes something, the old one stands beside it.
+
+## What is on it
+
+| Section | What you see |
+|---|---|
+| **1. Basics** | Colours by what they mean (surfaces, lines, text, waits for you, finished, one for each area), text, spacing, lines, the Depth pattern, the grain, movement |
+| **2. Selection** | One table: every kind of thing you can select, in every state. You can move through it with `j` `k` and the mouse |
+| **3. Icons** | The 16 icons, the 5 state marks and the area pictures, at both sizes, each with its one meaning and where it is used |
+| **4. Parts** | Every part, live, with its states, its name in the code and what you can set on it |
+| **5. Family tree** | Which part is built from which. Press one: what it is built from and what uses it light up |
+| **6. In place** | A small Dovetail screen made only of these parts. Point at anything and it tells you its number |
+
+### The rules for selection
+
+Already in the mock:
+
+| State | Look |
+|---|---|
+| Your keys are here | Bright corners, no fill |
+| Open or showing, keys elsewhere | The same corners, quieter |
+| Typing | Bright corners round the box |
+| Mouse over it | A faint grey behind it, no corners |
+| Waits for you | Orange, still |
+| The main thing to press | Filled. One at most on a screen |
+
+To draw in the guide: pressed, not available, and reaching something with Tab.
+
+## The family tree
+
+React parts do not inherit from each other as classes do. A part is **built from** smaller parts, and its TypeScript type **extends** the type of the part under it. So "borrows from" reads like this: `OptionRow` is a `Row`, a `Row` is a `Pressable`, and `Pressable` is the only place that knows how selection looks. Change the corners there and every row, tab and link follows.
+
+```
+tokens.css                 colours, sizes, spacing, movement
+│
+├─ Base                    know nothing about Dovetail
+│  ├─ Icon   Mark   Kbd   Line   Heading
+│  ├─ Corners              the selection shape
+│  ├─ Pressable            uses Corners: mouse over, selected, open, pressed, off
+│  └─ Field                uses Corners: anything you type in
+│
+├─ Parts
+│  ├─ from Pressable
+│  │  ├─ Button            main, second
+│  │  ├─ IconButton        close, back, move up
+│  │  ├─ Tab
+│  │  ├─ TextLink          FileLink, SourceNumber, Fold ("Looked at 3 things")
+│  │  └─ Row               lead, title, note, right side
+│  │     ├─ SideRow        a build, an area, the queue, finished
+│  │     ├─ OptionRow      an answer, with its number
+│  │     ├─ FinderRow
+│  │     ├─ ChatRow        a build or a suggestion in the chat
+│  │     └─ StepRow        a job, a step, a research question
+│  ├─ from Field
+│  │  └─ MessageBox   OwnAnswer   FinderField
+│  └─ from Icon and Mark
+│     └─ AreaPicture   AreaTag   ProgressStrip   ProgressRing
+│
+├─ Groups
+│  ├─ Question             Heading, Line, OptionRow, OwnAnswer, AskMore
+│  ├─ Steps                StepRow on one line
+│  ├─ Message              yours, the coordinator's, thinking
+│  ├─ CodeBlock   Table   SourceNote
+│  ├─ SideSection   Tabs   ActionBar   KeyHints
+│  └─ Notice   Empty   Problem   Loading       new, see below
+│
+└─ Screens
+   └─ Sidebar   Chat   Page   Finder   Home
+```
+
+Example, in code:
+
+```ts
+type PressableProps = { selected?: boolean; open?: boolean; off?: boolean; onPress(): void };
+type RowProps       = PressableProps & { lead?: ReactNode; title: string; note?: string; right?: ReactNode };
+type OptionRowProps = RowProps & { number: number; suggested?: boolean };
+```
+
+## New parts
+
+The mock never needed these; the real app does:
+
+| Part | For |
+|---|---|
+| Notice | Something happened by itself. "I couldn't tell that a new project was added" is this one |
+| Empty | A list with nothing in it yet, and what to do about it |
+| Problem | Something failed, in plain words, with the way out. Being logged out of Claude Code, for example |
+| Loading | A page that is not there yet |
+
+## Left out
+
+Cards, switches, sliders, drop-down menus and charts, which are in the examples. No screen of Dovetail uses them. One is added when a screen needs it.
+
+## How it is made
+
+1. `mock/gui-style-guide/index.html`: one file, like the mock. It starts from the mock's Hairline and Depth styles.
+2. The user goes through it and marks what to change.
+3. The mock takes over the result. Once the user calls the style final, Soft and the other patterns go.
+4. The names are the file names of the real app, in `crates/dovetail-gui/ui`, and the basics become its `tokens.css`.
+
+**Checks:** text contrast at night and by day, nothing under 13 px, keyboard only, phone width, no movement when the system asks for less.
+
+## Risks
+
+- **Fewer sizes can make a screen denser or looser.** Section 6 shows the parts together, so this is seen before the mock changes.
+- **Two copies of the styles** (guide and mock) until step 3. Changes go into the guide first.

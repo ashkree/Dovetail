@@ -27,7 +27,7 @@ h1,h2,p,ol,ul,dl,dd{margin:0;padding:0}ol{list-style:none}
  --side:var(--bg);--sse:oklch(.85 .012 var(--gh));--sli:oklch(.8 .013 var(--gh));--xl:.385;--xc:.05;--bl:.87;--bc:.05;--il:.37;--ic:.07;color-scheme:light}
 .core{--h:var(--h1)}.screens{--h:var(--h2)}.platform{--h:var(--h3)}.review,.co,.res{--h:var(--gh);--xc:.016;--bc:.016;--ic:.016}
 .hu{--tx:oklch(var(--xl) var(--xc) var(--h));--tb:oklch(var(--bl) var(--bc) var(--h));--ti:oklch(var(--il) var(--ic) var(--h))}
-.app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:linear-gradient(#0000 calc(var(--gd)*.35),var(--bg) var(--gd)),var(--grain) 0 0/var(--gz) var(--bg);overflow:hidden;--r:12px}
+.app{position:relative;height:100%;container-type:inline-size;font:var(--fs,16px)/1.55 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:linear-gradient(#0000 calc(var(--gd)*.35),var(--deep,var(--bg)) var(--gd)),var(--grain) 0 0/var(--gz) var(--deep,var(--bg));overflow:hidden;--r:12px}
 .app.day{color-scheme:light}
 .app ::placeholder{color:var(--dim);opacity:1}.app *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .app :focus-visible{outline:2px solid var(--pr);outline-offset:2px}
@@ -116,6 +116,8 @@ li[data-s=plan]>div>.tl>span:first-child{color:var(--mid);font-weight:400}
 .lane{position:absolute;inset:0 auto 0 0;width:var(--lw);display:flex;flex-direction:column;transform:translateX(calc(var(--sf) + (100cqw - var(--sf) - var(--lw))/2))}
 .slide .lane{transition:transform .32s var(--out)}
 .mx.pg .lane{transform:translateX(var(--s))}
+/* the chat is one step deeper than what stands beside it */
+.hair{--chat:oklch(.198 .008 var(--gh))}.hair.day{--chat:oklch(.982 .003 var(--gh))}.hair:has(.lane,.home){--deep:var(--chat)}
 .scroll{overflow-y:auto;flex:1;overscroll-behavior:contain}
 .lane .scroll{padding:20px 22px 10px 16px;display:flex;flex-direction:column;mask:linear-gradient(#0000,#000 16px)}.lane .scroll::before{content:"";flex:1}.lane .scroll>div{flex:none}
 .lane .foot{margin:0 22px 0 calc(16px + var(--w)*2);padding:6px 0 14px;border-top:1px solid var(--line);transition:border-color .15s}.lane .foot:focus-within,.ask:focus-within:has(textarea){border-color:var(--pr)}
@@ -239,10 +241,18 @@ pre{margin:.5em 0 0;font:.88em/1.75 var(--mono);border-block:1px solid var(--lin
 .app svg.i{stroke-width:1.5}.app .ring{stroke-width:1.3}.app .tabs .on::after{height:2px}.app .wk>div::before{width:1px}
 .hair .sq{background:none;color:var(--tx);box-shadow:inset 0 0 0 1px var(--tx);border-radius:5px}.hair .sq:is([data-s=plan],[data-s=off]){color:var(--mid);box-shadow:inset 0 0 0 1px var(--ln)}
 .app .nm .sq{width:auto;height:auto;box-shadow:none;background:none;color:var(--tx)}.hair .wk .sq{background:var(--grain) 0 0/var(--gz) var(--bg)!important}.hair .wk .sr:is(.on,.op) .sq{background:var(--up)!important}
-/* what you are on stands between four corners, as in a viewfinder; what is open beside the chat has a quiet band */
-.hair{--c:linear-gradient(var(--pr),var(--pr));--co:var(--c) 0 0/9px 1px,var(--c) 0 0/1px 9px,var(--c) 100% 0/9px 1px,var(--c) 100% 0/1px 9px,var(--c) 0 100%/9px 1px,var(--c) 0 100%/1px 9px,var(--c) 100% 100%/9px 1px,var(--c) 100% 100%/1px 9px;--gw:radial-gradient(120% 160% at 50% 50%,var(--sel),color-mix(in srgb,var(--sel) 35%,transparent) 75%)}
-.hair :is(.sr,.pk button,.rb,.mo,.rd button).on,.hair .as .pk.two button.on{background:var(--co),var(--gw);background-repeat:no-repeat;box-shadow:none;border-color:transparent;border-radius:0}.hair .sr.op:not(.on){background:var(--up)}
-.hair .sr.on{width:calc(100% - 12px);margin:0 6px;padding-inline:7px 8px}.hair .sr.ne:not(.on){box-shadow:inset 2px 0 0 var(--yo)}
+/* one shape for everything selected: four corners, no fill. Bright: where your keys are. Quieter: what is open or showing. Grey behind a thing only means the mouse is over it */
+.hair{--cc:var(--pr);--c:linear-gradient(var(--cc),var(--cc));--ca:9px}
+.hair :is(.sr,.offs button,.pk button,.rb,.mo,.rd button,.fl,.cb button,.lk,.tabs button):is(.on,.op),.hair .as .pk.two button.on{position:relative;background:none;box-shadow:none;border-color:transparent;border-radius:0;color:var(--ink)}
+.hair :is(.sr,.offs button,.pk button,.rb,.mo,.rd button,.fl,.cb button,.lk,.tabs button):is(.on,.op)::after,.hair .ct[data-at]::before,.hair :is(.lane .foot,.home,.ask) .field:focus-within::before,.hair .own:focus-within::before{content:"";position:absolute;inset:var(--ci,0);height:auto;border-radius:0;pointer-events:none;
+ background:linear-gradient(var(--cc),var(--cc)) 0 0/var(--ca) 1px,linear-gradient(var(--cc),var(--cc)) 0 0/1px var(--ca),linear-gradient(var(--cc),var(--cc)) 100% 0/var(--ca) 1px,linear-gradient(var(--cc),var(--cc)) 100% 0/1px var(--ca),linear-gradient(var(--cc),var(--cc)) 0 100%/var(--ca) 1px,linear-gradient(var(--cc),var(--cc)) 0 100%/1px var(--ca),linear-gradient(var(--cc),var(--cc)) 100% 100%/var(--ca) 1px,linear-gradient(var(--cc),var(--cc)) 100% 100%/1px var(--ca);background-repeat:no-repeat}
+.hair :is(.op:not(.on),.tabs .on){--cc:var(--rn)}
+.hair .sr{--ci:0 6px;position:relative}.hair .mx.pg:not(.sd) .sr{--ci:0 calc(var(--sf) - var(--s) + 6px) 0 6px}.hair .wk .sr:is(.on,.op) .sq,.hair .sr:is(.on,.op) .sq>.mk{background:var(--grain) 0 0/var(--gz) var(--bg)!important}
+.hair .sr.ne:not(.on){box-shadow:inset 2px 0 0 var(--yo)}
+.hair .tabs button{--ci:9px 0}.hair .fl{--ci:-4px -5px;--ca:6px}.hair .cb button{--ci:4px 0;--ca:7px}.hair .lk{--ca:7px}.hair .offs button{--ci:4px 0;--ca:7px}
+.hair .ct[data-at]:not(.on){box-shadow:inset 0 0 0 1px var(--rn)}.hair .ct{--ci:-5px;--ca:6px}
+.hair .field,.hair .own{position:relative}.hair .field{--ci:-3px -10px}.hair .lane .foot:focus-within,.hair .home .field:focus-within,.hair .ask:focus-within:has(textarea){border-color:transparent}.hair .own:focus-within{box-shadow:none;border-color:transparent}
+@media(hover:hover){.hair :is(.sr,.offs button,.pk button,.rb,.mo,.rd>div>button,.fl,.cb button,.lk):is(.on,.op):hover{background:none}}
 .hair :is(h1,.gp h2,.qa h2,.side .top .a b,.paper h2){font-family:"Chakra Petch","Atkinson Hyperlegible Next",sans-serif;letter-spacing:0}.hair .gp h2 small{font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif}
 .hair .btn,.hair .go{border-radius:5px}.hair .btn:not(.p){background:none;box-shadow:inset 0 0 0 1px var(--rn)}.hair .ct:not(.on){background:none;border-radius:4px;box-shadow:inset 0 0 0 1px var(--rn)}.hair .no{border-radius:4px}.hair .find{border-radius:6px}
 .app .side kbd,.app .btn kbd{padding:.15em .5em;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent);font-size:.86em}.app .btn.p kbd{opacity:1}.hair .side kbd,.hair .btn kbd{background:none;border-radius:4px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 45%,transparent)}

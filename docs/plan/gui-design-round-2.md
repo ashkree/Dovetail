@@ -89,6 +89,10 @@ Two choices in the mock's top bar. Every style goes with every pattern.
 
 **The paper:** one small tile of grain, drawn once, at about half its first strength. The sidebar and the finder have it from top to bottom; in the chat and on the page it fades out a quarter of the way down (a third is an option).
 
+**What is selected:** four corners, no fill, everywhere, the chat included. Asked for with a picture of the mock's own switch: "Let's decide on a consistent design style. First, selected style would have these corners including the chat." Bright corners are where the keys are, quieter ones are what is open. The rules and every other part get [their own style guide](gui-style-guide.md).
+
+**The chat's grey** is one step deeper than the sidebar and the page, "just to distinguish it better". By day it is one step lighter.
+
 **Where the pattern goes:** at the top of the sidebar, of the page beside the chat and of the finder. It sits behind names, tabs and the search field and is gone before the first text you read. The chat and Home have none.
 
 **For the build:** movement must be true. A step has no known length, so its line slows down and never reaches the end by itself; when an area has been quiet for a while, the light should stop. The power this movement uses still has to be measured in the real window; it stops when the window is hidden, and with "reduce motion" it only fades in and out.
