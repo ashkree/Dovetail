@@ -10,6 +10,7 @@ import "./Table.css";
 import "./Message.css";
 
 export type MessageProps = {
+  /** An empty name shows none: the message goes on with the one above it. */
   from: "me" | Area;
   /** The words, as HTML from `format.rs`: that is where text from outside is made safe. Never pass any other. */
   html?: string;
@@ -22,7 +23,7 @@ export type MessageProps = {
 /** What somebody said: you on the right, everybody else on the left with a name. */
 export const Message = ({ from, html, wait, children }: MessageProps) => (
   <div className={from === "me" ? "Message mine" : "Message"}>
-    {from !== "me" && <div className="who">{from.picture && <Icon name={from.picture} />}{from.name}</div>}
+    {from !== "me" && from.name && <div className="who">{from.picture && <Icon name={from.picture} />}{from.name}</div>}
     {children}
     {html && <div className="words" dangerouslySetInnerHTML={{ __html: html }} />}
     {wait && <p className="wait"><Mark state="run" />{wait}</p>}

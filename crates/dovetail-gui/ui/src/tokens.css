@@ -58,6 +58,10 @@
   --small: 32px;
   --one: 44px;
   --two: 60px;
+  /* The window: the sidebar, full and as icons; the chat, always readable and never wide */
+  --sidebar: 324px;
+  --rail: 60px;
+  --lane: clamp(460px, (100cqw - var(--rail)) * .5, 720px);
   /* Pictures */
   --icon: 16px;
   --icon2: 20px;

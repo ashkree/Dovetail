@@ -15,7 +15,19 @@ text: string, } | { "do": "open_chat",
 /**
  * The agent.
  */
-agent: string, } | { "do": "open_home" } | { "do": "open_project", 
+agent: string, } | { "do": "load_older", 
+/**
+ * Whose chat.
+ */
+agent: string, } | { "do": "open_link", 
+/**
+ * The address.
+ */
+url: string, } | { "do": "copy", 
+/**
+ * The text.
+ */
+text: string, } | { "do": "open_home" } | { "do": "open_project", 
 /**
  * Its id.
  */

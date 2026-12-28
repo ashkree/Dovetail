@@ -12,7 +12,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 ## Where it is
 
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
-- **Part 2: waits for Platform's crate.** `view/`, `format.rs`, `act.rs`, the screens, the keys, the three tests.
+- **Part 2: being built.** The chat and its message box are done, and the three tests. Next: the sidebar, then Home, then the keys and the finder.
 - **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
@@ -22,8 +22,16 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - The selection shape is one rule, `.Corners` in `tokens.css`. `Pressable` and `Field` have it, and everything else is built from those two.
 - `Message` shows HTML from `format.rs`, and only that. For code, tables and files, `format.rs` must write the class names in `CodeBlock.css`, `Table.css` and `FileLink.css`. A button in it has the classes `Pressable Corners` as well.
 
+## How the chat keeps its place
+
+- Rust hands out a few rows around one message (`view/chat.rs`), the page shows exactly those (`chat/useRows.ts`), and after every change it puts the row being read back where it was.
+- Rows are named by their id, never by a number from the top: older messages load above, and the oldest are dropped.
+- At the end of the chat, an answer comes up until its first line is at the top of the screen, then grows out of sight. "More below" goes to the very end, and from there the chat follows every line.
+- What you typed stays in the box until it shows up in the chat (`chat/Writer.tsx`). So there is nothing to put back when sending fails.
+
 ## Traps
 
+- **Ids of messages are not always in order.** The sample data gives an answer its id before the messages sent while it was written.
 - **`:first-child` in a chat is the first message in the page, not in the chat.** `Thread` has `above` and `below` for that, and `ends` on the last row before a message, so no height depends on a neighbour that is not loaded.
 - The grain is a picture made in the page (`data:`), and so is the pattern. The window's content rules must allow `img-src data:`.
 - The fonts must be registered as "Atkinson Hyperlegible Next", "Chakra Petch" (500 and 600) and "JetBrains Mono". The packages from Fontsource add "Variable" to two of the names.

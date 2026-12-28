@@ -6,10 +6,14 @@ import type { Row } from "./Row";
  */
 export type Slice = { 
 /**
- * How many rows the chat has.
+ * Oldest first.
  */
-total: number, 
+rows: Array<Row>, 
 /**
- * The rows asked for; fewer at the end of the chat.
+ * There are rows before these.
  */
-rows: Array<Row>, };
+above: boolean, 
+/**
+ * There are rows after these.
+ */
+below: boolean, };

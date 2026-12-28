@@ -3,7 +3,10 @@
   .Thread > li { position: relative; padding: 0 0 var(--s5) 32px; --y: 11px; --gap: 7px; }
   .Thread > li.row { --y: 18px; padding-bottom: var(--s1); }
   .Thread > li.ends { padding-bottom: var(--s5); }
+  .Thread > li.goesOn { padding-bottom: var(--s3); }
   .Thread > li.marked { --gap: 12px; }
+  .Thread > li.follows { --gap: 0px; }
+  .Thread > li.follows > .dot { display: none; }
 
   .Thread > li::before {
     content: "";
@@ -17,8 +20,8 @@
   }
   .Thread:not(.above) > li:first-child::before { top: calc(var(--y) + var(--gap)); mask: none; }
   .Thread:not(.below) > li:last-child { padding-bottom: 0; }
-  .Thread:not(.below) > li:last-child::before { bottom: auto; height: calc(var(--y) - var(--gap)); mask: none; }
-  .Thread:not(.above, .below) > li:only-child::before { display: none; }
+  .Thread > li.end::before { bottom: auto; height: calc(var(--y) - var(--gap)); mask: none; }
+  .Thread > li.end.follows::before, .Thread:not(.above) > li.end:first-child::before { display: none; }
 
   .Thread > li > .Mark { position: absolute; left: 0; top: calc(var(--y) - 8px); z-index: 1; }
   .Thread > li > .dot { position: absolute; left: 5px; top: calc(var(--y) - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
