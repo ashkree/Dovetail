@@ -69,6 +69,7 @@ The user, 2026-12-28: "make it so that i can get the GUI with the TUI already ru
 | One of the two is an older version | The window says so, and what to do: close both and open them again |
 
 - **Closing the window** ends nothing while the TUI runs the core.
+- **The window asks before it cuts off a turn.** When it runs the core itself and an agent is working, closing it, going Home or opening another project asks first, as the TUI does. When it only joined, nothing stops, so it does not ask.
 - **After `:upgrade` in the TUI,** the window waits for the TUI to come back before it starts a core of its own, so the TUI is not shut out of its own project.
 - **The greeter's chat has one writer.** The first app you write to it in keeps it until that app closes. The others say so instead of mixing up two chats.
 - **Closing the TUI, or opening another project in it,** ends its core, so a turn that is running is cut off, as today. The window waits, starts its own core and carries on from there.
@@ -204,9 +205,9 @@ Each step ends with something the user can open.
 | Job | Area | Needs | State |
 |---|---|---|---|
 | 1a. Start the core from `dovetail-core`; join a running one | Core | | **Done** 2026-12-28 |
-| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | First part done 2026-12-28 (the window on the mock core). Being built: the rest |
-| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | First part done 2026-12-28 (colours, sizes, parts). Being built: the screens |
-| 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Not started |
+| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Window and fonts done 2026-12-28. Being built: the rest |
+| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | Parts, chat and sidebar done 2026-12-28. Being built: Home, the keys, the finder |
+| 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Done 2026-12-28, but for installing |
 | 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Not started |
 
 **Installing on the home computer is approved** (2026-12-28: "install it here once its ready to try"): the window, and the `dovetail` update it needs. Only after 1e's review, and never while a Dovetail is running there. The Mac and the work computer are not included.
