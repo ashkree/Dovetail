@@ -3,6 +3,7 @@
 //! Everything goes through the loop's inbox, one item at a time: the core's messages and the
 //! page's calls. After each batch the views are made again, and those that changed are sent.
 
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -14,6 +15,7 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 
 use crate::act::{self, Act, Effect};
+use crate::connect::{Connect, STOP_WAIT};
 use crate::host::{FromCore, Host, HostView, Target};
 use crate::state::{Received, State};
 use crate::view::{self, Answer, Shown, chat, home, page, side};
@@ -77,13 +79,13 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// Starts the loop on `target`.
-    pub fn start(target: Target) -> Self {
+    /// Starts the loop on `target`, with a core from `cores`.
+    pub fn start(target: Target, cores: Arc<dyn Connect>) -> Self {
         let (inbox, items) = mpsc::channel();
         let (running, ended) = mpsc::channel::<()>();
-        let host = Host::new(target, inbox.clone());
+        let host = Host::new(target, cores, inbox.clone());
         thread::spawn(move || {
-            Loop::new(host).run(&items);
+            Loop::new(host).run(items);
             drop(running);
         });
         Self {
@@ -119,7 +121,7 @@ impl Bridge {
     pub fn close(&self) {
         self.put(Input::Close);
         if let Ok(ended) = self.ended.lock() {
-            let _ = ended.recv_timeout(Duration::from_secs(10));
+            let _ = ended.recv_timeout(STOP_WAIT + Duration::from_secs(1));
         }
     }
 
@@ -181,18 +183,25 @@ impl Loop {
         }
     }
 
-    fn run(mut self, items: &Receiver<Input>) {
-        while let Ok(first) = items.recv() {
+    fn run(mut self, items: Receiver<Input>) {
+        'open: while let Ok(first) = items.recv() {
             // What is already waiting shares one update of the page.
             for item in std::iter::once(first).chain(items.try_iter()) {
                 if matches!(item, Input::Close) {
-                    self.host.leave();
-                    return;
+                    break 'open;
                 }
+                let before = self.host.target().clone();
                 self.handle(item);
+                if *self.host.target() != before {
+                    // Nothing of the last project may show up in the next one.
+                    self.state.clear();
+                    self.shown = Shown::default();
+                }
             }
             self.publish();
         }
+        drop(items);
+        self.host.close();
     }
 
     fn handle(&mut self, item: Input) {

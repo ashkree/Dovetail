@@ -2,24 +2,35 @@
 
 mod act;
 mod bridge;
+mod connect;
 mod format;
 mod host;
+mod logging;
 #[cfg(debug_assertions)]
 mod serve;
 mod state;
 mod view;
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
 use clap::Parser;
+use dovetail_api::project::ProjectId;
+use dovetail_core::settings::paths::Paths;
 use tauri::{Manager, RunEvent};
 
 use bridge::Bridge;
+use connect::Cores;
 use host::Target;
 
 /// Dovetail in a window of its own.
 #[derive(Debug, Parser)]
 #[command(name = "dovetail-gui", version)]
 struct Cli {
+    /// The project to open, by id. Without one the window opens Home.
+    #[arg(conflicts_with = "mock")]
+    project: Option<String>,
+
     /// Show sample data instead of real sessions.
     #[arg(long)]
     mock: bool,
@@ -46,9 +57,12 @@ fn main() -> Result<()> {
             speed: cli.speed,
         }
     } else {
-        Target::Home
+        cli.project
+            .map_or(Target::Home, |id| Target::Project(ProjectId(id)))
     };
-    let bridge = Bridge::start(target);
+    let paths = Paths::from_env();
+    logging::init(&paths);
+    let bridge = Bridge::start(target, Arc::new(Cores { paths }));
     #[cfg(debug_assertions)]
     if cli.serve {
         return serve::run(bridge).context("serving the sample data");
