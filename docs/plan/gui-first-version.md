@@ -198,7 +198,7 @@ Each step ends with something the user can open.
 | **4. Everything direct** | The finder with every action, model and mode, settings, usage, code colours, pasted pictures | Screens, a little Core |
 | **5. Daily use** | Install on Linux and the Mac, memory measured, the notes in `docs/areas/` | Platform |
 
-- **Core and Platform continue in the sessions that exist; Screens is new.** The coordinator lands the work and runs the full checks once per landing.
+- **Dovetail's own coordinator leads from here** ([handover](#handover-to-dovetails-coordinator)). "Who" names the area: each job goes to a worker that reads that area's page in [`docs/areas/`](../areas/) first and updates it at the end.
 
 **Step 1, job by job:**
 
@@ -208,14 +208,43 @@ Each step ends with something the user can open.
 | 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | **Done** 2026-12-28 |
 | 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | **Done** 2026-12-28 |
 | 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | **Done** 2026-12-28 |
-| 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Reviewed, measured and tried beside a real TUI 2026-12-28. The user's try is left |
+| 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Reviewed, measured and tried beside a real TUI 2026-12-28. The user is trying it |
 
-**Installing on the home computer is approved** (2026-12-28: "install it here once its ready to try"): the window, and the `dovetail` update it needs. Only after 1e's review, and never while a Dovetail is running there. The Mac and the work computer are not included.
+**Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
 - **What the check of step 1 showed** (2026-12-28, release build, scratch folders, a stand-in for `claude`): writing from both sides, closing either one, taking over, and the question before cutting off a worker all work. With 2,000 messages it takes 243 MB, and 335 MB at most. On the home computer's own desktop (Hyprland, Wayland) it draws correctly without the graphics driver; how scrolling feels is for the user to say.
 - **Waits for the user's word:** ADR 0014 should say that an upgrade replaces the window too, or nothing.
 - During development it runs on scratch projects with Dovetail's state under `target/`. It opens the user's real projects only when the user starts it.
+
+## Handover to Dovetail's coordinator
+
+On 2026-12-28 the user moved the lead of this plan from a session in the Claude desktop app to Dovetail's own coordinator. That session starts nothing more on the window. All its work is on `main`, and what its Core, Platform and Screens sessions knew is in [`docs/areas/`](../areas/).
+
+**Where it stands**
+
+- Step 1 is on `main`. Step 2 is next, and nothing of it has started. Its core part is under [Questions you can talk about](#questions-you-can-talk-about). Until it is built, the user needs the TUI to answer a blocked agent.
+- The user is trying step 1. Still to hear from them: does scrolling feel smooth without the graphics driver (`graphics_driver = true` under `[window]` in `config.toml` turns it on), and is it right that Home starts fresh each time?
+- The installed build is `20e17a8`. Newer on `main`: notes to agents stay out of the chat, a failure after the user's yes is shown to them, a crashed window can be closed, `dovetail upgrade` refuses early, and the steady working line.
+- **Installing the newer one needs the user's yes.** Both programs are replaced together, with Dovetail closed. Copy `~/.local/share/dovetail` first: migration 0027 changes the saved chats, and an older `dovetail` cannot open them afterwards.
+
+**Waits for the user's word**
+
+- ADR 0014 should say that an upgrade replaces the window too, or nothing.
+- How many areas and builds may run at once, and which checks they run: [checks and limits](../research/checks-and-limits.md). It also needs memory numbers from the work computer.
+
+**Asked before and passed over.** Wait until the user brings them up:
+
+- which style and pattern is final (Hairline with Depth is their top pick, and is what is built);
+- "Find out first" as an answer to a question;
+- pausing a running build, or taking one out of the queue;
+- the Drop list of the [feature audit](../research/feature-audit.md), and the list of features that need no model.
+
+**Good to know**
+
+- The user can mark parts "Fine" or "Change" in the online copy of the [style guide](gui-style-guide.md). It had no marks on 2026-12-28. Ask for them before each step.
+- To try the window without touching anything real, use `Trial` in `scripts/measure-gui.py`: scratch folders, a virtual display and a stand-in for `claude`.
+- A red cross on `main` can mean that GitHub had no Mac free: its jobs then end after 15 minutes as "cancelled", with no steps run. Look at the jobs before you look for a bug.
 
 ## What is tested
 

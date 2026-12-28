@@ -17,8 +17,8 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 - **An upgrade replaces both programs or neither** (Core, `app/upgrade/`). Nobody has run a real one with a window installed yet.
 - **On the Mac the window starts from a terminal only.** An entry in Launchpad needs an app bundle. One built on the user's own Mac needs no paid signing, but nobody has tried it.
 - **Not tried for real:** a window that is open during `:upgrade`. A test covers it with a stand-in core.
-- **The user's [Mac trial](../plan/mac-trial.md).** Nobody has run Dovetail on a real Mac yet. CI does pass on both systems: the last full pass is `dd7944d`, which has the same code as `main` at `1afa57f`.
-- **What may come back from it:**
+- **The user's [Mac trial](../plan/mac-trial.md):** the TUI works on their MacBook, with no problems reported (2026-12-27). Nobody has opened the window on a real Mac yet.
+- **Not known to be tried there:**
   - Pasting and copying: the test that uses the real clipboard is skipped, in CI too.
   - Opening links.
   - The memory limit with a real session.
