@@ -309,9 +309,12 @@ impl Core {
                                 if reopen { "open" } else { "closed" }
                             )
                         }
-                        Err(e) => format!(
-                            "efforts_propose_close: the user approved, but effort {name} could not {verb}: {e}"
-                        ),
+                        Err(e) => {
+                            self.fail(format!("could not {verb} effort {name}: {e}"));
+                            format!(
+                                "efforts_propose_close: the user approved, but effort {name} could not {verb}: {e}"
+                            )
+                        }
                     }
                 }
             }
@@ -347,10 +350,14 @@ impl Core {
                     task.0
                 )
             }
-            Err(e) => format!(
-                "tasks_propose_done: the user approved, but task #{} could not be marked done: {e}",
-                task.0
-            ),
+            Err(e) => {
+                self.fail(format!("could not mark task #{} done: {e}", task.0));
+                format!(
+                    "tasks_propose_done: the user approved, but task #{} could not be marked \
+                     done: {e}",
+                    task.0
+                )
+            }
         }
     }
 }

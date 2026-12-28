@@ -183,6 +183,12 @@ impl Core {
         self.refresh_status(&agent);
     }
 
+    /// An approved change that could not be made: tells the user, and gives the proposer's answer.
+    fn config_not_written(&mut self, why: &str) -> String {
+        self.fail(format!("config.toml is unchanged: {why}"));
+        format!("config_propose: the user approved, but {why}")
+    }
+
     /// Writes approved changes over the file as it is now, then reloads it. The answer for the
     /// proposer. The user approved `diff` and `cautions`: if the file changed so that they no
     /// longer hold, nothing is written and the user is asked again, under the same `title`.
@@ -195,10 +201,9 @@ impl Core {
         cautions: &[Caution],
         title: Option<&str>,
     ) -> String {
-        const FAILED: &str = "config_propose: the user approved, but";
         let text = match self.config_text() {
             Ok(text) => text,
-            Err(e) => return format!("{FAILED} {e}"),
+            Err(e) => return self.config_not_written(&e.to_string()),
         };
         // The file may have changed since the proposal: the changes go over what is there now.
         let prepared = match edit::prepare(&text, &changes) {
@@ -217,19 +222,21 @@ impl Core {
                         .into()
                 };
             }
-            Err(e) => return format!("{FAILED} the change could not be made: {e}"),
+            Err(e) => {
+                return self.config_not_written(&format!("the change could not be made: {e}"));
+            }
         };
         let config = match Config::parse(&prepared.text) {
             Ok(c) => c,
-            Err(e) => return format!("{FAILED} the result does not parse: {e}"),
+            Err(e) => return self.config_not_written(&format!("the result does not parse: {e}")),
         };
         // Sensitive settings the file has beyond the running ones are not the user's answer to
         // this proposal: writing on top of them would apply them too.
         if Config::parse(&text).is_ok_and(|file| file.sensitive_differs(&self.config)) {
-            return format!(
-                "{FAILED} config.toml has edits to sensitive settings that are not applied \
+            return self.config_not_written(
+                "config.toml has edits to sensitive settings that are not applied \
                  (waiting in Needs you, or declined). Nothing was written; answer or revert \
-                 those first, then propose again."
+                 those first, then propose again.",
             );
         }
         if prepared.diff != diff || prepared.cautions != cautions {
@@ -244,10 +251,12 @@ impl Core {
         if let Some(dir) = file.parent()
             && let Err(e) = std::fs::create_dir_all(dir)
         {
-            return format!("{FAILED} {} could not be created: {e}", dir.display());
+            return self
+                .config_not_written(&format!("{} could not be created: {e}", dir.display()));
         }
         if let Err(e) = edit::write_atomic(&file, &prepared.text) {
-            return format!("{FAILED} {} could not be written: {e}", file.display());
+            return self
+                .config_not_written(&format!("{} could not be written: {e}", file.display()));
         }
         self.activity(
             ActivityKind::Permission,

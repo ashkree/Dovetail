@@ -541,7 +541,7 @@ impl Core {
             self.send_text(
                 &id,
                 prompt,
-                EntryKind::Notice,
+                EntryKind::ToAgent,
                 format!("Dovetail: {prompt}"),
             )
             .map_err(|e| NoHandoff::NotSent(e.to_string()))
@@ -904,7 +904,8 @@ impl Core {
                 }
             ),
         );
-        if let Err(e) = self.send_text(&id, &seed, EntryKind::Notice, format!("Dovetail: {seed}")) {
+        if let Err(e) = self.send_text(&id, &seed, EntryKind::ToAgent, format!("Dovetail: {seed}"))
+        {
             self.fail(e);
         }
         let reopen = match &old_transcript {
@@ -965,11 +966,11 @@ impl Core {
         self.notice(id, fresh_notice(kind, old_transcript.as_deref()));
         let started = if let Some(seed) = seed {
             if is_coordinator || is_home {
-                self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
+                self.send_text(id, seed, EntryKind::ToAgent, format!("Dovetail: {seed}"))
             } else {
                 let cwd = self.tracking.project.coordinator_folder(&self.paths);
                 self.launch(id, cwd, None).and_then(|()| {
-                    self.send_text(id, seed, EntryKind::Notice, format!("Dovetail: {seed}"))
+                    self.send_text(id, seed, EntryKind::ToAgent, format!("Dovetail: {seed}"))
                 })
             }
         } else if is_coordinator || is_home {

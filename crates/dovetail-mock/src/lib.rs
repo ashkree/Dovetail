@@ -521,7 +521,7 @@ impl MockCore {
                 })));
                 self.append(
                     &coordinator,
-                    EntryKind::Notice,
+                    EntryKind::ToAgent,
                     "Dovetail: the user wants a fresh start. Write your handoff.".into(),
                 );
                 self.after(1_500, move |core| {

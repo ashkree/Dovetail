@@ -139,7 +139,7 @@ pub fn slice(state: &State, agent: &AgentId, around: u32, count: u32) -> Slice {
 }
 
 fn rows(tail: &ConversationTail, around: u32, count: u32) -> Slice {
-    let shown: Vec<_> = tail.entries.iter().filter(|e| has_words(e)).collect();
+    let shown: Vec<_> = tail.entries.iter().filter(|e| shows(e)).collect();
     let count = (count as usize).min(MOST).min(shown.len());
     // A message that is gone again leaves the place where it was.
     let middle = shown
@@ -181,16 +181,20 @@ fn row_id(entry: &ConversationEntry) -> u32 {
     entry.id.0.try_into().unwrap_or(u32::MAX)
 }
 
-/// An answer starts empty, and stays so if it is stopped before its first word.
-fn has_words(entry: &ConversationEntry) -> bool {
-    !entry.text.trim().is_empty() || !entry.attachments.is_empty()
+/// Whether an entry gets a row. What Dovetail tells an agent is not for the user. An answer starts
+/// empty, and stays so if it is stopped before its first word.
+fn shows(entry: &ConversationEntry) -> bool {
+    let has_words = !entry.text.trim().is_empty() || !entry.attachments.is_empty();
+    has_words && entry.kind != EntryKind::ToAgent
 }
 
 fn from(entry: &ConversationEntry) -> Who {
     match entry.kind {
         EntryKind::User => Who::Me,
         EntryKind::Assistant | EntryKind::ToolSummary => Who::Them,
-        EntryKind::Notice | EntryKind::AgentMessage | EntryKind::Shell => Who::Note,
+        EntryKind::Notice | EntryKind::ToAgent | EntryKind::AgentMessage | EntryKind::Shell => {
+            Who::Note
+        }
     }
 }
 
@@ -214,7 +218,7 @@ fn words(entry: &ConversationEntry) -> (Option<String>, String) {
             let list = format!("<ul>{}</ul>", items.collect::<String>());
             (Some(looked_at(&tools)), list)
         }
-        EntryKind::Notice => (None, format::typed(&entry.text)),
+        EntryKind::Notice | EntryKind::ToAgent => (None, format::typed(&entry.text)),
         EntryKind::AgentMessage => match entry.agent_message() {
             Some(message) => {
                 let title = if message.subagent {

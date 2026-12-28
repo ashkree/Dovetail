@@ -130,7 +130,7 @@ impl Core {
         if let Err(e) = self.send_text(
             &id,
             &prompt,
-            EntryKind::Notice,
+            EntryKind::ToAgent,
             format!("Dovetail: {prompt}"),
         ) {
             self.fail(e);

@@ -416,6 +416,7 @@ impl Core {
                              slices is running; it starts when one is archived"
                         ),
                         Err(e) => {
+                            self.fail(format!("slice {name} could not start: {e}"));
                             format!(
                                 "project_start_slice {name} approved, but it could not start: {e}"
                             )

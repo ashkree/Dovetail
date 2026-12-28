@@ -58,8 +58,11 @@ pub enum EntryKind {
     Assistant,
     /// A turn's tool activity, folded into one summary line.
     ToolSummary,
-    /// A note from Dovetail, such as "interrupted".
+    /// A note from Dovetail to the user, such as "interrupted".
     Notice,
+    /// What Dovetail itself sent into the session, such as "slice parser ready". It is for the
+    /// agent: a client may leave it out, so what the user must know needs another way to them.
+    ToAgent,
     /// A message another agent sent this one, such as a subagent's hand-back. The text is the
     /// header line from [`agent_message_text`] and then the body; read it with
     /// [`ConversationEntry::agent_message`].

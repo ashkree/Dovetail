@@ -285,6 +285,7 @@ impl Speaker {
             EntryKind::Assistant
             | EntryKind::ToolSummary
             | EntryKind::Notice
+            | EntryKind::ToAgent
             | EntryKind::AgentMessage => Self::Agent,
         }
     }
@@ -401,7 +402,7 @@ fn entry_lines(
         }
         EntryKind::AgentMessage => (agent_message_lines(entry, width, p), Vec::new()),
         EntryKind::Shell => (shell_lines(entry, width, p), Vec::new()),
-        EntryKind::Notice => {
+        EntryKind::Notice | EntryKind::ToAgent => {
             let style = theme.dim().add_modifier(Modifier::ITALIC);
             let spans = [Span::styled(format!("· {}", entry.text), style)];
             let lines = wrap_spans(&spans, width)
