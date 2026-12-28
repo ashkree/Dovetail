@@ -65,6 +65,9 @@ pub fn run(args: Args) -> Result<()> {
             blockers.join(", ")
         );
     }
+    if app_here {
+        socket::check_upgrade(&socket_path)?;
+    }
 
     let staging = Staging::new(&paths);
     let request = BuildRequest {

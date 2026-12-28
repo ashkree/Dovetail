@@ -30,6 +30,8 @@ pub enum SocketRequestBody {
         /// The task.
         task: NewTask,
     },
+    /// `dovetail upgrade` asks, before it builds, whether this app could take the build.
+    CanUpgrade,
     /// `dovetail upgrade` built a new binary into the staging folder: raise "Upgrade ready"
     /// (ADR 0014).
     StagedUpgrade,
@@ -73,6 +75,8 @@ pub enum SocketResponseBody {
         /// Its id.
         id: TaskId,
     },
+    /// The app can take a staged upgrade.
+    CanUpgrade,
     /// The app took the staged upgrade and shows "Upgrade ready" in Needs you.
     UpgradeStaged,
     /// A tool call finished; the bridge turns this into an MCP `CallToolResult`.
