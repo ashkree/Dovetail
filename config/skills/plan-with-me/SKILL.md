@@ -1,15 +1,15 @@
 ---
 name: plan-with-me
-description: Settle open choices with the user in rounds of questions, then agree a one-page plan. Use before work that has open choices or needs more than one slice, and to pick a slice's model and effort.
+description: Settle open choices with the user in rounds of questions, then agree a short plan. Use before you build anything new or different that the user would see, press or read, before work that has open choices or needs more than one slice, and to pick a slice's model and effort.
 ---
 
 # Plan with me
 
-Nothing starts until the user gives their go on the plan: no task, no slice.
+Nothing starts until the user gives their go on the plan: no task, no slice. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same message.
 
 ## 1. Look up the facts
 
-Read the code, docs, tasks and decision logs that bear on the request, yourself or in a subagent. A question is for what only the user can decide: what they want, what they give up for it, what is out of scope. Done when every question you have left is of that kind.
+Read the code, docs, tasks and decision logs that bear on the request, yourself or in a subagent. A question is for what only the user can decide: what they want, where they will see it and how it behaves, what they give up for it, what is out of scope. Done when every question you have left is of that kind.
 
 ## 2. Ask in rounds
 
@@ -23,7 +23,7 @@ Done when no answer still missing would change the plan.
 
 ## 3. Write the plan
 
-One page, in the chat, in the user's words:
+At most one page, in the chat, in the user's words:
 
 - **Goal:** what will be different for them.
 - **Done when:** what they or a reviewer can check. Name the command, the screen or the result.
@@ -44,7 +44,7 @@ On `agy`, `model` is one of its own families, such as `gemini-3.8-flash`, and th
 
 ## 4. Wait for the go
 
-End by asking for it. If the user changes something, show the changed plan and ask again.
+End by asking for it. An answer to a question is not the go, unless it says so. If the user changes something, show the changed plan and ask again.
 
 ## 5. Start
 
