@@ -27,7 +27,9 @@ const within = (part: string) => !!document.activeElement?.closest(part);
 export function place(): Place {
   if (document.querySelector(".over .Ask")) return "ask";
   if (document.querySelector(".Finder")) return "finder";
+  if (within(".Page input")) return "reason";
   if (within("textarea, input")) return "typing";
+  if (within(".Page")) return "page";
   return within(".Sidebar") ? "side" : "chat";
 }
 
@@ -39,10 +41,13 @@ export function usePlace(): Place {
     const look = () => queueMicrotask(() => setNow(place()));
     document.addEventListener("focusin", look);
     document.addEventListener("focusout", look);
+    // What goes away with the keys in it says nothing.
+    document.addEventListener("keysgone", look);
     look();
     return () => {
       document.removeEventListener("focusin", look);
       document.removeEventListener("focusout", look);
+      document.removeEventListener("keysgone", look);
     };
   }, []);
   return now;
@@ -52,20 +57,39 @@ const find = (at: Place, keys: string) => KEYS.find((k) => k.in.includes(at) && 
 
 let first = { key: "", at: 0 };
 
+/** When something was last typed, in Unix milliseconds: nothing opens by itself right after. */
+let typed = 0;
+export const lastTyped = () => typed;
+
+/** Held down, these do nothing more: one press, one answer. */
+const ONCE: Do[] = ["allow", "always", "deny", "interrupt"];
+
+/** Whether some text is selected, which Ctrl+C then copies. */
+function selected() {
+  const on = document.activeElement;
+  if (on instanceof HTMLTextAreaElement || on instanceof HTMLInputElement) {
+    if (on.selectionStart !== on.selectionEnd) return true;
+  }
+  return !!window.getSelection()?.toString();
+}
+
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing || event.metaKey || event.altKey || event.key === "Shift") return;
   const at = place();
+  if (at === "typing" || at === "reason") typed = Date.now();
   const plain = event.key === " " ? "Space" : event.key;
   // Shift+Enter writes a new line; for letters, Shift is in the letter.
   const key = (event.ctrlKey ? "Ctrl+" : "") + (event.shiftKey && plain.length > 1 ? "Shift+" : "") + plain;
+  if (key === "Ctrl+c" && selected()) return;
   const two = Date.now() - first.at < SEQUENCE ? `${first.key}>${key}` : key;
   first = { key, at: Date.now() };
   // A question that came by itself is asked beside the chat, whose keys go on working.
-  const asked = at === "chat" || at === "side" ? find("ask", key) : undefined;
+  const asked = at === "chat" || at === "side" || at === "page" ? find("ask", key) : undefined;
   for (const does of [asked, find(at, two) ?? find(at, key)]) {
     const it = does && [...everybody].reverse().find((e) => e.current[does]);
     if (!it) continue;
     event.preventDefault();
+    if (event.repeat && ONCE.includes(does)) return;
     first.at = two === key ? first.at : 0;
     it.current[does]!(key);
     return;
@@ -75,18 +99,29 @@ function onKeyDown(event: KeyboardEvent) {
 /** Listens to the keyboard. Once, for the whole window. */
 export function useKeys() {
   useEffect(() => {
+    // Also what is pasted or put together from several keys.
+    const wrote = () => (typed = Date.now());
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("input", wrote);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("input", wrote);
+    };
   }, []);
 }
+
+/** Says that something is going away, and the keys with it: no event of the browser's does. */
+export const keysGone = () => queueMicrotask(() => document.dispatchEvent(new Event("keysgone")));
 
 /** Takes the keys out of what they are in, back to the chat. */
 export const letGo = () => (document.activeElement as HTMLElement | null)?.blur();
 
-const area = () =>
-  place() === "side"
-    ? { all: document.querySelector(".Sidebar"), scroll: document.querySelector(".Sidebar .sections") }
-    : { all: document.querySelector("[data-moves]"), scroll: document.querySelector("[data-scrolls]") };
+const area = () => {
+  const part = (all: string, scroll: string) => ({ all: document.querySelector(all), scroll: document.querySelector(scroll) });
+  if (place() === "side") return part(".Sidebar", ".Sidebar .sections");
+  if (place() === "page") return part(".Page", ".Page [data-scrolls]");
+  return part(".center [data-moves], .center[data-moves]", ".center [data-scrolls]");
+};
 
 const stops = (all: Element) =>
   [...all.querySelectorAll<HTMLElement>(".Pressable:not(.is-off), a[href]")].filter((stop) => stop.offsetParent && !stop.closest(".Field"));
@@ -113,6 +148,12 @@ export function move(by: 1 | -1) {
 export function page(by: 1 | -1) {
   const { scroll } = area();
   scroll?.scrollBy({ top: by * scroll.clientHeight * 0.85 });
+}
+
+/** The top or the end of the page. */
+export function pageEnd(at: 0 | -1) {
+  const { scroll } = area();
+  scroll?.scrollTo({ top: at === 0 ? 0 : scroll.scrollHeight });
 }
 
 /** The first or the last row of the sidebar. */

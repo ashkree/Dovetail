@@ -11,6 +11,8 @@ Dovetail runs on Linux and macOS. This area looks after what differs between the
 
 The window's loop (`bridge.rs`) sleeps until the next message, with one timed wake-up: some 1.5 s after words stop arriving, nothing says so, and the working line must still go from "Writing" to "Thinking" (`State::quiet_at` in `state.rs`). The wake-up is counted from the time the views were made at, not from now, or an end in between is lost.
 
+Screens changed `bridge.rs` for task #89: `publish` builds the `page` view from `view/page.rs`, and gives it the host's state, which says whether the window joined a terminal.
+
 Core owns the code that uses the crate, including the Mac's memory limit (`sessions/memory.rs`), the file watchers, and the Linux clipboard (`app/clipboard.rs`).
 
 ## Unfinished or waiting
@@ -70,7 +72,7 @@ They differ in one point. When something for the window is missing, `install.sh`
 **The window**
 - Before it starts a core, it compares the build in `dovetail --version` with its own (`dovetail_api::BUILD`). That covers only the source of `dovetail-api`. `dovetail mcp` also uses `dovetail-tools`, so two programs with the same build can still differ in their tools. Do not widen `BUILD` for it: that would refuse joins that work. `scripts/install.sh` must install both programs together instead.
 - After `cargo build -p dovetail-gui`, an old `target/debug/dovetail` may lie beside the window and be refused. Build both.
-- Try it on scratch folders with a stand-in for `claude`: a script named in `config.toml` (`claude = "…"`) that answers from `plain_turn.ndjson`. It must report its real `cwd` in `init`; otherwise Core believes the coordinator moved and starts a fresh one.
+- Try it on scratch folders with a stand-in for `claude`: a script named in `config.toml` (`claude = "…"`) that answers from `plain_turn.ndjson`. It must report its real `cwd` in `init`; otherwise Core believes the coordinator moved and starts a fresh one. To get a permission request on the screen, it prints a `control_request` with the subtype `can_use_tool` and waits for the `control_response`.
 - On Linux the window's environment says "no graphics driver". `window::without_driver` leaves what the user has set as it is, and records what it adds in `DOVETAIL_WINDOW_ENV`. `window::keep_from` takes only that away again. Call it for every program of the user's.
 - The close button asks before it cuts off a turn, and the page then calls `ask_shown`. If it never does (crashed, hung, or drew nothing), closing again after a second closes. While the question is on the screen, closing again only asks again: Rust does not hear about "Stay", so an old question must not count as open. Tried by killing and by stopping the web engine's process.
 - A window on a hidden workspace is not drawn, so a picture of one is plain grey (Hyprland).

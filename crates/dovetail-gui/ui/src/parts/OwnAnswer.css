@@ -1,0 +1,3 @@
+@layer parts {
+  .OwnAnswer { min-height: var(--one); padding: var(--s1) var(--s3); }
+}

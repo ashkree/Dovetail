@@ -13,7 +13,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
 - **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
-- **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
+- **Step 2, requests and Stop: done** (task #89). A permission request is answered on the page beside the chat, and Stop or `Ctrl+C` ends a turn. Tried in the window on a virtual display, against a real core with a stand-in for `claude`, and on the sample project. Not tried: the user's own screen, a window joined to a terminal (where the upgrade's yes is off), a Mac, memory with the page open.
+- **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `Question`, `AskMore`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
 
@@ -35,12 +36,23 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - The core does not say when an answer is complete. "Writing" means words arrived in the last 1.5 s (`state.rs`), and the loop in `bridge.rs` looks again when that runs out.
 - The clock starts when the window first sees the agent working, as in the terminal app. It starts again after "Waiting for you".
 
+## The page and its requests
+
+- `view/page.rs` says what the page shows. `Page` has two kinds, closed and request; questions, workers and reports become more kinds. `Shown` keeps which item is on it.
+- A request is worded from the shape of its input, not the tool's name, so a new tool still reads well. **Every field of the input is on the page:** what the wording does not use is listed below it. Text goes over as text, with the characters nobody can see written as `⟨U+…⟩` (`format::visible`). The page writes no HTML.
+- **Opens by itself:** only a request that holds the turn of the coordinator, or of Home's agent on Home. Rust names it (`Closed.due`); `App.tsx` waits until nothing has been typed for 2 s. One that was closed does not come back by itself.
+- Permission items that Dovetail raises itself (settings, a task done, an effort, a worker to start or remove, a lock, an upgrade) hold no turn. **Nothing turns orange for them**, so only `n` finds them. A plain question turns nothing orange either, and `n` opens its chat. One agent's questions are one stop.
+- Answers are ignored for 0.5 s after a request shows, and a held key does not repeat them: a key pressed for one request must not answer the next.
+- "Always allow" lists the rules the core offers, in its words, and they last as long as the session.
+- While the keys are in the box, `y` and `d` type letters. The page says "Esc first".
+
 ## What the sidebar shows
 
 - `view/side.rs` decides where each thing goes. A task shows once: with its worker, in the queue, or as not started or finished. Research also shows beside a worker on the same task.
 - A started task that has no worker stays under "Building now", so it does not disappear.
 - The core does not record when a task was finished, so "newest first" goes by the task's number.
-- Below 800 px the sidebar shows only its pictures, and section names get shorter. The same form is meant for an open page on a small screen.
+- Below 800 px, and below 1680 px while the page is open, the sidebar shows only its pictures, and section names get shorter. `App.tsx` sets the class `rail`. Below 800 px the page lies over the chat.
+- A worker that waits with a request opens the request when pressed, and its chat when pressed again.
 - Without a connection its lights stand still, and "Thinking" goes away.
 
 ## Going somewhere else
@@ -55,12 +67,14 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - Home starts anew each time you come to it, with what was said before one step away. While its agent works or waits for you it shows the chat instead, and keeps showing it. Otherwise its question and what waits would never show again after the first message.
 - Each key is one line in `keys.ts`, for the places where it holds. A screen says what a key does with `useDoes`; the screen that came last wins.
 - `j` and `k` go to the next thing to open while it is in sight, and scroll the text otherwise.
+- `Ctrl+C` copies when text is selected, also in the message box, and stops the open chat's turn otherwise.
 - The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.
 
 ## Traps
 
 - **`dovetail-gui --mock` starts the real core as soon as you leave the sample project.** Set the four `DOVETAIL_*_DIR` to scratch folders first, and a stand-in for `claude`, as in [Platform's notes](platform.md).
 - **Home's core has a coordinator too.** Ask `started_at_home`, not who is there.
+- **A focused element that is removed sends no `focusout`**, so the hints keep naming its keys. Call `keysGone()` (`useKeys.ts`) when such a screen goes.
 - **An effect must not return what `scrollIntoView` returns.** Newer engines give a promise, and React then breaks the page. Write `void` before it.
 
 - **The grain fades out a quarter of the way down in the chat and on the page** (`--grain-end`), as the user asked in [the design](../plan/gui-design-round-2.md). The sidebar and the finder have it from top to bottom. The style guide does not show this.

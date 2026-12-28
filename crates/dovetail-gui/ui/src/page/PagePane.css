@@ -1,0 +1,48 @@
+@layer screens {
+  /* Beside the chat, which keeps its width: the page takes what is left. */
+  .Page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-left: 1px solid var(--line);
+    background:
+      linear-gradient(#0000 calc(var(--grain-end) * .35), var(--side) var(--grain-end)),
+      var(--grain) 0 0 / var(--grain-size) var(--side);
+    outline: 0;
+    --depth-end: 108px;
+    animation: page-in var(--move) var(--ease);
+  }
+  .Page > .Tabs { flex: none; padding-inline: var(--s4); }
+
+  .Page > .body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--s5) var(--s5) var(--s4); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .Page > .body > * + * { margin-top: var(--s4); }
+  .Page > .body > .who + * { margin-top: var(--s1); }
+  .Page .who { color: var(--waits); font-weight: 600; font-size: var(--t2); }
+  .Page .Heading { overflow-wrap: anywhere; }
+  .Page .caution { color: var(--waits); font-weight: 600; }
+  .Page .why { color: var(--quiet); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .Page .why + .why { margin-top: var(--s1); }
+  /* The names take what they need, the values the rest. */
+  .Page .Table th { width: 1%; white-space: nowrap; vertical-align: top; padding-right: var(--s5); }
+  .Page .Table tr:last-child th { border: 0; }
+  .Page .Table td { overflow-wrap: anywhere; white-space: pre-wrap; vertical-align: top; }
+
+  /* The answer stays in sight, however long the request is. */
+  .Page > footer { flex: none; padding: 0 var(--s5); }
+  .Page > footer > * + * { margin-top: var(--s2); }
+  .Page .always { border-top: 1px solid var(--line); padding-top: var(--s3); color: var(--quiet); font-size: var(--t2); max-height: 20vh; overflow-y: auto; }
+  .Page .always code { color: var(--text); font: var(--t2) / 1.6 var(--mono); overflow-wrap: anywhere; }
+  .Page .blocked { border-top: 1px solid var(--line); padding-top: var(--s3); }
+  .Page .OwnAnswer { border-top: 1px solid var(--line); --out: 0; }
+  .Page .first { color: var(--quiet); font-size: var(--t2); padding-bottom: var(--s2); }
+
+  /* No room beside the chat: the page lies over it. */
+  @container (max-width: 800px) {
+    .Page { position: absolute; inset: 0 0 0 var(--rail); }
+    /* Covered, and not to show through. It keeps its place for when the page closes. */
+    .window.has-page > .center { visibility: hidden; }
+  }
+  @media (prefers-reduced-motion: reduce) { .Page { animation: none; } }
+}
+@keyframes page-in { from { opacity: 0; transform: translateX(36px); } }

@@ -1,9 +1,10 @@
 //! Everything the user can do in the page, as one list, and what each one does. Every key and
 //! press becomes an [`Act`], and only [`Act::Say`] sends an agent a prompt.
 
-use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus};
+use dovetail_api::agent::{Agent, AgentCommand, AgentId, AgentKind, AgentStatus};
 use dovetail_api::app::AppCommand;
 use dovetail_api::conversation::ConversationCommand;
+use dovetail_api::inbox::{InboxCommand, InboxId, InboxKind, PermissionAnswer};
 use dovetail_api::project::{ProjectCommand, ProjectId};
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Question, Shown};
+use crate::view::{Answer, Question, Shown, page};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +40,31 @@ pub enum Act {
     OpenLink {
         /// The address.
         url: String,
+    },
+    /// Show a permission request on the page.
+    OpenRequest {
+        /// The inbox item.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+    },
+    /// Close the page.
+    ClosePage,
+    /// Answer a permission request.
+    Decide {
+        /// The id of the project it was asked in.
+        project: String,
+        /// The inbox item.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+        /// The answer.
+        decision: Decision,
+    },
+    /// Go to the next thing that waits for an answer.
+    Next,
+    /// Stop an agent's turn.
+    Stop {
+        /// The agent.
+        agent: String,
     },
     /// Put text on the clipboard.
     Copy {
@@ -80,6 +106,22 @@ pub enum Act {
         research: bool,
         /// Its folder, if it has one.
         path: Option<String>,
+    },
+}
+
+/// The answer to a permission request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum Decision {
+    /// Yes, this once.
+    Allow,
+    /// Yes, and add the offered rule.
+    Always,
+    /// No.
+    Deny {
+        /// Why, for the agent.
+        why: Option<String>,
     },
 }
 
@@ -132,6 +174,21 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             shown.chat = agent.map(AgentId);
             Vec::new()
         }
+        Act::OpenRequest { item } => {
+            open(InboxId(item), state.snap(), shown);
+            Vec::new()
+        }
+        Act::ClosePage => {
+            shown.page = None;
+            Vec::new()
+        }
+        Act::Decide {
+            project,
+            item,
+            decision,
+        } => decide(&project, InboxId(item), decision, state.snap(), shown),
+        Act::Next => next(state.snap(), shown),
+        Act::Stop { agent } => stop(AgentId(agent), state.snap()),
         Act::LoadOlder { agent } => {
             let agent = AgentId(agent);
             let loaded = state.snap().conversations.get(&agent);
@@ -177,6 +234,104 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             }))]
         }
     }
+}
+
+fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
+    if page::permission(snap, item).is_some() {
+        shown.page = Some(item);
+        shown.at = Some(item);
+        shown.seen.insert(item);
+    }
+}
+
+/// Answers `item`, and shows the next request of the same agent. One that is gone, or that was
+/// asked in another project, gets no answer.
+fn decide(
+    project: &str,
+    item: InboxId,
+    decision: Decision,
+    snap: &Snapshot,
+    shown: &mut Shown,
+) -> Vec<Effect> {
+    let here = snap.project.as_ref().map_or("", |p| p.id.0.as_str());
+    let Some(found) = page::permission(snap, item).filter(|_| here == project) else {
+        return vec![Effect::Tell(Answer::Failed {
+            message: "That request is gone: it was answered or withdrawn.".into(),
+        })];
+    };
+    let answer = match decision {
+        Decision::Allow => PermissionAnswer::Allow,
+        Decision::Always => {
+            // Without a rule to add, this would quietly be a plain yes.
+            let offered = matches!(
+                &found.kind,
+                InboxKind::Permission { suggestions, .. } if !suggestions.is_empty()
+            );
+            if !offered {
+                return Vec::new();
+            }
+            PermissionAnswer::AllowAlways
+        }
+        Decision::Deny { why } => PermissionAnswer::Deny {
+            message: why.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()),
+        },
+    };
+    shown.page = None;
+    if let Some(next) = page::next_from(snap, &found.agent, item) {
+        open(next, snap, shown);
+    }
+    vec![Effect::Send(Command::Inbox(
+        InboxCommand::AnswerPermission { item, answer },
+    ))]
+}
+
+/// Goes to what waits after what `n` went to last: a request opens on the page, a question's chat
+/// opens.
+fn next(snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    let note = |title: &str, text: String, waits| {
+        vec![Effect::Tell(Answer::Note {
+            title: title.into(),
+            text,
+            waits,
+        })]
+    };
+    let waiting = page::waiting(snap);
+    let after = |i: &&&dovetail_api::inbox::InboxItem| shown.at.is_none_or(|at| i.id > at);
+    let Some(item) = waiting.iter().find(after).or(waiting.first()).copied() else {
+        // On Home, what waits in the projects is on the screen.
+        if snap.started_at_home && !snap.cross_project_needs_you.is_empty() {
+            return Vec::new();
+        }
+        return note(
+            "Nothing waits for you",
+            "No request and no question is open.".into(),
+            false,
+        );
+    };
+    if page::permission(snap, item.id).is_some() {
+        open(item.id, snap, shown);
+        return Vec::new();
+    }
+    shown.at = Some(item.id);
+    shown.page = None;
+    shown.chat = Some(item.agent.clone());
+    let who = page::name(snap, &item.agent);
+    note(
+        &format!("{who} asked you a question"),
+        "It is in the chat. Answer it by writing there.".into(),
+        true,
+    )
+}
+
+/// Stops `agent`'s turn, if it is in one.
+fn stop(agent: AgentId, snap: &Snapshot) -> Vec<Effect> {
+    let turn = |a: &Agent| matches!(a.status, AgentStatus::Working | AgentStatus::NeedsYou);
+    if !snap.agents.iter().any(|a| a.id == agent && turn(a)) {
+        return Vec::new();
+    }
+    vec![Effect::Send(Command::Agent(AgentCommand::Interrupt {
+        agent,
+    }))]
 }
 
 /// `text` as the user's message to `agent`.
@@ -301,7 +456,16 @@ mod tests {
         let after = |act: &Act| match act {
             Act::Say { .. } => Some(Act::OpenChat { agent: None }),
             Act::OpenChat { .. } => Some(Act::LoadOlder { agent: word() }),
-            Act::LoadOlder { .. } => Some(Act::OpenLink {
+            Act::LoadOlder { .. } => Some(Act::OpenRequest { item: 1 }),
+            Act::OpenRequest { .. } => Some(Act::ClosePage),
+            Act::ClosePage => Some(Act::Decide {
+                project: word(),
+                item: 1,
+                decision: Decision::Deny { why: Some(word()) },
+            }),
+            Act::Decide { .. } => Some(Act::Next),
+            Act::Next => Some(Act::Stop { agent: word() }),
+            Act::Stop { .. } => Some(Act::OpenLink {
                 url: "https://example.com".into(),
             }),
             Act::OpenLink { .. } => Some(Act::Copy { text: word() }),
@@ -361,5 +525,65 @@ mod tests {
             let confirmed = matches!(act, Act::OpenWithMessage { .. });
             assert_eq!(first, confirmed, "{act:?}");
         }
+    }
+
+    /// An answer lands on the request the user read, or on nothing: not on the next one, not on
+    /// one of another project with the same number, and not twice.
+    #[test]
+    fn an_answer_goes_to_its_request_and_a_gone_one_gets_none() {
+        let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+        let mut snap = mock.state().clone();
+        let project = snap.project.as_ref().expect("a project").id.0.clone();
+        let agent = snap.agents[0].id.clone();
+        let item = |id| dovetail_api::inbox::InboxItem {
+            id: InboxId(id),
+            agent: agent.clone(),
+            at_ms: 0,
+            title: None,
+            options: Vec::new(),
+            round: None,
+            kind: InboxKind::Permission {
+                tool: "Bash".into(),
+                input: serde_json::json!({"command": "ls"}),
+                reason: None,
+                suggestions: Vec::new(),
+            },
+        };
+        snap.inbox = vec![item(4), item(5)];
+        let mut shown = Shown::default();
+        let answer = |snap: &Snapshot, shown: &mut Shown, project: &str, id, decision| {
+            decide(project, InboxId(id), decision, snap, shown)
+        };
+        let sent = |effects: &[Effect]| {
+            effects
+                .iter()
+                .filter_map(|e| match e {
+                    Effect::Send(command) => Some(command.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let command = |id, answer| {
+            Command::Inbox(InboxCommand::AnswerPermission {
+                item: InboxId(id),
+                answer,
+            })
+        };
+
+        let effects = answer(&snap, &mut shown, &project, 4, Decision::Allow);
+        assert_eq!(sent(&effects), [command(4, PermissionAnswer::Allow)]);
+        // The next one of the same agent is on the page now.
+        assert_eq!(shown.page, Some(InboxId(5)));
+
+        // No rule was offered, so "always" is no answer at all.
+        let effects = answer(&snap, &mut shown, &project, 5, Decision::Always);
+        assert!(sent(&effects).is_empty());
+        let effects = answer(&snap, &mut shown, "elsewhere", 5, Decision::Allow);
+        assert!(sent(&effects).is_empty());
+
+        snap.inbox.clear();
+        let effects = answer(&snap, &mut shown, &project, 5, Decision::Allow);
+        assert!(sent(&effects).is_empty());
+        assert!(matches!(effects[..], [Effect::Tell(Answer::Failed { .. })]));
     }
 }

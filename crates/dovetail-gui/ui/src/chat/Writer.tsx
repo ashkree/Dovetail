@@ -9,14 +9,16 @@ import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
 import { HINTS } from "../keys";
+import { openRequest } from "../page/open";
 import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
 import { Working } from "./Working";
 
 /** What came of something the user did. A new object each time. */
 export type News = {
-  /** Went right. Otherwise the box itself knows whether a message was lost. */
-  done?: string;
+  /** `bad` comes without a title: the box itself knows whether a message was lost. */
+  state: "done" | "need" | "bad";
+  title?: string;
   text: string;
 };
 
@@ -31,6 +33,10 @@ type WriterProps = {
   log: RefObject<LogHandle | null>;
   atEnd: boolean;
 };
+
+/** Keys that work only while something waits, or while there is a turn to stop. */
+const WAITS: typeof HINTS.chat = [["n", "next that waits"]];
+const STOPS: typeof HINTS.chat = [["Ctrl+C", "stop"]];
 
 /** What is typed in each chat and not sent, so that going to another one and back loses nothing. */
 const drafts = new Map<string, string>();
@@ -69,7 +75,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   }, [chat.last_mine]);
 
   useEffect(() => {
-    if (!news || news.done) return;
+    if (!news || news.state !== "bad") return;
     setTitle(sending.current ? "Your message was not sent" : "That did not work");
     sending.current = null;
   }, [news]);
@@ -84,15 +90,17 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
     sending.current = { text, before: chat.last_mine, at: Date.now() };
     void act({ do: "say", agent: chat.agent, text: text.trim() });
   };
-  useDoes({ send, type: () => box.current!.focus(), stop: letGo });
+  const turn = host.state === "connected" ? chat.now : null;
+  const halt = () => void act({ do: "stop", agent: chat.agent });
+  useDoes({ send, type: () => box.current!.focus(), stop: letGo, interrupt: turn ? halt : undefined });
 
   return (
     <div className="Writer">
       {ask}
       {host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
       {host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
-      {news && <Notice key={news.text} state={news.done ? "done" : "bad"} title={news.done ?? title} text={news.text} onClose={onNewsSeen} />}
-      <Working now={host.state === "connected" ? chat.now : null} />
+      {news && <Notice key={news.text} state={news.state} title={news.title ?? title} text={news.text} onClose={onNewsSeen} />}
+      <Working now={turn} onOpen={chat.asks === null ? undefined : () => openRequest(chat.asks!)} onStop={halt} />
       <MessageBox
         ref={box}
         value={text}
@@ -101,7 +109,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
         onSend={send}
       />
       <div className="under">
-        <KeyHints keys={HINTS[at]} />
+        <KeyHints keys={[...HINTS[at], ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />
         {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
       </div>
     </div>

@@ -73,6 +73,26 @@ pub fn plain(text: &str) -> String {
     out
 }
 
+/// `text` with every character that shows as nothing, or reorders what stands around it, written
+/// as its number. Line breaks and tabs stay. For what the user judges by before saying yes.
+pub fn visible(text: &str) -> String {
+    let hidden = |c: char| {
+        (c.is_control() && c != '\n' && c != '\t')
+            || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    };
+    let text = text.replace("\r\n", "\n");
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if hidden(c) {
+            out.push_str(&format!("⟨U+{:04X}⟩", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Whether the user may open `url` from a message: the pages a browser shows, and nothing that
 /// runs in this window or opens a file.
 pub fn is_web_link(url: &str) -> bool {

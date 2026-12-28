@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Now } from "../gen/Now";
 import { Mark } from "../parts/Mark";
+import { TextLink } from "../parts/TextLink";
 
 /** `12s`, `1m 05s`, `1h 02m`, as the terminal app writes it. */
 function elapsed(ms: number) {
@@ -21,16 +22,26 @@ function Since({ since }: { since: number }) {
   return <span className="time">{elapsed(now - since)}</span>;
 }
 
+type WorkingProps = {
+  now: Now | null;
+  /** Shows what it waits for, when that is a request. */
+  onOpen?(): void;
+  onStop(): void;
+};
+
 /** The line above the message box: whether the agent works, or waits for you. Empty while it is idle. */
-export function Working({ now }: { now: Now | null }) {
+export function Working({ now, onOpen, onStop }: WorkingProps) {
   const since = now?.since_ms ?? null;
   return (
     <div className="now">
       {/* always there: a screen reader only reads out changes to what it already knows */}
       <p role="status">
-        {now && <><Mark state={since === null ? "need" : "run"} /><span className="what">{now.what}</span></>}
+        {now && <><Mark state={since === null ? "need" : "run"} />{since === null && onOpen
+          ? <TextLink onPress={onOpen}>{now.what}</TextLink>
+          : <span className={since === null ? "what waits" : "what"}>{now.what}</span>}</>}
       </p>
       {since !== null && <Since key={since} since={since} />}
+      {now && <span className="stop"><TextLink onPress={onStop}>Stop</TextLink></span>}
     </div>
   );
 }

@@ -25,4 +25,6 @@
   .App .alone .ways > p { flex-basis: 100%; }
   /* The chat stands in the middle of what the sidebar leaves. */
   .App .center { flex: 1; display: flex; justify-content: center; }
+  /* With a page open the chat stands right after the sidebar, and the page has the rest. */
+  .App > .window.has-page .center { flex: none; }
 }

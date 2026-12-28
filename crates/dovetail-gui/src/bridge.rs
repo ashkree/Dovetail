@@ -395,7 +395,8 @@ impl Loop {
             news.extend(
                 changed(&mut sent.chat, chat::chat(state, shown, self.seen)).map(ViewMsg::Chat),
             );
-            news.extend(changed(&mut sent.page, page::page(state, shown)).map(ViewMsg::Page));
+            let page = page::page(state, shown, self.host.view());
+            news.extend(changed(&mut sent.page, page).map(ViewMsg::Page));
         }
         for msg in news {
             self.tell(msg);

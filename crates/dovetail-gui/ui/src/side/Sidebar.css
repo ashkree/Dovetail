@@ -34,14 +34,12 @@
     opacity: 0;
   }
 
-  /* No room for both: the chat keeps its width, and the pictures say who works and who waits. */
-  @container (max-width: 800px) {
-    .Sidebar { width: var(--rail); }
-    .Sidebar :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
-    .SideSection > header::after { opacity: 1; }
-    /* While the keys are in it, it lies over the chat in full, so the chat does not wrap anew. */
-    .Sidebar:has(:focus-visible) { z-index: 1; width: var(--sidebar); margin-right: calc(var(--rail) - var(--sidebar)); }
-    .Sidebar:has(:focus-visible) :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: visible; }
-    .Sidebar:has(:focus-visible) .SideSection > header::after { opacity: 0; }
-  }
+  /* No room for both: the chat keeps its width, and the pictures say who works and who waits. App.tsx says when. */
+  .rail .Sidebar { width: var(--rail); }
+  .rail .Sidebar :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
+  .rail .SideSection > header::after { opacity: 1; }
+  /* While the keys are in it, it lies over the chat in full, so the chat does not wrap anew. */
+  .rail .Sidebar:has(:focus-visible) { z-index: 1; width: var(--sidebar); margin-right: calc(var(--rail) - var(--sidebar)); }
+  .rail .Sidebar:has(:focus-visible) :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: visible; }
+  .rail .Sidebar:has(:focus-visible) .SideSection > header::after { opacity: 0; }
 }

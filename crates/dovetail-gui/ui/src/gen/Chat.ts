@@ -38,4 +38,12 @@ last_mine: string | null,
 /**
  * There are older messages that are not loaded yet.
  */
-older: boolean, };
+older: boolean, 
+/**
+ * The request this agent cannot go on without, for `Act`.
+ */
+asks: number | null, 
+/**
+ * Something, here or elsewhere in the project, waits for an answer.
+ */
+waiting: boolean, };

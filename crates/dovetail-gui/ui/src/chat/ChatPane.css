@@ -44,6 +44,9 @@
   .Writer .now p { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
   .Writer .now .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .Writer .now .time { flex: none; font-variant-numeric: tabular-nums; }
+  /* What waits for you is orange, pressed or not. */
+  .Writer .now :is(.TextLink, .waits):not(.stop *) { color: var(--waits); font-weight: 600; }
+  .Writer .now .stop { flex: none; margin-left: auto; padding-right: var(--s1); }
   /* Home's fresh screen has nobody at work. */
   .ChatPane.fresh .now { display: none; }
   /* The line's height is the room between a waiting question and the box. */

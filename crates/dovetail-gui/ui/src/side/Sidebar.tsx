@@ -12,6 +12,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
+import { openRequest } from "../page/open";
 import { letGo } from "../useKeys";
 import "./Sidebar.css";
 
@@ -20,6 +21,8 @@ type SidebarProps = {
   host: HostView;
   /** Whose chat is open. */
   chat?: string;
+  /** The request on the page. */
+  shown?: number;
   onFind(): void;
 };
 
@@ -44,8 +47,9 @@ function connection(host: HostView): ReactNode {
 /** How a worker's state shows on its picture. */
 export const PICTURE: Record<Worker["state"], AreaState | undefined> = { run: "run", need: "need", bad: "bad", idle: undefined };
 
-/** A running worker. Pressing the one that is open goes back to the coordinator. */
-const WorkerRow = ({ worker, open }: { worker: Worker; open: boolean }) => (
+/** A running worker. Pressing the one that is open goes back to the coordinator. One that waits
+    shows what for first, and its chat when that is on the page. */
+const WorkerRow = ({ worker, open, shown }: { worker: Worker; open: boolean; shown?: number }) => (
   <SideRow
     area={worker}
     lead={<AreaPicture area={worker} state={PICTURE[worker.state]} />}
@@ -55,7 +59,7 @@ const WorkerRow = ({ worker, open }: { worker: Worker; open: boolean }) => (
     under={worker.steps.length > 0 && <ProgressStrip tone={worker.tone} steps={worker.steps} width={STRIP} />}
     waits={worker.state === "need"}
     open={open}
-    onPress={() => openChat(open ? null : worker.id)}
+    onPress={() => (worker.asks === null || worker.asks === shown ? openChat(open ? null : worker.id) : openRequest(worker.asks))}
   />
 );
 
@@ -97,13 +101,13 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, shown, onFind }: SidebarProps) {
   const name = side.project ?? "Dovetail";
   return (
     <Frame label="Work" host={host} title={name} lead={<Box>{name.charAt(0).toUpperCase()}</Box>} onPress={() => void act({ do: "open_home" })} onFind={onFind}>
       <SideSection title="Building now" short="Now">
         {side.workers.length + side.started.length === 0 && <p>Nothing. Say it in the chat.</p>}
-        {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={w.id === chat} />)}
+        {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={w.id === chat} shown={shown} />)}
         {side.started.map((t) => (
           <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} />
         ))}

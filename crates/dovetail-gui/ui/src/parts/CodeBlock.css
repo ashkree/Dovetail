@@ -1,5 +1,6 @@
 @layer groups {
-  /* A piece of a file: <div class="CodeBlock"><header>its name, a Tab that says Copy</header><pre>...</pre></div>. format.rs writes it. */
+  /* A piece of a file: <div class="CodeBlock"><header>its name, a Tab that says Copy</header><pre>...</pre></div>. format.rs writes it,
+     and CodeBlock.tsx where it comes as lines. */
   .CodeBlock { border-block: 1px solid var(--line); }
   .CodeBlock header {
     display: flex;
@@ -13,4 +14,10 @@
   .CodeBlock pre code { font: inherit; background: none; padding: 0; }
   .CodeBlock .c { color: var(--quiet); }
   .CodeBlock .t { color: var(--code); }
+  /* Lines break rather than run out of sight. */
+  .CodeBlock .line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .CodeBlock .line.signed { padding-left: 2ch; text-indent: -2ch; }
+  .CodeBlock .line.add { color: var(--done); }
+  .CodeBlock .line.del { color: var(--problem); }
+  .CodeBlock header .name { overflow-wrap: anywhere; }
 }

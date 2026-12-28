@@ -10,7 +10,7 @@ use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, HOME_AGENT};
 use dovetail_api::conversation::{ConversationEntry, ConversationTail, EntryKind};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, tone};
+use super::{Shown, Tone, doing, page, tone};
 use crate::format;
 use crate::state::State;
 
@@ -38,6 +38,11 @@ pub struct Chat {
     pub last_mine: Option<String>,
     /// There are older messages that are not loaded yet.
     pub older: bool,
+    /// The request this agent cannot go on without, for `Act`.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub asks: Option<u64>,
+    /// Something, here or elsewhere in the project, waits for an answer.
+    pub waiting: bool,
 }
 
 /// Whether the agent is at work, or waits for the user.
@@ -130,6 +135,8 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
         now: agent.and_then(|a| at_work(state, a, now)),
         last_mine: mine.map(|e| e.id.0.to_string()),
         older: tail.is_some_and(|t| t.has_more),
+        asks: page::asks(snap, &id),
+        waiting: !page::waiting(snap).is_empty(),
         agent: id.0,
     }
 }

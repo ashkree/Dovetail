@@ -29,7 +29,19 @@ agent: string,
 /**
  * The message.
  */
-text: string, } | { "kind": "ask", 
+text: string, } | { "kind": "note", 
+/**
+ * What, in a few words.
+ */
+title: string, 
+/**
+ * And what it means.
+ */
+text: string, 
+/**
+ * It waits for the user.
+ */
+waits: boolean, } | { "kind": "ask", 
 /**
  * What to ask.
  */

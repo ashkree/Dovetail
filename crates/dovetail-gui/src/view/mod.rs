@@ -1,8 +1,11 @@
 //! What each part of the screen needs, made from the [`State`](crate::state::State). Each view is
 //! made again after every change and sent when it differs, so keep them small and quick to make.
 
+use std::collections::BTreeSet;
+
 use dovetail_api::agent::{Agent, AgentId, AgentKind};
 use dovetail_api::app::AppEvent;
+use dovetail_api::inbox::InboxId;
 use dovetail_api::project::{ProjectEvent, ProjectKind};
 use dovetail_api::{Event, Snapshot};
 use serde::Serialize;
@@ -20,6 +23,12 @@ pub mod side;
 pub struct Shown {
     /// The open chat; `None` for the coordinator's.
     pub chat: Option<AgentId>,
+    /// The request on the page.
+    pub page: Option<InboxId>,
+    /// The requests that have been on the page: none of them opens by itself again.
+    pub seen: BTreeSet<InboxId>,
+    /// What `n` went to last.
+    pub at: Option<InboxId>,
 }
 
 /// What came of something the user just did, for events the snapshot does not keep.
@@ -47,6 +56,15 @@ pub enum Answer {
         agent: String,
         /// The message.
         text: String,
+    },
+    /// Something to know that is no failure.
+    Note {
+        /// What, in a few words.
+        title: String,
+        /// And what it means.
+        text: String,
+        /// It waits for the user.
+        waits: bool,
     },
     /// It needs the user's yes first.
     Ask {

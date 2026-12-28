@@ -1,0 +1,4 @@
+@layer groups {
+  .Tabs { display: flex; align-items: center; gap: var(--s1); min-height: 52px; border-bottom: 1px solid var(--line); }
+  .Tabs .IconButton { margin-left: auto; }
+}

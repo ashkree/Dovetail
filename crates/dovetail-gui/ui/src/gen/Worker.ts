@@ -34,4 +34,8 @@ job: string,
 /**
  * Its to-do list.
  */
-steps: Array<Step>, };
+steps: Array<Step>, 
+/**
+ * The request it cannot go on without, for `Act`.
+ */
+asks: number | null, };

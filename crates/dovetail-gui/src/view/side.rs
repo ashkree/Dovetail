@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, tone};
+use super::{Shown, Tone, doing, page, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -52,6 +52,9 @@ pub struct Worker {
     pub job: String,
     /// Its to-do list.
     pub steps: Vec<Step>,
+    /// The request it cannot go on without, for `Act`.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub asks: Option<u64>,
 }
 
 /// Whether a worker works.
@@ -272,6 +275,7 @@ fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
         now,
         job,
         steps: steps.collect(),
+        asks: page::asks(snap, &agent.id),
     })
 }
 
