@@ -39,6 +39,15 @@ pub enum Answer {
         /// What the user calls it.
         name: String,
     },
+    /// A message was not sent and is a draft now: it belongs in the message box of that chat.
+    Draft {
+        /// The project's id.
+        project: String,
+        /// Whose chat it is.
+        agent: String,
+        /// The message.
+        text: String,
+    },
     /// It needs the user's yes first.
     Ask {
         /// What to ask.
@@ -62,8 +71,6 @@ pub struct Question {
     pub no: String,
     /// What the page sends for yes.
     pub act: Act,
-    /// What it sends after that, once it is where `act` leads.
-    pub then: Option<Act>,
 }
 
 /// The answer in `event`, if it is one.
@@ -79,14 +86,10 @@ pub fn answer(event: &Event) -> Option<Answer> {
                 message: Some(format::typed(prompt)),
                 yes: "Open and send".into(),
                 no: "Not now".into(),
-                // Home's agent is at work when it asks this, so the yes covers leaving it too.
-                act: Act::LeaveAnyway {
-                    to: Way::Project { id: id.0.clone() },
-                },
-                then: Some(Act::SendFirst {
-                    project: id.0.clone(),
+                act: Act::OpenWithMessage {
+                    id: id.0.clone(),
                     text: prompt.clone(),
-                }),
+                },
             },
         }),
         Event::Project(ProjectEvent::ConfirmCreate { name, kind, path }) => {
@@ -110,7 +113,6 @@ pub fn answer(event: &Event) -> Option<Answer> {
                         research,
                         path,
                     },
-                    then: None,
                 },
             })
         }

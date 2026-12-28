@@ -41,8 +41,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - `act::perform` decides. It asks only when this window runs the core, somebody works in it, and the way leads out. `CloseWindow` goes the same way: Platform sends it for the window's own close button.
 - Every question is an `Answer::Ask` with the act that a yes sends, so the page decides nothing. One about leaving lies over the window; one from Home's agent waits above the message box and takes no key while the user types.
-- `Answer::Leaving` comes before the switch. From then on the page shows nothing of the last project until the next one is there (`trip` in `App.tsx`), and an error stands alone.
-- A first message from Home's agent is shown whole. After the yes the page keeps it (`Question::then`) and sends it as `SendFirst` once that project is open. Rust drops it if another one is. Loading the page anew on the way loses it.
+- When the loop in `bridge.rs` goes to another project, it sends `Answer::Leaving` before anything else. The page drops everything of the last one, so an error stands alone (`trip` in `App.tsx`). A project whose own core ended keeps its chat on screen.
+- A first message from Home's agent is shown whole. After the yes the loop keeps it, and sends it once the project's first full state is there. It takes the message out before sending, so a core that comes back cannot get it again. Going elsewhere drops it. If the project does not open, it becomes a draft in that project's message box.
 
 ## Home, the keys and the finder
 
@@ -70,4 +70,4 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - [ADR 0039](../adr/0039-gui-main-client.md), and the user's picks in [the design](../plan/gui-design-round-2.md) and [the style guide](../plan/gui-style-guide.md). Where those two differ, the style guide wins.
 - Selected is four corners and no fill. Filled is the main thing to press, one at most. Orange waits for the user, green is finished. What works moves, what waits stands still.
-- Only `Act::Say` sends a prompt, and `Act::SendFirst` after the user saw the text and said yes.
+- Only `Act::Say` sends a prompt, and `Act::OpenWithMessage` after the user saw the text and said yes.

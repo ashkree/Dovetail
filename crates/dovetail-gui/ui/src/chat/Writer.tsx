@@ -34,6 +34,12 @@ type WriterProps = {
 /** What is typed in each chat and not sent, so that going to another one and back loses nothing. */
 const drafts = new Map<string, string>();
 
+/** Puts a message that was not sent into the box of its chat, under what is already in there. */
+export const addDraft = ({ project, agent, text }: { project: string; agent: string; text: string }) => {
+  const place = `${project}/${agent}`;
+  drafts.set(place, [drafts.get(place), text].filter(Boolean).join("\n\n"));
+};
+
 /** What is on its way counts as lost after this long (ms), and can be sent again. */
 const LOST = 5000;
 

@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Ask } from "./ask/Ask";
 import { act, subscribe } from "./bridge";
 import { ChatPane } from "./chat/ChatPane";
-import type { News } from "./chat/Writer";
+import { addDraft, type News } from "./chat/Writer";
 import { Finder, type FinderMode } from "./finder/Finder";
 import type { Chat } from "./gen/Chat";
 import type { Home } from "./gen/Home";
-import type { Act } from "./gen/Act";
 import type { HostView } from "./gen/HostView";
 import type { Question } from "./gen/Question";
 import type { Side } from "./gen/Side";
@@ -22,14 +21,14 @@ import { Frame, Sidebar } from "./side/Sidebar";
 import { letGo, move, page, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
 
-/** Whether `question` is about leaving, which nothing else can wait for. One with a message to send came by itself. */
-const leaves = (question?: Question) => question?.act.do === "leave_anyway" && !question.then;
+/** Whether `question` is about leaving, which nothing else can wait for. */
+const leaves = (question?: Question) => question?.act.do === "leave_anyway";
 
 /** Nothing else can be done here, so the keys start on the way out. */
 const toWayOut = (alone: HTMLElement | null) => alone?.querySelector<HTMLElement>(".Pressable")?.focus();
 
-/** Where the window is going, and what it sends when it is there. */
-type Trip = { to: Way; name: string; then?: Act };
+/** Where the window is going. `kept`: a message for it was not sent and waits in its message box. */
+type Trip = { to: Way; name: string; kept?: boolean };
 
 /** The window: the sidebar, and the chat beside it. It keeps what Rust last sent of each. */
 export function App() {
@@ -44,8 +43,6 @@ export function App() {
   const [typed, setTyped] = useState("");
   const [added, setAdded] = useState<string>();
   const [trip, setTrip] = useState<Trip>();
-  /** What the user said yes to, to be sent after the way there that begins now. */
-  const then = useRef<Act>(undefined);
   /** Where the keys were before something came over the window. */
   const before = useRef<Element>(null);
 
@@ -53,14 +50,25 @@ export function App() {
     void subscribe((msg) => {
       if (msg.view === "host") setHost(msg.data);
       if (msg.view === "side") setSide(msg.data);
-      if (msg.view === "chat") setChat(msg.data);
+      if (msg.view === "chat") {
+        setChat(msg.data);
+        setTrip(undefined);
+      }
       if (msg.view === "home") setHome(msg.data);
       if (msg.view === "answer") {
         const answer = msg.data;
         if (answer.kind === "failed") setNews({ text: answer.message });
         if (answer.kind === "leaving") {
-          setTrip({ to: answer.to, name: answer.name, then: then.current });
-          then.current = undefined;
+          // Everything of the last project goes, and what was asked or went wrong in it.
+          setTrip(answer);
+          setSide(undefined);
+          setChat(undefined);
+          setNews(undefined);
+          setQuestions([]);
+        }
+        if (answer.kind === "draft") {
+          addDraft(answer);
+          setTrip((trip) => trip && { ...trip, kept: true });
         }
         if (answer.kind === "ask") {
           // The one about leaving is what the user is doing now. Asked again, it is the same question.
@@ -86,19 +94,6 @@ export function App() {
     setNews({ done: `${project.name} is added`, text: `It is in your projects, number ${at + 1}.` });
   }, [home]);
 
-  // What was asked and what went wrong belong to the project they came from.
-  useEffect(() => {
-    setNews(undefined);
-    setQuestions([]);
-  }, [chat?.project]);
-
-  const there = !trip || (host.state === "connected" && chat?.project === (trip.to.way === "project" ? trip.to.id : ""));
-  useEffect(() => {
-    if (!trip || !there) return;
-    if (trip.then) void act(trip.then);
-    setTrip(undefined);
-  }, [trip, there]);
-
   const open = (mode: FinderMode) => {
     // Nothing to find before the first core has said what there is.
     if (!home) return;
@@ -114,10 +109,7 @@ export function App() {
   const answer = (yes: boolean) => {
     const [question, ...rest] = questions;
     setQuestions(rest);
-    if (yes) {
-      then.current = question!.then ?? undefined;
-      void act(question!.act);
-    }
+    if (yes) void act(question!.act);
     if (leaves(question)) back();
   };
 
@@ -145,8 +137,8 @@ export function App() {
 
   const [question] = questions;
   const over = !!finder || leaves(question);
-  // Home keeps nothing that would be missed. A project whose core ended stays readable.
-  const showing = there && chat && side && home && !(home.open && host.state === "failed");
+  // What is open stays readable when its core ends.
+  const showing = chat && side && home;
   const name = trip?.name ?? "Dovetail";
   return (
     <div className="App">
@@ -178,12 +170,8 @@ export function App() {
           ) : host.state === "failed" ? (
             <div className="alone" data-moves data-scrolls ref={toWayOut}>
               <Problem title={trip ? `${trip.name} did not open` : "It did not open"} text={host.message}>
-                {trip && (
-                  <Button main onPress={() => {
-                    then.current = trip.then;
-                    void act({ do: "leave_anyway", to: trip.to });
-                  }}>Try again</Button>
-                )}
+                {trip?.kept && <p>Your message was not sent. It waits in the message box there.</p>}
+                {trip && <Button main onPress={() => void act({ do: "leave_anyway", to: trip.to })}>Try again</Button>}
                 {trip?.to.way !== "home" && <Button main={!trip} onPress={() => void act({ do: "open_home" })}>Go Home</Button>}
               </Problem>
             </div>

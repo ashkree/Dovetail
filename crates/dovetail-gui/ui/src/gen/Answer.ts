@@ -17,7 +17,19 @@ to: Way,
 /**
  * What the user calls it.
  */
-name: string, } | { "kind": "ask", 
+name: string, } | { "kind": "draft", 
+/**
+ * The project's id.
+ */
+project: string, 
+/**
+ * Whose chat it is.
+ */
+agent: string, 
+/**
+ * The message.
+ */
+text: string, } | { "kind": "ask", 
 /**
  * What to ask.
  */

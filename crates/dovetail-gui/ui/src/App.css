@@ -22,6 +22,7 @@
   .App > .over:has(.Finder) { padding: min(80px, 9vh) var(--s4) var(--s4); }
   .App > .over:has(.Ask) { padding-top: 22vh; }
   .App .alone { width: var(--lane); padding: 22vh var(--s4) 0; }
+  .App .alone .ways > p { flex-basis: 100%; }
   /* The chat stands in the middle of what the sidebar leaves. */
   .App .center { flex: 1; display: flex; justify-content: center; }
 }

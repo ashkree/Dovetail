@@ -59,12 +59,12 @@ pub enum Act {
         /// Where they were going.
         to: Way,
     },
-    /// Send the first message that Home's agent wrote for a project, once that is open. Only
-    /// after the user saw it and said yes ([`Question::then`]).
-    SendFirst {
-        /// The project it is for.
-        project: String,
-        /// The message.
+    /// The user's yes to opening a project with a message that Home's agent wrote. They have
+    /// seen the text.
+    OpenWithMessage {
+        /// The project's id.
+        id: String,
+        /// The message for its coordinator.
         text: String,
     },
     /// Add a folder as a project.
@@ -106,17 +106,28 @@ pub enum Effect {
     Send(Command),
     /// Another core.
     Open(Target),
+    /// A message for the project that [`Effect::Open`] leads to, once it is open.
+    SendFirst(FirstMessage),
     /// Something for the page.
     Tell(Answer),
     /// The window closes.
     Close,
 }
 
+/// The message a project opens with, on its way there. The loop sends it once, or not at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstMessage {
+    /// The project it is for.
+    pub project: ProjectId,
+    /// The message, for its coordinator.
+    pub text: String,
+}
+
 /// Carries out `act`: changes what is shown, and returns the rest. `host`: who would stop with
 /// the core.
 pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> Vec<Effect> {
     match act {
-        Act::Say { agent, text } => say(AgentId(agent), text),
+        Act::Say { agent, text } => vec![Effect::Send(prompt(AgentId(agent), text))],
         Act::OpenChat { agent } => {
             shown.chat = agent.map(AgentId);
             Vec::new()
@@ -137,8 +148,14 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
         Act::OpenHome => leave(Way::Home, state.snap(), host, shown),
         Act::OpenProject { id } => leave(Way::Project { id }, state.snap(), host, shown),
         Act::CloseWindow => leave(Way::Close, state.snap(), host, shown),
-        Act::LeaveAnyway { to } => go(to, state.snap(), shown),
-        Act::SendFirst { project, text } => first_message(&project, text, state.snap()),
+        Act::LeaveAnyway { to } => go(to, shown),
+        // Home's agent is at work when it asks this, so the yes covers leaving it too.
+        Act::OpenWithMessage { id, text } => {
+            let project = ProjectId(id.clone());
+            let mut effects = go(Way::Project { id }, shown);
+            effects.push(Effect::SendFirst(FirstMessage { project, text }));
+            effects
+        }
         Act::AddFolder { path } => {
             let path = path.trim().into();
             vec![Effect::Send(Command::Project(ProjectCommand::Register {
@@ -162,15 +179,14 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
     }
 }
 
-fn say(agent: AgentId, text: String) -> Vec<Effect> {
-    vec![Effect::Send(Command::Conversation(
-        ConversationCommand::Prompt {
-            agent,
-            text,
-            attachments: Vec::new(),
-            effort: None,
-        },
-    ))]
+/// `text` as the user's message to `agent`.
+pub fn prompt(agent: AgentId, text: String) -> Command {
+    Command::Conversation(ConversationCommand::Prompt {
+        agent,
+        text,
+        attachments: Vec::new(),
+        effort: None,
+    })
 }
 
 /// Leaves for `to`, or asks first: a core that this window runs ends with it, and cuts off
@@ -190,26 +206,30 @@ fn leave(to: Way, snap: &Snapshot, host: &HostView, shown: &mut Shown) -> Vec<Ef
         .map(called)
         .collect();
     if !ours || stays || working.is_empty() {
-        return go(to, snap, shown);
+        return go(to, shown);
     }
     vec![Effect::Tell(Answer::Ask {
         question: may_i_leave(to, snap, &working),
     })]
 }
 
-fn go(to: Way, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
-    let target = match &to {
-        Way::Home => Target::Home,
-        Way::Project { id } => Target::Project(ProjectId(id.clone())),
-        Way::Close => return vec![Effect::Close],
-    };
+fn go(to: Way, shown: &mut Shown) -> Vec<Effect> {
     *shown = Shown::default();
+    vec![match to {
+        Way::Home => Effect::Open(Target::Home),
+        Way::Project { id } => Effect::Open(Target::Project(ProjectId(id))),
+        Way::Close => Effect::Close,
+    }]
+}
+
+/// What the page is told when the window goes to `target`. `snap` is the last project's.
+pub fn leaving(target: &Target, snap: &Snapshot) -> Answer {
+    let to = match target {
+        Target::Project(id) => Way::Project { id: id.0.clone() },
+        Target::Home | Target::Mock { .. } => Way::Home,
+    };
     let name = name_of(&to, snap);
-    // First, so that the page puts the last project away before anything of the next arrives.
-    vec![
-        Effect::Tell(Answer::Leaving { to, name }),
-        Effect::Open(target),
-    ]
+    Answer::Leaving { to, name }
 }
 
 /// What the user calls the place that `way` leads to.
@@ -222,19 +242,6 @@ fn name_of(way: &Way, snap: &Snapshot) -> String {
         }
         Way::Close => String::new(),
     }
-}
-
-/// `text` for the coordinator of `project`, if that is what is open now.
-fn first_message(project: &str, text: String, snap: &Snapshot) -> Vec<Effect> {
-    let open = snap.project.as_ref().is_some_and(|p| p.id.0 == project);
-    let coordinator = snap
-        .agents
-        .iter()
-        .find(|a| open && a.kind == AgentKind::Coordinator);
-    let Some(coordinator) = coordinator else {
-        return Vec::new();
-    };
-    say(coordinator.id.clone(), text)
 }
 
 /// What the page calls `agent` in a sentence.
@@ -274,7 +281,6 @@ fn may_i_leave(to: Way, snap: &Snapshot, working: &[String]) -> Question {
         yes: format!("Stop {it} and {yes}"),
         no: "Stay".into(),
         act: Act::LeaveAnyway { to },
-        then: None,
     }
 }
 
@@ -287,12 +293,10 @@ fn capital(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dovetail_api::ServerMsg;
-
     use super::*;
 
-    /// One of each. A new act does not compile until it is in here. `here` is the open project.
-    fn every_act(here: &str) -> Vec<Act> {
+    /// One of each. A new act does not compile until it is in here.
+    fn every_act() -> Vec<Act> {
         let word = || String::from("x");
         let after = |act: &Act| match act {
             Act::Say { .. } => Some(Act::OpenChat { agent: None }),
@@ -307,11 +311,11 @@ mod tests {
             Act::CloseWindow => Some(Act::LeaveAnyway {
                 to: Way::Project { id: word() },
             }),
-            Act::LeaveAnyway { .. } => Some(Act::SendFirst {
-                project: here.into(),
+            Act::LeaveAnyway { .. } => Some(Act::OpenWithMessage {
+                id: word(),
                 text: word(),
             }),
-            Act::SendFirst { .. } => Some(Act::AddFolder { path: word() }),
+            Act::OpenWithMessage { .. } => Some(Act::AddFolder { path: word() }),
             Act::AddFolder { .. } => Some(Act::CreateProject {
                 name: word(),
                 research: false,
@@ -327,20 +331,20 @@ mod tests {
     }
 
     /// Prompts cost money and change what the AI does. The user must see each one as their own
-    /// message, so nothing else they press may send one. The exception is `SendFirst`: the
-    /// message that Home's agent wrote, after the user saw it and said yes. It reaches the
-    /// project it was meant for, and no other.
+    /// message, so nothing else they press may send one. The exception is `OpenWithMessage`: the
+    /// message that Home's agent wrote, after the user saw it and said yes. What may become of
+    /// it is tested in `bridge.rs`.
     #[test]
     fn only_say_and_a_confirmed_first_message_send_a_prompt() {
-        let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
-        let snap = mock.state().clone();
-        let here = snap.project.as_ref().expect("an open project").id.0.clone();
-        let mut state = State::default();
-        state.receive(ServerMsg::Snapshot(snap));
-        let prompts = |act: &Act| {
-            let mut shown = Shown::default();
-            let effects = perform(act.clone(), &state, &HostView::Connecting, &mut shown);
-            let is_prompt = |effect: &&Effect| {
+        for act in every_act() {
+            let effects = perform(
+                act.clone(),
+                &State::default(),
+                &HostView::Connecting,
+                &mut Shown::default(),
+            );
+            let has = |is: fn(&Effect) -> bool| effects.iter().any(is);
+            let prompts = has(|effect| {
                 matches!(
                     effect,
                     Effect::Send(
@@ -351,17 +355,11 @@ mod tests {
                             })
                     )
                 )
-            };
-            effects.iter().filter(is_prompt).count()
-        };
-        for act in every_act(&here) {
-            let may = matches!(act, Act::Say { .. } | Act::SendFirst { .. });
-            assert_eq!(prompts(&act), usize::from(may), "{act:?}");
+            });
+            let first = has(|effect| matches!(effect, Effect::SendFirst(_)));
+            assert_eq!(prompts, matches!(act, Act::Say { .. }), "{act:?}");
+            let confirmed = matches!(act, Act::OpenWithMessage { .. });
+            assert_eq!(first, confirmed, "{act:?}");
         }
-        let elsewhere = Act::SendFirst {
-            project: "another".into(),
-            text: "x".into(),
-        };
-        assert_eq!(prompts(&elsewhere), 0);
     }
 }

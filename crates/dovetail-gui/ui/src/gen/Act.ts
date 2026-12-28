@@ -36,13 +36,13 @@ id: string, } | { "do": "close_window" } | { "do": "leave_anyway",
 /**
  * Where they were going.
  */
-to: Way, } | { "do": "send_first", 
+to: Way, } | { "do": "open_with_message", 
 /**
- * The project it is for.
+ * The project's id.
  */
-project: string, 
+id: string, 
 /**
- * The message.
+ * The message for its coordinator.
  */
 text: string, } | { "do": "add_folder", 
 /**

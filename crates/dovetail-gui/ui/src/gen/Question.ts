@@ -28,8 +28,4 @@ no: string,
 /**
  * What the page sends for yes.
  */
-act: Act, 
-/**
- * What it sends after that, once it is where `act` leads.
- */
-then: Act | null, };
+act: Act, };
