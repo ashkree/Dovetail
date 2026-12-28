@@ -16,7 +16,7 @@ type ChatPaneProps = {
   onNewsSeen(): void;
   /** A question that waits above the message box. */
   ask?: ReactNode;
-  /** Under the message box, as long as nothing was said on Home. */
+  /** Under the message box on Home, until you say something. */
   children?: ReactNode;
 };
 
@@ -24,7 +24,10 @@ type ChatPaneProps = {
 export function ChatPane({ chat, host, children, ...rest }: ChatPaneProps) {
   const log = useRef<LogHandle>(null);
   const [atEnd, setAtEnd] = useState(true);
-  const fresh = chat.agent === "home" && !chat.last_mine && !chat.wait;
+  // Home starts anew each time you come to it. What was said there before is kept, one step away.
+  const [before] = useState(chat.last_mine);
+  const [earlier, setEarlier] = useState(false);
+  const fresh = chat.agent === "home" && chat.last_mine === before && !chat.wait && !earlier;
   return (
     <main className={`ChatPane${fresh ? " fresh" : ""}`} data-moves={fresh || undefined} data-scrolls={fresh || undefined}>
       {/* only workers have a colour */}
@@ -34,6 +37,7 @@ export function ChatPane({ chat, host, children, ...rest }: ChatPaneProps) {
       {fresh ? <Heading level={1}>What are we working on?</Heading> : <Log chat={chat} connected={host.state === "connected"} onEnd={setAtEnd} ref={log} />}
       <Writer chat={chat} host={host} log={log} atEnd={atEnd || fresh} startsTyping={fresh} {...rest} />
       {fresh && children}
+      {fresh && before && <div className="earlier"><TextLink onPress={() => setEarlier(true)}><Icon name="back" />What we said before</TextLink></div>}
     </main>
   );
 }

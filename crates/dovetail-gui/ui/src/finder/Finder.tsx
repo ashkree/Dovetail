@@ -26,7 +26,7 @@ type FinderProps = {
   onAdd(typed: string): void;
 };
 
-type Hit = { group: string; key: string; lead: ReactNode; title: string; note?: string; waits?: boolean; go(): void; stays?: boolean };
+type Hit = { group: string; key: string; lead: ReactNode; title: string; note?: string; /** Found by its note too. */ byNote?: boolean; waits?: boolean; go(): void; stays?: boolean };
 
 /** Everything you can go to, in the order it is listed. */
 function places({ home, open, onMode }: FinderProps): Hit[] {
@@ -40,6 +40,7 @@ function places({ home, open, onMode }: FinderProps): Hit[] {
       lead: <AreaPicture area={w} state={PICTURE[w.state]} />,
       title: w.name,
       note: w.job ?? undefined,
+      byNote: true,
       waits: w.state === "need",
       go: openChat(w.id),
     })),
@@ -81,7 +82,7 @@ export function Finder(props: FinderProps) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = mode === "add"
     ? addable(text, onAdd)
-    : places(props).filter((hit) => words.every((word) => `${hit.title} ${hit.note ?? ""}`.toLowerCase().includes(word)));
+    : places(props).filter((hit) => words.every((word) => (hit.byNote ? `${hit.title} ${hit.note ?? ""}` : hit.title).toLowerCase().includes(word)));
   const at = Math.min(on, hits.length - 1);
   // `void`: newer engines hand back a promise, which React would take for a clean-up.
   useEffect(() => void rows.current!.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" }), [at, text]);

@@ -25,6 +25,9 @@ import "./App.css";
 /** Whether `question` is about leaving, which nothing else can wait for. One with a message to send came by itself. */
 const leaves = (question?: Question) => question?.act.do === "leave_anyway" && !question.then;
 
+/** Nothing else can be done here, so the keys start on the way out. */
+const toWayOut = (alone: HTMLElement | null) => alone?.querySelector<HTMLElement>(".Pressable")?.focus();
+
 /** Where the window is going, and what it sends when it is there. */
 type Trip = { to: Way; name: string; then?: Act };
 
@@ -97,6 +100,8 @@ export function App() {
   }, [trip, there]);
 
   const open = (mode: FinderMode) => {
+    // Nothing to find before the first core has said what there is.
+    if (!home) return;
     before.current = document.activeElement;
     setFinder(mode);
   };
@@ -171,7 +176,7 @@ export function App() {
               {home.waits.length > 0 && <Waits waits={home.waits} />}
             </ChatPane>
           ) : host.state === "failed" ? (
-            <div className="alone">
+            <div className="alone" data-moves data-scrolls ref={toWayOut}>
               <Problem title={trip ? `${trip.name} did not open` : "It did not open"} text={host.message}>
                 {trip && (
                   <Button main onPress={() => {

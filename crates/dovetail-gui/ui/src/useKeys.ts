@@ -86,7 +86,7 @@ export const letGo = () => (document.activeElement as HTMLElement | null)?.blur(
 const area = () =>
   place() === "side"
     ? { all: document.querySelector(".Sidebar"), scroll: document.querySelector(".Sidebar .sections") }
-    : { all: document.querySelector(".ChatPane [data-moves]"), scroll: document.querySelector(".ChatPane [data-scrolls]") };
+    : { all: document.querySelector("[data-moves]"), scroll: document.querySelector("[data-scrolls]") };
 
 const stops = (all: Element) =>
   [...all.querySelectorAll<HTMLElement>(".Pressable:not(.is-off), a[href]")].filter((stop) => stop.offsetParent && !stop.closest(".Field"));
@@ -103,7 +103,7 @@ export function move(by: 1 | -1) {
   };
   const list = stops(all);
   const here = list.indexOf(document.activeElement as HTMLElement);
-  const next = here >= 0 && seen(list[here]!) ? list[here + by] : here >= 0 && by > 0 ? list.find(seen) : list.findLast(seen);
+  const next = here >= 0 && seen(list[here]!) ? list[here + by] : by > 0 ? list.find(seen) : list.findLast(seen);
   if (next && seen(next)) return next.focus({ preventScroll: true });
   const was = scroll.scrollTop;
   scroll.scrollBy({ top: by * STEP });
