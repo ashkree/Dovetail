@@ -1,0 +1,4 @@
+@layer parts {
+  .Tab { display: inline-flex; align-items: center; min-height: var(--small); padding: 0 var(--s3); color: var(--quiet); font-weight: 500; }
+  .Tab:is(.is-open, .is-selected) { color: var(--text); }
+}

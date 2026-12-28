@@ -1,0 +1,3 @@
+@layer shared {
+  .TextLink { display: inline-flex; align-items: center; gap: var(--s1); vertical-align: baseline; --out: -3px -5px; --arm: 6px; }
+}

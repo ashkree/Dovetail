@@ -1,0 +1,14 @@
+/* The corners themselves are in tokens.css. */
+@layer shared {
+  .Pressable { transition: transform var(--quick) var(--ease); }
+  .Pressable:not(.is-off):active { transform: scale(.97); }
+  @media (hover: hover) {
+    .Pressable:not(.is-off, .is-selected):hover { background: var(--over); }
+  }
+  @media (prefers-reduced-motion: reduce) { .Pressable { transition: none; } }
+}
+@layer states {
+  .is-off { color: var(--off); cursor: default; --tone: var(--line); }
+  .is-off :is(.title, .note, .right, .Box, .Icon), .is-off ::placeholder { color: var(--off); }
+  .is-waits :is(.right, .note) { color: var(--waits); font-weight: 600; }
+}

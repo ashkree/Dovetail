@@ -1,0 +1,17 @@
+@layer base {
+  .Box {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--box);
+    height: var(--box);
+    flex: none;
+    border: 1px solid var(--tone, var(--edge));
+    border-radius: var(--round);
+    color: var(--tone, var(--text));
+    font-weight: 600;
+    font-size: var(--t3);
+  }
+  .Box.number { font: 500 var(--t2) / 1 var(--mono); }
+  .Box.quiet { border-color: var(--line); color: var(--quiet); }
+}

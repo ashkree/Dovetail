@@ -1,0 +1,31 @@
+@layer groups {
+  /* --y: how far down an item its mark sits. --gap: how far the line stays away from it */
+  .Thread > li { position: relative; padding: 0 0 var(--s5) 32px; --y: 11px; --gap: 7px; }
+  .Thread > li.row { --y: 18px; padding-bottom: var(--s1); }
+  .Thread > li.ends { padding-bottom: var(--s5); }
+  .Thread > li.marked { --gap: 12px; }
+
+  .Thread > li::before {
+    content: "";
+    position: absolute;
+    left: 7.5px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--line);
+    mask: linear-gradient(#000 calc(var(--y) - var(--gap)), #0000 0 calc(var(--y) + var(--gap)), #000 0);
+  }
+  .Thread:not(.above) > li:first-child::before { top: calc(var(--y) + var(--gap)); mask: none; }
+  .Thread:not(.below) > li:last-child { padding-bottom: 0; }
+  .Thread:not(.below) > li:last-child::before { bottom: auto; height: calc(var(--y) - var(--gap)); mask: none; }
+  .Thread:not(.above, .below) > li:only-child::before { display: none; }
+
+  .Thread > li > .Mark { position: absolute; left: 0; top: calc(var(--y) - 8px); z-index: 1; }
+  .Thread > li > .dot { position: absolute; left: 5px; top: calc(var(--y) - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+  .Thread > li.mine > .dot { background: var(--text); }
+
+  .Thread > li:is(.leaves, .beside)::after { content: ""; position: absolute; pointer-events: none; border: 0 solid var(--edge); }
+  .Thread > li.leaves::after { left: 14px; width: 5px; top: var(--y); bottom: 0; border-width: 1px 1px 0 0; border-top-right-radius: 5px; }
+  .Thread > li.beside::after { left: 18px; top: 0; bottom: 0; border-left-width: 1px; }
+  .Thread:not(.below) > li.beside:last-child::after { border-image: linear-gradient(var(--edge), transparent) 1; }
+}

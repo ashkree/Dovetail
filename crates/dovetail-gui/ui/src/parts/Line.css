@@ -1,0 +1,4 @@
+@layer base {
+  .Line { border: 0; border-top: 1px solid var(--line); margin: 0; }
+  .Line.strong { border-color: var(--edge); }
+}

@@ -1,0 +1,6 @@
+@layer groups {
+  .Problem { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s3); border-block: 1px solid var(--line); padding: var(--s3) 0; }
+  .Problem .Mark { margin-top: 3px; }
+  .Problem b { color: var(--problem); font-weight: 600; }
+  .Problem .ways { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s3); }
+}

@@ -1,0 +1,5 @@
+@layer parts {
+  .Fold { min-height: var(--small); padding-right: var(--s1); color: var(--quiet); --out: 2px -6px; }
+  .Fold .Icon { transition: transform var(--quick); }
+  .Fold.is-open .Icon { transform: rotate(90deg); }
+}

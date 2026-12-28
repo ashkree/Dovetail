@@ -1,0 +1,7 @@
+@layer groups {
+  /* Things side by side: <table class="Table">. format.rs writes it. */
+  .Table { width: 100%; border-collapse: collapse; }
+  .Table :is(th, td) { text-align: left; padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+  .Table th { font-weight: 600; color: var(--quiet); font-size: var(--t2); }
+  .Table tbody tr:last-child td { border: 0; }
+}

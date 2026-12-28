@@ -1,0 +1,18 @@
+@layer parts {
+  /* --ground: the colour it stands on, so the mark covers the outline under it */
+  .Box > .Mark { position: absolute; right: -7px; bottom: -7px; background: var(--ground, var(--side)); border-radius: 50%; }
+  .Box > .orbit {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: .16 .84;
+    animation: picture-orbit 2.2s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { .Box > .orbit { animation: none; } }
+}
+@keyframes picture-orbit { to { stroke-dashoffset: -1; } }

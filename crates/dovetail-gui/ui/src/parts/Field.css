@@ -1,0 +1,3 @@
+@layer shared {
+  .Field { display: flex; align-items: center; gap: var(--s3); min-height: var(--one); cursor: text; }
+}

@@ -1,0 +1,5 @@
+@layer parts {
+  /* A file named in a sentence. format.rs writes it into the words of a message. */
+  .FileLink { font: 500 var(--t2) / 1.4 var(--mono); border-bottom: 1px solid var(--edge); }
+  .FileLink:is(.is-selected, .is-open, :focus-visible) { border-color: transparent; }
+}

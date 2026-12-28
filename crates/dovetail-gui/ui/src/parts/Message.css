@@ -1,0 +1,23 @@
+@layer groups {
+  .Message.mine { text-align: right; }
+  .Message.mine .words { display: inline-block; text-align: left; max-width: 88%; border-right: 1px solid var(--edge); padding: 2px var(--s4) 2px 0; }
+  .Message .who { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-weight: 600; font-size: var(--t2); margin-bottom: var(--s1); }
+  .Message .wait { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
+
+  /* the words, as format.rs writes them */
+  .words { overflow-wrap: break-word; }
+  .words :is(p, li) { text-wrap: pretty; }
+  .words > * + * { margin-top: var(--s3); }
+  .words :is(h1, h2, h3, h4, h5, h6) { font-family: var(--head); font-weight: 600; line-height: 1.25; font-size: var(--t4); }
+  .words :is(h1, h2) { font-size: var(--t5); }
+  .words * + :is(h1, h2, h3, h4, h5, h6) { margin-top: var(--s5); }
+  .words :is(ul, ol) { padding-left: 1.25em; }
+  .words ul { list-style: disc; }
+  .words ol { list-style: decimal; }
+  .words li + li, .words li > * + * { margin-top: var(--s1); }
+  .words li::marker { color: var(--quiet); }
+  .words code { font: .93em var(--mono); background: var(--over); border-radius: var(--round); padding: .1em .35em; }
+  .words a { color: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: .25em; }
+  .words blockquote { margin-inline: 0; border-left: 1px solid var(--edge); padding-left: var(--s4); color: var(--quiet); }
+  .words hr { border: 0; border-top: 1px solid var(--line); }
+}

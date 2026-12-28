@@ -1,0 +1,5 @@
+@layer parts {
+  .ChatRow { min-height: 36px; padding: var(--s1) var(--s2); }
+  .ChatRow.done .title { font-weight: 400; color: var(--quiet); }
+  .ChatRow.is-waits .title { font-weight: 600; }
+}

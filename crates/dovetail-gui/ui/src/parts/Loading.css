@@ -1,0 +1,16 @@
+@layer groups {
+  .Loading { padding: var(--s2) 0; animation: loading-shows 0s .5s both; }
+  .Loading p { color: var(--quiet); display: flex; gap: var(--s2); align-items: center; }
+  .Loading i {
+    display: block;
+    height: 1px;
+    margin-top: 20px;
+    background: linear-gradient(90deg, #0000, var(--text), #0000) -80px 0 / 80px 1px no-repeat, var(--line);
+    animation: loading-light 1.6s linear infinite;
+  }
+  .Loading i:nth-of-type(2) { width: 82%; animation-delay: .15s; }
+  .Loading i:nth-of-type(3) { width: 58%; animation-delay: .3s; }
+  @media (prefers-reduced-motion: reduce) { .Loading i { animation: none; } }
+}
+@keyframes loading-shows { from { visibility: hidden; } }
+@keyframes loading-light { to { background-position: calc(100% + 80px) 0, 0 0; } }

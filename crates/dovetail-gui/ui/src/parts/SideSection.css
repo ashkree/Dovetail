@@ -1,0 +1,5 @@
+@layer groups {
+  .SideSection { border-top: 1px solid var(--line); padding-bottom: var(--s3); }
+  .SideSection > header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s3) var(--s1); }
+  .SideSection > header small { color: var(--quiet); font-size: var(--t2); }
+}
