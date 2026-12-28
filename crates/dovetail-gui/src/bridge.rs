@@ -4,7 +4,7 @@
 //! page's calls. After each batch the views are made again, and those that changed are sent.
 
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -220,7 +220,20 @@ impl Loop {
     }
 
     fn run(mut self, items: Receiver<Input>) {
-        'open: while let Ok(first) = items.recv() {
+        'open: loop {
+            // Words that stop arriving change a view, and no message says so.
+            let first = match self.state.quiet_at(Instant::now()) {
+                Some(at) => items.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => items.recv().map_err(RecvTimeoutError::from),
+            };
+            let first = match first {
+                Ok(first) => first,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.publish();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
             // What is already waiting shares one update of the page.
             for item in std::iter::once(first).chain(items.try_iter()) {
                 if matches!(item, Input::Close) {
@@ -370,7 +383,10 @@ impl Loop {
             let (state, shown, sent) = (&self.state, &self.shown, &mut self.sent);
             news.extend(changed(&mut sent.home, home::home(state, shown)).map(ViewMsg::Home));
             news.extend(changed(&mut sent.side, side::side(state, shown)).map(ViewMsg::Side));
-            news.extend(changed(&mut sent.chat, chat::chat(state, shown)).map(ViewMsg::Chat));
+            news.extend(
+                changed(&mut sent.chat, chat::chat(state, shown, Instant::now()))
+                    .map(ViewMsg::Chat),
+            );
             news.extend(changed(&mut sent.page, page::page(state, shown)).map(ViewMsg::Page));
         }
         for msg in news {

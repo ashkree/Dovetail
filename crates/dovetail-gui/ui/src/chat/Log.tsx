@@ -17,8 +17,6 @@ export type LogHandle = {
 };
 type LogProps = {
   chat: Chat;
-  /** Whether anybody is there: without a connection nothing says that it is working. */
-  connected: boolean;
   onEnd(atEnd: boolean): void;
   ref: Ref<LogHandle>;
 };
@@ -35,7 +33,7 @@ function press(event: MouseEvent) {
 }
 
 /** The messages, on one line. */
-export function Log({ chat, connected, onEnd, ref }: LogProps) {
+export function Log({ chat, onEnd, ref }: LogProps) {
   const box = useRef<HTMLDivElement>(null);
   const { shown, atEnd, look, toEnd, toStart } = useRows(chat, box);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -54,10 +52,7 @@ export function Log({ chat, connected, onEnd, ref }: LogProps) {
     look();
   };
 
-  const wait = connected && !shown?.below && shown?.chat.wait;
-  const last = shown?.rows.at(-1);
   const item = (row: Row): ThreadItem => {
-    const goesOn = row.goes_on || (row === last && row.from === "them" && !!wait);
     const folded = row.fold !== null && !open.has(row.id);
     const words = folded ? undefined : row.html;
     const title = row.fold !== null && <Fold open={!folded} onPress={() => fold(row.id)}>{row.fold}</Fold>;
@@ -65,7 +60,7 @@ export function Log({ chat, connected, onEnd, ref }: LogProps) {
       return {
         key: row.id,
         row: true,
-        ends: !goesOn,
+        ends: !row.goes_on,
         children: <div className="note">{title}{words && <div className="words" dangerouslySetInnerHTML={{ __html: words }} />}</div>,
       };
     }
@@ -73,16 +68,12 @@ export function Log({ chat, connected, onEnd, ref }: LogProps) {
       key: row.id,
       mine: row.from === "me",
       follows: !row.starts,
-      goesOn,
+      goesOn: row.goes_on,
       answer: row.from === "them" && row.fold === null,
       children: <Message from={row.from === "me" ? "me" : { ...them, name: row.starts ? them.name : "" }} html={words}>{title}</Message>,
     };
   };
   const rows = shown?.rows.map(item) ?? [];
-  if (wait) {
-    const starts = last?.from !== "them";
-    rows.push({ key: "wait", follows: !starts, children: <Message from={{ ...them, name: starts ? them.name : "" }} wait={wait} /> });
-  }
 
   return (
     <div className="Log" data-moves data-scrolls ref={box} onScroll={look} onClick={press} onAuxClick={press} tabIndex={0} role="log" aria-label={`Chat with ${chat.name}`}>

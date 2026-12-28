@@ -4,7 +4,9 @@
 //! Rows are named by their entry's id, never by a number counted from the top: older messages
 //! load above, and the oldest are dropped, while the user reads.
 
-use dovetail_api::agent::{AgentId, AgentKind, AgentStatus, HOME_AGENT};
+use std::time::Instant;
+
+use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, HOME_AGENT};
 use dovetail_api::conversation::{ConversationEntry, ConversationTail, EntryKind};
 use serde::Serialize;
 
@@ -30,12 +32,23 @@ pub struct Chat {
     pub tone: Option<Tone>,
     /// Changes whenever a message does: ask for the rows on screen again.
     pub revision: u32,
-    /// What the agent does while it writes nothing, such as "Thinking".
-    pub wait: Option<String>,
+    /// What the line above the message box says; `None` while the agent is idle.
+    pub now: Option<Now>,
     /// The user's last message: a new one means that what they sent has arrived.
     pub last_mine: Option<String>,
     /// There are older messages that are not loaded yet.
     pub older: bool,
+}
+
+/// Whether the agent is at work, or waits for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Now {
+    /// What it does, such as "Reading plan.md", or that it waits for you.
+    pub what: String,
+    /// Since when it has been working, in Unix milliseconds; `None` while it waits for you.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub since_ms: Option<i64>,
 }
 
 /// Some rows of a chat.
@@ -81,8 +94,8 @@ pub enum Who {
     Note,
 }
 
-/// The open chat in `state`.
-pub fn chat(state: &State, shown: &Shown) -> Chat {
+/// The open chat in `state`, at `now`.
+pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
     let snap = state.snap();
     // A worker that was closed takes its chat along.
     let there = |id: &AgentId| snap.agents.iter().any(|a| a.id == *id);
@@ -100,15 +113,7 @@ pub fn chat(state: &State, shown: &Shown) -> Chat {
     });
     let agent = snap.agents.iter().find(|a| a.id == id);
     let tail = snap.conversations.get(&id);
-    let last = tail.and_then(|t| t.entries.last());
     let mine = tail.and_then(|t| t.entries.iter().rfind(|e| from(e) == Who::Me));
-    // While words arrive they say enough by themselves.
-    let writing =
-        |e: &ConversationEntry| e.kind == EntryKind::Assistant && !e.text.trim().is_empty();
-    let wait = agent
-        .filter(|a| a.status == AgentStatus::Working)
-        .filter(|a| a.tool.is_some() || !last.is_some_and(writing))
-        .map(doing);
     let name = match agent.map(|a| a.kind) {
         Some(AgentKind::Coordinator) => "Coordinator".into(),
         None | Some(AgentKind::Home) => "Dovetail".into(),
@@ -122,11 +127,26 @@ pub fn chat(state: &State, shown: &Shown) -> Chat {
         name,
         tone: tone(snap, &id),
         revision: state.chat_revision(&id),
-        wait,
+        now: agent.and_then(|a| at_work(state, a, now)),
         last_mine: mine.map(|e| e.id.0.to_string()),
         older: tail.is_some_and(|t| t.has_more),
         agent: id.0,
     }
+}
+
+fn at_work(state: &State, agent: &Agent, now: Instant) -> Option<Now> {
+    let what = match agent.status {
+        AgentStatus::Working if agent.tool.is_none() && state.writing(&agent.id, now) => {
+            "Writing".into()
+        }
+        AgentStatus::Working => doing(agent),
+        AgentStatus::NeedsYou => "Waiting for you".into(),
+        _ => return None,
+    };
+    Some(Now {
+        what,
+        since_ms: state.working_since(&agent.id),
+    })
 }
 
 /// Up to `count` rows of `agent`'s chat, with the row `around` in the middle; the newest ones
@@ -258,7 +278,11 @@ fn looked_at(tools: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dovetail_api::conversation::EntryId;
+    use std::time::Duration;
+
+    use dovetail_api::agent::RunningTool;
+    use dovetail_api::conversation::{ConversationEvent, EntryId};
+    use dovetail_api::{Event, ServerMsg};
 
     fn chat_of(entries: u64) -> ConversationTail {
         let entry = |id| ConversationEntry {
@@ -299,5 +323,80 @@ mod tests {
             seen += again.expect("the row being read stays in the page");
         }
         assert_eq!(seen, 2_000);
+    }
+
+    /// The one line that says whether anybody is at work. The user goes by it alone.
+    #[test]
+    fn the_line_says_what_the_agent_does_for_the_whole_turn() {
+        let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+        let mut snap = mock.state().clone();
+        let agent = &mut snap.agents[0];
+        assert_eq!(agent.kind, AgentKind::Coordinator);
+        let id = agent.id.clone();
+        agent.status = AgentStatus::Working;
+        agent.tool = None;
+        let mut state = State::default();
+        let shown = Shown::default();
+        let mut seq = snap.seq;
+        state.receive(ServerMsg::Snapshot(snap.clone()));
+        let line = |state: &State, later: u64| {
+            let at = Instant::now() + Duration::from_secs(later);
+            chat(state, &shown, at).now
+        };
+        let what = |state: &State, later| line(state, later).map(|now| now.what);
+        let mut send = |state: &mut State, event| {
+            seq += 1;
+            state.receive(ServerMsg::Event {
+                seq,
+                event: Event::Conversation(event),
+            });
+        };
+        assert_eq!(what(&state, 0).as_deref(), Some("Thinking"));
+        let since = line(&state, 0).and_then(|now| now.since_ms);
+        assert!(since.is_some());
+
+        let entry = ConversationEntry {
+            id: EntryId(u64::from(u32::MAX)),
+            at_ms: 0,
+            kind: EntryKind::Assistant,
+            text: String::new(),
+            attachments: Vec::new(),
+            effort: None,
+        };
+        let appended = ConversationEvent::Appended {
+            agent: id.clone(),
+            entry: entry.clone(),
+        };
+        send(&mut state, appended);
+        let words = ConversationEvent::AssistantDelta {
+            agent: id.clone(),
+            entry: entry.id,
+            text: "Let me look.".into(),
+        };
+        send(&mut state, words);
+        assert_eq!(what(&state, 0).as_deref(), Some("Writing"));
+        assert!(state.quiet_at(Instant::now()).is_some());
+        // The words stop and the turn goes on, on the same clock.
+        assert_eq!(what(&state, 5).as_deref(), Some("Thinking"));
+        assert_eq!(line(&state, 5).and_then(|now| now.since_ms), since);
+
+        let mut again = |status, tool| {
+            let agent = &mut snap.agents[0];
+            (agent.status, agent.tool) = (status, tool);
+            state.receive(ServerMsg::Snapshot(snap.clone()));
+            line(&state, 0)
+        };
+        let read = RunningTool {
+            name: "Read".into(),
+            arg: "/repo/plan.md".into(),
+        };
+        let now = again(AgentStatus::Working, Some(read)).expect("working");
+        assert_eq!(now.what, "Reading plan.md");
+        let waits = again(AgentStatus::NeedsYou, None).expect("waits");
+        assert_eq!(
+            (waits.what.as_str(), waits.since_ms),
+            ("Waiting for you", None)
+        );
+        assert_eq!(again(AgentStatus::Idle, None), None);
     }
 }

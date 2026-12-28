@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+import type { Now } from "../gen/Now";
+import { Mark } from "../parts/Mark";
+
+/** `12s`, `1m 05s`, `1h 02m`, as the terminal app writes it. */
+function elapsed(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${two(s % 60)}s`;
+  return `${Math.floor(s / 3600)}h ${two(Math.floor(s / 60) % 60)}m`;
+}
+
+/** How long it has been since `since` (Unix ms). Only this ticks, and it is not read out. */
+function Since({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  return <span className="time">{elapsed(now - since)}</span>;
+}
+
+/** The line above the message box: whether the agent works, or waits for you. Empty while it is idle. */
+export function Working({ now }: { now: Now | null }) {
+  const since = now?.since_ms ?? null;
+  return (
+    <div className="now">
+      {/* always there: a screen reader only reads out changes to what it already knows */}
+      <p role="status">
+        {now && <><Mark state={since === null ? "need" : "run"} /><span className="what">{now.what}</span></>}
+      </p>
+      {since !== null && <Since key={since} since={since} />}
+    </div>
+  );
+}

@@ -19,7 +19,7 @@ const OLDEST = 0;
 /** The space above an answer that has reached the top of the screen (px). */
 const AIR = 16;
 
-/** The rows, and the chat they belong to: put on screen together, so that "Thinking" gives way to the first words at once. */
+/** The rows, and the chat they belong to: put on screen together, so that "there are older ones" fits the rows. */
 type Shown = Slice & { chat: Chat };
 
 /** Whether new messages move the text: not while reading; up to the top of an answer; always to the very end. */

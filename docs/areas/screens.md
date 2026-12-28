@@ -29,6 +29,12 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - At the end of the chat, an answer comes up until its first line is at the top of the screen, then grows out of sight. "More below" goes to the very end, and from there the chat follows every line.
 - What you typed stays in the box until it shows up in the chat (`chat/Writer.tsx`). So there is nothing to put back when sending fails.
 
+## The working line
+
+- One line above the message box (`chat/Working.tsx`), there for the whole turn and always the same height, so nothing moves. Rust says what it shows (`Chat.now`); only the elapsed time ticks in the page.
+- The core does not say when an answer is complete. "Writing" means words arrived in the last 1.5 s (`state.rs`), and the loop in `bridge.rs` looks again when that runs out.
+- The clock starts when the window first sees the agent working, as in the terminal app. It starts again after "Waiting for you".
+
 ## What the sidebar shows
 
 - `view/side.rs` decides where each thing goes. A task shows once: with its worker, in the queue, or as not started or finished. Research also shows beside a worker on the same task.

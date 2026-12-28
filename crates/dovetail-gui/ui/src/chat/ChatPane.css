@@ -35,12 +35,16 @@
   .Log .Fold { margin-left: calc(var(--s1) * -1); }
   .Log .Fold + .words { color: var(--quiet); padding: var(--s1) 0 0 var(--s5); }
 
-  /* As tall as the fold that takes its place. */
-  .Log .follows .wait { min-height: var(--small); }
-
   /* The box stands under the words, not under the line. */
   .Writer { margin: 0 22px 0 calc(var(--s4) + 32px); padding-bottom: 14px; }
   .Writer .Problem { border-bottom: 0; }
   .Writer .under { display: flex; justify-content: space-between; align-items: center; min-height: var(--small); margin-top: var(--s1); }
+  /* The working line. Its height is always taken, so nothing moves when it comes or goes. */
+  .Writer .now { display: flex; align-items: center; gap: var(--s2); height: var(--small); color: var(--quiet); }
+  .Writer .now p { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+  .Writer .now .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .Writer .now .time { flex: none; font-variant-numeric: tabular-nums; }
+  /* Home's fresh screen has nobody at work. */
+  .ChatPane.fresh .now { display: none; }
   .Writer .connecting { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; color: var(--quiet); }
 }

@@ -11,6 +11,7 @@ import { TextLink } from "../parts/TextLink";
 import { HINTS } from "../keys";
 import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
+import { Working } from "./Working";
 
 /** What came of something the user did. A new object each time. */
 export type News = {
@@ -91,6 +92,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
       {host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
       {host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
       {news && <Notice key={news.text} state={news.done ? "done" : "bad"} title={news.done ?? title} text={news.text} onClose={onNewsSeen} />}
+      <Working now={host.state === "connected" ? chat.now : null} />
       <MessageBox
         ref={box}
         value={text}

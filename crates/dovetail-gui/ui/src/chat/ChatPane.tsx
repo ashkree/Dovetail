@@ -27,14 +27,14 @@ export function ChatPane({ chat, host, children, ...rest }: ChatPaneProps) {
   // Home starts anew each time you come to it. What was said there before is kept, one step away.
   const [before] = useState(chat.last_mine);
   const [earlier, setEarlier] = useState(false);
-  const fresh = chat.agent === "home" && chat.last_mine === before && !chat.wait && !earlier;
+  const fresh = chat.agent === "home" && chat.last_mine === before && !chat.now?.since_ms && !earlier;
   return (
     <main className={`ChatPane${fresh ? " fresh" : ""}`} data-moves={fresh || undefined} data-scrolls={fresh || undefined}>
       {/* only workers have a colour */}
       {chat.tone && (
         <header><TextLink onPress={() => void act({ do: "open_chat", agent: null })}><Icon name="back" />Back to the coordinator</TextLink></header>
       )}
-      {fresh ? <Heading level={1}>What are we working on?</Heading> : <Log chat={chat} connected={host.state === "connected"} onEnd={setAtEnd} ref={log} />}
+      {fresh ? <Heading level={1}>What are we working on?</Heading> : <Log chat={chat} onEnd={setAtEnd} ref={log} />}
       <Writer chat={chat} host={host} log={log} atEnd={atEnd || fresh} startsTyping={fresh} {...rest} />
       {fresh && children}
       {fresh && before && <div className="earlier"><TextLink onPress={() => setEarlier(true)}><Icon name="back" />What we said before</TextLink></div>}

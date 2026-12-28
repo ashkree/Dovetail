@@ -2,8 +2,9 @@
 //! no copy: it gets views made from this one.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use dovetail_api::agent::AgentId;
+use dovetail_api::agent::{AgentId, AgentStatus};
 use dovetail_api::conversation::ConversationEvent;
 use dovetail_api::{ApplyResult, Event, ServerMsg, Snapshot, apply};
 
@@ -16,6 +17,19 @@ pub enum Received {
     Ignored,
     /// Events were missed: ask the core for a fresh snapshot. Said once per gap.
     Resync,
+}
+
+/// Words count as arriving for this long after the last of them. The core does not say when an
+/// answer is complete.
+const QUIET: Duration = Duration::from_millis(1500);
+
+/// What the snapshot does not keep about an agent that is working.
+#[derive(Debug)]
+struct Turn {
+    /// When it was first seen working, in Unix milliseconds.
+    since_ms: i64,
+    /// When words last arrived; `None` once something else has been added to its chat.
+    wrote: Option<Instant>,
 }
 
 /// The snapshot, and how often each chat changed.
@@ -32,6 +46,8 @@ pub struct State {
     chats: BTreeMap<AgentId, u32>,
     /// `changes` at the last snapshot, which may have changed every chat.
     all_chats: u32,
+    /// Every agent that is working now.
+    turns: BTreeMap<AgentId, Turn>,
 }
 
 impl State {
@@ -59,6 +75,46 @@ impl State {
         self.chats.get(agent).copied().unwrap_or(self.all_chats)
     }
 
+    /// Since when `agent` has been working, in Unix milliseconds; `None` if it is not.
+    pub fn working_since(&self, agent: &AgentId) -> Option<i64> {
+        self.turns.get(agent).map(|t| t.since_ms)
+    }
+
+    /// Whether words of `agent`'s are arriving at `now`.
+    pub fn writing(&self, agent: &AgentId, now: Instant) -> bool {
+        let wrote = self.turns.get(agent).and_then(|t| t.wrote);
+        wrote.is_some_and(|at| now.saturating_duration_since(at) < QUIET)
+    }
+
+    /// When, after `now`, some agent's words next stop counting as arriving. Nothing from the
+    /// core says so, so whoever shows it has to look again then.
+    pub fn quiet_at(&self, now: Instant) -> Option<Instant> {
+        let ends = self.turns.values().filter_map(|t| t.wrote);
+        ends.map(|at| at + QUIET).filter(|end| *end > now).min()
+    }
+
+    /// Starts a clock for each agent that began working, and drops those of the others.
+    fn follow_turns(&mut self) {
+        let works = |id: &AgentId| {
+            let mut agents = self.snap.agents.iter();
+            agents.any(|a| a.id == *id && a.status == AgentStatus::Working)
+        };
+        self.turns.retain(|id, _| works(id));
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let since_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+        for agent in &self.snap.agents {
+            if agent.status == AgentStatus::Working {
+                let turn = Turn {
+                    since_ms,
+                    wrote: None,
+                };
+                self.turns.entry(agent.id.clone()).or_insert(turn);
+            }
+        }
+    }
+
     /// Folds in one message from the core.
     pub fn receive(&mut self, msg: ServerMsg) -> Received {
         match msg {
@@ -70,13 +126,22 @@ impl State {
                 self.changes = self.changes.wrapping_add(1);
                 self.all_chats = self.changes;
                 self.chats.clear();
+                self.follow_turns();
                 Received::Applied
             }
             ServerMsg::Event { seq, event } => {
                 let chat = changed_chat(&event);
+                let words = matches!(
+                    event,
+                    Event::Conversation(ConversationEvent::AssistantDelta { .. })
+                );
                 match apply(&mut self.snap, seq, event) {
                     ApplyResult::Applied => {
+                        self.follow_turns();
                         if let Some(agent) = chat {
+                            if let Some(turn) = self.turns.get_mut(&agent) {
+                                turn.wrote = words.then(Instant::now);
+                            }
                             self.changes = self.changes.wrapping_add(1);
                             self.chats.insert(agent, self.changes);
                         }
