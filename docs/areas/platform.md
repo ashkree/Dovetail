@@ -42,6 +42,19 @@ Measured on 2026-12-28 with `scripts/measure-gui.py`: 1440 × 900 in a virtual d
 - (*) The virtual display has no graphics card, so the processor plays one. On a real screen this should be lower.
 - **The wheel costs much more than the page keys:** without the driver about 90 % of one core at 60 pictures a second, and with three workers moving a whole core at about 40. With the driver it stayed at 60. These are from the version before Home and the keys, in a debug build.
 
+## How both programs are built
+
+`scripts/install.sh` and `:upgrade` (Core, `app/upgrade/`) do the same, in this order. Change them together.
+
+1. **Check** that nothing runs `dovetail` or `dovetail-gui`. Only `install.sh` does this before building.
+2. **Look for what the window needs:** `node` and `npm`, and on Linux `pkg-config --exists webkit2gtk-4.1`.
+3. **The page first,** in `crates/dovetail-gui/ui`: `npm ci --no-audit --no-fund`, then `npm run build`. A release build of the window refuses to compile without it.
+4. **Both programs, from the same source:** `cargo build --release --locked -p dovetail -p dovetail-gui`.
+5. **Check again** that nothing runs them, as the build takes minutes.
+6. **Copy both beside their places, then rename both.**
+
+They differ in one point. When something for the window is missing, `install.sh` installs the terminal app alone and says so. An upgrade replaces nothing, because a window is already installed and would no longer match.
+
 ## Traps
 
 **Both systems**
@@ -54,7 +67,7 @@ Measured on 2026-12-28 with `scripts/measure-gui.py`: 1440 × 900 in a virtual d
 - Before it starts a core, it compares the build in `dovetail --version` with its own (`dovetail_api::BUILD`). That covers only the source of `dovetail-api`. `dovetail mcp` also uses `dovetail-tools`, so two programs with the same build can still differ in their tools. Do not widen `BUILD` for it: that would refuse joins that work. `scripts/install.sh` must install both programs together instead.
 - After `cargo build -p dovetail-gui`, an old `target/debug/dovetail` may lie beside the window and be refused. Build both.
 - Try it on scratch folders with a stand-in for `claude`: a script named in `config.toml` (`claude = "…"`) that answers from `plain_turn.ndjson`. It must report its real `cwd` in `init`; otherwise Core believes the coordinator moved and starts a fresh one.
-- On Linux the window's environment says "no graphics driver", and what it starts would inherit that. Code that starts a program of the user's must remove `dovetail_platform::window::not_for_others()`.
+- On Linux the window's environment says "no graphics driver". `window::without_driver` leaves what the user has set as it is, and records what it adds in `DOVETAIL_WINDOW_ENV`. `window::keep_from` takes only that away again. Call it for every program of the user's.
 - If the web engine crashes while an agent works, the close button asks a question that nobody sees. The window must then be stopped from outside.
 - `scripts/measure-gui.py`: run one at a time. Two runs share the web engine's libraries, and PSS then shows too little. Sessions run in systemd units named after the project and the agent, so a trial needs a project name that nobody else has: a second one with the same name kills the first one's sessions.
 - Xvfb has no window manager, so `xdotool windowquit` does nothing there. Send `WM_DELETE_WINDOW` to the window itself.
