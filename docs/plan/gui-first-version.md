@@ -34,7 +34,7 @@
 | Questions on the page, with options | Complete, with the additions below | |
 | Talk about a question | Complete, with the additions below | |
 | An area's page: work, chat, notes | A worker's page: work, chat, changes | Notes |
-| Colours per area | Each running worker takes one of the three soft colours, so you recognise it on every screen | Each area keeps its own |
+| Colours per area | Each running worker takes one of the six soft colours, so you recognise it on every screen | Each area keeps its own |
 | Home and its projects | Complete: the greeter's chat, and projects opened and added directly | |
 
 **Not in the design yet, and needed.** I would add them in its style and show them while building:

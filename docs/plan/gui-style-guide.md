@@ -121,7 +121,8 @@ The mock never needed these; the real app does:
 Shown in the guide as "Was", for the user to accept or refuse:
 
 - The number of an answer and of an open source no longer fill up. Filled only means the main button.
-- Code has one blue of its own. It used the colours of Core, Screens and "waits for you".
+- Code has one blue of its own. It used two of the area colours and that of "waits for you".
+- **Six area colours** (the user, 2026-12-28: "there should be more area colors", and Core, Screens and Platform "should not be the names"): teal, rose, lime, sand, sky, clay, named by what they look like. The coordinator names the areas; a new one takes the next free colour and keeps it. It also takes the picture that fits its work, or its first letter. The names in the guide are examples.
 - Two greys for text instead of three, two for lines instead of four.
 - The icons "page" and "keyboard" go: no screen uses them. "Move up in the queue" gets its own, it shared the send arrow.
 - New state mark: "went wrong".

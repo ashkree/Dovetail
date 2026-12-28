@@ -179,7 +179,7 @@ Picked by the user, 2026-12-27: Harbour, soft, at night, then "swap out the blue
 | Colour | Means |
 |---|---|
 | Grey with a hint of blue | Everything that is not below: the sidebar, the coordinator, what is selected, the buttons |
-| One for each area, soft: teal Core, rose Screens, lime Platform | That area: its picture, name and progress. It is grey until the area is switched on. The reviewer has no colour, because it belongs to no area |
+| One for each area, soft: teal, rose, lime, sand, sky, clay | That area: its picture, name and progress. The coordinator names the areas; Core, Screens and Platform in the mock are examples (the mock still has three colours, the [style guide](gui-style-guide.md) has the six). It is grey until the area is switched on. The reviewer has no colour, because it belongs to no area |
 | Orange | Waits for you, and nothing else |
 | Green | Finished, and added lines |
 
