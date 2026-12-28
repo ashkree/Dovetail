@@ -9,6 +9,7 @@
 //! Domain state lives in one struct per domain on [`Core`], and [`Core::command`] and
 //! [`Core::tool`] are thin routers that delegate to each domain module.
 
+pub(crate) mod screens;
 pub(crate) mod shutdown;
 pub mod start;
 pub(crate) mod startup;
@@ -36,11 +37,12 @@ use dovetail_api::tracking::{
     effort::EffortId,
     task::{NewTask, TaskId},
 };
-use dovetail_api::{Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg, Snapshot};
+use dovetail_api::{Command, CoreLink, Event, ServerMsg, Snapshot};
 use dovetail_driver::DriverEvent;
 use dovetail_tools::SocketResponseBody;
 use tokio::sync::{mpsc as tokio_mpsc, oneshot};
 
+use self::screens::{Join, ScreenId, Screens, To};
 use crate::activity::inbox::Waiter;
 use crate::activity::totals_of;
 use crate::code::worktree::WorktreeError;
@@ -222,14 +224,16 @@ pub fn spawn(
         .name("dovetail-commands".into())
         .spawn(move || {
             for command in command_rx {
-                if forward.send(Input::Command(command)).is_err() {
+                let from = ScreenId::OWNER;
+                if forward.send(Input::Command { from, command }).is_err() {
                     return;
                 }
             }
             // The UI dropped its end.
-            let _ = forward.send(Input::Command(Command::App(AppCommand::Quit {
-                end_sessions: true,
-            })));
+            let _ = forward.send(Input::Command {
+                from: ScreenId::OWNER,
+                command: Command::App(AppCommand::Quit { end_sessions: true }),
+            });
         })
         .map_err(CoreError::Thread)?;
 
@@ -304,7 +308,12 @@ pub(crate) async fn serve(
 
 /// What the core loop reacts to.
 pub(crate) enum Input {
-    Command(Command),
+    /// A command from one of the screens.
+    Command { from: ScreenId, command: Command },
+    /// A connection asks to become a screen.
+    Join(Join),
+    /// A joined screen's connection ended.
+    Left(ScreenId),
     /// A task from `dovetail add` over the socket.
     AddTask {
         task: NewTask,
@@ -341,7 +350,11 @@ pub(crate) enum Input {
         result: Result<crate::worktree::Created, WorktreeError>,
     },
     /// Driver usage limits loaded concurrently on the runtime (`Command::LoadUsage`).
-    UsageLoaded(Vec<DriverUsage>),
+    /// `asker` is the screen that asked, if one did.
+    UsageLoaded {
+        asker: Option<ScreenId>,
+        reports: Vec<DriverUsage>,
+    },
     /// agy's model list, read in the background at start (`agy_models`).
     AgyModelsRefreshed(Result<Vec<dovetail_driver::ModelInfo>, dovetail_driver::ModelsError>),
     /// A slice's worktree removal finished.
@@ -366,48 +379,46 @@ pub(crate) enum Input {
         result: Result<(), WorktreeError>,
     },
     /// A file in a watched native to-do list changed (M11).
-    TodosChanged {
-        list: TodoListId,
-    },
+    TodosChanged { list: TodoListId },
     /// A slice worktree's state for the worktree view was gathered.
     WorktreeGathered(crate::worktree_info::Gathered),
     /// A clipboard read for an agent's chat bar finished.
     Pasted {
+        asker: Option<ScreenId>,
         agent: AgentId,
         paste: Paste,
     },
     /// Paths for an agent's `@` completion were listed.
     PathsListed {
+        asker: Option<ScreenId>,
         agent: AgentId,
         dir: Option<String>,
         paths: Vec<String>,
     },
     /// Copying text to the clipboard failed.
-    CopyFailed(crate::clipboard::CopyError),
+    CopyFailed {
+        asker: Option<ScreenId>,
+        error: crate::clipboard::CopyError,
+    },
     /// The browser opener exited unsuccessfully; the message says how.
-    OpenerFailed(String),
+    OpenerFailed {
+        asker: Option<ScreenId>,
+        message: String,
+    },
     /// The editor run in the UI's terminal exited; the message says why it failed, if it did.
     EditorExited(Option<String>),
     /// A repo move's stopped sessions have all exited, or its wait ran out
     /// ([`crate::tracking::registration::MOVE_EXIT_WAIT`]): carry on with move `token`.
-    MoveSessionsStopped {
-        token: u64,
-    },
+    MoveSessionsStopped { token: u64 },
     /// Native `claude` started for a take-over (M14).
-    NativeStarted {
-        agent: AgentId,
-        pid: u32,
-    },
+    NativeStarted { agent: AgentId, pid: u32 },
     /// Native `claude` exited, or could not start.
     NativeExited {
         agent: AgentId,
         end: crate::takeover::NativeEnd,
     },
     /// A capped session's `memory.events` changed: its scope's `oom_kill` count (M13b).
-    OomKills {
-        cgroup: PathBuf,
-        count: u64,
-    },
+    OomKills { cgroup: PathBuf, count: u64 },
     /// `:handoff` or a driver switch has its handoff reply, or knows none is coming: write
     /// `handoff.md` and launch the fresh coordinator.
     HandoffReady,
@@ -466,6 +477,19 @@ impl SocketHandler for CoreHandler {
             answer.await.unwrap_or(shutting_down)
         })
     }
+
+    // A send fails only when the core has ended; the connection then ends with its runtime.
+    fn join(&self, join: Join) {
+        let _ = self.inputs.send(Input::Join(join));
+    }
+
+    fn command(&self, from: ScreenId, command: Command) {
+        let _ = self.inputs.send(Input::Command { from, command });
+    }
+
+    fn leave(&self, screen: ScreenId) {
+        let _ = self.inputs.send(Input::Left(screen));
+    }
 }
 
 /// An inbox item and whatever waits on its answer.
@@ -481,10 +505,8 @@ pub(crate) struct Core {
     pub(crate) paths: Paths,
     pub(crate) config: Config,
     pub(crate) options: CoreOptions,
-    out: mpsc::Sender<ServerMsg>,
+    pub(crate) screens: Screens,
     pub(crate) inputs: tokio_mpsc::UnboundedSender<Input>,
-    seq: u64,
-    ui_alive: bool,
     pub(crate) quitting: Option<tokio::time::Instant>,
     pub(crate) killed: bool,
     /// When running sessions' memory is next read.
@@ -554,10 +576,8 @@ impl Core {
             paths,
             config,
             options,
-            out,
+            screens: Screens::new(out),
             inputs,
-            seq: 0,
-            ui_alive: true,
             quitting: None,
             killed: false,
             next_sample: tokio::time::Instant::now(),
@@ -588,7 +608,8 @@ impl Core {
         let usage = self.db.open_usage().await;
         self.activity.warnings.extend(startup::usage(usage.err()));
         self.load_agy_models().await;
-        self.send_snapshot(true).await;
+        self.screens.hello_owner();
+        self.send_snapshot(To::All).await;
         if let Some(Detected::Moved(event)) = self.tracking.detected.take() {
             self.emit(Event::Project(event));
         }
@@ -687,9 +708,9 @@ impl Core {
             };
             let Some(input) = input else { break };
             match input {
-                Input::Command(Command::App(AppCommand::Quit { .. })) => self.begin_quit(),
-                Input::Command(command) if self.quitting.is_none() => self.command(command).await,
-                Input::Command(_) => {}
+                Input::Command { from, command } => self.on_command(from, command).await,
+                Input::Join(join) => self.on_join(join).await,
+                Input::Left(screen) => self.screens.leave(screen),
                 Input::AddTask { task, reply } => {
                     let result = if self.tracking.project.registered().is_none() {
                         Err(HandlerError::NotRegistered)
@@ -723,7 +744,7 @@ impl Core {
                     brief,
                     result,
                 } => self.on_agy_worktree_created(agent, brief, result),
-                Input::UsageLoaded(reports) => self.on_usage_loaded(reports),
+                Input::UsageLoaded { asker, reports } => self.on_usage_loaded(asker, reports),
                 Input::AgyModelsRefreshed(result) => self.on_agy_models_refreshed(result),
                 Input::WorktreeRemoved { agent, result } => {
                     self.on_worktree_removed(agent, result).await;
@@ -737,18 +758,22 @@ impl Core {
                 Input::OrphanRemoved { name, result } => self.on_orphan_removed(name, result),
                 Input::TodosChanged { list } => self.mark_todos(list),
                 Input::WorktreeGathered(info) => self.on_worktree_gathered(info).await,
-                Input::Pasted { agent, paste } => {
-                    self.emit(Event::App(AppEvent::Pasted { agent, paste }));
+                Input::Pasted {
+                    asker,
+                    agent,
+                    paste,
+                } => self.emit_for(asker, Event::App(AppEvent::Pasted { agent, paste })),
+                Input::PathsListed {
+                    asker,
+                    agent,
+                    dir,
+                    paths,
+                } => {
+                    let listed = ConversationEvent::PathsListed { agent, dir, paths };
+                    self.emit_for(asker, Event::Conversation(listed));
                 }
-                Input::PathsListed { agent, dir, paths } => {
-                    self.emit(Event::Conversation(ConversationEvent::PathsListed {
-                        agent,
-                        dir,
-                        paths,
-                    }));
-                }
-                Input::CopyFailed(e) => self.fail(e.to_string()),
-                Input::OpenerFailed(message) => self.fail(message),
+                Input::CopyFailed { asker, error } => self.fail_for(asker, error),
+                Input::OpenerFailed { asker, message } => self.fail_for(asker, message),
                 Input::EditorExited(error) => {
                     self.app.editor_open = false;
                     self.emit(Event::App(AppEvent::TerminalReturned { error }));
@@ -760,7 +785,11 @@ impl Core {
                 Input::Preview { agent, run, report } => self.on_preview(&agent, run, report),
                 Input::NativeStarted { agent, pid } => self.native_started(&agent, pid),
                 Input::NativeExited { agent, end } => self.native_exited(&agent, end),
-                Input::MoveSessionsStopped { token } => self.finish_move(token).await,
+                Input::MoveSessionsStopped { token } => {
+                    self.screens.asker = self.tracking.moving.as_ref().and_then(|m| m.asker);
+                    self.finish_move(token).await;
+                    self.screens.asker = None;
+                }
                 Input::ShellFinished {
                     agent,
                     entry,
@@ -772,7 +801,7 @@ impl Core {
             }
             self.refresh_totals();
             self.upgrade_check();
-            if !self.ui_alive && self.quitting.is_none() {
+            if !self.screens.owner_alive() && self.quitting.is_none() {
                 self.begin_quit();
             }
         }
@@ -996,15 +1025,14 @@ impl Core {
         }
     }
 
-    /// Sends `Hello` (when `hello`) and a fresh snapshot.
-    pub(crate) async fn send_snapshot(&mut self, hello: bool) {
+    /// Sends a fresh snapshot.
+    pub(crate) async fn send_snapshot(&mut self, to: To) {
         self.flush_deltas();
         let snapshot = match self.snapshot().await {
             Ok(snapshot) => snapshot,
             Err(e) => {
                 tracing::error!("loading state: {e}");
                 Snapshot {
-                    seq: self.seq,
                     now_ms: now_ms(),
                     project: self.tracking.project.summary_opt(&self.paths),
                     usage: self.current_usage(),
@@ -1017,12 +1045,7 @@ impl Core {
                 }
             }
         };
-        if hello {
-            self.send(ServerMsg::Hello {
-                protocol: PROTOCOL_VERSION,
-            });
-        }
-        self.send(ServerMsg::Snapshot(snapshot));
+        self.screens.snapshot(to, snapshot);
     }
 
     async fn snapshot(&mut self) -> Result<Snapshot, DbError> {
@@ -1039,7 +1062,6 @@ impl Core {
         let canvas = self.db.load_canvas_state().await?;
         let research = self.research_summaries(&tasks).await?;
         let mut snapshot = Snapshot {
-            seq: self.seq,
             now_ms: now_ms(),
             project: self.tracking.project.summary_opt(&self.paths),
             projects,
@@ -1088,12 +1110,6 @@ impl Core {
         Ok(snapshot)
     }
 
-    fn send(&mut self, msg: ServerMsg) {
-        if self.out.send(msg).is_err() {
-            self.ui_alive = false;
-        }
-    }
-
     /// Numbers and sends one event. Streamed text waiting to be sent goes first, so the UI sees
     /// events in the order they happened.
     pub(crate) fn emit(&mut self, event: Event) {
@@ -1101,12 +1117,6 @@ impl Core {
             self.flush_deltas();
         }
         self.send_event(event);
-    }
-
-    pub(crate) fn send_event(&mut self, event: Event) {
-        self.seq += 1;
-        let seq = self.seq;
-        self.send(ServerMsg::Event { seq, event });
     }
 
     pub(crate) fn fail(&mut self, message: impl std::fmt::Display) {

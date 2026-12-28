@@ -17,6 +17,7 @@ use dovetail_api::agents::{
 use dovetail_driver::{ModelInfo, SwitchId};
 
 use crate::engine::Core;
+use crate::engine::screens::ScreenId;
 use crate::storage::{AgentRow, ModelChoice};
 
 /// A switch sent to a live session and not yet answered.
@@ -26,6 +27,8 @@ pub(crate) struct PendingSwitch {
     pub(crate) id: SwitchId,
     /// What the user picked.
     pub(crate) choice: ModelChoice,
+    /// The screen it was picked on.
+    pub(crate) asker: Option<ScreenId>,
 }
 
 /// Whether a settings answer for `answer` (`None`: the start-up read) is the answer to the
@@ -87,7 +90,11 @@ impl Core {
         match live.session.set_model(model, choice.effort) {
             Ok(id) => {
                 live.last_switch = Some(id);
-                live.switching = Some(PendingSwitch { id, choice });
+                live.switching = Some(PendingSwitch {
+                    id,
+                    choice,
+                    asker: self.screens.asker,
+                });
             }
             Err(e) => self.fail(format!("Could not switch {name}'s model: {e}")),
         }
@@ -226,7 +233,10 @@ impl Core {
             let kept = self.check_launch_choice(agent, choice, model.as_deref(), effort);
             self.update_agent(agent, |row| row.model_choice = Some(kept));
         }
-        let Some(PendingSwitch { mut choice, .. }) = asked else {
+        let Some(PendingSwitch {
+            mut choice, asker, ..
+        }) = asked
+        else {
             return;
         };
         // `apply_flag_settings` accepts a level the model lacks and ignores it: only the
@@ -235,12 +245,15 @@ impl Core {
             && effort != Some(wanted)
         {
             let name = self.agent_name(agent);
-            self.fail(format!(
-                "{name} switched to {} but kept effort {}: the model did not take {}",
-                choice.model,
-                effort.map_or("none", ReasoningEffort::as_str),
-                wanted.as_str()
-            ));
+            self.fail_for(
+                asker,
+                format!(
+                    "{name} switched to {} but kept effort {}: the model did not take {}",
+                    choice.model,
+                    effort.map_or("none", ReasoningEffort::as_str),
+                    wanted.as_str()
+                ),
+            );
             choice.effort = effort;
         }
         self.update_agent(agent, |row| row.model_choice = Some(choice));
@@ -269,10 +282,13 @@ impl Core {
             .get(agent)
             .and_then(|r| r.agent.model.clone())
             .unwrap_or_else(|| "its model".into());
-        self.fail(format!(
-            "Could not switch {name} to {}: {error}. It keeps {old}.",
-            asked.choice.model
-        ));
+        self.fail_for(
+            asked.asker,
+            format!(
+                "Could not switch {name} to {}: {error}. It keeps {old}.",
+                asked.choice.model
+            ),
+        );
     }
 
     /// A session listed its models; the selector learns which models and effort levels each

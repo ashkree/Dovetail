@@ -39,6 +39,7 @@ pub enum AppEvent {
     UpgradeBuilding(bool),
     /// Every agent is idle and the user said `y` on "Upgrade ready" (ADR 0014): the core is
     /// quitting, and the UI quits too, without asking. The binary then swaps the staged build in
-    /// and starts it in the same terminal. Changes nothing in the snapshot.
+    /// and starts it in the same terminal. Changes nothing in the snapshot. A joined screen
+    /// stays: the core it is on ends and a newer one starts.
     UpgradeRestarting,
 }

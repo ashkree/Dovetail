@@ -1,6 +1,7 @@
 //! Messages on the app's unix socket (`$XDG_RUNTIME_DIR/dovetail/<project-id>.sock`).
 //!
-//! Clients are `dovetail add` and the per-session `dovetail mcp` bridges. Framing is NDJSON: one
+//! Clients are `dovetail add`, the per-session `dovetail mcp` bridges, and a second screen that
+//! joins ([`SocketRequestBody::Attach`]). Framing is NDJSON: one
 //! [`SocketRequest`] per line from the client, one [`SocketResponse`] per line back, matched on
 //! `id`. Responses may arrive out of order, since a slow tool call must not
 //! stop other requests on the same connection.
@@ -32,6 +33,12 @@ pub enum SocketRequestBody {
     /// `dovetail upgrade` built a new binary into the staging folder: raise "Upgrade ready"
     /// (ADR 0014).
     StagedUpgrade,
+    /// Become a screen on this core (ADR 0039). After [`SocketResponseBody::Attached`] the
+    /// connection carries `ServerMsg` lines out and `Command` lines in, until either side closes.
+    Attach {
+        /// The client's `dovetail_api::BUILD`; it must be the core's.
+        build: String,
+    },
     /// An MCP `tools/call` forwarded by a session's bridge.
     ToolCall {
         /// The calling session, from the bridge's `DOVETAIL_AGENT_ID`.
@@ -75,6 +82,12 @@ pub enum SocketResponseBody {
         /// Sets `isError` on the MCP result.
         is_error: bool,
     },
+    /// The connection is a screen now; `Hello` and the snapshot follow.
+    Attached,
+    /// The core was built with other messages, so this client cannot join it.
+    OtherBuild,
+    /// The core is ending: nothing can join any more, and its socket goes with it.
+    Ending,
     /// The request could not be handled at all.
     Error {
         /// What went wrong.

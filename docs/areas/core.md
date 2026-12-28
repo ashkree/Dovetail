@@ -13,5 +13,5 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 - **GUI job 1a** of the [plan](../plan/gui-first-version.md), on branch `claude/gui-core-1a`:
   - [x] The TUI and the window start a core the same way (`dovetail_core::start`).
-  - [ ] A window joins a running core.
+  - [x] A window joins a running core (`dovetail_core::attach`).
   - [ ] One call that joins or starts.

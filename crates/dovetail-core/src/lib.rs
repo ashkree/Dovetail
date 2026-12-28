@@ -38,4 +38,5 @@ pub(crate) use visual::preview;
 
 pub use engine::start::{Launch, StartError, Target, start};
 pub use engine::{COORDINATOR, CoreError, CoreHandle, CoreOptions, UpgradeOptions, spawn};
+pub use mcp::socket::{AttachError, attach};
 pub use sessions::drivers::Drivers;

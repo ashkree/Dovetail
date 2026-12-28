@@ -24,4 +24,4 @@ pub use visual::{canvas, design};
 
 pub use apply::{ApplyResult, apply};
 pub use snapshot::Snapshot;
-pub use wire::{Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg};
+pub use wire::{BUILD, Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg};

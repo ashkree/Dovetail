@@ -52,6 +52,7 @@ use dovetail_driver::{
 use dovetail_tools::Role;
 
 use crate::activity::usage::DEFAULT_ACCOUNT;
+use crate::engine::screens::ScreenId;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::recipe::Recipe;
 use crate::storage::ProblemKind;
@@ -281,6 +282,8 @@ pub(crate) struct Live {
     pub(crate) context_tokens: Option<u64>,
     /// A model switch sent and not yet confirmed or refused (task #39).
     pub(crate) switching: Option<model::PendingSwitch>,
+    /// MCP menu requests not answered yet, with the screen each came from.
+    pub(crate) mcp_askers: Vec<(dovetail_api::mcp::McpRequest, Option<ScreenId>)>,
     /// The latest switch sent; only answers to it count (task #39).
     pub(crate) last_switch: Option<dovetail_driver::SwitchId>,
 }
@@ -729,6 +732,7 @@ impl Core {
                 oom_watched: false,
                 context_tokens: None,
                 switching: None,
+                mcp_askers: Vec::new(),
                 last_switch: None,
             },
         );
@@ -1047,13 +1051,15 @@ impl Core {
             }
         };
         // The menu waits for an answer, so a request that cannot go gets a failure reply too.
-        let refused = match self.sessions.live.get(&target) {
+        let refused = match self.sessions.live.get_mut(&target) {
             None => Some(format!("{} is not running", target.0)),
-            Some(live) => live
-                .session
-                .mcp(request.clone())
-                .err()
-                .map(|e| e.to_string()),
+            Some(live) => match live.session.mcp(request.clone()) {
+                Ok(()) => {
+                    live.mcp_askers.push((request.clone(), self.screens.asker));
+                    None
+                }
+                Err(e) => Some(e.to_string()),
+            },
         };
         if let Some(why) = refused {
             self.emit(Event::Mcp(McpEvent::Reply {
@@ -1303,11 +1309,16 @@ impl Core {
             }
             DriverEvent::Models(models) => self.on_models_listed(&agent, models),
             DriverEvent::McpReply { request, outcome } => {
-                self.emit(Event::Mcp(McpEvent::Reply {
+                let asker = self.sessions.live.get_mut(&agent).and_then(|live| {
+                    let at = live.mcp_askers.iter().position(|(r, _)| *r == request)?;
+                    live.mcp_askers.remove(at).1
+                });
+                let reply = McpEvent::Reply {
                     agent,
                     request,
                     outcome,
-                }));
+                };
+                self.emit_for(asker, Event::Mcp(reply));
             }
             DriverEvent::RateLimit(info) => self.on_rate_limit(&agent, &info),
             DriverEvent::Exited(info) => self.on_exit(&agent, info),

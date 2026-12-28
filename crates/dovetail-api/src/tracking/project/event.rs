@@ -10,6 +10,9 @@ use std::path::PathBuf;
 pub enum ProjectEvent {
     /// The user picked another project (B24): the core is quitting so the binary can start on
     /// `id`, and the UI quits too, without asking. Changes nothing in the snapshot.
+    ///
+    /// A joined screen gets it when the user asked Home's agent there: the core stays, and the
+    /// screen opens `id` itself.
     Opening {
         /// The project to open next.
         id: ProjectId,
