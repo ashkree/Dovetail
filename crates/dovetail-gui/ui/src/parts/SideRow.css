@@ -2,6 +2,9 @@
   .SideRow { --out: 0 4px; }
   .SideRow .lead { width: var(--box); }
   .SideRow.area .title { color: var(--tone); font-weight: 600; }
+  /* a name is short: what it does now gets the rest */
+  .SideRow.area .title { flex: none; max-width: 70%; }
+  .SideRow.area .right { flex: 0 1 auto; max-width: none; }
   .SideRow.area .note { color: var(--text); }
   .SideRow.is-waits::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--waits); }
 }

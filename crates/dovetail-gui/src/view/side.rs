@@ -1,10 +1,18 @@
-//! The sidebar.
+//! The sidebar: who is working and on what, what comes next, and what is finished.
 
-use dovetail_api::agent::AgentStatus;
+use std::collections::BTreeSet;
+
+use dovetail_api::Snapshot;
+use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, TodoStatus};
+use dovetail_api::inbox::{InboxItem, InboxKind};
+use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::Shown;
+use super::{Shown, Tone, doing, tone};
 use crate::state::State;
+
+/// The most rows of a section that only grows. The rest is for the finder.
+const MOST: usize = 60;
 
 /// The sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -12,35 +20,293 @@ use crate::state::State;
 pub struct Side {
     /// The open project's name; `None` on Home.
     pub project: Option<String>,
-    /// Its agents.
-    pub agents: Vec<AgentRow>,
+    /// The running workers, in the order they started.
+    pub workers: Vec<Worker>,
+    /// Tasks that are started and have no worker now.
+    pub started: Vec<Started>,
+    /// The questions being researched.
+    pub research: Vec<Study>,
+    /// Workers waiting for a free place, the next one first.
+    pub queue: Vec<Queued>,
+    /// Tasks not started yet, in the order the user gave them.
+    pub planned: Vec<TaskRow>,
+    /// Finished tasks and reports, newest first.
+    pub finished: Vec<Finished>,
 }
 
-/// One agent.
+/// A running worker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct AgentRow {
-    /// Its id, for `chat_slice` and `Act`.
+pub struct Worker {
+    /// Its id, for `Act`.
     pub id: String,
     /// Its name.
     pub name: String,
-    /// It is in the middle of a turn.
-    pub working: bool,
+    /// Its colour.
+    pub tone: Tone,
+    /// Whether it works.
+    pub state: WorkerState,
+    /// What it does right now, in a few words.
+    pub now: String,
+    /// Its job; while it waits for the user, what it asks.
+    pub job: String,
+    /// Its to-do list.
+    pub steps: Vec<Step>,
+}
+
+/// Whether a worker works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerState {
+    /// It works.
+    Run,
+    /// It waits for the user.
+    Need,
+    /// It has nothing to do.
+    Idle,
+    /// It stopped with an error.
+    Bad,
+}
+
+/// One item of a to-do list, as `parts/ProgressStrip.tsx` draws it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// Finished.
+    Done,
+    /// Being worked on.
+    Run,
+    /// Begun, and waiting for the user.
+    Held,
+    /// To come.
+    Next,
+}
+
+/// A task that is started and has no worker now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Started {
+    /// The task's number.
+    pub id: i64,
+    /// Its title.
+    pub title: String,
+    /// The work is done and waits to be checked.
+    pub review: bool,
+}
+
+/// A question being researched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Study {
+    /// Its task's number.
+    pub id: i64,
+    /// The question.
+    pub title: String,
+    /// What was found so far.
+    pub findings: u32,
+    /// It is being worked on, rather than waiting for its turn.
+    pub running: bool,
+}
+
+/// A worker waiting for a free place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Queued {
+    /// Its name.
+    pub name: String,
+    /// Its job, when it has a task.
+    pub job: Option<String>,
+}
+
+/// A task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct TaskRow {
+    /// Its number.
+    pub id: i64,
+    /// Its title.
+    pub title: String,
+}
+
+/// A finished task, or a finished report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Finished {
+    /// The task's number.
+    pub id: i64,
+    /// Its title.
+    pub title: String,
+    /// There is a report to read.
+    pub report: bool,
 }
 
 /// The sidebar for `state`.
 pub fn side(state: &State, _shown: &Shown) -> Side {
     let snap = state.snap();
+    let running = || {
+        snap.agents
+            .iter()
+            .filter(|a| a.kind == AgentKind::Slice && a.status != AgentStatus::Done)
+    };
+    let studied = |t: &Task| snap.research.iter().find(|r| r.task == t.id);
+    let being_studied = |t: &Task| {
+        studied(t).is_some_and(|r| r.open_round().is_some() || r.queued_rounds().next().is_some())
+    };
+    // A task shows once: with its worker, in the queue, or as research, before anywhere else.
+    let taken: BTreeSet<TaskId> = running()
+        .filter_map(|a| a.task)
+        .chain(snap.slice_queue.iter().filter_map(|q| q.task))
+        .chain(snap.tasks.iter().filter(|t| being_studied(t)).map(|t| t.id))
+        .collect();
+    let free = || snap.tasks.iter().filter(|t| !taken.contains(&t.id));
+
+    let has_report = |t: &Task| studied(t).is_some_and(|r| r.report_ms.is_some());
+    let is_finished = |t: &Task| {
+        t.status == TaskStatus::Done || (t.status != TaskStatus::Archived && has_report(t))
+    };
+    // The core does not say when a task was finished; its number is the closest there is.
+    let mut finished: Vec<_> = free().filter(|t| is_finished(t)).collect();
+    finished.sort_by_key(|t| std::cmp::Reverse(t.id));
+    let mut planned: Vec<_> = free()
+        .filter(|t| t.status == TaskStatus::Todo && !is_finished(t))
+        .collect();
+    planned.sort_by_key(|t| (t.bucket.is_none(), t.bucket, t.order));
+
     Side {
         project: snap.project.as_ref().map(|p| p.name.clone()),
-        agents: snap
-            .agents
+        workers: running().filter_map(|a| worker(snap, a)).collect(),
+        started: free()
+            .filter(|t| matches!(t.status, TaskStatus::InProgress | TaskStatus::Review))
+            .filter(|t| !is_finished(t))
+            .map(|t| Started {
+                id: t.id.0,
+                title: t.title.clone(),
+                review: t.status == TaskStatus::Review,
+            })
+            .collect(),
+        research: snap
+            .tasks
             .iter()
-            .map(|a| AgentRow {
-                id: a.id.0.clone(),
-                name: a.name.clone(),
-                working: a.status == AgentStatus::Working,
+            .filter(|t| being_studied(t))
+            .filter_map(|t| {
+                let research = studied(t)?;
+                Some(Study {
+                    id: t.id.0,
+                    title: t.title.clone(),
+                    findings: research.findings,
+                    running: research.open_round().is_some(),
+                })
+            })
+            .collect(),
+        queue: snap
+            .slice_queue
+            .iter()
+            .map(|q| Queued {
+                name: q.name.clone(),
+                job: q.task.and_then(|id| title(snap, id)),
+            })
+            .collect(),
+        planned: planned
+            .into_iter()
+            .take(MOST)
+            .map(|t| TaskRow {
+                id: t.id.0,
+                title: t.title.clone(),
+            })
+            .collect(),
+        finished: finished
+            .into_iter()
+            .take(MOST)
+            .map(|t| Finished {
+                id: t.id.0,
+                title: t.title.clone(),
+                report: has_report(t),
             })
             .collect(),
     }
+}
+
+fn title(snap: &Snapshot, id: TaskId) -> Option<String> {
+    let task = snap.tasks.iter().find(|t| t.id == id)?;
+    Some(task.title.clone())
+}
+
+fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
+    let said = agent.status_line.trim();
+    let or_said = |text: &str| if said.is_empty() { text } else { said }.to_owned();
+    let (state, now) = match agent.status {
+        AgentStatus::SettingUp => (WorkerState::Run, "Getting ready".into()),
+        // Its own words change less often than its tools, and say more.
+        AgentStatus::Working if said.is_empty() => (WorkerState::Run, doing(agent)),
+        AgentStatus::Working => (WorkerState::Run, said.to_owned()),
+        AgentStatus::NeedsYou => (WorkerState::Need, "needs you".into()),
+        AgentStatus::Idle => (WorkerState::Idle, "idle".into()),
+        AgentStatus::Error => (WorkerState::Bad, "went wrong".into()),
+        AgentStatus::Done => return None,
+    };
+    let job = match state {
+        WorkerState::Need => asks(snap, &agent.id).unwrap_or_else(|| or_said("Asks you something")),
+        WorkerState::Bad => or_said("It stopped with an error"),
+        WorkerState::Run | WorkerState::Idle => agent
+            .task
+            .and_then(|id| title(snap, id))
+            .unwrap_or_default(),
+    };
+    let todos = snap
+        .todos
+        .iter()
+        .filter(|t| t.created_by.as_ref() == Some(&agent.id));
+    let steps = todos.map(|t| match (t.status, state) {
+        (TodoStatus::Completed, _) => Step::Done,
+        (TodoStatus::InProgress, WorkerState::Run) => Step::Run,
+        (TodoStatus::InProgress, WorkerState::Need) => Step::Held,
+        (TodoStatus::InProgress | TodoStatus::Pending, _) => Step::Next,
+    });
+    Some(Worker {
+        id: agent.id.0.clone(),
+        name: agent.name.clone(),
+        tone: tone(snap, &agent.id)?,
+        state,
+        now,
+        job,
+        steps: steps.collect(),
+    })
+}
+
+/// What `agent` waits for, in one line.
+fn asks(snap: &Snapshot, agent: &AgentId) -> Option<String> {
+    let mut items: Vec<_> = snap.inbox.iter().filter(|i| i.agent == *agent).collect();
+    // What it cannot go on without comes before "I am done".
+    items.sort_by_key(|i| matches!(i.kind, InboxKind::FinishedTurn { .. }));
+    let first_line = |text: &str| {
+        let line = text.lines().next().unwrap_or_default();
+        line.trim_start_matches(['#', ' ']).replace(['`', '*'], "")
+    };
+    Some(match items.first()? {
+        InboxItem {
+            title: Some(title), ..
+        } => title.clone(),
+        InboxItem {
+            kind: InboxKind::Permission { tool, input, .. },
+            ..
+        } => {
+            // The command itself is what the user must judge.
+            let command = input.get("command").and_then(|c| c.as_str());
+            match command.and_then(|c| c.lines().next()) {
+                Some(command) => format!("May it run {command}?"),
+                None => format!("May it use {tool}?"),
+            }
+        }
+        InboxItem {
+            kind: InboxKind::Question { text } | InboxKind::Error { text },
+            ..
+        } => first_line(text),
+        InboxItem {
+            kind: InboxKind::FinishedTurn { .. },
+            ..
+        } => "It is done, and waits for you".into(),
+        _ => return None,
+    })
 }

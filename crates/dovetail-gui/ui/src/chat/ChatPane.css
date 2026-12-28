@@ -1,0 +1,39 @@
+@layer screens {
+  /* The chat keeps its width whatever opens beside it, so its text never wraps anew. */
+  .ChatPane { display: flex; flex-direction: column; height: 100%; width: var(--lane); }
+
+  .ChatPane > header { flex: none; display: flex; align-items: center; min-height: var(--one); margin: 0 22px 0 calc(var(--s4) + 32px); border-bottom: 1px solid var(--line); color: var(--quiet); }
+
+  .Log {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 22px var(--s3) var(--s4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* useRows.ts keeps the place itself; two of them would fight. */
+    overflow-anchor: none;
+    outline: 0;
+    mask: linear-gradient(#0000, #000 16px);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  /* A short chat sits at the bottom, by the message box. */
+  .Log > .Thread { margin-top: auto; }
+
+  .Log .note { padding-block: 6px; color: var(--quiet); font-size: var(--t2); }
+  .Log .note .words { color: var(--text); font-size: var(--t3); }
+  .Log .note > .words:only-child { color: inherit; font-size: inherit; }
+  .Log .Fold { margin-left: calc(var(--s1) * -1); }
+  .Log .Fold + .words { color: var(--quiet); padding: var(--s1) 0 0 var(--s5); }
+
+  /* As tall as the fold that takes its place. */
+  .Log .follows .wait { min-height: var(--small); }
+
+  /* The box stands under the words, not under the line. */
+  .Writer { margin: 0 22px 0 calc(var(--s4) + 32px); padding-bottom: 14px; }
+  .Writer .Problem { border-bottom: 0; }
+  .Writer .under { display: flex; justify-content: space-between; align-items: center; min-height: var(--small); margin-top: var(--s1); }
+  .Writer .connecting { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; color: var(--quiet); }
+}

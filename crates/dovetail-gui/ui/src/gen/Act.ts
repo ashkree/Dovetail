@@ -13,9 +13,21 @@ agent: string,
  */
 text: string, } | { "do": "open_chat", 
 /**
- * The agent.
+ * The agent; `None` for the project's coordinator.
  */
-agent: string, } | { "do": "open_home" } | { "do": "open_project", 
+agent: string | null, } | { "do": "load_older", 
+/**
+ * Whose chat.
+ */
+agent: string, } | { "do": "open_link", 
+/**
+ * The address.
+ */
+url: string, } | { "do": "copy", 
+/**
+ * The text.
+ */
+text: string, } | { "do": "open_home" } | { "do": "open_project", 
 /**
  * Its id.
  */

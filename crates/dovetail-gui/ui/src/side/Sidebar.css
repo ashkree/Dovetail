@@ -1,0 +1,43 @@
+@layer screens {
+  .Sidebar {
+    flex: none;
+    width: var(--sidebar);
+    height: 100%;
+    overflow: hidden;
+    border-right: 1px solid var(--line);
+    background: var(--grain) 0 0 / var(--grain-size) var(--side);
+    --depth-end: 112px;
+  }
+  /* It keeps its width when only the pictures show, so nothing in it wraps anew. */
+  .Sidebar > .inside { display: flex; flex-direction: column; width: calc(var(--sidebar) - 1px); height: 100%; }
+  /* `>`: the rows have a `.top` of their own. */
+  .Sidebar > .inside > .top { flex: none; padding: var(--s2) 0; }
+  .Sidebar .sections { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+
+  .Sidebar .SideRow .title { overflow-wrap: anywhere; }
+  .Sidebar .SideSection > p { padding: 0 var(--s3) var(--s1); color: var(--quiet); }
+  .Sidebar .more { padding-left: calc(var(--s3) * 2 + var(--box)); }
+  .Sidebar .report { color: var(--done); }
+  .Sidebar .cut { color: var(--problem); }
+  /* Nobody knows how it goes on, so nothing claims to be moving. */
+  .Sidebar.is-cut .sections * { animation-play-state: paused; }
+
+  .SideSection > header { position: relative; }
+  .SideSection > header::after {
+    content: attr(data-short);
+    position: absolute;
+    left: 0;
+    width: var(--rail);
+    text-align: center;
+    color: var(--quiet);
+    font-size: var(--t1);
+    opacity: 0;
+  }
+
+  /* No room for both: the chat keeps its width, and the pictures say who works and who waits. */
+  @container (max-width: 800px) {
+    .Sidebar { width: var(--rail); }
+    .Sidebar :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
+    .SideSection > header::after { opacity: 1; }
+  }
+}
