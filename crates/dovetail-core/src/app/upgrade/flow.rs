@@ -21,7 +21,10 @@ use dovetail_api::{
 };
 use serde_json::json;
 
-use super::{BuildError, BuildRequest, Ready, Source, Staging, UpgradeError, is_installed_binary};
+use super::{
+    BuildError, BuildRequest, Ready, Source, Staging, UpgradeError, is_installed_binary,
+    window_installed,
+};
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::inbox::Waiter;
 use crate::socket::HandlerError;
@@ -118,6 +121,7 @@ impl Core {
                 .project
                 .registered()
                 .map(|p| self.paths.recipe(&p.id)),
+            window: window_installed(&options.install),
         };
         let staging = Staging::new(&self.paths);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -177,8 +181,8 @@ impl Core {
         if self.app.upgrade.item.is_some() {
             return Ok(());
         }
-        let ready = Staging::new(&self.paths)
-            .ready()
+        let ready = self
+            .staged_build()
             .ok_or_else(|| HandlerError::Refused("no staged build was found".into()))?;
         self.raise_upgrade(&ready);
         Ok(())
@@ -190,9 +194,14 @@ impl Core {
         if self.upgrade_refusal().is_some() {
             return;
         }
-        if let Some(ready) = Staging::new(&self.paths).ready() {
+        if let Some(ready) = self.staged_build() {
             self.raise_upgrade(&ready);
         }
+    }
+
+    fn staged_build(&self) -> Option<Ready> {
+        let install = &self.options.upgrade.as_ref()?.install;
+        Staging::new(&self.paths).ready_for(install)
     }
 
     fn raise_upgrade(&mut self, ready: &Ready) {

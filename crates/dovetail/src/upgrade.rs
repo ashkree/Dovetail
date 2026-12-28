@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, Result, bail};
 use dovetail_core::app::upgrade::{
     BuildRequest, Source, Staging, Swap, SwapError, SwapGuard, SystemExec, UpgradeError, build,
-    install_path, install_staged, is_installed_binary, running_blockers,
+    install_path, install_staged, is_installed_binary, running_blockers, window_installed,
+    window_path,
 };
 use dovetail_core::mcp::socket;
 use dovetail_core::settings::paths::Paths;
@@ -71,12 +72,18 @@ pub fn run(args: Args) -> Result<()> {
         source,
         config_dir: paths.config.clone(),
         recipe: Some(paths.recipe(&project.id)),
+        window: window_installed(&install),
     };
     println!(
-        "building {} (a release build; this takes a few minutes)",
+        "building {}{} (a release build; this takes a few minutes)",
         match source {
             Source::OriginMain => "origin/main",
             Source::Local => "this checkout",
+        },
+        if request.window {
+            ", with the window"
+        } else {
+            ""
         }
     );
     // Ctrl-C stops the build and reaps cargo instead of leaving it running.
@@ -115,7 +122,10 @@ pub fn run(args: Args) -> Result<()> {
     };
     match install_staged(&staging, &install, &guard) {
         Ok(Swap::Installed(ready)) => {
-            println!("installed {} ({})", install.display(), ready.source)
+            println!("installed {} ({})", install.display(), ready.source);
+            if ready.window {
+                println!("installed {}", window_path(&install).display());
+            }
         }
         Ok(Swap::NothingStaged) => bail!("the staged build disappeared"),
         Err(SwapError::Blocked(running)) => {

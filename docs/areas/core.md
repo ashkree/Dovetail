@@ -31,6 +31,9 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - Home's chat belongs to all cores together, and `greeter.lock` lets one write to it. A core takes it at the first message and keeps it until it ends.
 
 **Builds**
+- An upgrade replaces `dovetail` and an installed window together, or neither (`app/upgrade`, [ADR 0014](../adr/0014-upgrade-from-inside-the-app.md)). It builds the page with the same steps as `scripts/install.sh`: change both together.
+- They are built one after the other. In one `cargo build`, both would link at the same time and need twice the memory.
+- Any `dovetail-gui` beside the installed `dovetail` counts as an installed window, also an old one.
 - `dovetail_api::BUILD` is a fingerprint of that crate's source. Even a changed comment there makes older builds unable to join. That is on purpose: refusing too often is safe.
 
 ## Decisions that bind it

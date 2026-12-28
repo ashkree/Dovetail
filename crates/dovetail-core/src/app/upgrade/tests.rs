@@ -9,9 +9,11 @@ use super::*;
 /// cargo writes a binary into `CARGO_TARGET_DIR`.
 struct Fake {
     calls: Mutex<Vec<String>>,
-    /// Fail this program's call (`cargo`, or `git fetch`) with output in the log.
+    /// Fail the call that starts with this (`cargo`, `git fetch`) with output in the log; a
+    /// program of [`Fake::missing`] is not there at all.
     fail: Option<&'static str>,
     cancel_cargo: bool,
+    missing: Option<&'static str>,
 }
 
 impl Fake {
@@ -20,6 +22,7 @@ impl Fake {
             calls: Mutex::new(Vec::new()),
             fail: None,
             cancel_cargo: false,
+            missing: None,
         }
     }
 
@@ -42,6 +45,16 @@ impl Exec for Fake {
             program: call.program.clone(),
             code: Some(101),
         };
+        if self.missing == Some(&*call.program) {
+            return Err(ExecError::Spawn {
+                program: call.program.clone(),
+                source: io::ErrorKind::NotFound.into(),
+            });
+        }
+        if self.fail.is_some_and(|f| f != "cargo" && line == f) {
+            write_log("it broke");
+            return Err(failed());
+        }
         if call.program == "cargo" {
             if self.cancel_cargo {
                 return Err(ExecError::Cancelled);
@@ -59,7 +72,8 @@ impl Exec for Fake {
                 .map(|(_, v)| PathBuf::from(v))
                 .unwrap();
             fs::create_dir_all(target.join("release")).unwrap();
-            fs::write(target.join("release/dovetail"), "new binary").unwrap();
+            let package = call.args.last().unwrap();
+            fs::write(target.join("release").join(package), "new binary").unwrap();
             return Ok(String::new());
         }
         if line.starts_with("git fetch") && self.fail == Some("git fetch") {
@@ -68,6 +82,8 @@ impl Exec for Fake {
         }
         if line.starts_with("git worktree add") {
             let src = PathBuf::from(&call.args[3]);
+            fs::create_dir_all(src.join(PAGE)).unwrap();
+            fs::write(src.join(PAGE).join("package.json"), "{}").unwrap();
             fs::create_dir_all(src.join("config/roles")).unwrap();
             fs::write(src.join("config/roles/slice.md"), "new slice prompt").unwrap();
             fs::write(src.join("config/roles/coordinator.md"), "same").unwrap();
@@ -132,6 +148,7 @@ impl Scratch {
             source,
             config_dir: self.paths.config.clone(),
             recipe: Some(self.paths.recipe("dovetail")),
+            window: false,
         }
     }
 
@@ -181,6 +198,12 @@ fn building_origin_main_stages_the_binary_and_notes_what_differs() {
     assert!(position("git fetch --quiet origin main") < position("git worktree add --detach"));
     assert!(position("git worktree add --detach") < position("cargo build --release --locked"));
     assert!(calls.iter().any(|c| c.ends_with("origin/main")));
+    // No window is installed, so nothing of it is built: no Node needed.
+    assert!(
+        !calls
+            .iter()
+            .any(|c| c.contains("npm") || c.contains(WINDOW))
+    );
     // The throwaway worktree is gone and the lock released.
     assert!(!s.staging().src().exists());
     assert!(!s.staging().lock().exists());
@@ -468,4 +491,86 @@ fn only_the_installed_binary_counts_as_installed() {
         &w.install,
         &w.s.paths.data.join("missing")
     ));
+}
+
+/// [`Swapping`] with an installed window, and a build for it when `built`.
+fn with_window(built: bool) -> (Swapping, PathBuf) {
+    let w = Swapping::new();
+    let window = window_path(&w.install);
+    fs::write(&window, "old window").unwrap();
+    if built {
+        build_both(&w, &Fake::new()).expect("both build");
+    }
+    (w, window)
+}
+
+fn build_both(w: &Swapping, fake: &Fake) -> Result<Ready, BuildError> {
+    let request = BuildRequest {
+        window: window_installed(&w.install),
+        ..w.s.request(Source::OriginMain)
+    };
+    build(fake, &w.s.staging(), &request, &no_cancel(), 1)
+}
+
+#[test]
+fn an_installed_window_is_replaced_together_with_dovetail() {
+    let (w, window) = with_window(true);
+    w.swap(&w.install).expect("install");
+    assert_eq!(fs::read_to_string(&w.install).unwrap(), "new binary");
+    assert_eq!(fs::read_to_string(&window).unwrap(), "new binary");
+    let left = fs::read_dir(window.parent().unwrap()).unwrap().count();
+    assert_eq!(left, 2, "no copy is left beside them");
+}
+
+#[test]
+fn when_dovetail_cannot_be_replaced_the_window_goes_back() {
+    let (w, window) = with_window(true);
+    // A folder in its place: the rename over it fails, after the window's went well.
+    fs::remove_file(&w.install).unwrap();
+    fs::create_dir(&w.install).unwrap();
+
+    let err = w.swap(&w.install).expect_err("not replaced");
+
+    assert!(err.to_string().starts_with("replacing "), "{err}");
+    assert_eq!(fs::read_to_string(&window).unwrap(), "old window");
+    assert!(w.s.staging().ready().is_some(), "the build stays staged");
+    let left = fs::read_dir(window.parent().unwrap()).unwrap().count();
+    assert_eq!(left, 2, "no copy is left beside them");
+}
+
+#[test]
+fn a_window_that_cannot_be_built_stages_nothing_and_says_why() {
+    let broken = |fail, missing| Fake {
+        fail,
+        missing,
+        ..Fake::new()
+    };
+    let window_build = "cargo build --release --locked --package dovetail-gui";
+    let mut cases = vec![
+        (broken(None, Some("npm")), "needs Node"),
+        (broken(Some("npm run build"), None), "it broke"),
+        (
+            broken(Some(window_build), None),
+            "cargo build of the window",
+        ),
+    ];
+    if !cfg!(target_os = "macos") {
+        let no_engine = broken(Some("pkg-config --exists webkit2gtk-4.1"), None);
+        cases.push((no_engine, "web engine"));
+    }
+    for (fake, why) in cases {
+        let (w, _) = with_window(false);
+        let err = build_both(&w, &fake).expect_err(why).to_string();
+        assert!(err.contains(why), "{err}");
+        assert_eq!(w.swap(&w.install).unwrap(), Swap::NothingStaged);
+        assert_eq!(fs::read_to_string(&w.install).unwrap(), "old binary");
+    }
+}
+
+#[test]
+fn a_build_from_before_the_window_was_installed_is_not_used() {
+    let (w, _) = with_window(false);
+    assert!(w.s.staging().ready().is_some());
+    assert_eq!(w.swap(&w.install).unwrap(), Swap::NothingStaged);
+    assert_eq!(fs::read_to_string(&w.install).unwrap(), "old binary");
 }

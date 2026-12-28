@@ -7,7 +7,8 @@
 //! - [`build`] fetches `origin/main` into a throwaway worktree (or builds the checkout itself
 //!   with [`Source::Local`]), runs `cargo build --release`, and leaves the binary in
 //!   `<data>/upgrade/staged/` with a [`Ready`] note. It never touches `~/.local/bin`.
-//! - [`install_staged`] renames the staged binary over the installed one, and only when
+//!   With an installed window ([`window_installed`]) it builds `dovetail-gui` too, or nothing.
+//! - [`install_staged`] renames the staged binary (and the window, both or neither) over the installed one, and only when
 //!   [`running_blockers`] finds no app and no helper of it (plan R5; the same rule as
 //!   `scripts/install.sh`).
 //!
@@ -30,6 +31,10 @@ use crate::paths::Paths;
 
 /// The branch `:upgrade` builds, on `origin`.
 pub const SOURCE_BRANCH: &str = "main";
+/// The window's program and its package.
+const WINDOW: &str = "dovetail-gui";
+/// The folder of the window's page in a checkout, built by npm.
+const PAGE: &str = "crates/dovetail-gui/ui";
 /// How many lines of a failed build's output the Error item shows.
 pub const BUILD_TAIL_LINES: usize = 20;
 /// How long a quit waits for the app's own helpers to exit before it calls the install blocked.
@@ -43,6 +48,17 @@ pub fn install_path() -> Result<PathBuf, UpgradeError> {
         .filter(|h| !h.is_empty())
         .ok_or(UpgradeError::NoHome)?;
     Ok(PathBuf::from(home).join(".local/bin/dovetail"))
+}
+
+/// Where the window's program is installed: beside `dovetail`, as `scripts/install.sh` puts it.
+pub fn window_path(install: &Path) -> PathBuf {
+    install.with_file_name(WINDOW)
+}
+
+/// Whether the window is installed beside `install`. An upgrade then replaces both programs, so
+/// that they never differ: a window refuses to work with another build's core.
+pub fn window_installed(install: &Path) -> bool {
+    window_path(install).is_file()
 }
 
 /// Whether `exe` is the installed binary. A dev build in a slice is not, and must not replace
@@ -74,6 +90,9 @@ pub struct Ready {
     pub differing: Vec<String>,
     /// When the build finished, in Unix milliseconds.
     pub built_at_ms: i64,
+    /// Whether the window was built too. A note from before there was one does not say.
+    #[serde(default)]
+    pub window: bool,
 }
 
 /// The staging folder, `<data>/upgrade/`.
@@ -118,6 +137,11 @@ impl Staging {
         self.staged_dir().join("dovetail")
     }
 
+    /// The staged window, when the build has one.
+    fn window(&self) -> PathBuf {
+        self.staged_dir().join(WINDOW)
+    }
+
     fn ready_file(&self) -> PathBuf {
         self.staged_dir().join("ready.json")
     }
@@ -128,17 +152,30 @@ impl Staging {
             return None;
         }
         let text = fs::read_to_string(self.ready_file()).ok()?;
-        serde_json::from_str(&text)
+        let ready: Ready = serde_json::from_str(&text)
             .inspect_err(|e| {
                 tracing::warn!("upgrade: unreadable {}: {e}", self.ready_file().display())
             })
-            .ok()
+            .ok()?;
+        (!ready.window || self.window().is_file()).then_some(ready)
+    }
+
+    /// The staged build, if it can replace what is installed at `install`. One built before the
+    /// window was installed cannot, as the two would then differ: it is forgotten.
+    pub fn ready_for(&self, install: &Path) -> Option<Ready> {
+        let ready = self.ready()?;
+        if ready.window || !window_installed(install) {
+            return Some(ready);
+        }
+        tracing::warn!("upgrade: dropping a staged build without the window that is installed now");
+        self.clear();
+        None
     }
 
     /// Forgets the staged build. The note goes first, so a half-removed build never reads as
     /// ready.
     pub fn clear(&self) {
-        for path in [self.ready_file(), self.binary()] {
+        for path in [self.ready_file(), self.binary(), self.window()] {
             if let Err(e) = fs::remove_file(&path)
                 && e.kind() != io::ErrorKind::NotFound
             {
@@ -165,6 +202,21 @@ pub enum UpgradeError {
     /// Another build is running.
     #[error("another upgrade is already building (pid {0})")]
     Busy(u32),
+    /// The second program could not be replaced, and then the first not be put back.
+    #[error(
+        "{cause}. Then {} could not be put back ({source}): its old program is {}",
+        .program.display(), .kept.display()
+    )]
+    HalfDone {
+        /// Why the second was not replaced.
+        cause: Box<UpgradeError>,
+        /// The program that is new now, while the other is old.
+        program: PathBuf,
+        /// Its old copy.
+        kept: PathBuf,
+        /// Why it could not be put back.
+        source: io::Error,
+    },
     /// A file operation failed.
     #[error("{what}: {source}")]
     Io {
@@ -311,10 +363,29 @@ pub enum BuildError {
         /// The last [`BUILD_TAIL_LINES`] lines of the build's output.
         tail: String,
     },
+    /// npm is not installed.
+    #[error(
+        "the window is installed, and building it needs Node: `npm` was not found. Install Node, \
+         then upgrade again"
+    )]
+    NoNode,
+    /// The web engine's development files are not installed (Linux).
+    #[error(
+        "the window is installed, and building it needs the development files of the web engine, \
+         WebKitGTK 4.1 (`{WEB_ENGINE}`): `pkg-config` did not find them. Install them, then \
+         upgrade again"
+    )]
+    NoWebEngine,
+    /// The source has no window to build.
+    #[error("the window is installed, and this source has none ({PAGE} is missing)")]
+    NoWindowSource,
     /// The app quit while building.
     #[error("the build was cancelled")]
     Cancelled,
 }
+
+/// The web engine on Linux, as `pkg-config` calls it. macOS has its own.
+const WEB_ENGINE: &str = "webkit2gtk-4.1";
 
 /// What [`build`] needs to know.
 #[derive(Debug, Clone)]
@@ -329,11 +400,13 @@ pub struct BuildRequest {
     /// Where the project's installed recipe lives, to compare `config/projects/dovetail.toml`
     /// with.
     pub recipe: Option<PathBuf>,
+    /// Build the window too ([`window_installed`]).
+    pub window: bool,
 }
 
 /// Builds the next binary into `staging`. Blocking; run it on a thread. Nothing outside
 /// `staging` changes except git's bookkeeping in `request.repo` (a fetch, a short-lived
-/// worktree), and the installed binary is never touched.
+/// worktree) and, for a local build with a window, the page's build folders there; and the installed binary is never touched.
 pub fn build(
     exec: &dyn Exec,
     staging: &Staging,
@@ -426,36 +499,87 @@ fn build_in_lock(
         None => id.trim().to_owned(),
     };
 
+    // The page first: it is quick, and what is missing on this computer shows before the long part.
+    if request.window {
+        build_page(&src, &log, step)?;
+    }
     let target_dir = staging.target_dir();
-    step(
-        "cargo build",
-        Call {
-            program: "cargo".into(),
-            args: ["build", "--release", "--locked", "--package", "dovetail"]
-                .map(String::from)
-                .to_vec(),
-            cwd: src.clone(),
-            env: vec![(
-                "CARGO_TARGET_DIR".into(),
-                target_dir.to_string_lossy().into_owned(),
-            )],
-            log: Some(log.clone()),
-        },
-    )?;
+    let cargo = |package: &str| Call {
+        program: "cargo".into(),
+        args: ["build", "--release", "--locked", "--package", package]
+            .map(String::from)
+            .to_vec(),
+        cwd: src.clone(),
+        env: vec![(
+            "CARGO_TARGET_DIR".into(),
+            target_dir.to_string_lossy().into_owned(),
+        )],
+        log: Some(log.clone()),
+    };
+    // One after the other: linking both at once would need twice the memory.
+    step("cargo build", cargo("dovetail"))?;
+    if request.window {
+        step("cargo build of the window", cargo(WINDOW))?;
+    }
 
-    let built = target_dir.join("release/dovetail");
-    let partial = staging.staged_dir().join("dovetail.partial");
-    fs::copy(&built, &partial).map_err(io_err(format!("copying {}", built.display())))?;
-    fs::rename(&partial, staging.binary()).map_err(io_err("staging the binary"))?;
+    let stage = |name: &str, staged: PathBuf| {
+        let built = target_dir.join("release").join(name);
+        let partial = staging.staged_dir().join(format!("{name}.partial"));
+        fs::copy(&built, &partial).map_err(io_err(format!("copying {}", built.display())))?;
+        fs::rename(&partial, staged).map_err(io_err("staging the binary"))
+    };
+    stage("dovetail", staging.binary())?;
+    if request.window {
+        stage(WINDOW, staging.window())?;
+    }
 
     let ready = Ready {
         source,
         differing: differing(&src, &request.config_dir, request.recipe.as_deref()),
         built_at_ms: now_ms,
+        window: request.window,
     };
     let text = serde_json::to_string(&ready).map_err(|e| io_err("writing the note")(e.into()))?;
     fs::write(staging.ready_file(), text).map_err(io_err("writing the note"))?;
     Ok(ready)
+}
+
+/// Builds the window's page in the checkout `src`, which the window's own build puts into the
+/// program. The same steps as `scripts/install.sh`.
+fn build_page(
+    src: &Path,
+    log: &Path,
+    step: impl Fn(&'static str, Call) -> Result<String, BuildError>,
+) -> Result<(), BuildError> {
+    let page = src.join(PAGE);
+    if !page.join("package.json").is_file() {
+        return Err(BuildError::NoWindowSource);
+    }
+    let call = |program: &str, args: &[&str]| Call {
+        program: program.into(),
+        args: args.iter().map(|a| (*a).to_owned()).collect(),
+        cwd: page.clone(),
+        env: Vec::new(),
+        log: Some(log.to_owned()),
+    };
+    if !cfg!(target_os = "macos") {
+        let look = call("pkg-config", &["--exists", WEB_ENGINE]);
+        step("looking for the web engine", look).map_err(|e| match e {
+            BuildError::Step { .. } => BuildError::NoWebEngine,
+            e => e,
+        })?;
+    }
+    let packages = call("npm", &["ci"]);
+    step("fetching the page's packages (npm ci)", packages).map_err(|e| match e {
+        BuildError::Step {
+            cause: ExecError::Spawn { source, .. },
+            ..
+        } if source.kind() == io::ErrorKind::NotFound => BuildError::NoNode,
+        e => e,
+    })?;
+    let build = call("npm", &["run", "build"]);
+    step("building the page (npm run build)", build)?;
+    Ok(())
 }
 
 /// Removes the throwaway worktree, best effort: the next build starts clean either way.
@@ -670,7 +794,8 @@ pub enum SwapError {
     /// Something still runs the installed binary. The build stays staged.
     #[error("not installed, still running: {}", .0.join(", "))]
     Blocked(Vec<String>),
-    /// Copying or renaming failed. The installed binary is unchanged.
+    /// Copying or renaming failed. What is installed is unchanged, but for
+    /// [`UpgradeError::HalfDone`].
     #[error(transparent)]
     Upgrade(#[from] UpgradeError),
 }
@@ -688,7 +813,8 @@ pub struct SwapGuard {
 
 /// Renames the staged binary over `install`, unless something runs it ([`running_blockers`]). The
 /// binary is first copied next to the target, so the rename is atomic and works across
-/// filesystems. The staged build is forgotten once installed.
+/// filesystems. An installed window is replaced with it, both or neither; one that is open keeps
+/// running its old program. The staged build is forgotten once installed.
 pub fn install_staged(
     staging: &Staging,
     install: &Path,
@@ -706,7 +832,7 @@ fn install_unless(
     guard: &SwapGuard,
     blockers: impl Fn() -> Vec<String>,
 ) -> Result<Swap, SwapError> {
-    let Some(ready) = staging.ready() else {
+    let Some(ready) = staging.ready_for(install) else {
         return Ok(Swap::NothingStaged);
     };
     let deadline = Instant::now() + guard.wait;
@@ -722,14 +848,63 @@ fn install_unless(
     }
     let dir = install.parent().ok_or(UpgradeError::NoHome)?;
     fs::create_dir_all(dir).map_err(io_err(format!("creating {}", dir.display())))?;
-    let next = dir.join(format!(".dovetail.upgrade-{}", guard.own_pid));
-    fs::copy(staging.binary(), &next).map_err(io_err(format!("copying to {}", next.display())))?;
-    if let Err(e) = fs::rename(&next, install) {
-        let _ = fs::remove_file(&next);
-        return Err(io_err(format!("replacing {}", install.display()))(e).into());
-    }
+    let window = window_installed(install).then(|| (staging.window(), window_path(install)));
+    replace(
+        window.as_ref().map(|(new, old)| (&**new, &**old)),
+        (&staging.binary(), install),
+        guard.own_pid,
+    )?;
     staging.clear();
     Ok(Swap::Installed(ready))
+}
+
+/// Puts the new programs (each a new file and the program it replaces) in place: `first`, if
+/// there is one, then `last`. All are copied next to their targets before any is replaced, and
+/// when `last` fails, `first` goes back.
+fn replace(
+    first: Option<(&Path, &Path)>,
+    last: (&Path, &Path),
+    pid: u32,
+) -> Result<(), UpgradeError> {
+    let beside = |program: &Path, what: &str| {
+        let name = program.file_name().unwrap_or_default().to_string_lossy();
+        program.with_file_name(format!(".{name}.{what}-{pid}"))
+    };
+    let copy = |from: &Path, to: &Path| {
+        fs::copy(from, to).map_err(io_err(format!("copying to {}", to.display())))
+    };
+    let put = |program: &Path| {
+        fs::rename(beside(program, "upgrade"), program)
+            .map_err(io_err(format!("replacing {}", program.display())))
+    };
+    let swap = || {
+        for (new, program) in first.into_iter().chain([last]) {
+            copy(new, &beside(program, "upgrade"))?;
+        }
+        let Some((_, first)) = first else {
+            return put(last.1);
+        };
+        let old = beside(first, "old");
+        copy(first, &old)?;
+        put(first)?;
+        put(last.1).map_err(|cause| match fs::rename(&old, first) {
+            Ok(()) => cause,
+            Err(source) => UpgradeError::HalfDone {
+                cause: Box::new(cause),
+                program: first.to_owned(),
+                kept: old.clone(),
+                source,
+            },
+        })
+    };
+    let result = swap();
+    for (_, program) in first.into_iter().chain([last]) {
+        let _ = fs::remove_file(beside(program, "upgrade"));
+        if !matches!(result, Err(UpgradeError::HalfDone { .. })) {
+            let _ = fs::remove_file(beside(program, "old"));
+        }
+    }
+    result
 }
 
 #[cfg(test)]
