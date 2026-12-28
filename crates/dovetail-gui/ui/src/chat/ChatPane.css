@@ -46,5 +46,7 @@
   .Writer .now .time { flex: none; font-variant-numeric: tabular-nums; }
   /* Home's fresh screen has nobody at work. */
   .ChatPane.fresh .now { display: none; }
+  /* The line's height is the room between a waiting question and the box. */
+  .ChatPane:not(.fresh) > .Writer > .Ask { padding-bottom: var(--s2); }
   .Writer .connecting { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; color: var(--quiet); }
 }

@@ -201,6 +201,8 @@ struct Loop {
     /// Since when the page has not shown the question before closing. It may have crashed.
     unseen: Option<Instant>,
     sent: Sent,
+    /// The time the views were last made at.
+    seen: Instant,
     /// Waits for the project that is being opened.
     first: Option<FirstMessage>,
 }
@@ -215,14 +217,14 @@ impl Loop {
             close_window: None,
             unseen: None,
             sent: Sent::default(),
+            seen: Instant::now(),
             first: None,
         }
     }
 
     fn run(mut self, items: Receiver<Input>) {
         'open: loop {
-            // Words that stop arriving change a view, and no message says so.
-            let first = match self.state.quiet_at(Instant::now()) {
+            let first = match self.look_again() {
                 Some(at) => items.recv_timeout(at.saturating_duration_since(Instant::now())),
                 None => items.recv().map_err(RecvTimeoutError::from),
             };
@@ -245,6 +247,12 @@ impl Loop {
         }
         drop(items);
         self.host.close();
+    }
+
+    /// When a view changes although no message says so: words stop counting as arriving. Asked
+    /// from the time of the last views, so an end that has passed since then is still due.
+    fn look_again(&self) -> Option<Instant> {
+        self.state.quiet_at(self.seen)
     }
 
     fn take_in(&mut self, item: Input) {
@@ -373,6 +381,7 @@ impl Loop {
 
     /// Sends the views that changed since the page last got them.
     fn publish(&mut self) {
+        self.seen = Instant::now();
         if self.subscriber.is_none() {
             return;
         }
@@ -384,8 +393,7 @@ impl Loop {
             news.extend(changed(&mut sent.home, home::home(state, shown)).map(ViewMsg::Home));
             news.extend(changed(&mut sent.side, side::side(state, shown)).map(ViewMsg::Side));
             news.extend(
-                changed(&mut sent.chat, chat::chat(state, shown, Instant::now()))
-                    .map(ViewMsg::Chat),
+                changed(&mut sent.chat, chat::chat(state, shown, self.seen)).map(ViewMsg::Chat),
             );
             news.extend(changed(&mut sent.page, page::page(state, shown)).map(ViewMsg::Page));
         }
@@ -418,9 +426,10 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use anyhow::{Result, bail};
-    use dovetail_api::conversation::ConversationCommand;
+    use dovetail_api::agent::AgentStatus;
+    use dovetail_api::conversation::{ConversationCommand, ConversationEvent, EntryId};
     use dovetail_api::project::ProjectId;
-    use dovetail_api::{CoreLink, Snapshot};
+    use dovetail_api::{CoreLink, Event, Snapshot};
     use ts_rs::{Config, TS};
 
     use super::*;
@@ -586,6 +595,32 @@ mod tests {
         assert!(closed.try_recv().is_ok());
         drop(items);
         it.host.close();
+    }
+
+    /// The words can stop between making the views, which still say "Writing", and going to
+    /// sleep. The loop must wake for that all the same, or "Writing" stays.
+    #[test]
+    fn words_that_end_after_the_views_are_made_are_still_looked_at() {
+        let (inbox, _items) = mpsc::channel();
+        let mut it = Loop::new(Host::new(Target::Home, Arc::new(Fakes::default()), inbox));
+        let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+        let mut snap = mock.state().clone();
+        let agent = snap.agents[0].id.clone();
+        snap.agents[0].status = AgentStatus::Working;
+        let seq = snap.seq + 1;
+        it.receive(ServerMsg::Snapshot(snap));
+        let words = ConversationEvent::AssistantDelta {
+            agent,
+            entry: EntryId(1),
+            text: "Let me look.".into(),
+        };
+        let event = Event::Conversation(words);
+        it.receive(ServerMsg::Event { seq, event });
+        it.publish();
+        thread::sleep(Duration::from_millis(1600));
+        assert!(it.look_again().is_some_and(|at| at <= Instant::now()));
+        it.publish();
+        assert_eq!(it.look_again(), None);
     }
 
     fn files(dir: &Path) -> BTreeMap<String, String> {

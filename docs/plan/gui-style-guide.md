@@ -87,7 +87,7 @@ tokens.css                 colours, sizes, spacing, movement
 ├─ Groups
 │  ├─ Question             Heading, Line, OptionRow, OwnAnswer, AskMore
 │  ├─ Steps                StepRow on one line
-│  ├─ Message              yours, the coordinator's, thinking
+│  ├─ Message              yours, the coordinator's
 │  ├─ Thread               the one line of the chat; holds Mark, Message and ChatRow
 │  ├─ CodeBlock   Table   SourceNote
 │  ├─ SideSection   Tabs   ActionBar   KeyHints

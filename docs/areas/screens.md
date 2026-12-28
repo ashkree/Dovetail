@@ -52,7 +52,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 ## Home, the keys and the finder
 
-- Home starts anew each time you come to it, with what was said before one step away. Otherwise its question and what waits would never show again after the first message.
+- Home starts anew each time you come to it, with what was said before one step away. While its agent works or waits for you it shows the chat instead, and keeps showing it. Otherwise its question and what waits would never show again after the first message.
 - Each key is one line in `keys.ts`, for the places where it holds. A screen says what a key does with `useDoes`; the screen that came last wins.
 - `j` and `k` go to the next thing to open while it is in sight, and scroll the text otherwise.
 - The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.

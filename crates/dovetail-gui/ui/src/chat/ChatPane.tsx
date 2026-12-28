@@ -27,7 +27,9 @@ export function ChatPane({ chat, host, children, ...rest }: ChatPaneProps) {
   // Home starts anew each time you come to it. What was said there before is kept, one step away.
   const [before] = useState(chat.last_mine);
   const [earlier, setEarlier] = useState(false);
-  const fresh = chat.agent === "home" && chat.last_mine === before && !chat.now?.since_ms && !earlier;
+  // Once something is going on, the chat stays: the end of the turn must not take the answer away.
+  if (chat.now && !earlier) setEarlier(true);
+  const fresh = chat.agent === "home" && chat.last_mine === before && !chat.now && !earlier;
   return (
     <main className={`ChatPane${fresh ? " fresh" : ""}`} data-moves={fresh || undefined} data-scrolls={fresh || undefined}>
       {/* only workers have a colour */}

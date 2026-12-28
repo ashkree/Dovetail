@@ -9,6 +9,8 @@ Dovetail runs on Linux and macOS. This area looks after what differs between the
 - `.github/workflows/ci.yml`: format, lints, build, tests and both install scripts, on Linux and macOS.
 - `scripts/install.sh`, `scripts/bootstrap.sh`, and "On macOS" in the [README](../../README.md).
 
+The window's loop (`bridge.rs`) sleeps until the next message, with one timed wake-up: some 1.5 s after words stop arriving, nothing says so, and the working line must still go from "Writing" to "Thinking" (`State::quiet_at` in `state.rs`). The wake-up is counted from the time the views were made at, not from now, or an end in between is lost.
+
 Core owns the code that uses the crate, including the Mac's memory limit (`sessions/memory.rs`), the file watchers, and the Linux clipboard (`app/clipboard.rs`).
 
 ## Unfinished or waiting
