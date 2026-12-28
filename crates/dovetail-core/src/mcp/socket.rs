@@ -152,6 +152,28 @@ fn make_private(dir: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
 }
 
+/// Makes the sockets' folder, for this user only.
+pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    // On macOS the folder also holds launch files (`Paths::run_dir`), which may have made it
+    // first, open to others.
+    if cfg!(target_os = "macos") {
+        make_private(dir)?;
+    }
+    Ok(())
+}
+
+/// Takes the lock file at `path`, waiting for whoever has it. Dropping the file lets go; so does a
+/// crash.
+pub(crate) fn lock_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let file = std::fs::File::create(path)?;
+    file.lock()?;
+    Ok(file)
+}
+
 /// Binds the socket at `path` (mode 0600, parent directory 0700). A stale socket file left by a
 /// crashed run is removed; a live one means another app runs, which is an error.
 pub fn bind(path: &Path) -> Result<StdListener, SocketError> {
@@ -160,17 +182,11 @@ pub fn bind(path: &Path) -> Result<StdListener, SocketError> {
         source,
     };
     if let Some(dir) = path.parent() {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)
-            .map_err(io)?;
-        // On macOS the folder also holds launch files (`Paths::run_dir`), which may have made it
-        // first, open to others.
-        if cfg!(target_os = "macos") {
-            make_private(dir).map_err(io)?;
-        }
+        private_dir(dir).map_err(io)?;
     }
+    // Two apps starting at once: without this, one could take the other's new socket, not listening
+    // yet, for a stale one and remove it.
+    let _binding = lock_file(&path.with_file_name("bind.lock")).map_err(io)?;
     if path.exists() {
         if StdStream::connect(path).is_ok() {
             return Err(SocketError::AlreadyRunning(path.to_owned()));

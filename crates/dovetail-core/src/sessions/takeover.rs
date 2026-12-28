@@ -396,7 +396,11 @@ impl Core {
     /// `<leader>st`: the UI has let go of the terminal. Takes the lock, stops headless, and
     /// starts native once it has exited. Every refusal hands the terminal back at once.
     pub(crate) async fn take_over(&mut self, id: AgentId) {
-        if let Some(why) = self.refuse_take_over(&id) {
+        let mut refused = self.refuse_take_over(&id);
+        if refused.is_none() && id.0 == dovetail_api::agent::HOME_AGENT {
+            refused = self.take_greeter().err().map(|e| e.to_string());
+        }
+        if let Some(why) = refused {
             self.emit(Event::App(AppEvent::TerminalReturned { error: Some(why) }));
             return;
         }

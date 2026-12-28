@@ -9,6 +9,7 @@
 //! Domain state lives in one struct per domain on [`Core`], and [`Core::command`] and
 //! [`Core::tool`] are thin routers that delegate to each domain module.
 
+pub mod open;
 pub(crate) mod screens;
 pub(crate) mod shutdown;
 pub mod start;
@@ -912,7 +913,7 @@ impl Core {
 
     /// Loads or initializes `AgentId("home")` from `<data>/home/state.db` (or in memory when
     /// `home/state.db` could not be opened). Never spawns a driver process.
-    async fn load_home_agent(&mut self) {
+    pub(crate) async fn load_home_agent(&mut self) {
         let home_id = AgentId(HOME_AGENT.into());
         let configured_driver = self
             .config

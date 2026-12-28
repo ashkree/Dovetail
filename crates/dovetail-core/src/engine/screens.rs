@@ -330,9 +330,12 @@ impl Core {
         {
             self.screens.home_writer = Some(from);
         }
-        match self.refuse_joined(from, &command) {
-            Some(why) => self.fail(why),
-            None => self.command(command).await,
+        if let Some(why) = self.refuse_joined(from, &command) {
+            self.fail(why);
+        } else if let Err(e) = self.prepare_greeter(&command).await {
+            self.fail(e);
+        } else {
+            self.command(command).await;
         }
         self.screens.asker = None;
     }

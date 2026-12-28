@@ -36,6 +36,7 @@ pub use tracking::relocate;
 pub use tracking::{add_repo, merge_project, project_ops, rename_id, rename_repo, working_dir};
 pub(crate) use visual::preview;
 
+pub use engine::open::{OpenError, Opened, open, open_with};
 pub use engine::start::{Launch, StartError, Target, start};
 pub use engine::{COORDINATOR, CoreError, CoreHandle, CoreOptions, UpgradeOptions, spawn};
 pub use mcp::socket::{AttachError, attach};

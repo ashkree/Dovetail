@@ -20,6 +20,11 @@ pub enum SessionError {
     /// Subagents run inside their parent's session.
     #[error("subagents have no session of their own")]
     Subagent,
+    /// Another core has Home's chat (`sessions::greeter`).
+    #[error(
+        "Home's chat is in use in another open Dovetail: write to it there, or close that one first"
+    )]
+    GreeterElsewhere,
     /// The project's Claude profile cannot be used (ADR 0009).
     #[error(transparent)]
     Profile(#[from] crate::profile::ProfileError),

@@ -5,17 +5,24 @@ mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
 use common::{COORDINATOR, Harness, finished_turns, fixture, prompt, socket_call};
-use dovetail_api::agent::AgentId;
+use dovetail_api::agent::{AgentId, HOME_AGENT};
 use dovetail_api::app::{AppCommand, AppEvent};
 use dovetail_api::conversation::{ConversationCommand, ConversationEvent};
 use dovetail_api::project::{ProjectCommand, ProjectId};
 use dovetail_api::task::{NewTask, TaskCommand};
 use dovetail_api::{ApplyResult, Command, CoreLink, Event, ServerMsg, Snapshot, apply};
 use dovetail_core::config::Config;
-use dovetail_core::{AttachError, attach};
+use dovetail_core::paths::Paths;
+use dovetail_core::projects::Resolution;
+use dovetail_core::storage::Db;
+use dovetail_core::{
+    AttachError, CoreOptions, Drivers, Opened, StartError, Target, attach, open_with,
+};
+use dovetail_driver::FakeDriver;
 use dovetail_tools::{SocketRequest, SocketRequestBody, SocketResponseBody};
 
 /// A joined screen, as the window keeps one.
@@ -257,4 +264,147 @@ fn a_different_build_is_refused() {
     let refused = attach(&socket).expect_err("refused");
     assert!(matches!(refused, AttachError::OtherBuild), "{refused}");
     old.join().expect("old core");
+}
+
+/// What a core on a fake driver needs, for tests that start several on the same state.
+fn options(fake: &FakeDriver, paths: &Paths) -> CoreOptions {
+    CoreOptions {
+        drivers: Drivers::single(Arc::new(fake.clone())),
+        exe: "/usr/bin/dovetail".into(),
+        tasks_dir: Some(paths.data.with_file_name("claude-tasks")),
+        editor: None,
+        claude: None,
+        processes: None,
+        memory_caps: false,
+        check_claude: false,
+        scopes: None,
+        upgrade: None,
+        opener: None,
+        gh: None,
+        launch_cwd: None,
+        initial_prompt: None,
+        turn_timeouts: Default::default(),
+        systemctl: None,
+        systemctl_timeout: None,
+    }
+}
+
+/// State with one registered project, `alpha`, and a short socket folder.
+fn state() -> (Paths, Resolution, [tempfile::TempDir; 2]) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let run = tempfile::Builder::new()
+        .prefix("dvt.")
+        .tempdir_in("/tmp")
+        .expect("short tempdir");
+    let paths = Paths {
+        runtime: run.path().join("sockets"),
+        ..common::test_paths(dir.path())
+    };
+    let alpha = Db::open(&paths, None)
+        .expect("registry")
+        .register_research("alpha".into(), "Alpha".into())
+        .wait()
+        .expect("register")
+        .expect("a free id");
+    (paths, Resolution::Registered(alpha), [dir, run])
+}
+
+fn stop(opened: Opened) {
+    drop(opened.link);
+    if let Some(core) = opened.core {
+        assert!(core.wait(Duration::from_secs(10)), "the core stops");
+    }
+}
+
+#[test]
+fn two_apps_that_open_the_same_thing_at_once_share_one_core() {
+    let (paths, alpha, _dirs) = state();
+    let fake = fixture("plain_turn");
+    let home = Target::Home { launch_cwd: None };
+    let cases = [
+        (Target::Project("alpha".into()), alpha),
+        (home, Resolution::Home),
+    ];
+    for (target, resolution) in cases {
+        // Several rounds, as the moment that matters is short. From the second on, a core has
+        // just ended there; a crash's socket file lies in the way of the first.
+        std::fs::create_dir_all(&paths.runtime).expect("runtime");
+        drop(std::os::unix::net::UnixListener::bind(
+            paths.socket("alpha"),
+        ));
+        for _ in 0..5 {
+            let start = || {
+                let options = options(&fake, &paths);
+                dovetail_core::spawn(
+                    resolution.clone(),
+                    paths.clone(),
+                    Config::default(),
+                    options,
+                )
+                .map_err(StartError::Core)
+            };
+            let together = Barrier::new(3);
+            let opened: Vec<Opened> = std::thread::scope(|scope| {
+                let open = || {
+                    together.wait();
+                    open_with(&paths, &target, start).expect("opened")
+                };
+                let apps: Vec<_> = (0..3).map(|_| scope.spawn(open)).collect();
+                apps.into_iter().map(|a| a.join().expect("app")).collect()
+            });
+            assert_eq!(opened.iter().filter(|o| o.core.is_some()).count(), 1);
+            for app in &opened {
+                let first = app.link.messages.recv_timeout(Duration::from_secs(10));
+                assert!(matches!(first, Ok(ServerMsg::Hello { .. })));
+            }
+            opened.into_iter().for_each(stop);
+        }
+    }
+}
+
+#[test]
+fn homes_chat_has_one_writer_at_a_time() {
+    let (paths, alpha, _dirs) = state();
+    let core = |resolution: Resolution, fake: &FakeDriver| {
+        let options = options(fake, &paths);
+        let (link, core) =
+            dovetail_core::spawn(resolution, paths.clone(), Config::default(), options)
+                .expect("core");
+        let screen = Screen {
+            link,
+            snap: Snapshot::default(),
+            events: Vec::new(),
+        };
+        (screen, core)
+    };
+    let write = |screen: &Screen, text: &str| {
+        screen.send(Command::Conversation(ConversationCommand::Prompt {
+            agent: AgentId(HOME_AGENT.into()),
+            text: text.into(),
+            attachments: Vec::new(),
+            effort: None,
+        }));
+    };
+    let said = |s: &Screen, text: &str| {
+        let chat = s.snap.conversations.get(&AgentId(HOME_AGENT.into()));
+        chat.is_some_and(|c| c.entries.iter().any(|e| e.text == text))
+    };
+    let (project_fake, home_fake) = (fixture("plain_turn"), fixture("plain_turn"));
+    let (mut project, project_core) = core(alpha, &project_fake);
+    let (mut home, home_core) = core(Resolution::Home, &home_fake);
+    home.wait_for("its state", |s| !s.snap.agents.is_empty());
+
+    write(&project, "first");
+    project.wait_for("the message", |s| said(s, "first"));
+    write(&home, "second");
+    home.wait_for("a refusal", |s| s.failures().len() == 1);
+    assert!(home_fake.sent().is_empty(), "no second greeter");
+
+    // Once the first is closed, the other carries on from what was said there.
+    drop(project);
+    assert!(project_core.wait(Duration::from_secs(10)));
+    write(&home, "third");
+    home.wait_for("both messages", |s| said(s, "first") && said(s, "third"));
+    drop(home);
+    assert!(home_core.wait(Duration::from_secs(10)));
 }

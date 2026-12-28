@@ -23,7 +23,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **Stream** | What a session prints: one JSON object per line (Claude Code `stream-json` NDJSON, or `agy` ACP JSON-RPC 2.0). | [`claude/parse.rs`](../crates/dovetail-driver/src/claude/parse.rs), [`agy/conversation.rs`](../crates/dovetail-driver/src/agy/conversation.rs) |
 | **Control request** | A request where a session asks permission (Claude `control_request` or ACP `session/request_permission`) and waits for an answer. | `PermissionRequest` in [`event.rs`](../crates/dovetail-driver/src/event.rs) |
 | **MCP bridge** | A tiny program (`dovetail mcp`) that each session starts beside it. It passes Dovetail's tool calls to the core. | [`mcp/mod.rs`](../crates/dovetail/src/mcp/mod.rs) |
-| **Socket** | A local connection file, one per open project. The bridge and `dovetail add` reach the core through it. | [`mcp/socket.rs`](../crates/dovetail-core/src/mcp/socket.rs) |
+| **Socket** | A local connection file, one per open project. The bridge and `dovetail add` reach the core through it, and a second screen joins there (`attach`, ADR 0039). | [`mcp/socket.rs`](../crates/dovetail-core/src/mcp/socket.rs) |
 | **DB thread** | The one thread that touches SQLite. Everyone else sends it a request and waits for the answer. | [`storage/mod.rs`](../crates/dovetail-core/src/storage/mod.rs) |
 | **Migration** | A numbered SQL file that moves a database one version forward. Never edited after release, never run backwards. | [`storage/migrations/`](../crates/dovetail-core/src/storage/migrations/) |
 | **`registry.db`** | One small database for the whole machine: the list of projects. | `~/.local/share/dovetail/registry.db` |

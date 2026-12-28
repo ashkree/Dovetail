@@ -94,6 +94,9 @@ pub(crate) struct AgentState {
     pub(crate) tangents: Result<Db, tangents::TangentError>,
     /// Home's persistent database (`<data>/home/state.db`, task #47), if it could be opened.
     pub(crate) home: Option<Db>,
+    /// Held while this core is the one that writes to Home's chat (`sessions::greeter`). After
+    /// `home`, so that its last writes are in before another core may read them.
+    pub(crate) greeter: Option<std::fs::File>,
     /// The models sessions last listed (`list_models` / ACP config options), per driver.
     pub(crate) model_catalog: BTreeMap<DriverKind, Vec<dovetail_driver::ModelInfo>>,
     /// Completed `!` shell results waiting to be prepended to each agent's next prompt (task #44).
@@ -120,6 +123,7 @@ impl Default for AgentState {
             pending_fresh: None,
             tangents: Err(tangents::TangentError::Off("not opened".into())),
             home: None,
+            greeter: None,
             model_catalog: BTreeMap::new(),
             pending_shell: HashMap::new(),
         }

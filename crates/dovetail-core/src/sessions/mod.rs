@@ -17,6 +17,7 @@ pub(crate) mod context;
 pub mod drivers;
 pub mod error;
 pub(crate) mod foreground;
+pub(crate) mod greeter;
 pub mod launch;
 pub mod memory;
 pub(crate) mod model;
@@ -628,6 +629,9 @@ impl Core {
         worktree: Option<String>,
     ) -> Result<(), SessionError> {
         self.check_lock(id)?;
+        if id.0 == HOME_AGENT {
+            self.take_greeter()?;
+        }
         let started = self.start_process(id, cwd, worktree);
         if started.is_err() {
             self.record_problem(Some(id), ProblemKind::FailedToStart, None);

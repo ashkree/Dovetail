@@ -25,7 +25,7 @@ src/
                   foreground wait, systemd cgroup memory caps, OOM recovery, context fill,
                   and carrying per-folder agent state over a path change (carry.rs)
   mcp/            Unix socket server (socket.rs) for `dovetail add`, staged upgrades,
-                  and MCP bridge calls, plus thin role/suite-checked tool dispatch (tools.rs)
+                  MCP bridge calls and screens that join, plus thin role/suite-checked tool dispatch (tools.rs)
 
   # Domains (mirroring dovetail-api + settings/)
   tracking/       projects, multi-repo registration, moving a repo (relocate.rs) and the other
@@ -56,7 +56,7 @@ src/
    the Unix socket server (`mcp::socket::serve`).
 
 Everything that mutates core state flows through `Core::run` as an `Input`: UI commands,
-socket requests (`dovetail add`, staged upgrades, MCP tool calls), `DriverEvent`s from
+socket requests (`dovetail add`, staged upgrades, MCP tool calls, joining screens), `DriverEvent`s from
 running sessions, and completion messages from background blocking tasks (git worktree
 creation/removal, clipboard, editor, upgrade builds, OOM watcher). Handlers never block the
 loop: session methods only enqueue, and git/filesystem work runs on `tokio::task::spawn_blocking`
@@ -64,8 +64,8 @@ and reports back as an `Input`.
 
 ## Domain state structs and thin routers
 
-`Core` holds infrastructure handles (`db`, `paths`, `config`, `options`, channels, event
-sequence counter, quit/shutdown timers) directly, and groups all mutable domain state into
+`Core` holds infrastructure handles (`db`, `paths`, `config`, `options`, channels, the
+screens, quit/shutdown timers) directly, and groups all mutable domain state into
 one struct per module:
 
 - `mcp::McpState` — primary and extra Unix socket paths
@@ -83,6 +83,12 @@ Three thin routers delegate to `impl Core` methods living inside each owning dom
 - `Core::command` (`engine/mod.rs`) — dispatches each `dovetail_api::Command` variant to its domain handler (`handle_task_command`, `handle_canvas_command`, etc.).
 - `Core::tool` (`mcp/tools.rs`) — checks agent role and enabled tool suites, then dispatches each `dovetail_tools::Tool` variant to its owning domain.
 - `Core::on_driver` (`sessions/mod.rs`) — routes each `dovetail_driver::DriverEvent` by generation and origin (session vs. subagent) into session, agent, and activity handlers.
+
+## Screens
+
+An app opens a project with [`open`]: it joins the core that runs it (`attach`, over the socket)
+or starts one ([`start`], then [`spawn`]). `engine/screens.rs` keeps every screen with its own
+event numbering and decides who gets an event: all of them, or only the one that asked.
 
 Every state change emits one or more sequenced `dovetail_api::Event`s via `Core::emit`,
 flushing buffered streaming deltas first so the UI always sees events in order.
