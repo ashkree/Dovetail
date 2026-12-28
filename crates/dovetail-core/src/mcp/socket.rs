@@ -115,6 +115,8 @@ fn response_line(id: u64, body: SocketResponseBody) -> Option<String> {
 pub(crate) trait SocketHandler: Send + Sync + 'static {
     /// Creates a task from `dovetail add`.
     fn add_task(&self, task: NewTask) -> BoxFuture<Result<TaskId, HandlerError>>;
+    /// Whether this app could take a build of `dovetail upgrade`.
+    fn can_upgrade(&self) -> BoxFuture<Result<(), HandlerError>>;
     /// Takes the build `dovetail upgrade` staged: raises "Upgrade ready" (ADR 0014).
     fn staged_upgrade(&self) -> BoxFuture<Result<(), HandlerError>>;
     /// Answers a forwarded tool call.
@@ -259,6 +261,12 @@ async fn connection(stream: UnixStream, handler: Arc<dyn SocketHandler>) {
                         message: e.to_string(),
                     },
                 },
+                SocketRequestBody::CanUpgrade => match handler.can_upgrade().await {
+                    Ok(()) => SocketResponseBody::CanUpgrade,
+                    Err(e) => SocketResponseBody::Error {
+                        message: e.to_string(),
+                    },
+                },
                 SocketRequestBody::StagedUpgrade => match handler.staged_upgrade().await {
                     Ok(()) => SocketResponseBody::UpgradeStaged,
                     Err(e) => SocketResponseBody::Error {
@@ -389,6 +397,16 @@ pub fn try_add_task(path: &Path, task: NewTask) -> std::io::Result<Option<TaskId
         Some(other) => Err(std::io::Error::other(format!(
             "unexpected reply: {other:?}"
         ))),
+    }
+}
+
+/// Asks a running app whether it could take a build of `dovetail upgrade`, so that a refusal
+/// comes before the build. An error is its reason. An app from before this question passes: it
+/// says so after the build.
+pub fn check_upgrade(path: &Path) -> std::io::Result<()> {
+    match round_trip(path, SocketRequestBody::CanUpgrade) {
+        Err(e) if e.to_string().starts_with(BAD_REQUEST) => Ok(()),
+        reply => reply.map(|_| ()),
     }
 }
 

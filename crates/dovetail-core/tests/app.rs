@@ -297,13 +297,20 @@ mod upgrade {
             assert!(Instant::now() < deadline, "no refusal");
             h.drain(Duration::from_millis(50));
         }
-        assert!(h.failures[0].contains("not available"), "{:?}", h.failures);
+        assert!(h.failures[0].contains("close the window"));
+        // `dovetail upgrade` hears it before it builds.
+        let refused = dovetail_core::mcp::socket::check_upgrade(&h.socket()).expect_err("off");
+        assert!(
+            refused.to_string().contains("close the window"),
+            "{refused}"
+        );
         h.quit();
     }
 
     #[test]
     fn a_build_handed_over_the_socket_raises_the_item() {
         let mut u = Upgrading::start(fixture("plain_turn"), false);
+        dovetail_core::mcp::socket::check_upgrade(&u.h.socket()).expect("it can upgrade");
         // Nothing staged yet.
         let refused = socket_call(&u.h.socket(), SocketRequestBody::StagedUpgrade);
         assert!(

@@ -226,6 +226,7 @@ impl Bridge {
             ),
             Ok(
                 SocketResponseBody::TaskAdded { .. }
+                | SocketResponseBody::CanUpgrade
                 | SocketResponseBody::UpgradeStaged
                 | SocketResponseBody::Attached
                 | SocketResponseBody::OtherBuild

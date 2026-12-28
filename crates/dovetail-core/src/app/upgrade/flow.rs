@@ -81,7 +81,12 @@ impl Core {
             );
         }
         let Some(options) = &self.options.upgrade else {
-            return Some("upgrade is not available in this run".into());
+            // Only the terminal app restarts itself into the new build.
+            return Some(
+                "the window has this project open, and an upgrade cannot restart it: close the \
+                 window, then upgrade again"
+                    .into(),
+            );
         };
         if is_installed_binary(&self.options.exe, &options.install) {
             None
@@ -165,8 +170,8 @@ impl Core {
         }
     }
 
-    /// `dovetail upgrade` built into the staging folder and hands it over the socket.
-    pub(crate) fn take_staged_upgrade(&mut self) -> Result<(), HandlerError> {
+    /// Whether this app could take a build of `dovetail upgrade`, and if not, why.
+    pub(crate) fn can_upgrade(&self) -> Result<(), HandlerError> {
         if self.quitting.is_some() {
             return Err(HandlerError::ShuttingDown);
         }
@@ -178,6 +183,12 @@ impl Core {
                 "the app is building an upgrade itself".into(),
             ));
         }
+        Ok(())
+    }
+
+    /// `dovetail upgrade` built into the staging folder and hands it over the socket.
+    pub(crate) fn take_staged_upgrade(&mut self) -> Result<(), HandlerError> {
+        self.can_upgrade()?;
         if self.app.upgrade.item.is_some() {
             return Ok(());
         }

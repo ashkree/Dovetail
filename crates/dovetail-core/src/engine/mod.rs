@@ -320,6 +320,10 @@ pub(crate) enum Input {
         task: NewTask,
         reply: oneshot::Sender<Result<TaskId, HandlerError>>,
     },
+    /// `dovetail upgrade` asks whether this app could take its build.
+    CanUpgrade {
+        reply: oneshot::Sender<Result<(), HandlerError>>,
+    },
     /// `dovetail upgrade` staged a build and hands it to this app over the socket.
     StagedUpgrade {
         reply: oneshot::Sender<Result<(), HandlerError>>,
@@ -450,6 +454,15 @@ impl SocketHandler for CoreHandler {
     fn add_task(&self, task: NewTask) -> BoxFuture<Result<TaskId, HandlerError>> {
         let (reply, answer) = oneshot::channel();
         let sent = self.inputs.send(Input::AddTask { task, reply });
+        Box::pin(async move {
+            sent.map_err(|_| HandlerError::ShuttingDown)?;
+            answer.await.map_err(|_| HandlerError::ShuttingDown)?
+        })
+    }
+
+    fn can_upgrade(&self) -> BoxFuture<Result<(), HandlerError>> {
+        let (reply, answer) = oneshot::channel();
+        let sent = self.inputs.send(Input::CanUpgrade { reply });
         Box::pin(async move {
             sent.map_err(|_| HandlerError::ShuttingDown)?;
             answer.await.map_err(|_| HandlerError::ShuttingDown)?
@@ -721,6 +734,9 @@ impl Core {
                             .map_err(HandlerError::from)
                     };
                     let _ = reply.send(result);
+                }
+                Input::CanUpgrade { reply } => {
+                    let _ = reply.send(self.can_upgrade());
                 }
                 Input::StagedUpgrade { reply } => {
                     let _ = reply.send(self.take_staged_upgrade());
