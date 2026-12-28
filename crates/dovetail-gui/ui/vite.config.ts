@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
-  // The content policy allows no data: addresses, so every font and picture stays a file.
+  // The content policy allows data: addresses for pictures only, so every font stays a file.
   build: { assetsInlineLimit: 0 },
   server: {
     port: 47815,

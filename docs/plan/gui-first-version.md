@@ -66,9 +66,11 @@ The user, 2026-12-28: "make it so that i can get the GUI with the TUI already ru
 | The TUI is closed | The window runs the core. Chats, tasks and reports are all there, and sessions continue where they stopped |
 | The TUI has another project open | Each runs its own. Nothing is shared |
 | Both on Home | It joins too, so that one greeter chat is never run twice |
-| The TUI is an older version | The window says so, and what to do: close the TUI and open it again |
+| One of the two is an older version | The window says so, and what to do: close both and open them again |
 
 - **Closing the window** ends nothing while the TUI runs the core.
+- **After `:upgrade` in the TUI,** the window waits for the TUI to come back before it starts a core of its own, so the TUI is not shut out of its own project.
+- **The greeter's chat has one writer.** The first app you write to it in keeps it until that app closes. The others say so instead of mixing up two chats.
 - **Closing the TUI, or opening another project in it,** ends its core, so a turn that is running is cut off, as today. The window waits, starts its own core and carries on from there.
 - **The other way round is not built:** with the window first, the TUI still says that the project is open. It would need the terminal for things the window's core cannot give it.
 - **Claude Code sessions started outside Dovetail** (in a terminal, or in Claude's own app) are not picked up. Dovetail does not know them today either.
@@ -201,9 +203,9 @@ Each step ends with something the user can open.
 
 | Job | Area | Needs | State |
 |---|---|---|---|
-| 1a. Start the core from `dovetail-core`; join a running one | Core | | Being built, `claude/gui-core-1a` |
-| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Being built, `claude/gui-platform-1b` |
-| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | Being built: the parts |
+| 1a. Start the core from `dovetail-core`; join a running one | Core | | **Done** 2026-12-28 |
+| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | First part done 2026-12-28 (the window on the mock core). Being built: the rest |
+| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | First part done 2026-12-28 (colours, sizes, parts). Being built: the screens |
 | 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Not started |
 | 1e. Review against this plan, memory measured, then the user tries it | Coordinator | all | Not started |
 

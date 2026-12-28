@@ -416,8 +416,8 @@ pub enum AttachError {
     NotRunning,
     /// The core speaks other messages.
     #[error(
-        "The terminal app that has this open is another version of Dovetail. Close it and open it \
-         again, then try here once more."
+        "This is open in another version of Dovetail. Close Dovetail here and there, then open both \
+         again."
     )]
     OtherBuild,
     /// The core did not answer in time.

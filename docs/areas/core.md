@@ -11,7 +11,7 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 ## Unfinished or waiting
 
-- **GUI job 1a** of the [plan](../plan/gui-first-version.md) is built on branch `claude/gui-core-1a` and waits for landing: one start for every app (`start`), joining a running core (`attach`), and one call that does either (`open`).
+- **GUI job 1a** of the [plan](../plan/gui-first-version.md) is on `main`, and no window uses it yet (job 1d): one start for every app (`start`), joining a running core (`attach`), and one call that does either (`open`).
 - **The TUI does not join.** It starts a core, or says that the project is open. This is the plan's choice.
 - **Next for the GUI**, steps 2 and 3 of the plan: questions with options, talking about a question, a worker's changes.
 
