@@ -205,6 +205,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `ts-rs` 12 | gui, dev only | default | Writes the page's types from the Rust ones, and a test fails when they lag behind (`docs/plan/gui-first-version.md`) |
 | npm: `react`, `react-dom` 19 | gui's page | n/a | The page (ADR 0039) |
 | npm, build only: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom` | gui's page | n/a | Build and type-check the page; none of it is in the app |
+| Fonts: Atkinson Hyperlegible Next, Chakra Petch, JetBrains Mono | gui's page | n/a | The picked look, shipped in the app with their licences (SIL Open Font License), so nothing is loaded from the internet. Sources in `crates/dovetail-gui/ui/src/fonts.css` |
 | `insta`, `tempfile` | dev only | default | Snapshot tests, temp databases |
 
 **Deliberately not added**

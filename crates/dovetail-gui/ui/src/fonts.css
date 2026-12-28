@@ -1,0 +1,37 @@
+/* The window's fonts, unchanged from their makers' repositories (SIL Open Font License, beside
+   each font in public/fonts):
+     Atkinson Hyperlegible Next  googlefonts/atkinson-hyperlegible-next at 7925f50
+     Chakra Petch                cadsondemak/Chakra-Petch at 3fc2b8f
+     JetBrains Mono              JetBrains/JetBrainsMono at 1937130
+   They come from the app itself, so text waits for them ("block") instead of changing its shape. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/AtkinsonHyperlegibleNext.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/AtkinsonHyperlegibleNext-Italic.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/fonts/ChakraPetch-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/fonts/ChakraPetch-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: block;
+}
