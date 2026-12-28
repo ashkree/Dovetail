@@ -576,6 +576,8 @@ fn at_restart_permissions_expire_and_questions_stay_answerable() {
         tool(
             COORDINATOR,
             Tool::Report(ReportTool::AskUser(AskUser {
+                options: Vec::new(),
+                questions: Vec::new(),
                 title: None,
                 question: "Which port?".into(),
             })),
@@ -1357,6 +1359,8 @@ fn ask_user_from_native_returns_at_once_and_is_answered_once_headless_is_back() 
         tool(
             "slice-s4",
             Tool::Report(ReportTool::AskUser(AskUser {
+                options: Vec::new(),
+                questions: Vec::new(),
                 title: None,
                 question: "Which branch?".into(),
             })),

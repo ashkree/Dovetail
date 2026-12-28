@@ -510,6 +510,8 @@ fn a_turn_that_finishes_while_its_conversation_has_focus_stays_in_needs_you() {
     event(
         &mut app,
         Event::Inbox(InboxEvent::Upserted(InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(10),
             agent: agent_id("coordinator"),

@@ -118,7 +118,7 @@ Today the coordinator writes its questions as a numbered list in the chat, and a
 |---|---|
 | Options on a question | `core_ask_user` takes a list of options, each with a label and one line of why, the recommended one first. Several questions can form one round |
 | Answer a round at once | One message with all answers. Otherwise the coordinator starts working after your first answer |
-| A message about a question | `Prompt` gets `about`: the core gives the coordinator the question and its options with your words, and the chat shows "About ..." |
+| A message about a question | A command of its own, `InboxCommand::TalkAbout`: the core gives the agent that asked the question and its options with your words, and the chat shows "About ..." |
 | An option from the talk | A new tool lets the coordinator add an option to an open question. It appears marked "new" or "yours", and a number picks it |
 | The coordinator's instructions | "Ask as a round of questions with options" replaces "ask as numbered questions in your reply" |
 

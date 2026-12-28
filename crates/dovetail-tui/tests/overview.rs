@@ -78,6 +78,8 @@ fn panel_world() -> Snapshot {
             .collect(),
     });
     snap.inbox.push(InboxItem {
+        options: Vec::new(),
+        round: None,
         title: Some("Merge the auth refactor?".into()),
         id: InboxId(9),
         agent: agent_id("slice-7"),

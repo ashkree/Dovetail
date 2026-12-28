@@ -100,6 +100,7 @@ impl Tool {
         }
         let tool = match spec.name {
             "core_ask_user" => Tool::Report(ReportTool::AskUser(args(name, arguments)?)),
+            "core_add_option" => Tool::Report(ReportTool::AddOption(args(name, arguments)?)),
             "core_report_status" => Tool::Report(ReportTool::ReportStatus(args(name, arguments)?)),
             "core_log_decision" => Tool::Report(ReportTool::LogDecision(args(name, arguments)?)),
             "tasks_create" => Tool::Task(TaskTool::Create(args(name, arguments)?)),

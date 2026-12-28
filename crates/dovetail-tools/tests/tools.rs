@@ -59,6 +59,8 @@ fn an_old_blocking_ask_user_and_inbox_payload_still_parse() {
     assert_eq!(
         tool,
         Ok(Tool::Report(ReportTool::AskUser(AskUser {
+            options: Vec::new(),
+            questions: Vec::new(),
             title: None,
             question: "Which port?".into()
         })))
@@ -73,6 +75,23 @@ fn an_old_blocking_ask_user_and_inbox_payload_still_parse() {
             text: "Which port?".into()
         }
     );
+}
+
+/// The arguments as an agent writes them from the schemas of a round and of an added option.
+#[test]
+fn a_round_of_questions_and_an_added_option_parse() {
+    let round = json!({"title": "Tags", "questions": [
+        {"title": "How many?", "question": "One tag or several?",
+         "options": [{"label": "One", "why": "simplest"}]},
+        {"title": "Where?", "question": "Where do they show?"}]});
+    let ask = Tool::parse("core_ask_user", round).expect("a round");
+    assert_eq!(ask.validate(Role::Coordinator), Ok(()));
+    let both = json!({"question": "?", "questions": [{"question": "?"}]});
+    let both = Tool::parse("core_ask_user", both).expect("parses");
+    assert!(both.validate(Role::Coordinator).is_err());
+    let add = json!({"question": 12, "label": "Two", "why": "enough", "mark": "yours"});
+    let add = Tool::parse("core_add_option", add).expect("an option");
+    assert_eq!(add.validate(Role::Slice), Ok(()));
 }
 
 #[test]

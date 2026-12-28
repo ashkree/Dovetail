@@ -197,6 +197,8 @@ fn two_projects() -> (TempDir, TempDir, Paths) {
         Db::open(&paths, Some(id))
             .expect("project db")
             .insert_inbox(InboxItem {
+                options: Vec::new(),
+                round: None,
                 title: None,
                 id: InboxId(1),
                 agent: AgentId("coordinator".into()),

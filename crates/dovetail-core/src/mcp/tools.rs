@@ -135,6 +135,7 @@ impl Core {
         self.count_tool(&agent, call.name());
         let answer = match call {
             Tool::Report(ReportTool::AskUser(ask)) => self.handle_ask_user_tool(&agent, ask),
+            Tool::Report(ReportTool::AddOption(add)) => self.handle_add_option_tool(&agent, add),
             Tool::Report(ReportTool::ReportStatus(report)) => {
                 self.handle_report_status_tool(&agent, report)
             }

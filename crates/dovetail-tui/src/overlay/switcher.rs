@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use dovetail_api::{
     Snapshot,
-    activity::inbox::{InboxId, InboxItem, InboxKind},
+    activity::inbox::{InboxId, InboxItem, InboxKind, numbered_options},
     agents::agent::{Agent, AgentId, AgentKind, AgentStatus, SlashCommand},
     agents::tangent::TANGENTS_PROJECT,
     tracking::effort::{
@@ -815,7 +815,13 @@ fn inbox_preview(
             format!("{name} asks to use {tool}"),
             crate::buffers::input_summary(snap, tool, input),
         ),
-        InboxKind::Question { text } => (format!("{name} asks"), text.clone()),
+        InboxKind::Question { text } if item.options.is_empty() => {
+            (format!("{name} asks"), text.clone())
+        }
+        InboxKind::Question { text } => (
+            format!("{name} asks"),
+            format!("{text}\n\n{}", numbered_options(&item.options)),
+        ),
         InboxKind::FinishedTurn { preview } => (format!("{name} finished a turn"), preview.clone()),
         InboxKind::Error { text } => (format!("{name} hit an error"), text.clone()),
         InboxKind::Proposal { kind, text, .. } => {
@@ -911,6 +917,8 @@ mod tests {
             ..Snapshot::default()
         };
         snap.inbox.push(InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(1),
             agent: AgentId("quiet".into()),

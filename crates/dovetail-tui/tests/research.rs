@@ -749,6 +749,8 @@ fn colon_research_kind_sets_the_kind_of_the_selected_task() {
 
 fn unfiled_item(id: u64) -> InboxItem {
     InboxItem {
+        options: Vec::new(),
+        round: None,
         title: None,
         id: InboxId(id),
         agent: agent_id("coordinator"),

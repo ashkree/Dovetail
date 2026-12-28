@@ -4,7 +4,7 @@ mod apply;
 mod command;
 mod event;
 pub(crate) use apply::apply;
-pub use command::{InboxCommand, PermissionAnswer};
+pub use command::{InboxCommand, PermissionAnswer, QuestionAnswer};
 pub use event::InboxEvent;
 
 use crate::agent::AgentId;
@@ -35,6 +35,90 @@ pub struct InboxItem {
     /// first sentence of what the item says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The answers a question offers, the recommended one first; empty for a question without
+    /// options and for every other kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<QuestionOption>,
+    /// The round this question belongs to: the id of its first question, the same for all of
+    /// them. `None` for a question asked alone and for every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<InboxId>,
+}
+
+/// One answer a question offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestionOption {
+    /// The answer, in a few words. Picking it sends exactly this as the answer.
+    pub label: String,
+    /// One line on why, or what it means.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// How it got there, when it was added after the question was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<OptionMark>,
+}
+
+/// Why an option was added to an open question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionMark {
+    /// Another idea from the agent.
+    New,
+    /// The user's own idea, from talking about the question.
+    Yours,
+}
+
+impl OptionMark {
+    /// The word shown beside the option.
+    pub fn word(self) -> &'static str {
+        match self {
+            OptionMark::New => "new",
+            OptionMark::Yours => "yours",
+        }
+    }
+}
+
+/// `options` as numbered lines, one each: the number picks it. The first is the recommended one.
+pub fn numbered_options(options: &[QuestionOption]) -> String {
+    let lines = options.iter().enumerate().map(|(i, o)| {
+        let note = match o.mark {
+            Some(mark) => format!(" ({})", mark.word()),
+            None if i == 0 => " (recommended)".to_owned(),
+            None => String::new(),
+        };
+        let why = match o.why.as_str() {
+            "" => String::new(),
+            why => format!(": {why}"),
+        };
+        format!("{}. {}{note}{why}", i + 1, o.label)
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+impl InboxItem {
+    /// The answer that `input` stands for: the number of an option means its label, anything
+    /// else is the user's own words.
+    pub fn answer_from(&self, input: &str) -> String {
+        input
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| self.options.get(n.checked_sub(1)?))
+            .map_or_else(|| input.to_owned(), |o| o.label.clone())
+    }
+
+    /// What a question is about, in one line: its title, or else its first line.
+    pub fn gist(&self) -> &str {
+        match (&self.title, &self.kind) {
+            (Some(title), _) => title,
+            (None, InboxKind::Question { text }) => text
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or_default(),
+            (None, _) => "",
+        }
+    }
 }
 
 /// Longest inbox title kept, in characters; the core cuts longer ones.
@@ -180,6 +264,28 @@ mod tests {
             clean_title(Some("\n  \nSecond line")).as_deref(),
             Some("Second line")
         );
+    }
+
+    #[test]
+    fn a_number_picks_an_option_and_anything_else_is_the_users_own_answer() {
+        let option = |label: &str| QuestionOption {
+            label: label.into(),
+            why: String::new(),
+            mark: None,
+        };
+        let item = InboxItem {
+            id: InboxId(1),
+            agent: AgentId("coordinator".into()),
+            at_ms: 0,
+            kind: InboxKind::Question { text: "?".into() },
+            title: None,
+            options: vec![option("One"), option("Several")],
+            round: None,
+        };
+        assert_eq!(item.answer_from(" 2 "), "Several");
+        for own in ["0", "3", "both"] {
+            assert_eq!(item.answer_from(own), own);
+        }
     }
 
     #[test]

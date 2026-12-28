@@ -10,15 +10,14 @@ use std::path::PathBuf;
 
 use dovetail_api::activity::{
     ActivityEvent, ActivityItem, ActivityKind, AgentMessage,
-    inbox::{InboxCommand, InboxId, InboxKind},
-    status::{DriverUsage, StatusCommand, StatusEvent, Totals, UsageLimits, Warning},
+    inbox::{InboxCommand, InboxId, InboxKind, numbered_options},
+    status::{DriverUsage, StatusCommand, StatusEvent, Totals, UsageLimits, Warning, WarningId},
 };
 use dovetail_api::agents::{agent::AgentId, conversation::EntryKind};
 use dovetail_api::snapshot::{ACTIVITY_TAIL, MESSAGE_TAIL};
 use dovetail_api::{Event, Snapshot};
 use dovetail_tools::{SocketResponseBody, report::AskUser};
 
-use crate::activity::inbox::Waiter;
 use crate::engine::{Core, InboxEntry};
 use crate::mcp::tools::ok;
 use crate::storage::now_ms;
@@ -95,6 +94,12 @@ impl Core {
             InboxCommand::AnswerQuestion { item, text } => {
                 self.answer_question(item, text).await;
             }
+            InboxCommand::AnswerRound { answers } => self.answer_questions(answers),
+            InboxCommand::TalkAbout {
+                item,
+                text,
+                attachments,
+            } => self.talk_about(item, text, attachments),
             InboxCommand::Dismiss { item } => self.dismiss(item).await,
         }
     }
@@ -105,32 +110,71 @@ impl Core {
         }
     }
 
+    /// `core_ask_user`: one question, or a round of them. Never blocks (ADR 0007).
     pub(crate) fn handle_ask_user_tool(
         &mut self,
         agent: &AgentId,
         ask: AskUser,
     ) -> SocketResponseBody {
-        let kind = InboxKind::Question {
-            text: ask.question.clone(),
+        let questions = ask.into_questions();
+        let total = questions.len();
+        // A round is known by the number of its first question.
+        let round = (total > 1).then_some(InboxId(self.activity.next_inbox));
+        let mut numbers = Vec::new();
+        for (at, mut q) in questions.into_iter().enumerate() {
+            for option in &mut q.options {
+                option.mark = None;
+            }
+            // Shown in the conversation too, where it is easier to read than in Needs you.
+            let which = match total {
+                1 => "Question".to_owned(),
+                _ => format!("Question {} of {total}", at + 1),
+            };
+            let mut notice = format!("{which} for you (also in Needs you): {}", q.question);
+            if !q.options.is_empty() {
+                notice.push_str("\n\n");
+                notice.push_str(&numbered_options(&q.options));
+            }
+            self.add_entry(agent, EntryKind::Notice, notice);
+            let id = self.raise_question(agent, q.question, q.title.as_deref(), q.options, round);
+            numbers.push(id.0.to_string());
+        }
+        let sent = match &numbers[..] {
+            [number] => format!("Question sent as number {number}; the answer"),
+            _ => format!(
+                "Question sent: a round, numbered {} in the order given; the answers",
+                numbers.join(", ")
+            ),
         };
-        // Shown in the conversation too, where it is easier to read than in Needs you.
-        self.add_entry(
-            agent,
-            EntryKind::Notice,
-            format!("Question for you (also in Needs you): {}", ask.question),
-        );
-        self.raise_titled(
-            agent,
-            kind,
-            Waiter::Question {
-                question: ask.question,
-            },
-            ask.title.as_deref(),
-        );
-        ok(
-            "Question sent; the answer will arrive as a new message. Carry on with \
-            anything that does not depend on it, or end your turn if nothing is left.",
-        )
+        ok(format!(
+            "{sent} will arrive as a new message. Carry on with anything that does not depend \
+             on it, or end your turn if nothing is left."
+        ))
+    }
+
+    /// Raises a status-bar warning, or rewords the one with its id.
+    pub(crate) fn set_warning(&mut self, warning: Warning) {
+        match self
+            .activity
+            .warnings
+            .iter_mut()
+            .find(|w| w.id == warning.id)
+        {
+            Some(w) if *w == warning => return,
+            Some(w) => *w = warning.clone(),
+            None => self.activity.warnings.push(warning.clone()),
+        }
+        self.emit(Event::Status(StatusEvent::WarningSet(warning)));
+    }
+
+    pub(crate) fn clear_warning(&mut self, id: &str) {
+        let before = self.activity.warnings.len();
+        self.activity.warnings.retain(|w| w.id.0 != id);
+        if self.activity.warnings.len() != before {
+            self.emit(Event::Status(StatusEvent::WarningCleared(WarningId(
+                id.into(),
+            ))));
+        }
     }
 
     pub(crate) fn refresh_totals(&mut self) {

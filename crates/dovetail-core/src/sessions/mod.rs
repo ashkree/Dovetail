@@ -37,7 +37,7 @@ use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::InboxKind,
-    status::{StatusEvent, Warning, WarningId},
+    status::{LOGIN_WARNING, Warning, WarningId},
 };
 use dovetail_api::agents::{
     agent::{AgentEvent, AgentId, AgentKind, AgentStatus, RunningTool},
@@ -313,6 +313,47 @@ impl Core {
         } else {
             self.sessions.claude.clone()
         }
+    }
+
+    /// Keeps the warning for Claude Code not being logged in, one per Claude home: raised when a
+    /// session says it could not log in, cleared by the first answer a session of that home gets.
+    fn on_login(&mut self, agent: &AgentId, works: bool) {
+        // Every answer comes through here: nothing to look up while there is nothing to clear.
+        if works && !self.activity.warnings.iter().any(Warning::is_login) {
+            return;
+        }
+        if self
+            .agents
+            .rows
+            .get(agent)
+            .is_none_or(|r| r.agent.driver != DriverKind::Claude)
+        {
+            return;
+        }
+        let Ok(home) = self.claude_home_for(agent) else {
+            return;
+        };
+        let id = match &home.name {
+            Some(profile) => format!("{LOGIN_WARNING}:{profile}"),
+            None => LOGIN_WARNING.to_owned(),
+        };
+        if works {
+            self.clear_warning(&id);
+            return;
+        }
+        let text = match &home.name {
+            Some(profile) => format!(
+                "Claude Code is not logged in for profile {profile}. In a terminal, run \
+                 `dovetail login {profile}`, type /login, then send your message again."
+            ),
+            None => "Claude Code is not logged in. In a terminal, run `claude`, type /login, \
+                     then send your message again."
+                .to_owned(),
+        };
+        self.set_warning(Warning {
+            id: WarningId(id),
+            text,
+        });
     }
 
     /// The agent a session calls `name`: its session name (`--name`, see
@@ -892,13 +933,22 @@ impl Core {
             self.ask(id, text, attachments).await;
             return;
         }
-        let images = match read_attachments(&attachments) {
-            Ok(images) => images,
-            Err(message) => {
-                self.fail(message);
-                return;
-            }
-        };
+        // It goes through at once; any questions the agent left open count as answered.
+        match self.say(id, text.clone(), text.clone(), attachments) {
+            Ok(()) => self.chat_answers_questions(id, &text),
+            Err(message) => self.fail(message),
+        }
+    }
+
+    /// Sends the user's words to agent `id`: `sent` goes to its session, `shown` into its chat.
+    pub(crate) fn say(
+        &mut self,
+        id: &AgentId,
+        sent: String,
+        shown: String,
+        attachments: Vec<Attachment>,
+    ) -> Result<(), SessionError> {
+        let images = read_attachments(&attachments)?;
         // A failed session gets another go when the user writes to it.
         self.update_agent(id, |row| {
             if row.agent.status == AgentStatus::Error {
@@ -909,31 +959,19 @@ impl Core {
         // with this message (decision 1 of 2026-11-06).
         if id.0 == COORDINATOR && self.agents.notes_wait_for_user {
             self.agents.notes_wait_for_user = false;
-            if let Err(message) = self.ensure_live(id) {
-                self.fail(message);
-                return;
-            }
+            self.ensure_live(id)?;
             self.deliver_notes();
         }
-        let prompt_text = match self.agents.pending_shell.get(id) {
+        let text = match self.agents.pending_shell.get(id) {
             Some(results) if !results.is_empty() => {
-                crate::agents::shell::prepend_to_prompt(results, &text)
+                crate::agents::shell::prepend_to_prompt(results, &sent)
             }
-            _ => text.clone(),
+            _ => sent,
         };
-        let input = UserInput {
-            text: prompt_text,
-            images,
-        };
-        let answer = text.clone();
-        match self.send_input(id, input, EntryKind::User, text, attachments) {
-            // It goes through at once; any questions the agent left open count as answered.
-            Ok(()) => {
-                self.agents.pending_shell.remove(id);
-                self.chat_answers_questions(id, &answer);
-            }
-            Err(message) => self.fail(message),
-        }
+        let input = UserInput { text, images };
+        self.send_input(id, input, EntryKind::User, shown, attachments)?;
+        self.agents.pending_shell.remove(id);
+        Ok(())
     }
 
     /// Sends the held coordinator notes to its running session. They leave storage only once
@@ -1156,6 +1194,7 @@ impl Core {
         }
         match event {
             DriverEvent::Init(init) => self.on_init(&agent, init),
+            DriverEvent::LoginFailed => self.on_login(&agent, false),
             DriverEvent::Commands(list) => {
                 let commands: Vec<_> = list
                     .into_iter()
@@ -1433,11 +1472,7 @@ impl Core {
                     id: WarningId(format!("mode-{}", agent.0)),
                     text,
                 };
-                self.activity.warnings.retain(|w| w.id != warning.id);
-                self.activity.warnings.push(warning.clone());
-                self.emit(dovetail_api::Event::Status(StatusEvent::WarningSet(
-                    warning,
-                )));
+                self.set_warning(warning);
             }
             // A slice whose init already runs in its worktree is set up.
             if setting_up {
@@ -1484,6 +1519,10 @@ impl Core {
 
     fn on_assistant(&mut self, agent: &AgentId, message: dovetail_driver::AssistantMessage) {
         // Only main-thread messages get here; a subagent's model is not the session's.
+        // An answer from the model, not Claude Code's own note: the login works.
+        if message.model.as_deref().is_some_and(|m| m != "<synthetic>") {
+            self.on_login(agent, true);
+        }
         self.set_model(agent, message.model.as_deref());
         if let Some(usage) = message.usage {
             self.on_context_usage(agent, message.model.as_deref(), usage);

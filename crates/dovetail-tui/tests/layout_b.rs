@@ -86,6 +86,8 @@ fn dovetail_permission_items_read_as_plain_lines() {
     let mut snap = world();
     snap.inbox.clear();
     let item = |id, agent: &str, tool: &str, input, suggestions| InboxItem {
+        options: Vec::new(),
+        round: None,
         title: None,
         id: InboxId(id),
         agent: agent_id(agent),
@@ -166,6 +168,8 @@ fn long_items() -> dovetail_api::Snapshot {
     let mut snap = world();
     snap.inbox.clear();
     let item = |id: u64, agent: &str, kind| InboxItem {
+        options: Vec::new(),
+        round: None,
         title: None,
         id: InboxId(id),
         agent: agent_id(agent),

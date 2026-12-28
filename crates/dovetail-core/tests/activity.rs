@@ -9,12 +9,12 @@ use dovetail_api::{
     Command,
     agent::{AgentId, AgentKind, AgentStatus, PermissionMode},
     conversation::{Attachment, EntryKind, ImageType},
-    inbox::{InboxKind, PermissionAnswer},
+    inbox::{InboxKind, OptionMark, PermissionAnswer, QuestionAnswer, QuestionOption},
 };
 use dovetail_api::{conversation::ConversationCommand, inbox::InboxCommand};
 use dovetail_core::config::Config;
 use dovetail_driver::{ControlAnswer, ReplayOptions, Sent};
-use dovetail_tools::report::ReportTool;
+use dovetail_tools::report::{AddOption, AskQuestion, AskUser, ReportTool};
 use dovetail_tools::{Tool, report::ReportStatus};
 
 #[test]
@@ -238,5 +238,133 @@ fn an_image_only_message_leaves_open_questions_open() {
     h.wait_for("the reply", |s| finished_turns(s) == 1);
     assert_eq!(fake.user_messages().len(), 1, "the image went out");
     assert_eq!(open_questions(&h.snap).len(), 1, "still waiting for words");
+    h.quit();
+}
+
+/// A round of questions with options. Talking about one leaves it open; only the agent that
+/// asked can add an answer to it; and all the answers reach that agent as one message.
+#[test]
+fn a_round_is_talked_about_and_answered_as_one_message() {
+    let fake = fixture("plain_turn");
+    let dir = real_tempdir();
+    let paths = test_paths(dir.path());
+    seed(
+        &paths,
+        session_row(
+            "slice-a",
+            AgentKind::Slice,
+            None,
+            dir.path(),
+            dir.path().join("t.jsonl"),
+            None,
+        ),
+    );
+    let mut h = Harness::start_on(fake.clone(), paths);
+    let question = |text: &str, labels: [&str; 2]| AskQuestion {
+        question: text.into(),
+        title: None,
+        options: labels
+            .map(|label| QuestionOption {
+                label: label.into(),
+                why: "it is".into(),
+                mark: None,
+            })
+            .into(),
+    };
+    let (text, is_error) = h.call(Tool::Report(ReportTool::AskUser(AskUser {
+        question: String::new(),
+        title: Some("Tags".into()),
+        options: Vec::new(),
+        questions: vec![
+            question("One tag or several?", ["One", "Several"]),
+            question("Show them?", ["Yes", "No"]),
+        ],
+    })));
+    assert!(!is_error, "{text}");
+    h.wait_for("the round", |s| open_questions(s).len() == 2);
+    let [first, second] = open_questions(&h.snap)[..] else {
+        panic!("two questions");
+    };
+    assert!(h.snap.inbox.iter().all(|i| i.round == Some(first)));
+
+    h.send(Command::Inbox(InboxCommand::TalkAbout {
+        item: first,
+        text: "what about two at most?".into(),
+        attachments: Vec::new(),
+    }));
+    wait_sent_containing(&fake, "1. One (recommended): it is");
+    wait_sent_containing(&fake, "The user writes: what about two at most?");
+    let shown = (
+        EntryKind::User,
+        "About \"One tag or several?\"\n\nwhat about two at most?".to_owned(),
+    );
+    h.wait_until("the words in the chat", |h| {
+        h.entries(COORDINATOR).contains(&shown)
+    });
+    assert_eq!(open_questions(&h.snap).len(), 2, "still open");
+
+    let add = |agent: &str| {
+        let call = Tool::Report(ReportTool::AddOption(AddOption {
+            question: first,
+            label: "Two at most".into(),
+            why: "your idea".into(),
+            mark: OptionMark::Yours,
+        }));
+        result_text(socket_call(&h.socket(), tool(agent, call)))
+    };
+    let (text, is_error) = add("slice-a");
+    assert!(is_error, "{text}");
+    let (text, is_error) = add(COORDINATOR);
+    assert!(!is_error && text.contains("option 3"), "{text}");
+    h.wait_for("the added option", |s| {
+        s.inbox.iter().any(|i| i.options.len() == 3)
+    });
+    let picked = h.snap.inbox.iter().find(|i| i.id == first).unwrap();
+    let picked = picked.answer_from("3");
+    assert_eq!(picked, "Two at most");
+
+    let before = fake.user_messages().len();
+    h.send(Command::Inbox(InboxCommand::AnswerRound {
+        answers: vec![
+            QuestionAnswer {
+                item: first,
+                text: picked,
+            },
+            QuestionAnswer {
+                item: second,
+                text: "Yes".into(),
+            },
+        ],
+    }));
+    h.wait_for("the round to clear", |s| open_questions(s).is_empty());
+    wait_sent(
+        &fake,
+        "Answers to your questions:\n- 'One tag or several?': Two at most\n- 'Show them?': Yes",
+    );
+    assert_eq!(fake.user_messages().len(), before + 1);
+    h.quit();
+}
+
+/// Claude Code with no login says so on the message it writes itself (the fixture is a recorded
+/// run). The warning tells the user what to do, and goes once a session gets an answer.
+#[test]
+fn a_missing_login_is_a_warning_until_a_session_works() {
+    let fake = fixture("not_logged_in").with_options(ReplayOptions {
+        pause_before: vec![3],
+        ..ReplayOptions::default()
+    });
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+    prompt(&h, "hi");
+    h.wait_for("the warning", |s| {
+        s.warnings
+            .iter()
+            .any(|w| w.is_login() && w.text.contains("/login"))
+    });
+    prompt(&h, "again");
+    wait_sent(&fake, "again");
+    fake.resume();
+    h.wait_for("the warning to go", |s| {
+        !s.warnings.iter().any(|w| w.is_login())
+    });
     h.quit();
 }

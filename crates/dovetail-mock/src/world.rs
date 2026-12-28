@@ -15,7 +15,7 @@ use dovetail_api::{
         Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus,
         UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
     },
-    inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion},
+    inbox::{InboxId, InboxItem, InboxKind, OptionMark, RuleSuggestion},
     mcp::{McpServer, McpStatus, McpTool},
     model::{DriverKind, ModelOption, ReasoningEffort},
     project::{
@@ -392,6 +392,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
 
     let inbox = vec![
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(1),
             agent: agent_id("inbox-keys"),
@@ -407,6 +409,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             },
         },
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(2),
             agent: agent_id(COORDINATOR),
@@ -418,6 +422,8 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         },
         // The morning's item (ADR 0017): the two seeded tangents wait for triage.
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(3),
             agent: agent_id(COORDINATOR),
@@ -950,6 +956,51 @@ pub(crate) fn permission_input(n: u64) -> (&'static str, serde_json::Value) {
         ),
     }
 }
+
+/// One question of the sample round.
+pub(crate) struct SampleQuestion {
+    pub(crate) title: &'static str,
+    pub(crate) text: &'static str,
+    /// Label, one line of why, and how it was added; the first is the recommended one.
+    pub(crate) options: &'static [(&'static str, &'static str, Option<OptionMark>)],
+}
+
+/// A round of questions, as a coordinator asks before it builds something.
+pub(crate) const ROUND: &[SampleQuestion] = &[
+    SampleQuestion {
+        title: "One tag at a time, or several?",
+        text: "Should the tag filter take one tag at a time, or several?",
+        options: &[
+            ("One", "simplest, and it covers what you described", None),
+            (
+                "Several",
+                "narrows further, with one more key to learn",
+                None,
+            ),
+        ],
+    },
+    SampleQuestion {
+        title: "Where do the tags show?",
+        text: "Where should a task's tags show in the tree?",
+        options: &[
+            ("Behind the title", "seen without opening the task", None),
+            ("Only in the detail", "keeps the rows short", None),
+            (
+                "In their own column",
+                "lines them up, and costs width",
+                Some(OptionMark::New),
+            ),
+        ],
+    },
+    SampleQuestion {
+        title: "Keep the filter after a restart?",
+        text: "Should Dovetail keep the filter you set when it starts again?",
+        options: &[
+            ("Start unfiltered", "nothing is hidden by surprise", None),
+            ("Keep it", "you carry on where you were", None),
+        ],
+    },
+];
 
 /// Questions the mock asks with `core_ask_user`.
 pub(crate) const QUESTIONS: &[&str] = &[

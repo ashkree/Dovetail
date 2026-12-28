@@ -11,11 +11,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::{CONFIG_CHANGE_PERMISSION, InboxId, InboxKind, PermissionAnswer},
-    status::{StatusEvent, Warning, WarningId},
+    status::{Warning, WarningId},
 };
 use dovetail_api::agents::agent::AgentId;
 use dovetail_tools::{Role, SocketResponseBody, Suite, config::ProposeConfig};
@@ -622,30 +621,6 @@ impl Core {
                  the next restart"
                     .into(),
             );
-        }
-    }
-
-    fn set_warning(&mut self, warning: Warning) {
-        match self
-            .activity
-            .warnings
-            .iter_mut()
-            .find(|w| w.id == warning.id)
-        {
-            Some(w) if *w == warning => return,
-            Some(w) => *w = warning.clone(),
-            None => self.activity.warnings.push(warning.clone()),
-        }
-        self.emit(Event::Status(StatusEvent::WarningSet(warning)));
-    }
-
-    fn clear_warning(&mut self, id: &str) {
-        let before = self.activity.warnings.len();
-        self.activity.warnings.retain(|w| w.id.0 != id);
-        if self.activity.warnings.len() != before {
-            self.emit(Event::Status(StatusEvent::WarningCleared(WarningId(
-                id.into(),
-            ))));
         }
     }
 }

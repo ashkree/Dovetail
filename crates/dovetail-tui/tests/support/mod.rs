@@ -231,6 +231,8 @@ pub fn world() -> Snapshot {
 
     let inbox = vec![
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(1),
             agent: agent_id("slice-7"),
@@ -246,6 +248,8 @@ pub fn world() -> Snapshot {
             },
         },
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(2),
             agent: agent_id("slice-4"),
@@ -255,6 +259,8 @@ pub fn world() -> Snapshot {
             },
         },
         InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(3),
             agent: agent_id("slice-4"),

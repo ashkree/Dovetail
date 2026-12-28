@@ -9,17 +9,17 @@ use dovetail_api::agent::{AgentId, HOME_AGENT};
 use dovetail_api::agents::journal::JournalCommand;
 use dovetail_api::agents::model::ModelCommand;
 use dovetail_api::conversation::ConversationCommand;
+use dovetail_api::inbox::{InboxCommand, InboxId};
 
 use crate::engine::Core;
 use crate::engine::screens::To;
 use crate::sessions::SessionError;
 
-/// Whether `command` changes Home's chat or its session.
-fn writes_to_home(command: &Command) -> bool {
+/// Whether `command` changes Home's chat or its session, other than with the user's words
+/// ([`Core::says_to_home`]).
+fn runs_in_home(command: &Command) -> bool {
     let agent = match command {
-        Command::Conversation(
-            ConversationCommand::Prompt { agent, .. } | ConversationCommand::RunShell { agent, .. },
-        )
+        Command::Conversation(ConversationCommand::RunShell { agent, .. })
         | Command::Journal(
             JournalCommand::HandoffAgent { agent } | JournalCommand::FreshAgent { agent },
         )
@@ -32,10 +32,34 @@ fn writes_to_home(command: &Command) -> bool {
 }
 
 impl Core {
+    /// Whether `command` sends the user's words to Home's chat: a prompt, or an answer to or
+    /// words about a question its agent asked.
+    pub(crate) fn says_to_home(&self, command: &Command) -> bool {
+        let asked_by_home = |item: &InboxId| {
+            self.activity
+                .inbox
+                .get(item)
+                .is_some_and(|entry| entry.item.agent.0 == HOME_AGENT)
+        };
+        match command {
+            Command::Conversation(ConversationCommand::Prompt { agent, .. }) => {
+                agent.0 == HOME_AGENT
+            }
+            Command::Inbox(
+                InboxCommand::AnswerQuestion { item, .. } | InboxCommand::TalkAbout { item, .. },
+            ) => asked_by_home(item),
+            Command::Inbox(InboxCommand::AnswerRound { answers }) => {
+                answers.iter().any(|a| asked_by_home(&a.item))
+            }
+            _ => false,
+        }
+    }
+
     /// Before `command` runs: when it is the first here to write to Home's chat, takes the chat
     /// and shows what another core added to it since this one started.
     pub(crate) async fn prepare_greeter(&mut self, command: &Command) -> Result<(), SessionError> {
-        if !writes_to_home(command) || !self.take_greeter()? {
+        let writes = self.says_to_home(command) || runs_in_home(command);
+        if !writes || !self.take_greeter()? {
             return Ok(());
         }
         let home = AgentId(HOME_AGENT.into());

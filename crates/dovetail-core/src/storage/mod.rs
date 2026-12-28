@@ -1567,15 +1567,21 @@ mod tests {
         );
     }
 
-    /// Migration 0025: an inbox item's title is stored and loads back; an untitled one stays
-    /// untitled.
+    /// An inbox item loads back as it was: its title, and a question's options and round. One
+    /// with none of them is stored as before they existed, so old questions load too.
     #[test]
     fn inbox_titles_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths(dir.path());
         let db = Db::open(&paths, Some("p")).unwrap();
-        use dovetail_api::activity::inbox::InboxKind;
+        use dovetail_api::activity::inbox::{InboxKind, QuestionOption};
         let item = |id, title: Option<&str>| InboxItem {
+            options: Vec::from_iter(title.map(|_| QuestionOption {
+                label: "Yes".into(),
+                why: "the tests pass".into(),
+                mark: None,
+            })),
+            round: title.map(|_| InboxId(1)),
             title: title.map(Into::into),
             id: InboxId(id),
             agent: AgentId("slice-a".into()),
@@ -2592,6 +2598,8 @@ mod tests {
         let tangents_db = Db::open(&paths, Some("tangents")).unwrap();
         tangents_db
             .insert_inbox(InboxItem {
+                options: Vec::new(),
+                round: None,
                 title: None,
                 id: InboxId(1),
                 agent: AgentId("coordinator".into()),
@@ -2608,6 +2616,8 @@ mod tests {
         let alpha_db = Db::open(&paths, Some("alpha")).unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                options: Vec::new(),
+                round: None,
                 title: None,
                 id: InboxId(1),
                 agent: AgentId("coordinator".into()),
@@ -2620,6 +2630,8 @@ mod tests {
             .unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                options: Vec::new(),
+                round: None,
                 title: None,
                 id: InboxId(2),
                 agent: AgentId("coordinator".into()),
@@ -2636,6 +2648,8 @@ mod tests {
             .unwrap();
         alpha_db
             .insert_inbox(InboxItem {
+                options: Vec::new(),
+                round: None,
                 title: None,
                 id: InboxId(3),
                 agent: AgentId("coordinator".into()),

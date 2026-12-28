@@ -487,6 +487,8 @@ mod tests {
                 agent("idle", AgentKind::Slice, AgentStatus::Idle, Some(13)),
             ],
             inbox: vec![InboxItem {
+                options: Vec::new(),
+                round: None,
                 id: InboxId(1),
                 agent: AgentId("s11".into()),
                 at_ms: 5,

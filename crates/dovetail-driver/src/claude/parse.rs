@@ -82,7 +82,14 @@ pub fn map_value(v: Value) -> Vec<DriverEvent> {
     match ty.as_str() {
         "system" => map_system(v),
         "stream_event" => map_stream_event(&v).into_iter().collect(),
-        "assistant" => vec![map_assistant(&v)],
+        "assistant" => {
+            let mut events = vec![map_assistant(&v)];
+            // Seen on 2.1.358, with no login and with a refused one.
+            if v.get("error").and_then(Value::as_str) == Some("authentication_failed") {
+                events.push(DriverEvent::LoginFailed);
+            }
+            events
+        }
         "user" => map_user(&v),
         "result" => vec![DriverEvent::TurnResult(map_result(v))],
         "rate_limit_event" => vec![DriverEvent::RateLimit(map_rate_limit(&v))],

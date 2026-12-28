@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use dovetail_api::activity::{
     ActivityItem, AgentMessage,
-    inbox::{InboxId, InboxItem, InboxKind},
+    inbox::{InboxId, InboxItem, InboxKind, QuestionOption},
 };
 use dovetail_api::agents::{
     agent::{Agent, AgentId, AgentKind, SessionLock, SubagentProgress, WorktreeRef},
@@ -15,6 +15,8 @@ use dovetail_api::agents::{
 use dovetail_api::tracking::effort::EffortId;
 use dovetail_api::tracking::task::TaskId;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::DbError;
 
@@ -483,7 +485,7 @@ pub(super) fn insert_inbox(conn: &mut Connection, item: &InboxItem) -> Result<()
         InboxKind::UnfiledFinding { .. } => ("unfiled_finding", false),
         InboxKind::NewTangents { .. } => ("new_tangents", false),
     };
-    let payload = serde_json::to_string(&item.kind).map_err(|e| DbError::Corrupt(e.to_string()))?;
+    let payload = inbox_payload(item)?;
     conn.execute(
         "INSERT OR REPLACE INTO inbox_items \
          (id, agent_id, kind, payload, blocking, created_ms, title) \
@@ -499,6 +501,32 @@ pub(super) fn insert_inbox(conn: &mut Connection, item: &InboxItem) -> Result<()
         ],
     )?;
     Ok(())
+}
+
+/// What a question keeps beside its kind, inside the same JSON object: no migration is needed,
+/// and an older `dovetail` still reads the question (it skips fields it does not know).
+#[derive(Default, Serialize, Deserialize)]
+struct QuestionExtras {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    options: Vec<QuestionOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    round: Option<InboxId>,
+}
+
+/// The `payload` column of an inbox item.
+fn inbox_payload(item: &InboxItem) -> Result<String, DbError> {
+    let corrupt = |e: serde_json::Error| DbError::Corrupt(e.to_string());
+    let mut payload = serde_json::to_value(&item.kind).map_err(corrupt)?;
+    if let Some(question) = payload.get_mut("question").and_then(Value::as_object_mut) {
+        let extras = QuestionExtras {
+            options: item.options.clone(),
+            round: item.round,
+        };
+        if let Value::Object(extras) = serde_json::to_value(extras).map_err(corrupt)? {
+            question.extend(extras);
+        }
+    }
+    serde_json::to_string(&payload).map_err(corrupt)
 }
 
 pub(super) fn resolve_inbox(
@@ -653,9 +681,16 @@ pub(super) fn load_open_inbox(conn: &mut Connection) -> Result<Vec<InboxItem>, D
     let mut items = Vec::new();
     for row in rows {
         let (id, agent, payload, at_ms, title) = row?;
-        let kind: InboxKind = serde_json::from_str(&payload)
-            .map_err(|e| DbError::Corrupt(format!("inbox item {id}: {e}")))?;
+        let corrupt = |e: serde_json::Error| DbError::Corrupt(format!("inbox item {id}: {e}"));
+        let payload: Value = serde_json::from_str(&payload).map_err(corrupt)?;
+        let extras = match payload.get("question") {
+            Some(question) => QuestionExtras::deserialize(question).map_err(corrupt)?,
+            None => QuestionExtras::default(),
+        };
+        let kind: InboxKind = serde_json::from_value(payload).map_err(corrupt)?;
         items.push(InboxItem {
+            options: extras.options,
+            round: extras.round,
             id: InboxId(id as u64),
             agent: AgentId(agent),
             at_ms,
@@ -829,4 +864,28 @@ pub(super) fn rename_task_lists(
     )?;
     tx.commit()?;
     Ok(agents + items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Questions stored before options existed must load, and an older `dovetail` must read a
+    /// plain one: it is written the same way.
+    #[test]
+    fn a_question_without_options_is_stored_as_before_they_existed() {
+        let item = InboxItem {
+            id: InboxId(1),
+            agent: AgentId("coordinator".into()),
+            at_ms: 0,
+            kind: InboxKind::Question {
+                text: "Which port?".into(),
+            },
+            title: None,
+            options: Vec::new(),
+            round: None,
+        };
+        let payload = inbox_payload(&item).expect("payload");
+        assert_eq!(payload, r#"{"question":{"text":"Which port?"}}"#);
+    }
 }

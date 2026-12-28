@@ -8,8 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 
-use dovetail_api::agent::HOME_AGENT;
-use dovetail_api::agents::conversation::{ConversationCommand, ConversationEvent};
+use dovetail_api::agents::conversation::ConversationEvent;
 use dovetail_api::app::{AppCommand, AppEvent};
 use dovetail_api::inbox::{InboxCommand, PermissionAnswer};
 use dovetail_api::project::{ProjectCommand, ProjectEvent};
@@ -325,9 +324,7 @@ impl Core {
             return;
         }
         self.screens.asker = Some(from);
-        if let Command::Conversation(ConversationCommand::Prompt { agent, .. }) = &command
-            && agent.0 == HOME_AGENT
-        {
+        if self.says_to_home(&command) {
             self.screens.home_writer = Some(from);
         }
         if let Some(why) = self.refuse_joined(from, &command) {

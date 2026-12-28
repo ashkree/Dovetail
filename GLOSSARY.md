@@ -190,6 +190,10 @@ _Avoid_: inbox item, log, notifications
 An entry in Needs you, of one of four kinds: permission request, question, finished turn or error.
 _Avoid_: alert, notification
 
+**Round of questions**:
+Questions an agent asks together with one `core_ask_user` call, each usually with **options**: answers to pick from, the recommended one first. A question stays open while the user talks about it.
+_Avoid_: round alone (that is a research fan-out), form, poll
+
 **Permission request**:
 An inbox item asking the user to allow or deny a tool use.
 _Avoid_: approval (the answer, not the request), prompt

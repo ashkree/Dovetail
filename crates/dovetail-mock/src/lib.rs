@@ -29,7 +29,10 @@ use dovetail_api::{
     apply,
     conversation::{Attachment, ConversationEntry, EntryId, EntryKind},
     decision::{Alternative, Decision, DecisionAuthor, DecisionId, NewDecision},
-    inbox::{InboxId, InboxItem, InboxKind, PermissionAnswer, REMOVE_WORKTREE_PERMISSION},
+    inbox::{
+        InboxId, InboxItem, InboxKind, OptionMark, PermissionAnswer, QuestionAnswer,
+        QuestionOption, REMOVE_WORKTREE_PERMISSION, numbered_options,
+    },
     journal::JournalState,
     mcp::{McpOutcome, McpRequest, McpStatus},
     project::{ProjectId, ProjectKind, ProjectSummary},
@@ -418,6 +421,12 @@ impl MockCore {
                 self.resolve(item);
                 self.append(&found.agent, EntryKind::User, text);
             }
+            Command::Inbox(InboxCommand::AnswerRound { answers }) => self.answer_round(answers),
+            Command::Inbox(InboxCommand::TalkAbout {
+                item,
+                text,
+                attachments,
+            }) => self.talk_about(item, text, attachments),
             Command::Inbox(InboxCommand::Dismiss { item }) => {
                 if self.inbox_item(item).is_none() {
                     return self.fail(format!("no inbox item {}", item.0));
@@ -1220,6 +1229,8 @@ impl MockCore {
         }
         if item.kind != (InboxKind::NewTangents { count }) {
             self.emit(Event::Inbox(InboxEvent::Upserted(InboxItem {
+                options: Vec::new(),
+                round: None,
                 kind: InboxKind::NewTangents { count },
                 ..item
             })));
@@ -1405,23 +1416,119 @@ impl MockCore {
         })
     }
 
+    /// A round of questions with options from the coordinator, as `core_ask_user` raises one:
+    /// for building and trying screens. [`spawn`] starts with it.
+    pub fn ask_sample_round(&mut self) {
+        let round = InboxId(self.next_inbox);
+        for sample in world::ROUND {
+            let options = sample
+                .options
+                .iter()
+                .map(|(label, why, mark)| QuestionOption {
+                    label: (*label).into(),
+                    why: (*why).into(),
+                    mark: *mark,
+                });
+            let options: Vec<_> = options.collect();
+            let kind = InboxKind::Question {
+                text: sample.text.into(),
+            };
+            self.raise_with(&agent_id(COORDINATOR), kind, |item| {
+                item.title = Some(sample.title.into());
+                item.options = options;
+                item.round = Some(round);
+            });
+        }
+    }
+
+    /// Several answers at once, as one message.
+    fn answer_round(&mut self, answers: Vec<QuestionAnswer>) {
+        let mut shown = Vec::new();
+        let mut agent = None;
+        for answer in &answers {
+            let found = self
+                .inbox_item(answer.item)
+                .filter(|i| matches!(i.kind, InboxKind::Question { .. }));
+            let Some(found) = found else {
+                return self.fail(format!("no question {}", answer.item.0));
+            };
+            shown.push(format!("- {}: {}", found.gist(), answer.text));
+            agent = Some(found.agent);
+        }
+        let Some(agent) = agent else {
+            return self.fail("there is no answer to send".into());
+        };
+        for answer in answers {
+            self.resolve(answer.item);
+        }
+        self.append(&agent, EntryKind::User, shown.join("\n"));
+        self.schedule_reply(agent, true);
+    }
+
+    /// The user's words about an open question: it stays open. The mock makes an option of
+    /// them, "new" when they ask for more ideas, so a screen shows one arriving.
+    fn talk_about(&mut self, item: InboxId, text: String, attachments: Vec<Attachment>) {
+        let found = self
+            .inbox_item(item)
+            .filter(|i| matches!(i.kind, InboxKind::Question { .. }));
+        let Some(found) = found else {
+            return self.fail(format!("no question {}", item.0));
+        };
+        let shown = format!("About \"{}\"\n\n{text}", found.gist());
+        self.append_with(&found.agent, EntryKind::User, shown, attachments);
+        self.after(1_200, move |core| {
+            let Some(mut open) = core.inbox_item(item) else {
+                return;
+            };
+            let asked = text.to_lowercase();
+            let reply = if asked.contains("explain") {
+                "The first one is the smallest step. The others can follow later."
+            } else {
+                let (label, mark) = if asked.contains("idea") {
+                    ("Decide after a first try", OptionMark::New)
+                } else {
+                    (text.lines().next().unwrap_or_default(), OptionMark::Yours)
+                };
+                open.options.push(QuestionOption {
+                    label: label.into(),
+                    why: "from what you wrote".into(),
+                    mark: Some(mark),
+                });
+                core.emit(Event::Inbox(InboxEvent::Upserted(open.clone())));
+                "I added that to the question."
+            };
+            core.append(&open.agent, EntryKind::Assistant, reply.into());
+        });
+    }
+
     /// Adds an inbox item and marks its agent as needing the user.
     fn raise(&mut self, agent: &AgentId, kind: InboxKind) {
+        self.raise_with(agent, kind, |_| {});
+    }
+
+    fn raise_with(&mut self, agent: &AgentId, kind: InboxKind, fill: impl FnOnce(&mut InboxItem)) {
         if self.agent(agent).is_none() {
             return;
         }
-        if let InboxKind::Question { text } = &kind {
-            // Like the core: the question shows in the conversation too.
-            let notice = format!("Question for you (also in Needs you): {text}");
-            self.append(agent, EntryKind::Notice, notice);
-        }
-        let item = InboxItem {
+        let mut item = InboxItem {
+            options: Vec::new(),
+            round: None,
             title: None,
             id: InboxId(self.next_inbox),
             agent: agent.clone(),
             at_ms: self.state.now_ms,
             kind,
         };
+        fill(&mut item);
+        if let InboxKind::Question { text } = &item.kind {
+            // Like the core: the question shows in the conversation too.
+            let mut notice = format!("Question for you (also in Needs you): {text}");
+            if !item.options.is_empty() {
+                notice.push_str("\n\n");
+                notice.push_str(&numbered_options(&item.options));
+            }
+            self.append(agent, EntryKind::Notice, notice);
+        }
         self.next_inbox += 1;
         self.emit(Event::Inbox(InboxEvent::Upserted(item)));
         if self.has_inbox(agent) {
@@ -2217,6 +2324,9 @@ pub fn spawn(config: MockConfig, speed: f64) -> CoreLink {
     let (message_tx, message_rx) = mpsc::channel::<ServerMsg>();
     thread::spawn(move || {
         let mut core = MockCore::new(config);
+        // Someone trying a screen needs something to answer; the first snapshot holds it.
+        core.ask_sample_round();
+        core.ready.clear();
         for msg in core.connect() {
             if message_tx.send(msg).is_err() {
                 return;

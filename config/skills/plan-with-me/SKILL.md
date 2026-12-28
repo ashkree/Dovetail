@@ -5,7 +5,7 @@ description: Settle open choices with the user in rounds of questions, then agre
 
 # Plan with me
 
-Nothing starts until the user gives their go on the plan: no task, no slice. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same message.
+Nothing starts until the user gives their go on the plan: no task, no slice. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same turn.
 
 ## 1. Look up the facts
 
@@ -15,9 +15,12 @@ Read the code, docs, tasks and decision logs that bear on the request, yourself 
 
 A round holds the questions that can be decided now. One that depends on another answer waits for a later round.
 
-- Number every question, and keep counting across rounds, so "3: no" is never ambiguous.
-- Give each one a recommendation with its reason in a line, worded so that "yes" accepts it: "Keep the old format readable? I recommend yes, because …".
-- When the user answers only some, take your recommendation for the rest, say so in one line, and move on. Each question is asked once.
+Ask each round with one `core_ask_user` call, not as numbered questions in your reply: the questions in `questions`, each with its options. Then say in your reply that they are waiting, and end your turn.
+
+- Make each question stand on its own: the user reads it apart from your reply.
+- Give each option a short label and one line of why, your recommendation first.
+- When the user talks about a question, answer them; it stays open. An idea that comes up goes onto it with `core_add_option`.
+- Answers may arrive one at a time: wait for the rest. When the user answers only some in chat, take your recommendation for the others, say so in one line, and move on. Each question is asked once.
 
 Done when no answer still missing would change the plan.
 

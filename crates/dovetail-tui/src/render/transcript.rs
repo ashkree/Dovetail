@@ -404,9 +404,11 @@ fn entry_lines(
         EntryKind::Shell => (shell_lines(entry, width, p), Vec::new()),
         EntryKind::Notice | EntryKind::ToAgent => {
             let style = theme.dim().add_modifier(Modifier::ITALIC);
-            let spans = [Span::styled(format!("· {}", entry.text), style)];
-            let lines = wrap_spans(&spans, width)
-                .into_iter()
+            // Line by line: a question's options stay a list.
+            let text = format!("· {}", entry.text);
+            let lines = text
+                .lines()
+                .flat_map(|line| wrap_spans(&[Span::styled(line.to_owned(), style)], width))
                 .map(Line::from)
                 .collect();
             (lines, Vec::new())

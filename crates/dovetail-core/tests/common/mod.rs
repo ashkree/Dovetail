@@ -836,6 +836,8 @@ pub fn ask(h: &Harness, question: &str) -> (String, bool) {
         tool(
             COORDINATOR,
             Tool::Report(ReportTool::AskUser(AskUser {
+                options: Vec::new(),
+                questions: Vec::new(),
                 title: None,
                 question: question.into(),
             })),

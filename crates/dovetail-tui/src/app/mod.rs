@@ -1196,6 +1196,11 @@ impl App {
                     }));
             }
             InputTarget::Reply(item) if !text.is_empty() => {
+                // The number of an option answers with it.
+                let text = match self.snap.inbox.iter().find(|i| i.id == item) {
+                    Some(question) => question.answer_from(&text),
+                    None => text,
+                };
                 self.outbox
                     .push(Command::Inbox(InboxCommand::AnswerQuestion { item, text }));
             }

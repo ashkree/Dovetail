@@ -419,6 +419,9 @@ pub struct RateLimitWindow {
 pub enum DriverEvent {
     /// `system/init`.
     Init(InitInfo),
+    /// Claude Code could not log in: it has no login, or the one it has is refused. Comes after
+    /// the message it wrote about it.
+    LoginFailed,
     /// The session's slash commands and skills: the answer to the `initialize` request the
     /// driver sends at start, and `system/commands_changed` after it.
     Commands(Vec<CommandInfo>),

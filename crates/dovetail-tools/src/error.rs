@@ -18,6 +18,8 @@ pub enum ToolError {
     },
     /// A text field is empty.
     Empty(&'static str),
+    /// `core_ask_user` with both `questions` and `question` or `options`.
+    OneQuestionOrARound,
     /// A task id is not positive.
     NotATaskId(&'static str),
     /// An effort id is not positive.
@@ -70,6 +72,9 @@ impl std::fmt::Display for ToolError {
                 write!(f, "bad arguments for `{tool}`: {message}")
             }
             ToolError::Empty(field) => write!(f, "`{field}` must be a non-empty string"),
+            ToolError::OneQuestionOrARound => f.write_str(
+                "give either `question` (with its `options`) or a round in `questions`, not both",
+            ),
             ToolError::NotATaskId(field) => {
                 write!(f, "`{field}` must be a task id (a positive integer)")
             }

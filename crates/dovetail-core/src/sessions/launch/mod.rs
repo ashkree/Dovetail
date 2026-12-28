@@ -395,7 +395,12 @@ mod tests {
                 .map(|t| t.trim_start_matches("mcp__dovetail__").to_owned())
                 .collect()
         };
-        let core = ["core_ask_user", "core_report_status", "core_log_decision"];
+        let core = [
+            "core_ask_user",
+            "core_add_option",
+            "core_report_status",
+            "core_log_decision",
+        ];
         let core_old = ["ask_user", "report_status", "log_decision"];
         let messaging = ["SendMessage", "ListAgents"];
         let side_chat: Vec<&str> = [&core[..], &core_old, &messaging].concat();

@@ -111,6 +111,8 @@ pub fn cases() -> Vec<Case> {
                 (
                     4,
                     Event::Inbox(InboxEvent::Upserted(InboxItem {
+                        options: Vec::new(),
+                        round: None,
                         title: None,
                         id: InboxId(1),
                         agent: AgentId("slice-a".into()),

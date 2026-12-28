@@ -19,6 +19,10 @@ pub struct WarningId(pub String);
 /// TUI shows it at the right of the status bar, ahead of the usage line.
 pub const UNREGISTERED_WARNING: &str = "unregistered";
 
+/// Id of the warning shown while Claude Code is not logged in; its text says what to do. A
+/// profile's warning has the id `login:<profile>`. It goes away once a session of that home works.
+pub const LOGIN_WARNING: &str = "login";
+
 /// Status-bar totals.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Totals {
@@ -37,6 +41,13 @@ pub struct Warning {
     pub id: WarningId,
     /// What to tell the user.
     pub text: String,
+}
+
+impl Warning {
+    /// Whether this says that Claude Code is not logged in ([`LOGIN_WARNING`]).
+    pub fn is_login(&self) -> bool {
+        self.id.0.split(':').next() == Some(LOGIN_WARNING)
+    }
 }
 
 /// How close the account is to its Claude usage limits. Limits are per account, so this is the

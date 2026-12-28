@@ -13,7 +13,15 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 - **How an app gets a core** (used by the TUI and the window): `start` starts one, `join` only joins a running one, `open` does either.
 - **The TUI does not join.** It starts a core, or says that the project is open. This is the plan's choice.
-- **Next for the GUI**, steps 2 and 3 of the plan: questions with options, talking about a question, a worker's changes.
+- **Next for the GUI**: the window's side of step 2 (the core's part is done), then step 3, a worker's changes (`WorktreeCommand::LoadChanges`).
+- **A chat message still answers every open question of that agent** ([ADR 0007](../adr/0007-ask-user-never-blocks.md)). Talking about one goes through `InboxCommand::TalkAbout`, which leaves it open, so the window must send that while a question is what the message is about.
+
+## Questions and the login
+
+- A question's options and round sit on `InboxItem`, not inside `InboxKind::Question`, and are stored in the same `payload` JSON beside the text: no migration, and an older `dovetail` still reads the question.
+- A round's id is the number of its first question. `InboxCommand::AnswerRound` sends one message; answering one at a time (the TUI) sends one each.
+- What the user writes to an agent goes through `Core::say` (a prompt, an answer, talk about a question). Add to it, not beside it.
+- "Not logged in" is the status warning `login` (`login:<profile>`), raised when a session reports `authentication_failed` and cleared by the first answer from the model under that Claude home. Nothing reads `.credentials.json` for it: on macOS the login is not in that file. A running session picks up a new login by itself (tried on Claude Code 2.1.358).
 
 ## Traps
 

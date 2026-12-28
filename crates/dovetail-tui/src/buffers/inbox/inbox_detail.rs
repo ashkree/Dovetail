@@ -6,6 +6,7 @@ use dovetail_api::{
     Snapshot,
     activity::inbox::{
         CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind, START_SLICE_PERMISSION,
+        numbered_options,
     },
 };
 use ratatui::Frame;
@@ -172,7 +173,20 @@ fn lines(cx: &ViewCx, item: &InboxItem, width: usize) -> Vec<Line<'static>> {
                 );
             }
         }
-        InboxKind::Question { text, .. } | InboxKind::FinishedTurn { preview: text } => {
+        InboxKind::Question { text } => {
+            out.extend(markdown::render(text, width, theme));
+            if !item.options.is_empty() {
+                out.push(Line::default());
+                out.extend(markdown::render(
+                    &numbered_options(&item.options),
+                    width,
+                    theme,
+                ));
+                out.push(Line::default());
+                plain(&mut out, "r, then a number or your own words", theme.dim());
+            }
+        }
+        InboxKind::FinishedTurn { preview: text } => {
             out.extend(markdown::render(text, width, theme));
         }
         InboxKind::Error { text } => plain(&mut out, text, theme.fg(theme.error)),

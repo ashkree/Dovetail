@@ -9,16 +9,19 @@ use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::{
-        InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, RuleSuggestion,
-        TASK_DONE_PERMISSION, clean_title,
+        InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
+        QuestionOption, RuleSuggestion, TASK_DONE_PERMISSION, clean_title, numbered_options,
     },
 };
 use dovetail_api::agents::agent::AgentId;
+use dovetail_api::agents::conversation::Attachment;
 use dovetail_api::tracking::{effort::EffortId, task::TaskId};
 use dovetail_driver::{ControlAnswer, ControlId, PermissionRequest};
+use dovetail_tools::{SocketResponseBody, report::AddOption};
 use serde_json::Value;
 
 use crate::engine::{Core, InboxEntry};
+use crate::mcp::tools::{error, ok};
 use crate::sessions::SessionError;
 use crate::slice::{SliceRequest, SliceStart};
 use crate::storage::now_ms;
@@ -189,13 +192,46 @@ impl Core {
         waiter: Waiter,
         title: Option<&str>,
     ) -> InboxId {
-        let item = InboxItem {
+        self.raise_item(agent, kind, waiter, |item| item.title = clean_title(title))
+    }
+
+    /// A question for the user: an item in Needs you, with the answers it offers and the round
+    /// it is part of.
+    pub(crate) fn raise_question(
+        &mut self,
+        agent: &AgentId,
+        question: String,
+        title: Option<&str>,
+        options: Vec<QuestionOption>,
+        round: Option<InboxId>,
+    ) -> InboxId {
+        let kind = InboxKind::Question {
+            text: question.clone(),
+        };
+        self.raise_item(agent, kind, Waiter::Question { question }, |item| {
+            item.title = clean_title(title);
+            item.options = options;
+            item.round = round;
+        })
+    }
+
+    fn raise_item(
+        &mut self,
+        agent: &AgentId,
+        kind: InboxKind,
+        waiter: Waiter,
+        fill: impl FnOnce(&mut InboxItem),
+    ) -> InboxId {
+        let mut item = InboxItem {
             id: InboxId(self.activity.next_inbox),
             agent: agent.clone(),
             at_ms: now_ms(),
             kind,
-            title: clean_title(title),
+            title: None,
+            options: Vec::new(),
+            round: None,
         };
+        fill(&mut item);
         self.activity.next_inbox += 1;
         let id = item.id;
         self.persist("an inbox item", self.db.insert_inbox(item.clone()));
@@ -453,6 +489,13 @@ impl Core {
             self.fail("that item is a permission request: y or d");
             return;
         }
+        if matches!(
+            entry.waiter,
+            Waiter::Question { .. } | Waiter::RestoredQuestion { .. }
+        ) {
+            self.answer_questions(vec![QuestionAnswer { item: id, text }]);
+            return;
+        }
         // The answer goes to the session, which cannot take it while native has it (M14):
         // refused before the item leaves Needs you, so it can be answered later.
         let agent = entry.item.agent.clone();
@@ -464,20 +507,156 @@ impl Core {
             return;
         };
         let agent = entry.item.agent;
-        match entry.waiter {
-            // Live and restored questions get the same text (M10 decision).
-            Waiter::Question { question } | Waiter::RestoredQuestion { question } => {
-                let message = format!("Answer to your question '{question}': {text}");
-                if let Err(e) = self.send_text_as_user(&agent, &message, text) {
-                    self.fail(e);
-                }
+        // An answer continues the thread the agent is on: it keeps the agent's tag.
+        let effort = self.tracking.effort_tags.get(&agent).copied();
+        self.prompt(&agent, text, Vec::new(), effort).await;
+    }
+
+    /// Sends one agent the answers to questions it asked, as one message. The chat shows the
+    /// user's own words. Live and restored questions get the same text (M10 decision).
+    pub(crate) fn answer_questions(&mut self, answers: Vec<QuestionAnswer>) {
+        let mut agent: Option<AgentId> = None;
+        // Each question with what the chat calls it.
+        let mut asked: Vec<(String, String)> = Vec::new();
+        for (at, answer) in answers.iter().enumerate() {
+            let Some(entry) = self.activity.inbox.get(&answer.item) else {
+                self.fail(format!("no inbox item {}", answer.item.0));
+                return;
+            };
+            let (Waiter::Question { question } | Waiter::RestoredQuestion { question }) =
+                &entry.waiter
+            else {
+                self.fail("that item is not a question");
+                return;
+            };
+            let problem = if answer.text.trim().is_empty() {
+                Some("an answer is empty")
+            } else if answers[..at].iter().any(|a| a.item == answer.item) {
+                Some("a question is answered twice")
+            } else if agent.get_or_insert_with(|| entry.item.agent.clone()) != &entry.item.agent {
+                Some("those questions come from different agents")
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                self.fail(problem);
+                return;
             }
-            _ => {
-                // An answer continues the thread the agent is on: it keeps the agent's tag.
-                let effort = self.tracking.effort_tags.get(&agent).copied();
-                self.prompt(&agent, text, Vec::new(), effort).await;
-            }
+            asked.push((question.clone(), entry.item.gist().to_owned()));
         }
+        let Some(agent) = agent else {
+            self.fail("there is no answer to send");
+            return;
+        };
+        if self.locked(&agent) {
+            self.fail(SessionError::TakenOver(self.name_of(&agent)));
+            return;
+        }
+        let pairs = || asked.iter().zip(&answers);
+        let (message, shown) = if let ([(question, _)], [answer]) = (&asked[..], &answers[..]) {
+            let message = format!("Answer to your question '{question}': {}", answer.text);
+            (message, answer.text.clone())
+        } else {
+            let lines: Vec<String> = pairs()
+                .map(|((question, _), a)| format!("- '{question}': {}", a.text))
+                .collect();
+            let shown: Vec<String> = pairs()
+                .map(|((_, gist), a)| format!("- {gist}: {}", a.text))
+                .collect();
+            let message = format!("Answers to your questions:\n{}", lines.join("\n"));
+            (message, shown.join("\n"))
+        };
+        // Sent before the questions leave Needs you: a session that will not take it keeps
+        // them, with nothing to type again.
+        if let Err(problem) = self.say(&agent, message, shown, Vec::new()) {
+            self.fail(problem);
+            return;
+        }
+        for answer in answers {
+            self.resolve(answer.item, Some(answer.text));
+        }
+    }
+
+    /// The user's words about an open question, which stays open. The agent that asked gets the
+    /// question and its options with them; the chat shows what they are about, and them.
+    pub(crate) fn talk_about(&mut self, id: InboxId, text: String, attachments: Vec<Attachment>) {
+        let Some(entry) = self.activity.inbox.get(&id) else {
+            self.fail(format!("no inbox item {}", id.0));
+            return;
+        };
+        let item = &entry.item;
+        let InboxKind::Question { text: question } = &item.kind else {
+            self.fail("that item is not a question");
+            return;
+        };
+        if text.trim().is_empty() && attachments.is_empty() {
+            self.fail("there is nothing to say about the question");
+            return;
+        }
+        let number = id.0;
+        let mut message = format!("About your question {number}, which is still open: {question}");
+        if !item.options.is_empty() {
+            message.push_str("\n\nIts options:\n");
+            message.push_str(&numbered_options(&item.options));
+        }
+        let words = if text.trim().is_empty() {
+            "(the attached images)"
+        } else {
+            &text
+        };
+        message.push_str(&format!(
+            "\n\nThe user writes: {words}\n\nReply to that. The question stays open until they \
+             answer it, so do not act on it yet. If this brings up another answer, add it with \
+             `core_add_option` (question {number}): mark `yours` for their idea, `new` for one \
+             of yours."
+        ));
+        let shown = format!("About \"{}\"\n\n{text}", item.gist());
+        let agent = item.agent.clone();
+        if self.locked(&agent) {
+            self.fail(SessionError::TakenOver(self.name_of(&agent)));
+            return;
+        }
+        if let Err(problem) = self.say(&agent, message, shown, attachments) {
+            self.fail(problem);
+        }
+    }
+
+    /// `core_add_option`: one more answer on a question the calling agent asked, still open.
+    pub(crate) fn handle_add_option_tool(
+        &mut self,
+        agent: &AgentId,
+        add: AddOption,
+    ) -> SocketResponseBody {
+        let number = add.question.0;
+        let Some(entry) = self.activity.inbox.get_mut(&add.question) else {
+            return error(format!(
+                "question {number} is not open: it was answered or withdrawn"
+            ));
+        };
+        let item = &mut entry.item;
+        if &item.agent != agent || !matches!(item.kind, InboxKind::Question { .. }) {
+            return error(format!("question {number} is not one you asked"));
+        }
+        let label = add.label.trim().to_owned();
+        if item.options.iter().any(|o| o.label == label) {
+            return error(format!(
+                "question {number} already has the option \"{label}\""
+            ));
+        }
+        item.options.push(QuestionOption {
+            label,
+            why: add.why.trim().to_owned(),
+            mark: Some(add.mark),
+        });
+        let item = item.clone();
+        let place = item.options.len();
+        self.persist("an added option", self.db.insert_inbox(item.clone()));
+        self.emit(Event::Inbox(InboxEvent::Upserted(item)));
+        ok(format!(
+            "Added as option {place} of question {number}, marked \"{}\". The question stays \
+             open.",
+            add.mark.word()
+        ))
     }
 
     /// `d` on a non-permission item, or `x`: take it out without an answer.
@@ -559,33 +738,6 @@ impl Core {
         for id in open {
             self.resolve(id, Some(text.to_owned()));
         }
-    }
-
-    /// Sends `message` to the session but shows the user's own words in the conversation.
-    fn send_text_as_user(
-        &mut self,
-        agent: &AgentId,
-        message: &str,
-        shown: String,
-    ) -> Result<(), SessionError> {
-        self.ensure_live(agent)?;
-        let Some(live) = self.sessions.live.get_mut(agent) else {
-            return Err(SessionError::NotRunning(agent.0.clone()));
-        };
-        live.session
-            .send(dovetail_driver::UserInput::text(message))
-            .map_err(|source| SessionError::Driver {
-                name: agent.0.clone(),
-                source,
-            })?;
-        live.turn.input_sent(tokio::time::Instant::now());
-        self.add_entry(
-            agent,
-            dovetail_api::agents::conversation::EntryKind::User,
-            shown,
-        );
-        self.refresh_status(agent);
-        Ok(())
     }
 }
 

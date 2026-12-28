@@ -36,6 +36,15 @@ fn title_property() -> Value {
     json!({"type": "string", "maxLength": 80, "description": "What the user is asked, as a gist of about 60 characters, read first in Needs you: \"Merge the auth refactor?\", \"Allow slice parser on #12\"."})
 }
 
+/// The answers `core_ask_user` offers on a question.
+fn options_property() -> Value {
+    json!({"type": "array", "description": "The answers to pick from, your recommendation first. The user can also answer in their own words.", "items": {
+        "type": "object", "properties": {
+            "label": {"type": "string", "description": "The answer, in a few words."},
+            "why": {"type": "string", "description": "One line on why, or what it means."}
+        }, "required": ["label", "why"]}})
+}
+
 struct ToolDef {
     name: &'static str,
     description: &'static str,
@@ -46,20 +55,42 @@ fn tool_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "core_ask_user",
-            description: "Ask the user a question and get the answer through Dovetail's inbox. \
-                Use this for questions that must wait while the user is away, or for what only \
-                the user can give, such as credentials or access; questions for a user who is in \
-                the conversation go in your reply. The call returns at once: the question goes to \
-                the user's inbox and conversation, and the answer arrives later as a new user \
-                message. Keep working \
-                on anything that does not depend on it, or end your turn if nothing is left. \
-                Make the question self-contained, with the options you see. `title` is the \
-                gist the user reads first in Needs you, about 60 characters.",
+            description: "Ask the user, and get the answer through Dovetail. Use it whenever \
+                they have a choice to make, also while they are in the conversation, instead of \
+                numbered questions in your reply: give `options`, each a short label and one \
+                line of why, your recommendation first, and ask the questions that can be \
+                decided now as one round in `questions`. Also for what only the user can give, \
+                such as credentials or access. The call returns at once with each question's \
+                number; the answers arrive later as one new message, each an option's label or \
+                the user's own words. Keep working on anything that does not depend on them, or \
+                end your turn if nothing is left. Make each question self-contained. `title` is \
+                the gist the user reads first in Needs you, about 60 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "title": title_property(),
-                    "question": {"type": "string", "description": "The question, self-contained, with the options if there are any."}
-                }, "required": ["title", "question"]})
+                    "question": {"type": "string", "description": "One question, self-contained. Leave it out for a round."},
+                    "options": options_property(),
+                    "questions": {"type": "array", "description": "A round: several questions at once, instead of `question` and `options`.", "items": {
+                        "type": "object", "properties": {
+                            "title": title_property(),
+                            "question": {"type": "string", "description": "The question, self-contained."},
+                            "options": options_property()
+                        }, "required": ["title", "question"]}}
+                }, "required": ["title"]})
+            },
+        },
+        ToolDef {
+            name: "core_add_option",
+            description: "Add an answer to a question of yours that is still open, when talking \
+                about it brought one up: the user's own idea, or one more of yours. The user \
+                picks it on the question like the others. The question stays open.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "question": {"type": "integer", "description": "The question's number, as `core_ask_user` returned it."},
+                    "label": {"type": "string", "description": "The answer, in a few words."},
+                    "why": {"type": "string", "description": "One line on why, or what it means."},
+                    "mark": {"type": "string", "enum": ["new", "yours"], "description": "`yours` for the user's own idea, `new` for another of yours."}
+                }, "required": ["question", "label", "why", "mark"]})
             },
         },
         ToolDef {
@@ -694,6 +725,7 @@ mod tests {
             names(Role::SideChat.default_suites()),
             [
                 "core_ask_user",
+                "core_add_option",
                 "core_report_status",
                 "core_log_decision",
                 "ask_user",
@@ -720,6 +752,7 @@ mod tests {
             home,
             [
                 "core_ask_user",
+                "core_add_option",
                 "core_report_status",
                 "core_log_decision",
                 "home_list_projects",

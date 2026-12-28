@@ -119,6 +119,8 @@ fn command_name(command: &Command) -> Option<&'static str> {
         Command::Inbox(c) => match c {
             InboxCommand::AnswerPermission { .. } => "inbox.answer_permission",
             InboxCommand::AnswerQuestion { .. } => "inbox.answer_question",
+            InboxCommand::AnswerRound { .. } => "inbox.answer_round",
+            InboxCommand::TalkAbout { .. } => "inbox.talk_about",
             InboxCommand::Dismiss { .. } => "inbox.dismiss",
         },
         Command::Model(c) => match c {
