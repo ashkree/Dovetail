@@ -20,7 +20,7 @@ use dovetail_core::paths::Paths;
 use dovetail_core::projects::Resolution;
 use dovetail_core::storage::Db;
 use dovetail_core::{
-    AttachError, CoreOptions, Drivers, Opened, StartError, Target, attach, open_with,
+    AttachError, CoreOptions, Drivers, Opened, StartError, Target, attach, join, open_with,
 };
 use dovetail_driver::FakeDriver;
 use dovetail_tools::{SocketRequest, SocketRequestBody, SocketResponseBody};
@@ -327,6 +327,7 @@ fn two_apps_that_open_the_same_thing_at_once_share_one_core() {
         (home, Resolution::Home),
     ];
     for (target, resolution) in cases {
+        assert!(join(&paths, &target).expect("no core").is_none());
         // Several rounds, as the moment that matters is short. From the second on, a core has
         // just ended there; a crash's socket file lies in the way of the first.
         std::fs::create_dir_all(&paths.runtime).expect("runtime");
