@@ -1,0 +1,182 @@
+/* Every colour, size and speed of the window, from the style guide (mock/gui-style-guide).
+   A part's own look is in parts/<Part>.css and uses only values from here.
+   The layers follow the guide's family tree: a later one wins, whatever the selectors look like. */
+@layer base, shared, parts, groups, screens, states;
+
+:root {
+  color-scheme: dark;
+  --hue: 258;
+
+  /* Ground */
+  --chat: oklch(.198 .008 var(--hue));
+  --side: oklch(.235 .009 var(--hue));
+  --over: oklch(.3 .011 var(--hue)); /* under the mouse, never "selected" */
+  /* Lines: between things; round what you press, and the quieter corners */
+  --line: oklch(.41 .014 var(--hue));
+  --edge: oklch(.68 .018 var(--hue));
+  /* Text: read; second in rank; not available */
+  --text: oklch(.94 .005 var(--hue));
+  --quiet: oklch(.81 .01 var(--hue));
+  --off: oklch(.6 .012 var(--hue));
+  /* The main thing to press: one at most on a screen */
+  --fill: oklch(.85 .02 var(--hue));
+  --on-fill: oklch(.22 .015 var(--hue));
+  /* What happens */
+  --waits: oklch(.83 .125 62);
+  --done: oklch(.82 .115 152);
+  --problem: oklch(.75 .15 25);
+  /* One for each area, or for each running worker */
+  --teal: oklch(.85 .045 186);
+  --rose: oklch(.85 .045 2);
+  --lime: oklch(.85 .045 125);
+  --sand: oklch(.775 .068 92);
+  --sky: oklch(.725 .052 232);
+  --clay: oklch(.715 .06 36);
+  /* The words of a programming language, and nothing else */
+  --code: oklch(.84 .055 235);
+  --grid: oklch(1 0 0 / .28);
+
+  /* Text sizes */
+  --t1: 13px; /* keys, the smallest there is */
+  --t2: 14px; /* second lines, code */
+  --t3: 15px; /* everything you read */
+  --t4: 17px; /* a section */
+  --t5: 21px; /* a question */
+  --t6: 28px; /* the name of a page */
+  --read: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --head: "Chakra Petch", "Atkinson Hyperlegible Next", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Space */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 40px;
+  /* Heights of things you press */
+  --small: 32px;
+  --one: 44px;
+  --two: 60px;
+  /* Pictures */
+  --icon: 16px;
+  --icon2: 20px;
+  --box: 32px;
+  --box2: 20px;
+  /* Shape */
+  --round: 4px;
+  --arm: 8px; /* length of a corner */
+
+  /* Movement */
+  --quick: .12s;
+  --move: .32s;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+
+  /* The grain of the paper: light.ts draws the tile once */
+  --grain: none;
+  --grain-size: 256px;
+  /* Depth: a grid in perspective, lit where its lines cross */
+  --depth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2400' height='300' viewBox='0 0 2400 300' preserveAspectRatio='none' fill='none' stroke='%23000'%3E%3Cpath vector-effect='non-scaling-stroke' stroke-opacity='.36' d='M0 269.2L457.1 300M-0 267.2L475.7 300M0 265L494.3 300M-0 262.7L512.9 300M0 260.3L531.4 300M-0 257.7L550 300M0 255L568.6 300M-0 252.1L587.1 300M0 249L605.7 300M0 245.8L624.3 300M0 242.3L642.9 300M0 238.6L661.4 300M0 234.6L680 300M0 230.3L698.6 300M-0 225.7L717.1 300M0 220.8L735.7 300M0 215.4L754.3 300M0 209.5L772.9 300M0 203.1L791.4 300M0 196.2L810 300M0 188.5L828.6 300M0 180L847.1 300M0 170.5L865.7 300M0 160L884.3 300M0 148.1L902.9 300M0 134.6L921.4 300M0 119.2L940 300M0 101.5L958.6 300M0 80.8L977.1 300M0 56.3L995.7 300M0 26.9L1014.3 300M30 0L1032.9 300M160 0L1051.4 300M290 0L1070 300M420 0L1088.6 300M550 0L1107.1 300M680 0L1125.7 300M810 0L1144.3 300M940 0L1162.9 300M1070 0L1181.4 300M1200 0L1200 300M1330 0L1218.6 300M1460 0L1237.1 300M1590 0L1255.7 300M1720 0L1274.3 300M1850 0L1292.9 300M1980 0L1311.4 300M2110 0L1330 300M2240 0L1348.6 300M2370 0L1367.1 300M2400 26.9L1385.7 300M2400 56.3L1404.3 300M2400 80.8L1422.9 300M2400 101.5L1441.4 300M2400 119.2L1460 300M2400 134.6L1478.6 300M2400 148.1L1497.1 300M2400 160L1515.7 300M2400 170.5L1534.3 300M2400 180L1552.9 300M2400 188.5L1571.4 300M2400 196.2L1590 300M2400 203.1L1608.6 300M2400 209.5L1627.1 300M2400 215.4L1645.7 300M2400 220.8L1664.3 300M2400 225.7L1682.9 300M2400 230.3L1701.4 300M2400 234.6L1720 300M2400 238.6L1738.6 300M2400 242.3L1757.1 300M2400 245.8L1775.7 300M2400 249L1794.3 300M2400 252.1L1812.9 300M2400 255L1831.4 300M2400 257.7L1850 300M2400 260.3L1868.6 300M2400 262.7L1887.1 300M2400 265L1905.7 300M2400 267.2L1924.3 300M2400 269.2L1942.9 300M0 74.4H2400M0 122.7H2400M0 156.6H2400M0 181.7H2400M0 201.1H2400M0 216.4H2400M0 228.9H2400M0 239.2H2400M0 248H2400M0 255.4H2400M0 261.8H2400M0 267.5H2400M0 272.4H2400M0 276.8H2400M0 280.7H2400'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke-width='2.6' stroke-linecap='square' d='M9.2 216.4h.01M108.4 216.4h.01M93.6 201.1h.01M207.6 216.4h.01M75 181.7h.01M204.3 201.1h.01M306.9 216.4h.01M50.8 156.6h.01M200 181.7h.01M314.9 201.1h.01M406.1 216.4h.01M122.7 156.6h.01M18.2 122.7h.01M194.5 156.6h.01M325 181.7h.01M425.5 201.1h.01M505.3 216.4h.01M102.6 122.7h.01M266.3 156.6h.01M187 122.7h.01M338.1 156.6h.01M450 181.7h.01M536.2 201.1h.01M604.6 216.4h.01M74 74.4h.01M271.4 122.7h.01M409.9 156.6h.01M176.4 74.4h.01M355.8 122.7h.01M481.8 156.6h.01M575 181.7h.01M646.8 201.1h.01M703.8 216.4h.01M278.7 74.4h.01M440.3 122.7h.01M553.6 156.6h.01M381.1 74.4h.01M524.7 122.7h.01M625.4 156.6h.01M700 181.7h.01M757.4 201.1h.01M803.1 216.4h.01M483.5 74.4h.01M609.1 122.7h.01M697.2 156.6h.01M585.8 74.4h.01M693.5 122.7h.01M769.1 156.6h.01M825 181.7h.01M868.1 201.1h.01M902.3 216.4h.01M688.2 74.4h.01M777.9 122.7h.01M840.9 156.6h.01M790.6 74.4h.01M862.3 122.7h.01M912.7 156.6h.01M950 181.7h.01M978.7 201.1h.01M1001.5 216.4h.01M892.9 74.4h.01M946.8 122.7h.01M984.5 156.6h.01M995.3 74.4h.01M1031.2 122.7h.01M1056.4 156.6h.01M1075 181.7h.01M1089.4 201.1h.01M1100.8 216.4h.01M1097.6 74.4h.01M1115.6 122.7h.01M1128.2 156.6h.01M1200 74.4h.01M1200 122.7h.01M1200 156.6h.01M1200 181.7h.01M1200 201.1h.01M1200 216.4h.01M1302.4 74.4h.01M1284.4 122.7h.01M1271.8 156.6h.01M1404.7 74.4h.01M1368.8 122.7h.01M1343.6 156.6h.01M1325 181.7h.01M1310.6 201.1h.01M1299.2 216.4h.01M1507.1 74.4h.01M1453.2 122.7h.01M1415.5 156.6h.01M1609.4 74.4h.01M1537.7 122.7h.01M1487.3 156.6h.01M1450 181.7h.01M1421.3 201.1h.01M1398.5 216.4h.01M1711.8 74.4h.01M1622.1 122.7h.01M1559.1 156.6h.01M1814.2 74.4h.01M1706.5 122.7h.01M1630.9 156.6h.01M1575 181.7h.01M1531.9 201.1h.01M1497.7 216.4h.01M1916.5 74.4h.01M1790.9 122.7h.01M1702.8 156.6h.01M2018.9 74.4h.01M1875.3 122.7h.01M1774.6 156.6h.01M1700 181.7h.01M1642.6 201.1h.01M1596.9 216.4h.01M2121.3 74.4h.01M1959.7 122.7h.01M1846.4 156.6h.01M2223.6 74.4h.01M2044.2 122.7h.01M1918.2 156.6h.01M1825 181.7h.01M1753.2 201.1h.01M1696.2 216.4h.01M2326 74.4h.01M2128.6 122.7h.01M1990.1 156.6h.01M2213 122.7h.01M2061.9 156.6h.01M1950 181.7h.01M1863.8 201.1h.01M1795.4 216.4h.01M2297.4 122.7h.01M2133.7 156.6h.01M2381.8 122.7h.01M2205.5 156.6h.01M2075 181.7h.01M1974.5 201.1h.01M1894.7 216.4h.01M2277.3 156.6h.01M2349.2 156.6h.01M2200 181.7h.01M2085.1 201.1h.01M1993.9 216.4h.01M2325 181.7h.01M2195.7 201.1h.01M2093.1 216.4h.01M2306.4 201.1h.01M2192.4 216.4h.01M2291.6 216.4h.01M2390.8 216.4h.01'/%3E%3C/svg%3E");
+}
+
+:root.day {
+  color-scheme: light;
+  --chat: oklch(.982 .003 var(--hue));
+  --side: oklch(.95 .006 var(--hue));
+  --over: oklch(.9 .009 var(--hue));
+  --line: oklch(.82 .012 var(--hue));
+  --edge: oklch(.57 .02 var(--hue));
+  --text: oklch(.24 .013 var(--hue));
+  --quiet: oklch(.42 .015 var(--hue));
+  --off: oklch(.62 .015 var(--hue));
+  --fill: oklch(.38 .022 var(--hue));
+  --on-fill: oklch(.99 .003 var(--hue));
+  --waits: oklch(.5 .125 62);
+  --done: oklch(.47 .1 152);
+  --problem: oklch(.5 .17 25);
+  --teal: oklch(.385 .05 186);
+  --rose: oklch(.385 .05 2);
+  --lime: oklch(.385 .05 125);
+  --sand: oklch(.475 .065 90);
+  --sky: oklch(.495 .06 247);
+  --clay: oklch(.505 .06 37);
+  --code: oklch(.42 .09 245);
+  --grid: oklch(.3 .03 var(--hue) / .24);
+}
+
+@layer base {
+  *, ::before, ::after { box-sizing: border-box; }
+  * { min-width: 0; }
+  body {
+    margin: 0;
+    background: var(--grain) 0 0 / var(--grain-size) var(--side);
+    color: var(--text);
+    font: var(--t3) / 1.55 var(--read);
+  }
+  button, textarea, input {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    outline: 0;
+  }
+  button { cursor: pointer; text-align: left; }
+  textarea, input { width: 100%; display: block; resize: none; }
+  ::placeholder { color: var(--quiet); opacity: 1; }
+  h1, h2, h3, h4, h5, h6, p, ol, ul, dl, dd, figure, pre { margin: 0; padding: 0; }
+  ol, ul { list-style: none; }
+
+  /* Whose colour: --tone is read by the pictures, names and progress inside */
+  .teal { --tone: var(--teal); }
+  .rose { --tone: var(--rose); }
+  .lime { --tone: var(--lime); }
+  .sand { --tone: var(--sand); }
+  .sky { --tone: var(--sky); }
+  .clay { --tone: var(--clay); }
+  .grey { --tone: var(--quiet); }
+
+  /* The pattern at the top of the sidebar, the page and the finder, never behind the chat.
+     --depth-height: how tall it is drawn. --depth-end: where it is gone, above the first text you read. */
+  .Depth { position: relative; isolation: isolate; }
+  .Depth::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: var(--depth-height, 220px);
+    background: var(--grid);
+    pointer-events: none;
+    mask:
+      var(--depth) 50% 0 / 1500px 100%,
+      linear-gradient(#000 calc(var(--depth-end, 140px) * .35), #0000 var(--depth-end, 140px)) 0 0 / 100% 100% no-repeat;
+    mask-composite: intersect;
+  }
+}
+
+/* Corners: the one selection shape. Everything you press (Pressable) and type in (Field) has it.
+   Bright: your keys are here. Quieter: this is open. --out: how far outside the part they sit. */
+@layer shared {
+  .Corners { position: relative; }
+  .Corners::after {
+    content: "";
+    position: absolute;
+    inset: var(--out, 0);
+    pointer-events: none;
+    opacity: 0;
+    --c: linear-gradient(var(--corner, var(--text)), var(--corner, var(--text)));
+    background:
+      var(--c) 0 0 / var(--arm) 1px, var(--c) 0 0 / 1px var(--arm),
+      var(--c) 100% 0 / var(--arm) 1px, var(--c) 100% 0 / 1px var(--arm),
+      var(--c) 0 100% / var(--arm) 1px, var(--c) 0 100% / 1px var(--arm),
+      var(--c) 100% 100% / var(--arm) 1px, var(--c) 100% 100% / 1px var(--arm);
+    background-repeat: no-repeat;
+  }
+  .Corners.is-open::after { opacity: 1; --corner: var(--edge); }
+  .Corners:is(.is-selected, :focus-visible, :focus-within:is(.Field), :active:not(.is-off, .Field))::after {
+    opacity: 1;
+    --corner: var(--text);
+  }
+}

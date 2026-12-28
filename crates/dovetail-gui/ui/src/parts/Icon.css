@@ -1,0 +1,15 @@
+@layer base {
+  .Icon {
+    width: var(--icon);
+    height: var(--icon);
+    flex: none;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .Icon * { vector-effect: non-scaling-stroke; }
+  .Icon.big { width: var(--icon2); height: var(--icon2); }
+}

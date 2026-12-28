@@ -1,0 +1,7 @@
+@layer parts {
+  .SideRow { --out: 0 4px; }
+  .SideRow .lead { width: var(--box); }
+  .SideRow.area .title { color: var(--tone); font-weight: 600; }
+  .SideRow.area .note { color: var(--text); }
+  .SideRow.is-waits::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--waits); }
+}

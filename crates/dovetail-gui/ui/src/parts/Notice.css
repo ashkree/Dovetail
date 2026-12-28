@@ -1,0 +1,18 @@
+@layer groups {
+  .Notice {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 var(--s3);
+    align-items: center;
+    min-height: var(--two);
+    padding: var(--s2) var(--s2) var(--s2) var(--s3);
+    border-top: 1px solid var(--line);
+  }
+  .Notice small { display: block; color: var(--quiet); font-size: var(--t2); }
+  .Notice .time { position: absolute; inset: -1px 0 auto; height: 1px; background: var(--text); transform-origin: left; animation: notice-time 8s linear forwards; }
+  .Notice:hover .time { animation-play-state: paused; }
+  /* unseen, but still running: it is what closes the notice */
+  @media (prefers-reduced-motion: reduce) { .Notice .time { opacity: 0; } }
+}
+@keyframes notice-time { to { transform: scaleX(0); } }

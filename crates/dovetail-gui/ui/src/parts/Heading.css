@@ -1,0 +1,6 @@
+@layer base {
+  .Heading { font-family: var(--head); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+  .Heading.h1 { font-size: var(--t6); }
+  .Heading.h2 { font-size: var(--t5); }
+  .Heading.h3 { font-size: var(--t4); }
+}

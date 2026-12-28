@@ -1,0 +1,6 @@
+@layer groups {
+  .Empty { padding: var(--s5) 0; color: var(--quiet); max-width: 34em; }
+  .Empty b { display: block; color: var(--text); font-weight: 600; }
+  .Empty .Button { margin-top: var(--s3); color: var(--text); }
+  .Empty .Button.main { color: var(--on-fill); }
+}

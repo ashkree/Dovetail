@@ -1,0 +1,28 @@
+@layer shared {
+  .Row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--s3);
+    align-items: center;
+    width: 100%;
+    min-height: var(--one);
+    padding: var(--s2) var(--s3);
+    line-height: 1.4;
+  }
+  .Row.leads { grid-template-columns: auto minmax(0, 1fr); }
+  .Row.two { min-height: var(--two); }
+  .Row .lead { display: grid; place-items: center; }
+  .Row.tall .lead { align-self: start; }
+  .Row .top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
+  .Row .title { font-weight: 500; }
+  .Row .right {
+    flex: none;
+    max-width: 60%;
+    color: var(--quiet);
+    font-size: var(--t2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .Row .note { display: block; color: var(--quiet); font-size: var(--t2); }
+}

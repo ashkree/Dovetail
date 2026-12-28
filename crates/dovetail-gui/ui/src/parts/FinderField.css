@@ -1,0 +1,5 @@
+@layer parts {
+  .FinderField { padding: 0 var(--s4); min-height: 56px; border-bottom: 1px solid var(--line); }
+  /* it is the only thing to type in there, so it needs no corners */
+  .FinderField::after { display: none; }
+}

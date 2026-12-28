@@ -1,0 +1,4 @@
+@layer parts {
+  .IconButton { display: inline-grid; place-items: center; width: var(--small); height: var(--small); color: var(--quiet); flex: none; }
+  .IconButton.is-selected { color: var(--text); }
+}

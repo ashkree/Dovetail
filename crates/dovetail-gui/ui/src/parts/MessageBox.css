@@ -1,0 +1,6 @@
+@layer parts {
+  .MessageBox { --out: -4px -10px; border-top: 1px solid var(--line); padding-top: var(--s2); align-items: flex-end; }
+  .MessageBox:focus-within { border-color: transparent; }
+  .MessageBox textarea { line-height: 1.5; padding: 11px 0 10.5px; min-height: var(--one); max-height: 40vh; }
+  .MessageBox .send { flex: none; width: var(--one); padding: 0; }
+}

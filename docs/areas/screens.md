@@ -1,0 +1,37 @@
+# Screens
+
+Everything the user sees, presses and reads in the GUI. Last updated 2026-12-28. What is being built: [the first version](../plan/gui-first-version.md).
+
+## What it looks after
+
+- `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), and later the screens and `keys.ts`.
+- `crates/dovetail-gui/src/`: `view/`, `format.rs` and `act.rs`.
+
+Platform owns the rest of the crate, the fonts and the Vite setup. The exact split is in the plan, "Who edits what".
+
+## Where it is
+
+- **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
+- **Part 2: waits for Platform's crate.** `view/`, `format.rs`, `act.rs`, the screens, the keys, the three tests.
+- **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
+
+## How the look is kept in one place
+
+- A value is in `tokens.css`. A part's look is in `parts/<Part>.css`, beside `<Part>.tsx`, under its name in the [style guide](../../mock/gui-style-guide/index.html).
+- CSS layers follow the guide's family tree: `base, shared, parts, groups, screens, states`. A later layer wins, so nothing needs `!important`. A rule outside a layer beats all of them: do not write one.
+- The selection shape is one rule, `.Corners` in `tokens.css`. `Pressable` and `Field` have it, and everything else is built from those two.
+- `Message` shows HTML from `format.rs`, and only that. For code, tables and files, `format.rs` must write the class names in `CodeBlock.css`, `Table.css` and `FileLink.css`. A button in it has the classes `Pressable Corners` as well.
+
+## Traps
+
+- **`:first-child` in a chat is the first message in the page, not in the chat.** `Thread` has `above` and `below` for that, and `ends` on the last row before a message, so no height depends on a neighbour that is not loaded.
+- The grain is a picture made in the page (`data:`), and so is the pattern. The window's content rules must allow `img-src data:`.
+- The fonts must be registered as "Atkinson Hyperlegible Next", "Chakra Petch" (500 and 600) and "JetBrains Mono". The packages from Fontsource add "Variable" to two of the names.
+- `Notice` closes when its line has run out, so that animation must also run with "reduce motion". It is only invisible then.
+- To see the parts in the window's own engine without the app: WebKitGTK through Python (`gi`, `WebKit2` 4.1) under `xvfb-run`. On that virtual screen, medium and bold text is spaced a little wider than in Chrome. Compare on a real screen.
+
+## Decisions that bind it
+
+- [ADR 0039](../adr/0039-gui-main-client.md), and the user's picks in [the design](../plan/gui-design-round-2.md) and [the style guide](../plan/gui-style-guide.md). Where those two differ, the style guide wins.
+- Selected is four corners and no fill. Filled is the main thing to press, one at most. Orange waits for the user, green is finished. What works moves, what waits stands still.
+- Only `Act::Say` sends a prompt.

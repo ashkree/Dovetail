@@ -1,0 +1,17 @@
+@layer parts {
+  .Button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s2);
+    min-height: var(--one);
+    padding: var(--s1) var(--s4);
+    border: 1px solid var(--edge);
+    border-radius: var(--round);
+    font-weight: 500;
+    --out: -5px;
+  }
+  .Button.main { background: var(--fill); border-color: var(--fill); color: var(--on-fill); font-weight: 600; }
+  .Button.main:not(.is-off):hover { background: var(--text); border-color: var(--text); }
+  .Button.is-off { background: none; border-color: var(--line); }
+}
