@@ -207,7 +207,9 @@ Each step ends with something the user can open.
 | 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | First part done 2026-12-28 (the window on the mock core). Being built: the rest |
 | 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | First part done 2026-12-28 (colours, sizes, parts). Being built: the screens |
 | 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Not started |
-| 1e. Review against this plan, memory measured, then the user tries it | Coordinator | all | Not started |
+| 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Not started |
+
+**Installing on the home computer is approved** (2026-12-28: "install it here once its ready to try"): the window, and the `dovetail` update it needs. Only after 1e's review, and never while a Dovetail is running there. The Mac and the work computer are not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
 - During development it runs on scratch projects with Dovetail's state under `target/`. It opens the user's real projects only when the user starts it.
