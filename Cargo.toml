@@ -49,6 +49,10 @@ arboard = { version = "3", default-features = false, features = ["image-data"] }
 png = "0.18"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 uuid = { version = "1", features = ["v4"] }
+# The window, all in dovetail-gui (ADR 0039).
+tauri = "2"
+tauri-build = "2"
+ts-rs = "12"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
