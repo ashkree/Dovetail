@@ -45,7 +45,7 @@ Dovetail keeps the parts that work (Claude Code, `agy`, native cross-session mes
 # 1. Create Dovetail's directories, install role prompts and project recipe, and check prerequisites
 scripts/bootstrap.sh
 
-# 2. Build and install `dovetail` (and the `dvtl` symlink) into ~/.local/bin
+# 2. Build and install `dovetail` (with the `dvtl` symlink) and the window, `dovetail-gui`, into ~/.local/bin
 scripts/install.sh
 
 # 3. Launch Dovetail (opens Home outside a project, or the current project inside one)
@@ -59,6 +59,24 @@ To see what used up your Claude and Gemini limits in the last week, and what wen
 - `--days 30` looks further back.
 - `--by agent` or `--by model` splits the use another way.
 - `--features` shows how often each command and tool was used.
+
+### The window
+
+`scripts/install.sh` also installs `dovetail-gui`, Dovetail in a window of its own. It can join a project that is open in the terminal app. Start it from the app menu on Linux ("Dovetail"), or with `dovetail-gui` in a terminal.
+
+Building it needs two things more:
+
+- **Node.js** 22 or newer, with npm.
+- **On Linux, WebKitGTK 4.1** with its development files: `webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-dev` on Debian and Ubuntu.
+
+Without them the script says what is missing and installs the terminal app alone.
+
+On Linux the processor draws the window, which saves memory. To use the graphics driver instead, add this to `~/.config/dovetail/config.toml` and open the window again:
+
+```toml
+[window]
+graphics_driver = true
+```
 
 ### On macOS
 
