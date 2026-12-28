@@ -205,14 +205,17 @@ Each step ends with something the user can open.
 | Job | Area | Needs | State |
 |---|---|---|---|
 | 1a. Start the core from `dovetail-core`; join a running one | Core | | **Done** 2026-12-28 |
-| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Window and fonts done 2026-12-28. Being built: the rest |
-| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | Parts, chat and sidebar done 2026-12-28. Being built: Home, the keys, the finder |
-| 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Done 2026-12-28, but for installing |
-| 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Not started |
+| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | **Done** 2026-12-28 |
+| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | **Done** 2026-12-28 |
+| 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | **Done** 2026-12-28 |
+| 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Reviewed, measured and tried beside a real TUI 2026-12-28. The user's try is left |
 
 **Installing on the home computer is approved** (2026-12-28: "install it here once its ready to try"): the window, and the `dovetail` update it needs. Only after 1e's review, and never while a Dovetail is running there. The Mac and the work computer are not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
+- **What the check of step 1 showed** (2026-12-28, release build, scratch folders, a stand-in for `claude`): writing from both sides, closing either one, taking over, and the question before cutting off a worker all work. With 2,000 messages it takes 243 MB, and 335 MB at most. On the home computer's own desktop (Hyprland, Wayland) it draws correctly without the graphics driver; how scrolling feels is for the user to say.
+- **Small things left from step 1:** the chat shows Dovetail's own notes to the coordinator ("slice parser ready; …"); if the web engine crashes while an agent works, the close button asks a question that nobody sees; `dovetail upgrade` builds for minutes before it says that the window must be closed first.
+- **Waits for the user's word:** ADR 0014 should say that an upgrade replaces the window too, or nothing.
 - During development it runs on scratch projects with Dovetail's state under `target/`. It opens the user's real projects only when the user starts it.
 
 ## What is tested
