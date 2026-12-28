@@ -148,6 +148,9 @@ pub(crate) async fn run(
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    for name in dovetail_platform::window::not_for_others() {
+        cmd.env_remove(name);
+    }
     let mut child = match cmd.spawn() {
         Ok(child) => child,
         Err(err) => {

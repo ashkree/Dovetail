@@ -204,6 +204,9 @@ impl Core {
                 c
             }
         };
+        for name in dovetail_platform::window::not_for_others() {
+            cmd.env_remove(name);
+        }
         cmd.current_dir(&worktree)
             .envs(recipe.env_for(&worktree))
             .stdin(Stdio::null())

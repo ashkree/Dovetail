@@ -659,7 +659,11 @@ fn run_setup(
             // Best effort: a failed log line must not fail setup.
             let _ = writeln!(w, "$ {cmd}");
         }
-        let status = Command::new("sh")
+        let mut command = Command::new("sh");
+        for name in dovetail_platform::window::not_for_others() {
+            command.env_remove(name);
+        }
+        let status = command
             .arg("-c")
             .arg(cmd)
             .current_dir(wt)
