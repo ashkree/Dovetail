@@ -13,9 +13,9 @@ agent: string,
  */
 text: string, } | { "do": "open_chat", 
 /**
- * The agent.
+ * The agent; `None` for the project's coordinator.
  */
-agent: string, } | { "do": "load_older", 
+agent: string | null, } | { "do": "load_older", 
 /**
  * Whose chat.
  */

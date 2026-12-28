@@ -84,7 +84,9 @@ pub enum Who {
 /// The open chat in `state`.
 pub fn chat(state: &State, shown: &Shown) -> Chat {
     let snap = state.snap();
-    let id = shown.chat.clone().unwrap_or_else(|| {
+    // A worker that was closed takes its chat along.
+    let there = |id: &AgentId| snap.agents.iter().any(|a| a.id == *id);
+    let id = shown.chat.clone().filter(there).unwrap_or_else(|| {
         let coordinator = snap
             .agents
             .iter()

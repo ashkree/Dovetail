@@ -12,7 +12,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 ## Where it is
 
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
-- **Part 2: being built.** The chat and its message box are done, and the three tests. Next: the sidebar, then Home, then the keys and the finder.
+- **Part 2: being built.** The chat with its message box, the sidebar and the three tests are done. Next: Home, then the keys and the finder. "Find" is already in the sidebar and does nothing yet.
 - **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
@@ -24,13 +24,22 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 ## How the chat keeps its place
 
-- Rust hands out a few rows around one message (`view/chat.rs`), the page shows exactly those (`chat/useRows.ts`), and after every change it puts the row being read back where it was.
+- Rust hands out a few rows around one message (`view/chat.rs`; the call's `from` is that message's id), the page shows exactly those (`chat/useRows.ts`), and after every change it puts the row being read back where it was.
 - Rows are named by their id, never by a number from the top: older messages load above, and the oldest are dropped.
 - At the end of the chat, an answer comes up until its first line is at the top of the screen, then grows out of sight. "More below" goes to the very end, and from there the chat follows every line.
 - What you typed stays in the box until it shows up in the chat (`chat/Writer.tsx`). So there is nothing to put back when sending fails.
 
+## What the sidebar shows
+
+- `view/side.rs` decides where each thing goes. A task shows once: with its worker, in the queue, or as not started or finished. Research also shows beside a worker on the same task.
+- A started task that has no worker stays under "Building now", so it does not disappear.
+- The core does not record when a task was finished, so "newest first" goes by the task's number.
+- Below 800 px the sidebar shows only its pictures, and section names get shorter. The same form is meant for an open page on a small screen.
+- Without a connection its lights stand still, and "Thinking" goes away.
+
 ## Traps
 
+- **The parts use short class names inside (`.top`, `.body`, `.note`).** In a screen's CSS, reach your own elements with `>`, or you restyle every row.
 - **Ids of messages are not always in order.** The sample data gives an answer its id before the messages sent while it was written.
 - **`:first-child` in a chat is the first message in the page, not in the chat.** `Thread` has `above` and `below` for that, and `ends` on the last row before a message, so no height depends on a neighbour that is not loaded.
 - The grain is a picture made in the page (`data:`), and so is the pattern. The window's content rules must allow `img-src data:`.

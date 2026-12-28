@@ -27,8 +27,8 @@ pub enum Act {
     },
     /// Show an agent's chat.
     OpenChat {
-        /// The agent.
-        agent: String,
+        /// The agent; `None` for the project's coordinator.
+        agent: Option<String>,
     },
     /// Load the messages before the ones that are loaded.
     LoadOlder {
@@ -77,7 +77,7 @@ pub fn perform(act: Act, state: &State, shown: &mut Shown) -> Vec<Effect> {
             ))]
         }
         Act::OpenChat { agent } => {
-            shown.chat = Some(AgentId(agent));
+            shown.chat = agent.map(AgentId);
             Vec::new()
         }
         Act::LoadOlder { agent } => {
@@ -93,8 +93,14 @@ pub fn perform(act: Act, state: &State, shown: &mut Shown) -> Vec<Effect> {
         }
         Act::OpenLink { .. } => Vec::new(),
         Act::Copy { text } => vec![Effect::Send(Command::App(AppCommand::Copy { text }))],
-        Act::OpenHome => vec![Effect::Open(Target::Home)],
-        Act::OpenProject { id } => vec![Effect::Open(Target::Project(ProjectId(id)))],
+        Act::OpenHome => {
+            *shown = Shown::default();
+            vec![Effect::Open(Target::Home)]
+        }
+        Act::OpenProject { id } => {
+            *shown = Shown::default();
+            vec![Effect::Open(Target::Project(ProjectId(id)))]
+        }
     }
 }
 
@@ -108,7 +114,7 @@ mod tests {
     fn every_act() -> Vec<Act> {
         let word = || String::from("x");
         let after = |act: &Act| match act {
-            Act::Say { .. } => Some(Act::OpenChat { agent: word() }),
+            Act::Say { .. } => Some(Act::OpenChat { agent: None }),
             Act::OpenChat { .. } => Some(Act::LoadOlder { agent: word() }),
             Act::LoadOlder { .. } => Some(Act::OpenLink {
                 url: "https://example.com".into(),

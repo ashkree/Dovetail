@@ -14,7 +14,13 @@ export type LogHandle = {
   /** Goes to the end of the chat; after sending, to where the answer will come. */
   toEnd(follow: "answer" | "end"): void;
 };
-type LogProps = { chat: Chat; onEnd(atEnd: boolean): void; ref: Ref<LogHandle> };
+type LogProps = {
+  chat: Chat;
+  /** Whether anybody is there: without a connection nothing says that it is working. */
+  connected: boolean;
+  onEnd(atEnd: boolean): void;
+  ref: Ref<LogHandle>;
+};
 
 /** A link opens in the browser, and Copy copies: format.rs writes both into the words. */
 function press(event: MouseEvent) {
@@ -28,7 +34,7 @@ function press(event: MouseEvent) {
 }
 
 /** The messages, on one line. */
-export function Log({ chat, onEnd, ref }: LogProps) {
+export function Log({ chat, connected, onEnd, ref }: LogProps) {
   const box = useRef<HTMLDivElement>(null);
   const { shown, atEnd, look, toEnd } = useRows(chat, box);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -46,7 +52,7 @@ export function Log({ chat, onEnd, ref }: LogProps) {
     look();
   };
 
-  const wait = !shown?.below && shown?.chat.wait;
+  const wait = connected && !shown?.below && shown?.chat.wait;
   const last = shown?.rows.at(-1);
   const item = (row: Row): ThreadItem => {
     const goesOn = row.goes_on || (row === last && row.from === "them" && !!wait);
