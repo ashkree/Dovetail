@@ -1,21 +1,26 @@
 //! Finding the core for the window: one that already runs, or else a new one in this process.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use dovetail_api::CoreLink;
 use dovetail_api::project::ProjectId;
 use dovetail_core::app::upgrade::install_path;
 use dovetail_core::settings::paths::Paths;
-use dovetail_core::{CoreError, Launch, OpenError, StartError};
+use dovetail_core::{CoreError, Launch, OpenError, Opened, StartError};
 use dovetail_mock::MockConfig;
 
 use crate::host::{Runner, Target};
 
 /// How long a core gets to stop. Longer than it gives its sessions.
 pub const STOP_WAIT: Duration = Duration::from_secs(10);
+
+/// How long `dovetail --version` may take.
+const VERSION_WAIT: Duration = Duration::from_secs(3);
 
 /// A core, and how to see it off.
 pub struct Connection {
@@ -52,6 +57,36 @@ pub struct Cores {
     pub paths: Paths,
 }
 
+impl Cores {
+    /// Joins, or else starts a core. Only then is the `dovetail` binary looked for: a joined
+    /// window starts no sessions.
+    fn join_or_start(&self, target: &dovetail_core::Target) -> Result<Opened> {
+        let mut no_exe = None;
+        let start = || match dovetail() {
+            Ok(exe) => {
+                let launch = Launch {
+                    target: target.clone(),
+                    exe,
+                    initial_prompt: None,
+                    upgrades: false,
+                };
+                dovetail_core::start(&self.paths, launch)
+            }
+            Err(why) => {
+                // Core has no error for this; `why` replaces the one it gets.
+                no_exe = Some(why);
+                let stand_in = std::io::Error::other("no dovetail binary");
+                Err(StartError::Core(CoreError::Thread(stand_in)))
+            }
+        };
+        let opened = dovetail_core::open_with(&self.paths, target, start);
+        match no_exe {
+            Some(why) => Err(why),
+            None => Ok(opened?),
+        }
+    }
+}
+
 impl Connect for Cores {
     fn join(&self, target: &Target) -> Result<Option<CoreLink>> {
         let Some(target) = core_target(target) else {
@@ -74,18 +109,7 @@ impl Connect for Cores {
             Target::Mock { seed, speed } => return Ok(mock(seed, speed)),
             Target::Home | Target::Project(_) => core_target(target).context("no such target")?,
         };
-        let exe = match dovetail() {
-            Ok(exe) => exe,
-            // A core that already runs has its own.
-            Err(why) => return self.join(target)?.map(Connection::joined).ok_or(why),
-        };
-        let launch = Launch {
-            target: wanted,
-            exe,
-            initial_prompt: None,
-            upgrades: false,
-        };
-        let opened = dovetail_core::open(&self.paths, &launch)?;
+        let opened = self.join_or_start(&wanted)?;
         let Some(core) = opened.core else {
             return Ok(Connection::joined(opened.link));
         };
@@ -144,22 +168,41 @@ fn dovetail() -> Result<PathBuf> {
     Ok(exe)
 }
 
-/// Refuses a `dovetail` that says it was built from other source than this window. Today's says
-/// nothing (`dovetail 0.0.0`) and is let through; it should print `(build <dovetail_api::BUILD>)`.
+/// Refuses a `dovetail` of another build than this window. One from before it said its build
+/// (`dovetail 0.0.0`) is another build too.
 fn check_build(exe: &Path) -> Result<()> {
-    let output = Command::new(exe)
-        .arg("--version")
-        .output()
-        .with_context(|| format!("{} does not start", exe.display()))?;
-    let version = String::from_utf8_lossy(&output.stdout);
-    if !version.contains("(build ") {
-        tracing::warn!("{} does not say which build it is", exe.display());
-    } else if !version.contains(dovetail_api::BUILD) {
-        bail!(
-            "{} is another version than this window, so agents would get the wrong tools. \
-             Install both again with scripts/install.sh, then open this window again.",
-            exe.display()
-        );
+    let version = version(exe).with_context(|| format!("{} does not start", exe.display()))?;
+    if version.contains(&format!("(build {})", dovetail_api::BUILD)) {
+        return Ok(());
     }
-    Ok(())
+    bail!(
+        "{} is another version than this window, so agents would get the wrong tools. Install \
+         both again with scripts/install.sh, then open this window again.",
+        exe.display()
+    )
+}
+
+/// What `exe --version` prints, within [`VERSION_WAIT`].
+fn version(exe: &Path) -> std::io::Result<String> {
+    let mut child = Command::new(exe)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let deadline = Instant::now() + VERSION_WAIT;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            child.kill()?;
+            child.wait()?;
+            return Err(std::io::Error::other("it does not answer"));
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    // One short line: it fits in the pipe, so reading it after the exit is enough.
+    let mut text = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        stdout.read_to_string(&mut text)?;
+    }
+    Ok(text)
 }

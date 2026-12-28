@@ -14,7 +14,6 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 ## Unfinished or waiting
 
 - **The window** ([plan](../plan/gui-first-version.md), jobs 1b and 1d). Done: the window, its fonts, and the real core. Next, the rest of 1b: the graphics driver switch, links, checks, `dev.sh`, measuring memory, and installing the window.
-- **The window cannot tell an old `dovetail` from a new one.** `dovetail --version` always says 0.0.0. It needs to print `(build …)` with `dovetail_api::BUILD`, one line in Core's `crates/dovetail/src/main.rs`; `connect.rs` already checks for it. Joining is safe without it: the core compares builds itself.
 - **Not tried for real:** a window that is open during `:upgrade`. A test covers it with a stand-in core.
 - **The user's [Mac trial](../plan/mac-trial.md).** Nobody has run Dovetail on a real Mac yet. CI does pass on both systems: the last full pass is `dd7944d`, which has the same code as `main` at `1afa57f`.
 - **What may come back from it:**
@@ -34,6 +33,8 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 - `install.sh` works out the socket folder itself. Change it together with `dirs.rs`.
 
 **The window**
+- Before it starts a core, it compares the build in `dovetail --version` with its own (`dovetail_api::BUILD`). That covers only the source of `dovetail-api`. `dovetail mcp` also uses `dovetail-tools`, so two programs with the same build can still differ in their tools. Do not widen `BUILD` for it: that would refuse joins that work. `scripts/install.sh` must install both programs together instead.
+- After `cargo build -p dovetail-gui`, an old `target/debug/dovetail` may lie beside the window and be refused. Build both.
 - Try it on scratch folders with a stand-in for `claude`: a script named in `config.toml` (`claude = "…"`) that answers from `plain_turn.ndjson`. It must report its real `cwd` in `init`; otherwise Core believes the coordinator moved and starts a fresh one.
 - In the loop, close the inbox before waiting for the core. A core that has just started would otherwise wait in the queue, and nobody would tell it to quit.
 
