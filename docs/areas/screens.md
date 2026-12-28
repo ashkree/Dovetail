@@ -39,6 +39,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 ## Traps
 
+- **The grain fades out a quarter of the way down in the chat and on the page** (`--grain-end`), as the user asked in [the design](../plan/gui-design-round-2.md). The sidebar and the finder have it from top to bottom. The style guide does not show this.
 - **The parts use short class names inside (`.top`, `.body`, `.note`).** In a screen's CSS, reach your own elements with `>`, or you restyle every row.
 - **Ids of messages are not always in order.** The sample data gives an answer its id before the messages sent while it was written.
 - **`:first-child` in a chat is the first message in the page, not in the chat.** `Thread` has `above` and `below` for that, and `ends` on the last row before a message, so no height depends on a neighbour that is not loaded.

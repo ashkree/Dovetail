@@ -1,5 +1,12 @@
 @layer screens {
-  .App { height: 100dvh; container-type: inline-size; overflow: hidden; background: var(--grain) 0 0 / var(--grain-size) var(--chat); }
+  .App {
+    height: 100dvh;
+    container-type: inline-size;
+    overflow: hidden;
+    background:
+      linear-gradient(#0000 calc(var(--grain-end) * .35), var(--chat) var(--grain-end)),
+      var(--grain) 0 0 / var(--grain-size) var(--chat);
+  }
   .App > .window { display: flex; height: 100%; }
   /* The chat stands in the middle of what the sidebar leaves. */
   .App .center { flex: 1; display: flex; justify-content: center; }
