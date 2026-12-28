@@ -8,6 +8,13 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 
+# The window's page: its types, and that it builds.
+if command -v npm >/dev/null; then
+    (cd crates/dovetail-gui/ui && { [[ -d node_modules ]] || npm ci --no-audit --no-fund; } && npm run --silent build)
+else
+    echo "check.sh: no npm, so the window's page was not checked" >&2
+fi
+
 # Also enforced by `cargo test` (CODING_STANDARDS.md "Architecture", schema changes go through
 # migrations): migrations are contiguous and listed in order
 # (dovetail-core `storage::tests::migrations_are_contiguous_and_listed_in_order`).
@@ -38,7 +45,7 @@ if git rev-parse -q --verify origin/main >/dev/null; then
 fi
 
 # CODING_STANDARDS.md "Code": typed (thiserror) errors in libraries; String errors only in the binary.
-libs=(crates/dovetail-api crates/dovetail-core crates/dovetail-driver crates/dovetail-mock crates/dovetail-platform crates/dovetail-tools crates/dovetail-tui)
+libs=(crates/dovetail-api crates/dovetail-core crates/dovetail-driver crates/dovetail-gui crates/dovetail-mock crates/dovetail-platform crates/dovetail-tools crates/dovetail-tui)
 if hits=$(grep -rnE 'Result<[^;{]*,[[:space:]]*String>' "${libs[@]/%//src}"); then
     echo "check.sh: library code returns String errors; use a thiserror type:" >&2
     echo "$hits" >&2
@@ -46,22 +53,24 @@ if hits=$(grep -rnE 'Result<[^;{]*,[[:space:]]*String>' "${libs[@]/%//src}"); th
 fi
 
 # CODING_STANDARDS.md "Architecture": the core / UI boundary is message-passing (decision 15). The TUI
-# sends Commands; it never spawns processes or writes files itself. Test modules are skipped: by
+# sends Commands; it never spawns processes or writes files itself. Nor does the window, but for the
+# files that start it, find `dovetail` and write its log. Test modules are skipped: by
 # convention each file's `#[cfg(test)]` module comes last, so everything after it is ignored.
 tui_banned='std::process|Command::new|fs::write|File::create|create_dir|remove_file|OpenOptions'
-hits=$(find crates/dovetail-tui/src -name '*.rs' -exec awk -v pat="$tui_banned" '
+hits=$(find crates/dovetail-tui/src crates/dovetail-gui/src -name '*.rs' \
+        ! -path '*-gui/src/launch.rs' ! -path '*-gui/src/connect.rs' ! -path '*-gui/src/logging.rs' -exec awk -v pat="$tui_banned" '
         FNR == 1 { in_test = 0 }
         /^#\[cfg\(test\)\]/ { in_test = 1 }
         !in_test && $0 ~ pat { print FILENAME ":" FNR ": " $0 }
     ' {} +)
 if [[ -n $hits ]]; then
-    echo "check.sh: the TUI spawns processes or writes files; send a Command to the core instead:" >&2
+    echo "check.sh: a screen spawns processes or writes files; send a Command to the core instead:" >&2
     echo "$hits" >&2
     exit 1
 fi
 
-# AGENTS.md "Architecture rules": dovetail-tui and dovetail-mock must not depend on dovetail-tools.
-for manifest in crates/dovetail-tui/Cargo.toml crates/dovetail-mock/Cargo.toml; do
+# AGENTS.md "Architecture rules": dovetail-tui, dovetail-gui and dovetail-mock must not depend on dovetail-tools.
+for manifest in crates/dovetail-tui/Cargo.toml crates/dovetail-gui/Cargo.toml crates/dovetail-mock/Cargo.toml; do
     if grep -q 'dovetail-tools' "$manifest"; then
         echo "check.sh: $manifest references dovetail-tools; UI clients must depend only on dovetail-api:" >&2
         exit 1
