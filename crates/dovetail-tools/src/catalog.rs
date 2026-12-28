@@ -183,6 +183,11 @@ pub const TOOLS: &[ToolSpec] = &[
         old_name: None,
     },
     ToolSpec {
+        name: "core_withdraw_question",
+        suite: Suite::Core,
+        old_name: None,
+    },
+    ToolSpec {
         name: "core_report_status",
         suite: Suite::Core,
         old_name: Some("report_status"),

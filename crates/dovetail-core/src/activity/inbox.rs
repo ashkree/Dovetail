@@ -10,14 +10,18 @@ use dovetail_api::activity::{
     ActivityKind,
     inbox::{
         InboxEvent, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
-        QuestionOption, RuleSuggestion, TASK_DONE_PERMISSION, clean_title, numbered_options,
+        QuestionOption, RuleSuggestion, TASK_DONE_PERMISSION, about_question, clean_title,
+        numbered_options, shown_answers,
     },
 };
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::agents::conversation::Attachment;
 use dovetail_api::tracking::{effort::EffortId, task::TaskId};
 use dovetail_driver::{ControlAnswer, ControlId, PermissionRequest};
-use dovetail_tools::{SocketResponseBody, report::AddOption};
+use dovetail_tools::{
+    SocketResponseBody,
+    report::{AddOption, WithdrawQuestion},
+};
 use serde_json::Value;
 
 use crate::engine::{Core, InboxEntry};
@@ -520,7 +524,9 @@ impl Core {
         let mut asked: Vec<(String, String)> = Vec::new();
         for (at, answer) in answers.iter().enumerate() {
             let Some(entry) = self.activity.inbox.get(&answer.item) else {
-                self.fail(format!("no inbox item {}", answer.item.0));
+                self.fail(
+                    "one of those questions was already answered or closed, so nothing was sent",
+                );
                 return;
             };
             let (Waiter::Question { question } | Waiter::RestoredQuestion { question }) =
@@ -552,19 +558,21 @@ impl Core {
             self.fail(SessionError::TakenOver(self.name_of(&agent)));
             return;
         }
-        let pairs = || asked.iter().zip(&answers);
-        let (message, shown) = if let ([(question, _)], [answer]) = (&asked[..], &answers[..]) {
-            let message = format!("Answer to your question '{question}': {}", answer.text);
-            (message, answer.text.clone())
+        let shown: Vec<(&str, &str)> = asked
+            .iter()
+            .zip(&answers)
+            .map(|((_, gist), a)| (gist.as_str(), a.text.as_str()))
+            .collect();
+        let shown = shown_answers(&shown);
+        let message = if let ([(question, _)], [answer]) = (&asked[..], &answers[..]) {
+            format!("Answer to your question '{question}': {}", answer.text)
         } else {
-            let lines: Vec<String> = pairs()
+            let lines: Vec<String> = asked
+                .iter()
+                .zip(&answers)
                 .map(|((question, _), a)| format!("- '{question}': {}", a.text))
                 .collect();
-            let shown: Vec<String> = pairs()
-                .map(|((_, gist), a)| format!("- {gist}: {}", a.text))
-                .collect();
-            let message = format!("Answers to your questions:\n{}", lines.join("\n"));
-            (message, shown.join("\n"))
+            format!("Answers to your questions:\n{}", lines.join("\n"))
         };
         // Sent before the questions leave Needs you: a session that will not take it keeps
         // them, with nothing to type again.
@@ -608,9 +616,9 @@ impl Core {
             "\n\nThe user writes: {words}\n\nReply to that. The question stays open until they \
              answer it, so do not act on it yet. If this brings up another answer, add it with \
              `core_add_option` (question {number}): mark `yours` for their idea, `new` for one \
-             of yours."
+             of yours. If this settles it, take it back with `core_withdraw_question`."
         ));
-        let shown = format!("About \"{}\"\n\n{text}", item.gist());
+        let shown = about_question(item.gist(), &text);
         let agent = item.agent.clone();
         if self.locked(&agent) {
             self.fail(SessionError::TakenOver(self.name_of(&agent)));
@@ -628,26 +636,20 @@ impl Core {
         add: AddOption,
     ) -> SocketResponseBody {
         let number = add.question.0;
-        let Some(entry) = self.activity.inbox.get_mut(&add.question) else {
-            return error(format!(
-                "question {number} is not open: it was answered or withdrawn"
-            ));
+        let item = match self.own_question(agent, add.question) {
+            Ok(item) => item,
+            Err(refused) => return refused,
         };
-        let item = &mut entry.item;
-        if &item.agent != agent || !matches!(item.kind, InboxKind::Question { .. }) {
-            return error(format!("question {number} is not one you asked"));
-        }
-        let label = add.label.trim().to_owned();
-        if item.options.iter().any(|o| o.label == label) {
+        let option = QuestionOption {
+            label: add.label,
+            why: add.why,
+            mark: Some(add.mark),
+        };
+        if let Some(label) = push_option(&mut item.options, option) {
             return error(format!(
                 "question {number} already has the option \"{label}\""
             ));
         }
-        item.options.push(QuestionOption {
-            label,
-            why: add.why.trim().to_owned(),
-            mark: Some(add.mark),
-        });
         let item = item.clone();
         let place = item.options.len();
         self.persist("an added option", self.db.insert_inbox(item.clone()));
@@ -657,6 +659,43 @@ impl Core {
              open.",
             add.mark.word()
         ))
+    }
+
+    /// `core_withdraw_question`: the calling agent takes back a question it asked. The user is
+    /// not asked; it just goes.
+    pub(crate) fn handle_withdraw_question_tool(
+        &mut self,
+        agent: &AgentId,
+        withdraw: WithdrawQuestion,
+    ) -> SocketResponseBody {
+        let number = withdraw.question.0;
+        if let Err(refused) = self.own_question(agent, withdraw.question) {
+            return refused;
+        }
+        self.resolve(withdraw.question, Some("withdrawn".into()));
+        ok(format!(
+            "Question {number} is withdrawn: the user is no longer asked."
+        ))
+    }
+
+    /// The open question `number`, for a tool only the agent that asked it may use on it; else
+    /// the refusal to send back.
+    fn own_question(
+        &mut self,
+        agent: &AgentId,
+        number: InboxId,
+    ) -> Result<&mut InboxItem, SocketResponseBody> {
+        let Some(entry) = self.activity.inbox.get_mut(&number) else {
+            return Err(error(format!(
+                "question {} is not open: it was answered, dismissed or withdrawn",
+                number.0
+            )));
+        };
+        let item = &mut entry.item;
+        if &item.agent != agent || !matches!(item.kind, InboxKind::Question { .. }) {
+            return Err(error(format!("question {} is not one you asked", number.0)));
+        }
+        Ok(item)
     }
 
     /// `d` on a non-permission item, or `x`: take it out without an answer.
@@ -714,31 +753,23 @@ impl Core {
             Waiter::None | Waiter::Question { .. } | Waiter::RestoredQuestion { .. } => {}
         }
     }
+}
 
-    /// The user wrote to `agent` in the chat: its open questions count as answered by that
-    /// message, which goes to the session as it is (ADR 0007).
-    pub(crate) fn chat_answers_questions(&mut self, agent: &AgentId, text: &str) {
-        // An image-only message says nothing to answer with: the questions stay open.
-        if text.trim().is_empty() {
-            return;
-        }
-        let open: Vec<InboxId> = self
-            .activity
-            .inbox
-            .values()
-            .filter(|p| {
-                &p.item.agent == agent
-                    && matches!(
-                        p.waiter,
-                        Waiter::Question { .. } | Waiter::RestoredQuestion { .. }
-                    )
-            })
-            .map(|p| p.item.id)
-            .collect();
-        for id in open {
-            self.resolve(id, Some(text.to_owned()));
-        }
+/// Adds an option an agent wrote, its label and reason each on one line, so that neither can
+/// pass for another numbered option. Two answers may not read the same: a label that is there
+/// already is given back, and nothing is added.
+pub(crate) fn push_option(
+    options: &mut Vec<QuestionOption>,
+    mut option: QuestionOption,
+) -> Option<String> {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    option.label = one_line(&option.label);
+    option.why = one_line(&option.why);
+    if options.iter().any(|o| o.label == option.label) {
+        return Some(option.label);
     }
+    options.push(option);
+    None
 }
 
 /// The tool name a status proposal came from, for the message the proposer gets.

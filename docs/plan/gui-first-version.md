@@ -122,7 +122,7 @@ Today the coordinator writes its questions as a numbered list in the chat, and a
 | An option from the talk | A new tool lets the coordinator add an option to an open question. It appears marked "new" or "yours", and a number picks it |
 | The coordinator's instructions | "Ask as a round of questions with options" replaces "ask as numbered questions in your reply" |
 
-The question stays open while you talk, and what you already picked stays picked. The TUI shows the options as numbered text, so questions work there too.
+The question stays open while you talk, and what you already picked stays picked. An ordinary message leaves it open too; the agent takes back one the chat has settled (decided 2026-12-28, ADR 0007). The TUI shows the options as numbered text, so questions work there too.
 
 ## How it is built
 

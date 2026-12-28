@@ -95,6 +95,23 @@ pub fn numbered_options(options: &[QuestionOption]) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+/// What the chat shows for the user's `words` about the question `gist` names.
+pub fn about_question(gist: &str, words: &str) -> String {
+    format!("About \"{gist}\"\n\n{words}")
+}
+
+/// What the chat shows for answers sent together, each given with its question's gist: one
+/// answer alone as it is, several as a list.
+pub fn shown_answers(answers: &[(&str, &str)]) -> String {
+    if let [(_, answer)] = answers {
+        return (*answer).to_owned();
+    }
+    let lines = answers
+        .iter()
+        .map(|(gist, answer)| format!("- {gist}: {answer}"));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 impl InboxItem {
     /// The answer that `input` stands for: the number of an option means its label, anything
     /// else is the user's own words.

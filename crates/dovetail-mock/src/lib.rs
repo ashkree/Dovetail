@@ -31,7 +31,8 @@ use dovetail_api::{
     decision::{Alternative, Decision, DecisionAuthor, DecisionId, NewDecision},
     inbox::{
         InboxId, InboxItem, InboxKind, OptionMark, PermissionAnswer, QuestionAnswer,
-        QuestionOption, REMOVE_WORKTREE_PERMISSION, numbered_options,
+        QuestionOption, REMOVE_WORKTREE_PERMISSION, about_question, numbered_options,
+        shown_answers,
     },
     journal::JournalState,
     mcp::{McpOutcome, McpRequest, McpStatus},
@@ -305,20 +306,7 @@ impl MockCore {
                 if self.agent(&agent).is_none() {
                     return self.fail(format!("no agent {}", agent.0));
                 }
-                // Like the core: a chat message answers the agent's open questions (ADR 0007),
-                // but an image-only one has no words to answer with and leaves them open.
-                let open: Vec<InboxId> = self
-                    .state
-                    .inbox
-                    .iter()
-                    .filter(|i| i.agent == agent && matches!(i.kind, InboxKind::Question { .. }))
-                    .filter(|_| !text.trim().is_empty())
-                    .map(|i| i.id)
-                    .collect();
                 self.append_with(&agent, EntryKind::User, text, attachments);
-                for id in open {
-                    self.resolve(id);
-                }
                 self.update_agent(&agent, |a| a.status = AgentStatus::Working);
                 self.schedule_reply(agent, true);
             }
@@ -1443,7 +1431,7 @@ impl MockCore {
 
     /// Several answers at once, as one message.
     fn answer_round(&mut self, answers: Vec<QuestionAnswer>) {
-        let mut shown = Vec::new();
+        let mut gists = Vec::new();
         let mut agent = None;
         for answer in &answers {
             let found = self
@@ -1452,16 +1440,22 @@ impl MockCore {
             let Some(found) = found else {
                 return self.fail(format!("no question {}", answer.item.0));
             };
-            shown.push(format!("- {}: {}", found.gist(), answer.text));
+            gists.push(found.gist().to_owned());
             agent = Some(found.agent);
         }
         let Some(agent) = agent else {
             return self.fail("there is no answer to send".into());
         };
+        let shown: Vec<(&str, &str)> = gists
+            .iter()
+            .zip(&answers)
+            .map(|(gist, a)| (gist.as_str(), a.text.as_str()))
+            .collect();
+        let shown = shown_answers(&shown);
         for answer in answers {
             self.resolve(answer.item);
         }
-        self.append(&agent, EntryKind::User, shown.join("\n"));
+        self.append(&agent, EntryKind::User, shown);
         self.schedule_reply(agent, true);
     }
 
@@ -1474,7 +1468,7 @@ impl MockCore {
         let Some(found) = found else {
             return self.fail(format!("no question {}", item.0));
         };
-        let shown = format!("About \"{}\"\n\n{text}", found.gist());
+        let shown = about_question(found.gist(), &text);
         self.append_with(&found.agent, EntryKind::User, shown, attachments);
         self.after(1_200, move |core| {
             let Some(mut open) = core.inbox_item(item) else {

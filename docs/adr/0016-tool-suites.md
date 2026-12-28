@@ -16,7 +16,7 @@ Why: the tool list has grown from three to twelve and the research feature adds 
 
 | Suite | Tools | Coordinator | Slices | Side chats |
 | --- | --- | --- | --- | --- |
-| Core | `core_ask_user`, `core_report_status`, `core_log_decision` | ✓ | ✓ | ✓ |
+| Core | `core_ask_user`, `core_add_option`, `core_withdraw_question` (both added 2026-12-28), `core_report_status`, `core_log_decision` | ✓ | ✓ | ✓ |
 | Tasks | `tasks_create`, `tasks_list`, `tasks_get`, `tasks_update`, `tasks_archive` | ✓ | | |
 | Project | `project_start_slice`, `project_archive_slice`, `project_add` | ✓ | | |
 | Coordination | `claim`, `release` (v1.1 Claims, not built: empty for now), ordering rules | ✓ | ✓ | |

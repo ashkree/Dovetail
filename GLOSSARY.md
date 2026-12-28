@@ -199,7 +199,7 @@ An inbox item asking the user to allow or deny a tool use.
 _Avoid_: approval (the answer, not the request), prompt
 
 **Question**:
-An inbox item from an agent's `inbox_ask` call. It never blocks the agent: `inbox_ask` returns at once, and the answer arrives later as a message (ADR 0007). The asking agent may withdraw it, and the coordinator may dismiss it with a reason (ADR 0029).
+An inbox item from an agent's `inbox_ask` call. It never blocks the agent: `inbox_ask` returns at once, and the answer arrives later as a message (ADR 0007). A message in the chat leaves it open. The asking agent may withdraw it, and the coordinator may dismiss it with a reason (ADR 0029).
 _Avoid_: blocker, prompt
 
 **Proposal**:

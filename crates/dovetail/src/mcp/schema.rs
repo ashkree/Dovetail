@@ -55,19 +55,26 @@ fn tool_defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "core_ask_user",
-            description: "Ask the user, and get the answer through Dovetail. Use it whenever \
-                they have a choice to make, also while they are in the conversation, instead of \
-                numbered questions in your reply: give `options`, each a short label and one \
-                line of why, your recommendation first, and ask the questions that can be \
-                decided now as one round in `questions`. Also for what only the user can give, \
-                such as credentials or access. The call returns at once with each question's \
-                number; the answers arrive later as one new message, each an option's label or \
-                the user's own words. Keep working on anything that does not depend on them, or \
-                end your turn if nothing is left. Make each question self-contained. `title` is \
-                the gist the user reads first in Needs you, about 60 characters.",
+            description: "Put a question to the user through Dovetail; your role says when to \
+                ask this way. Where there is a choice, give `options`, each a short label and \
+                one line of why, your recommendation first; questions that can be decided now \
+                go together as one round in `questions`. The call returns at once with each \
+                question's number; the answers arrive later as a new message, each an option's \
+                label or the user's own words. Keep working on anything that does not depend on \
+                them, or end your turn if nothing is left. A question stays open until the user \
+                answers or dismisses it, whatever else they write: take it back with \
+                `core_withdraw_question` once it is settled or no longer matters. Make each \
+                question self-contained. \
+                Each question has a `title`: the gist the user reads first in Needs you, about \
+                60 characters.",
             schema: || {
+                let mut title = title_property();
+                title["description"] = json!(format!(
+                    "{} Give it with `question`; in a round each of `questions` has its own.",
+                    title["description"].as_str().unwrap_or_default()
+                ));
                 json!({"type": "object", "properties": {
-                    "title": title_property(),
+                    "title": title,
                     "question": {"type": "string", "description": "One question, self-contained. Leave it out for a round."},
                     "options": options_property(),
                     "questions": {"type": "array", "description": "A round: several questions at once, instead of `question` and `options`.", "items": {
@@ -76,7 +83,7 @@ fn tool_defs() -> Vec<ToolDef> {
                             "question": {"type": "string", "description": "The question, self-contained."},
                             "options": options_property()
                         }, "required": ["title", "question"]}}
-                }, "required": ["title"]})
+                }})
             },
         },
         ToolDef {
@@ -91,6 +98,17 @@ fn tool_defs() -> Vec<ToolDef> {
                     "why": {"type": "string", "description": "One line on why, or what it means."},
                     "mark": {"type": "string", "enum": ["new", "yours"], "description": "`yours` for the user's own idea, `new` for another of yours."}
                 }, "required": ["question", "label", "why", "mark"]})
+            },
+        },
+        ToolDef {
+            name: "core_withdraw_question",
+            description: "Take back a question of yours that is still open, when the chat \
+                settled it or it no longer matters, so old questions do not pile up. The user \
+                is not asked; it just leaves Needs you.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "question": {"type": "integer", "description": "The question's number, as `core_ask_user` returned it."}
+                }, "required": ["question"]})
             },
         },
         ToolDef {
@@ -688,8 +706,9 @@ mod tests {
     /// Every tool that puts something in Needs you asks for its short title (task #69).
     #[test]
     fn every_raising_tool_requires_a_title() {
+        // `core_ask_user` is not among them: a round has a title on each question, and a schema
+        // cannot require one only for a single question.
         let raising = [
-            "core_ask_user",
             "project_start_slice",
             "tasks_propose_done",
             "efforts_propose_close",
@@ -726,6 +745,7 @@ mod tests {
             [
                 "core_ask_user",
                 "core_add_option",
+                "core_withdraw_question",
                 "core_report_status",
                 "core_log_decision",
                 "ask_user",
@@ -753,6 +773,7 @@ mod tests {
             [
                 "core_ask_user",
                 "core_add_option",
+                "core_withdraw_question",
                 "core_report_status",
                 "core_log_decision",
                 "home_list_projects",

@@ -21,6 +21,7 @@ Ask each round with one `core_ask_user` call, not as numbered questions in your 
 - Give each option a short label and one line of why, your recommendation first.
 - When the user talks about a question, answer them; it stays open. An idea that comes up goes onto it with `core_add_option`.
 - Answers may arrive one at a time: wait for the rest. When the user answers only some in chat, take your recommendation for the others, say so in one line, and move on. Each question is asked once.
+- A chat message leaves questions open. Take back with `core_withdraw_question` each one the chat settled, you took your recommendation for, or that no longer matters.
 
 Done when no answer still missing would change the plan.
 

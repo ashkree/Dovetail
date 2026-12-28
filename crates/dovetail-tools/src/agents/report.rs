@@ -16,6 +16,8 @@ pub enum ReportTool {
     AskUser(AskUser),
     /// `core_add_option`.
     AddOption(AddOption),
+    /// `core_withdraw_question`.
+    WithdrawQuestion(WithdrawQuestion),
     /// `core_report_status`.
     ReportStatus(ReportStatus),
     /// `core_log_decision`.
@@ -27,6 +29,7 @@ impl ReportTool {
         match self {
             ReportTool::AskUser(_) => "core_ask_user",
             ReportTool::AddOption(_) => "core_add_option",
+            ReportTool::WithdrawQuestion(_) => "core_withdraw_question",
             ReportTool::ReportStatus(_) => "core_report_status",
             ReportTool::LogDecision(_) => "core_log_decision",
         }
@@ -39,6 +42,7 @@ impl ReportTool {
                 text("label", &a.label)?;
                 text("why", &a.why)
             }
+            ReportTool::WithdrawQuestion(_) => Ok(()),
             ReportTool::ReportStatus(r) => text("status", &r.status),
             ReportTool::LogDecision(d) => {
                 match (role, d.task) {
@@ -134,6 +138,13 @@ pub struct AddOption {
     pub why: String,
     /// Whether it is the agent's idea or the user's own.
     pub mark: OptionMark,
+}
+
+/// `core_withdraw_question`: takes back an open question the same agent asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WithdrawQuestion {
+    /// The question's number, as `core_ask_user` returned it.
+    pub question: InboxId,
 }
 
 /// `core_report_status`: the agent's one-line status.

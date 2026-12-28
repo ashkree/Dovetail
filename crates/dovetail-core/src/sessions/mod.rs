@@ -933,10 +933,9 @@ impl Core {
             self.ask(id, text, attachments).await;
             return;
         }
-        // It goes through at once; any questions the agent left open count as answered.
-        match self.say(id, text.clone(), text.clone(), attachments) {
-            Ok(()) => self.chat_answers_questions(id, &text),
-            Err(message) => self.fail(message),
+        // It goes through at once. Questions the agent left open stay open (ADR 0007).
+        if let Err(message) = self.say(id, text.clone(), text, attachments) {
+            self.fail(message);
         }
     }
 

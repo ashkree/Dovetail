@@ -92,6 +92,7 @@ fn a_round_of_questions_and_an_added_option_parse() {
     let add = json!({"question": 12, "label": "Two", "why": "enough", "mark": "yours"});
     let add = Tool::parse("core_add_option", add).expect("an option");
     assert_eq!(add.validate(Role::Slice), Ok(()));
+    Tool::parse("core_withdraw_question", json!({"question": 12})).expect("a withdrawal");
 }
 
 #[test]

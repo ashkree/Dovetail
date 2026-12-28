@@ -5,16 +5,16 @@ mod common;
 
 use common::*;
 
+use dovetail_api::inbox::InboxCommand;
 use dovetail_api::{
     Command,
-    agent::{AgentId, AgentKind, AgentStatus, PermissionMode},
-    conversation::{Attachment, EntryKind, ImageType},
+    agent::{AgentKind, AgentStatus, PermissionMode},
+    conversation::EntryKind,
     inbox::{InboxKind, OptionMark, PermissionAnswer, QuestionAnswer, QuestionOption},
 };
-use dovetail_api::{conversation::ConversationCommand, inbox::InboxCommand};
 use dovetail_core::config::Config;
 use dovetail_driver::{ControlAnswer, ReplayOptions, Sent};
-use dovetail_tools::report::{AddOption, AskQuestion, AskUser, ReportTool};
+use dovetail_tools::report::{AddOption, AskQuestion, AskUser, ReportTool, WithdrawQuestion};
 use dovetail_tools::{Tool, report::ReportStatus};
 
 #[test]
@@ -201,43 +201,32 @@ fn ask_user_returns_at_once_and_an_inbox_answer_arrives_as_a_message() {
 }
 
 #[test]
-fn a_chat_message_with_open_questions_goes_through_and_clears_them() {
+fn a_chat_message_leaves_the_question_open_to_be_answered() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start(fake.clone(), true, Config::default());
     ask(&h, "Which port?");
     ask(&h, "Which host?");
     h.wait_for("both questions", |s| open_questions(s).len() == 2);
+    let [port, host] = open_questions(&h.snap)[..] else {
+        panic!("two questions");
+    };
     prompt(&h, "8080 on localhost");
     wait_sent(&fake, "8080 on localhost");
-    h.wait_for("the items to clear", |s| open_questions(s).is_empty());
-    h.quit();
-}
-
-/// Review of 2026-11-09: an image-only message answered open questions with "".
-#[test]
-fn an_image_only_message_leaves_open_questions_open() {
-    let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    ask(&h, "Which port?");
-    h.wait_for("the question", |s| open_questions(s).len() == 1);
-    let dir = h.paths.data.join("attachments");
-    std::fs::create_dir_all(&dir).expect("attachments dir");
-    let path = dir.join("1.png");
-    let bytes = b"\x89PNG\r\n\x1a\nfake";
-    std::fs::write(&path, bytes).expect("write image");
-    h.send(Command::Conversation(ConversationCommand::Prompt {
-        agent: AgentId(COORDINATOR.into()),
-        text: String::new(),
-        attachments: vec![Attachment {
-            path,
-            media_type: ImageType::Png,
-            size: bytes.len() as u64,
-        }],
-        effort: None,
-    }));
     h.wait_for("the reply", |s| finished_turns(s) == 1);
-    assert_eq!(fake.user_messages().len(), 1, "the image went out");
-    assert_eq!(open_questions(&h.snap).len(), 1, "still waiting for words");
+    assert_eq!(open_questions(&h.snap), [port, host], "both still open");
+
+    h.send(Command::Inbox(InboxCommand::AnswerQuestion {
+        item: port,
+        text: "8080".into(),
+    }));
+    wait_sent(&fake, "Answer to your question 'Which port?': 8080");
+    // The agent takes the other back, which the chat had settled.
+    let withdraw = Tool::Report(ReportTool::WithdrawQuestion(WithdrawQuestion {
+        question: host,
+    }));
+    let (text, is_error) = h.call(withdraw);
+    assert!(!is_error, "{text}");
+    h.wait_for("no question left", |s| open_questions(s).is_empty());
     h.quit();
 }
 
@@ -271,6 +260,17 @@ fn a_round_is_talked_about_and_answered_as_one_message() {
             })
             .into(),
     };
+    // Two answers that read the same are refused, and nothing of the round is raised.
+    let (text, is_error) = h.call(Tool::Report(ReportTool::AskUser(AskUser {
+        question: String::new(),
+        title: None,
+        options: Vec::new(),
+        questions: vec![
+            question("Fine?", ["Yes", "No"]),
+            question("Twice?", ["Same", " Same\n"]),
+        ],
+    })));
+    assert!(is_error && text.contains("twice"), "{text}");
     let (text, is_error) = h.call(Tool::Report(ReportTool::AskUser(AskUser {
         question: String::new(),
         title: Some("Tags".into()),
@@ -306,7 +306,8 @@ fn a_round_is_talked_about_and_answered_as_one_message() {
     let add = |agent: &str| {
         let call = Tool::Report(ReportTool::AddOption(AddOption {
             question: first,
-            label: "Two at most".into(),
+            // Kept to one line, so it cannot pass for two numbered options.
+            label: "Two at\nmost".into(),
             why: "your idea".into(),
             mark: OptionMark::Yours,
         }));

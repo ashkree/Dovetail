@@ -18,8 +18,9 @@ use dovetail_api::snapshot::{ACTIVITY_TAIL, MESSAGE_TAIL};
 use dovetail_api::{Event, Snapshot};
 use dovetail_tools::{SocketResponseBody, report::AskUser};
 
+use crate::activity::inbox::push_option;
 use crate::engine::{Core, InboxEntry};
-use crate::mcp::tools::ok;
+use crate::mcp::tools::{error, ok};
 use crate::storage::now_ms;
 
 /// Most message ids remembered to drop duplicates.
@@ -116,15 +117,27 @@ impl Core {
         agent: &AgentId,
         ask: AskUser,
     ) -> SocketResponseBody {
-        let questions = ask.into_questions();
+        let mut questions = ask.into_questions();
         let total = questions.len();
+        // Every question is checked before the first is raised: a refused call leaves nothing.
+        for (at, q) in questions.iter_mut().enumerate() {
+            let mut options = Vec::new();
+            for mut option in std::mem::take(&mut q.options) {
+                // Marks are for options added later.
+                option.mark = None;
+                if let Some(label) = push_option(&mut options, option) {
+                    return error(format!(
+                        "question {} of {total} has the option \"{label}\" twice",
+                        at + 1
+                    ));
+                }
+            }
+            q.options = options;
+        }
         // A round is known by the number of its first question.
         let round = (total > 1).then_some(InboxId(self.activity.next_inbox));
         let mut numbers = Vec::new();
-        for (at, mut q) in questions.into_iter().enumerate() {
-            for option in &mut q.options {
-                option.mark = None;
-            }
+        for (at, q) in questions.into_iter().enumerate() {
             // Shown in the conversation too, where it is easier to read than in Needs you.
             let which = match total {
                 1 => "Question".to_owned(),
@@ -148,7 +161,9 @@ impl Core {
         };
         ok(format!(
             "{sent} will arrive as a new message. Carry on with anything that does not depend \
-             on it, or end your turn if nothing is left."
+             on it, or end your turn if nothing is left. A message the user writes in the chat \
+             leaves it open: take it back with `core_withdraw_question` once it is settled \
+             there."
         ))
     }
 

@@ -398,6 +398,7 @@ mod tests {
         let core = [
             "core_ask_user",
             "core_add_option",
+            "core_withdraw_question",
             "core_report_status",
             "core_log_decision",
         ];

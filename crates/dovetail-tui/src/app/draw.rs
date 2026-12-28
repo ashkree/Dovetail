@@ -260,10 +260,15 @@ impl App {
                 theme.fg(theme.italic),
             ));
         }
-        let warning = snap
-            .warnings
-            .iter()
-            .find(|w| w.id.0 != UNREGISTERED_WARNING)
+        // One warning fits: nothing works without a login, so that one goes first.
+        let others = || {
+            snap.warnings
+                .iter()
+                .filter(|w| w.id.0 != UNREGISTERED_WARNING)
+        };
+        let warning = others()
+            .find(|w| w.is_login())
+            .or_else(|| others().next())
             .map(|w| Span::styled(format!("  ⚠ {}", w.text), theme.fg(theme.needs_you)));
         let rights = match &self.note {
             Some(note) => vec![vec![Span::styled(note.clone(), theme.fg(theme.needs_you))]],
