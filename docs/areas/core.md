@@ -17,6 +17,9 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 ## Traps
 
+**Starting programs**
+- Whoever starts a program of the user's (a session, a shell, a worktree's setup, a preview, the browser, the editor) must call `dovetail_platform::window::keep_from` on it first. On Linux the window runs without a graphics driver, through variables in its environment. A core inside the window would otherwise hand them on, and the user's browser would draw without the graphics card.
+
 **Screens**
 - Every screen has its own event numbers. Send events through `emit` and `send_event`, never to one screen by hand.
 - A new event must be placed in `audience` (`engine/screens.rs`): does it change the state, or answer someone? The compiler asks, but only you know.

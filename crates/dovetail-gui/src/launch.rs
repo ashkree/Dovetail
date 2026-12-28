@@ -44,14 +44,8 @@ pub fn again(paths: &Paths) -> std::io::Error {
     };
     let mut command = Command::new(exe);
     command.arg(PREPARED).args(std::env::args_os().skip(1));
-    if cfg!(target_os = "linux") {
-        for (name, value) in dovetail_platform::window::NO_DRIVER {
-            if graphics_driver(paths) {
-                command.env_remove(name);
-            } else {
-                command.env(name, value);
-            }
-        }
+    if cfg!(target_os = "linux") && !graphics_driver(paths) {
+        dovetail_platform::window::without_driver(&mut command);
     }
     // A terminal has the user's own PATH already.
     if !std::io::stdin().is_terminal()

@@ -66,6 +66,7 @@ pub fn run(editor: &OsStr, path: &Path) -> Result<(), EditorError> {
     let mut script = editor.to_os_string();
     script.push(" \"$@\"");
     let mut command = Command::new("sh");
+    dovetail_platform::window::keep_from(&mut command);
     command
         .arg("-c")
         .arg(script)

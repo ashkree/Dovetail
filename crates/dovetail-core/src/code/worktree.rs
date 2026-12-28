@@ -660,9 +660,7 @@ fn run_setup(
             let _ = writeln!(w, "$ {cmd}");
         }
         let mut command = Command::new("sh");
-        for name in dovetail_platform::window::not_for_others() {
-            command.env_remove(name);
-        }
+        dovetail_platform::window::keep_from(&mut command);
         let status = command
             .arg("-c")
             .arg(cmd)

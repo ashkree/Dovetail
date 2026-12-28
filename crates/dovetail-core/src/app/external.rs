@@ -59,9 +59,7 @@ pub fn resolve(configured: Option<&OsStr>) -> OsString {
 pub fn spawn(opener: &OsStr, url: &str) -> Result<Child, ExternalError> {
     check(url)?;
     let mut command = Command::new(opener);
-    for name in dovetail_platform::window::not_for_others() {
-        command.env_remove(name);
-    }
+    dovetail_platform::window::keep_from(&mut command);
     command
         .arg(url)
         .stdin(Stdio::null())
