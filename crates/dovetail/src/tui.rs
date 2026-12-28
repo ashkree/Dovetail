@@ -1,19 +1,12 @@
 //! Opens the terminal UI on a core.
 
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use dovetail_core::app::upgrade;
-use dovetail_core::code::fingerprint;
-use dovetail_core::engine::{self, CoreOptions, UpgradeOptions};
-use dovetail_core::sessions::drivers::Drivers;
-use dovetail_core::settings::config::Config;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
-use dovetail_core::tracking::projects;
-use dovetail_driver::{AgyDriver, ClaudeDriver};
+use dovetail_core::{Launch, Target};
 use dovetail_mock::{MockConfig, spawn};
 use dovetail_tui::{App, Clock};
 use jiff::tz::TimeZone;
@@ -38,59 +31,22 @@ pub fn run_mock(seed: u64, speed: f64) -> Result<()> {
 
 /// Runs the TUI on the real core for `project` (an id, from `dovetail project <id>` or the
 /// project switcher), else in Home mode (bare `dovetail`), passing the shell's launch `$PWD`
-/// into `CoreOptions::launch_cwd`.
+/// along.
 pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result<()> {
     let paths = Paths::from_env();
-    let config = Config::load(&paths).context("reading config.toml")?;
-    let registry = Db::open(&paths, None).context("opening the project registry")?;
-    // Tangents is always there, so `dovetail project tangents` opens it on the very first run too
-    // (ADR 0017); the core warns in the status bar when it cannot be.
-    if let Err(e) = registry.ensure_tangents().wait() {
-        tracing::warn!("tangents are off: {e}");
-    }
-    let (resolution, launch_cwd) = resolve_launch(&registry, project)?;
-    // Re-read each repo's fingerprint (ADR 0033) here, with git, before the core's loop exists.
-    if let projects::Resolution::Registered(project) = &resolution {
-        fingerprint::refresh(&registry, project);
-    }
-    drop(registry);
-    let program = config
-        .claude
-        .clone()
-        .map_or_else(|| "claude".into(), |p| p.into_os_string());
-    let mut drivers = Drivers::new();
-    drivers.insert(Arc::new(ClaudeDriver::with_program(program.clone())));
-    // No agy binary: no agy driver, so no agy rows, usage group or model refresh.
-    if let Some(agy) = AgyDriver::if_installed() {
-        drivers.insert(Arc::new(agy));
-    }
-    let options = CoreOptions {
-        drivers,
-        exe: std::env::current_exe().context("finding the dovetail binary")?,
-        tasks_dir: None,
-        editor: None,
-        // Take-over runs the same binary as headless sessions.
-        claude: Some(program),
-        processes: None,
-        memory_caps: true,
-        check_claude: true,
-        scopes: None,
-        // `:upgrade` (ADR 0014); without a HOME there is no install path to replace.
-        upgrade: upgrade::install_path().ok().map(|install| UpgradeOptions {
-            exec: Arc::new(upgrade::SystemExec),
-            install,
-        }),
-        // `gx` in reading mode: `$BROWSER`, else `xdg-open`.
-        opener: None,
-        gh: None,
-        launch_cwd,
-        initial_prompt,
-        turn_timeouts: Default::default(),
-        systemctl: None,
-        systemctl_timeout: None,
+    let target = match project {
+        Some(id) => Target::Project(id.to_owned()),
+        None => Target::Home {
+            launch_cwd: Some(std::env::current_dir().context("finding the current directory")?),
+        },
     };
-    let (link, core) =
-        engine::spawn(resolution, paths.clone(), config, options).context("starting the core")?;
+    let launch = Launch {
+        target,
+        exe: std::env::current_exe().context("finding the dovetail binary")?,
+        initial_prompt,
+        upgrades: true,
+    };
+    let (link, core) = dovetail_core::start(&paths, launch)?;
     let clock: Clock = Box::new(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -111,23 +67,6 @@ pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result
         open_project(&paths, &id, switch_prompt.as_deref());
     }
     result
-}
-
-/// What a launch opens: the named registered project, or else Home with the shell's `$PWD`.
-fn resolve_launch(
-    registry: &Db,
-    project: Option<&str>,
-) -> Result<(projects::Resolution, Option<PathBuf>)> {
-    Ok(match project {
-        Some(id) => (
-            projects::Resolution::Registered(projects::open(registry, id)?),
-            None,
-        ),
-        None => {
-            let cwd = std::env::current_dir().context("finding the current directory")?;
-            (projects::Resolution::Home, Some(cwd))
-        }
-    })
 }
 
 /// Builds the argument list `open_project` passes to `exec()`, using `project open <id>` when
@@ -218,38 +157,5 @@ fn finish_upgrade(paths: &Paths, restart: bool) {
             tracing::warn!("upgrade not installed: {error}");
             eprintln!("upgrade not installed, the build stays staged: {error}");
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_bare_launch_is_home_and_a_named_one_opens_that_project() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let paths = Paths {
-            data: dir.path().join("data"),
-            config: dir.path().join("config"),
-            state: dir.path().join("state"),
-            runtime: dir.path().join("run"),
-        };
-        let registry = Db::open(&paths, None).expect("registry");
-        registry
-            .register_research("alpha".into(), "Alpha".into())
-            .wait()
-            .expect("register");
-
-        let (resolution, cwd) = resolve_launch(&registry, None).expect("bare");
-        assert!(matches!(resolution, projects::Resolution::Home));
-        assert_eq!(cwd, std::env::current_dir().ok());
-
-        let (resolution, cwd) = resolve_launch(&registry, Some("alpha")).expect("named");
-        assert!(matches!(
-            resolution,
-            projects::Resolution::Registered(p) if p.id == "alpha"
-        ));
-        assert_eq!(cwd, None);
-        assert!(resolve_launch(&registry, Some("nope")).is_err());
     }
 }

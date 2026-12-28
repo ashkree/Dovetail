@@ -9,6 +9,7 @@ use dovetail_api::activity::ActivityKind;
 use dovetail_api::agents::agent::{AgentId, AgentKind};
 use dovetail_api::tracking::project::{ProjectEvent, ProjectId, ProjectSummary, RepoId};
 
+use crate::engine::screens::{ScreenId, To};
 use crate::engine::{Core, CoreHandler, serve};
 use crate::paths::Paths;
 use crate::project_admin::{self, ProjectOp};
@@ -40,6 +41,8 @@ pub(crate) struct PendingMove {
     pub(crate) plan: relocate::MovePlan,
     /// The stopped sessions not exited yet.
     pub(crate) waiting: HashSet<AgentId>,
+    /// The screen that asked for it.
+    pub(crate) asker: Option<ScreenId>,
 }
 
 /// Why a blocking task gave no value: its own error, or the task itself failed.
@@ -373,7 +376,7 @@ impl Core {
             );
             self.rebuild_research_files().await;
             self.restart_for_working_dir(&old_dir, &new_dir).await;
-            self.send_snapshot(false).await;
+            self.send_snapshot(To::All).await;
         }
         let mut lines = Vec::new();
         for repo in new.repos.iter().filter(|r| old.repo(r.id).is_none()) {
@@ -463,6 +466,7 @@ impl Core {
             token,
             plan,
             waiting,
+            asker: self.screens.asker,
         });
         if empty {
             return self.finish_move(token).await;
@@ -701,7 +705,7 @@ impl Core {
             ),
         );
         // The project list changed: there is no event for that, so resend the state.
-        self.send_snapshot(false).await;
+        self.send_snapshot(To::All).await;
     }
 
     /// The user picked another project in the switcher (B24): remember it for the binary, tell
@@ -911,7 +915,7 @@ impl Core {
             ),
         );
         // The project itself changed: there is no event for that, so resend the state.
-        self.send_snapshot(false).await;
+        self.send_snapshot(To::All).await;
         Ok((project, starter))
     }
 

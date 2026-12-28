@@ -11,6 +11,7 @@ use dovetail_api::Event;
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::app::{AppCommand, AppEvent};
 
+use crate::engine::screens::To;
 use crate::engine::{Core, Input};
 
 /// State owned by the app domain: external editor handoff and self-upgrade flow.
@@ -36,7 +37,10 @@ impl Core {
             AppCommand::TerminalReleased => self.run_editor(),
             AppCommand::StartUpgrade { local } => self.start_upgrade(local),
             AppCommand::OpenExternal { url } => self.open_external(url),
-            AppCommand::Resync => self.send_snapshot(false).await,
+            AppCommand::Resync => {
+                let to = self.screens.asker.map_or(To::All, To::One);
+                self.send_snapshot(to).await;
+            }
             AppCommand::TakeOver { agent } => self.take_over(agent).await,
             // Quit is handled by the loop.
             AppCommand::Quit { .. } => {}
@@ -47,10 +51,14 @@ impl Core {
     /// [`AppEvent::Pasted`] when done. Images are saved under `attachments/`.
     fn paste_clipboard(&mut self, agent: AgentId) {
         let dir = self.paths.attachments();
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         tokio::task::spawn_blocking(move || {
             let paste = clipboard::paste(&dir);
-            let _ = inputs.send(Input::Pasted { agent, paste });
+            let _ = inputs.send(Input::Pasted {
+                asker,
+                agent,
+                paste,
+            });
         });
     }
 
@@ -58,20 +66,24 @@ impl Core {
     /// copied on a blocking thread), anything else comes back as the text.
     fn paste_text(&mut self, agent: AgentId, text: String) {
         let dir = self.paths.attachments();
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         let home = std::env::var_os("HOME").map(PathBuf::from);
         tokio::task::spawn_blocking(move || {
             let paste = crate::agents::attachments::paste_text(text, &dir, home.as_deref());
-            let _ = inputs.send(Input::Pasted { agent, paste });
+            let _ = inputs.send(Input::Pasted {
+                asker,
+                agent,
+                paste,
+            });
         });
     }
 
     /// Copies text to the clipboard on a blocking thread; only a failure is reported.
     fn copy_to_clipboard(&mut self, text: String) {
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = clipboard::copy(&text) {
-                let _ = inputs.send(Input::CopyFailed(e));
+            if let Err(error) = clipboard::copy(&text) {
+                let _ = inputs.send(Input::CopyFailed { asker, error });
             }
         });
     }
@@ -87,18 +99,15 @@ impl Core {
                 return;
             }
         };
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         let shown = opener.to_string_lossy().into_owned();
-        tokio::task::spawn_blocking(move || match child.wait() {
-            Ok(status) if status.success() => {}
-            Ok(status) => {
-                let _ = inputs.send(Input::OpenerFailed(format!(
-                    "{shown} could not open {url} ({status})"
-                )));
-            }
-            Err(e) => {
-                let _ = inputs.send(Input::OpenerFailed(format!("{shown}: {e}")));
-            }
+        tokio::task::spawn_blocking(move || {
+            let message = match child.wait() {
+                Ok(status) if status.success() => return,
+                Ok(status) => format!("{shown} could not open {url} ({status})"),
+                Err(e) => format!("{shown}: {e}"),
+            };
+            let _ = inputs.send(Input::OpenerFailed { asker, message });
         });
     }
 

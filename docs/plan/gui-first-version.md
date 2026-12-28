@@ -75,7 +75,7 @@ The user, 2026-12-28: "make it so that i can get the GUI with the TUI already ru
 
 How it works in the code:
 
-- `SocketRequestBody::Attach { build }`: the connection then carries `ServerMsg` lines out and `Command` lines in. `build` is the commit both were built from, and must be equal. The message types change too often for a hand-kept version number.
+- `SocketRequestBody::Attach { build }`: the connection then carries `ServerMsg` lines out and `Command` lines in. `build` is a fingerprint of the source of `dovetail-api`, where all messages are, and must be equal. It needs no git and covers uncommitted changes. The message types change too often for a hand-kept version number.
 - `dovetail_core::attach(...)` returns the same `CoreLink` as `spawn`, so the window's code does not care which one it has.
 - **Each screen has its own numbering.** An answer to one screen (a paste, a path list, a failed command) goes to that screen only.
 - **A joined screen cannot** quit the core, switch its project, or borrow the terminal (editor, take-over). `Quit` only leaves.

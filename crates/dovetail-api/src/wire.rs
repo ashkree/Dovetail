@@ -28,6 +28,12 @@ use crate::worktree::{WorktreeCommand, WorktreeEvent};
 /// Version of this protocol, sent in [`ServerMsg::Hello`].
 pub const PROTOCOL_VERSION: u32 = 1;
 
+/// Which messages this build speaks: a fingerprint of this crate's source, made by `build.rs`.
+///
+/// Two programs may only talk over a socket when theirs are equal. The message types change too
+/// often for a number kept by hand.
+pub const BUILD: &str = env!("DOVETAIL_BUILD");
+
 /// Everything the core sends: a hello, then a snapshot, then numbered events.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 // One snapshot per connection or resync against many events: boxing it would only add an
@@ -53,8 +59,9 @@ pub enum ServerMsg {
 
 /// The UI's end of a connection to a core.
 ///
-/// Both the real core and `MockCore` hand one out. In v1 it is a pair of in-process channels;
-/// a daemon would carry the same values as NDJSON over a unix socket.
+/// Both the real core and `MockCore` hand one out. It is a pair of in-process channels; for a
+/// screen that joined a core in another process, two threads carry the same values as NDJSON
+/// over the project's socket.
 #[derive(Debug)]
 pub struct CoreLink {
     /// Commands to the core.

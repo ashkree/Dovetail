@@ -94,6 +94,9 @@ pub(crate) struct AgentState {
     pub(crate) tangents: Result<Db, tangents::TangentError>,
     /// Home's persistent database (`<data>/home/state.db`, task #47), if it could be opened.
     pub(crate) home: Option<Db>,
+    /// Held while this core is the one that writes to Home's chat (`sessions::greeter`). After
+    /// `home`, so that its last writes are in before another core may read them.
+    pub(crate) greeter: Option<std::fs::File>,
     /// The models sessions last listed (`list_models` / ACP config options), per driver.
     pub(crate) model_catalog: BTreeMap<DriverKind, Vec<dovetail_driver::ModelInfo>>,
     /// Completed `!` shell results waiting to be prepended to each agent's next prompt (task #44).
@@ -120,6 +123,7 @@ impl Default for AgentState {
             pending_fresh: None,
             tangents: Err(tangents::TangentError::Off("not opened".into())),
             home: None,
+            greeter: None,
             model_catalog: BTreeMap::new(),
             pending_shell: HashMap::new(),
         }
@@ -440,7 +444,7 @@ impl Core {
             .map(|w| w.path.clone())
             .or_else(|| self.repo_of(&agent).map(|r| r.path))
             .unwrap_or_else(|| self.tracking.project.coordinator_folder(&self.paths));
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         // A research project has no repo: no git, just the folder listing as it is typed.
         let git = !self.tracking.project.is_research();
         tokio::task::spawn_blocking(move || {
@@ -449,7 +453,12 @@ impl Core {
                 None => Vec::new(),
                 Some(d) => completion::dir(&root, d),
             };
-            let _ = inputs.send(Input::PathsListed { agent, dir, paths });
+            let _ = inputs.send(Input::PathsListed {
+                asker,
+                agent,
+                dir,
+                paths,
+            });
         });
     }
 

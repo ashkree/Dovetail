@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 dovetail-api.workspace = true
 dovetail-core.workspace = true
-dovetail-driver.workspace = true
 dovetail-mock.workspace = true
 dovetail-tools.workspace = true
 dovetail-tui.workspace = true
@@ -24,6 +23,8 @@ serde_json.workspace = true
 signal-hook.workspace = true
 
 [dev-dependencies]
+# The Home flow test runs a core on the fake driver.
+dovetail-driver.workspace = true
 # The ssgit try-out test seeds and reads scratch databases (both already in the workspace).
 rusqlite.workspace = true
 tempfile.workspace = true

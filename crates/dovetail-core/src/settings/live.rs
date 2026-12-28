@@ -23,6 +23,7 @@ use serde_json::json;
 
 use crate::activity::inbox::Waiter;
 use crate::config::{Config, ConfigError};
+use crate::engine::screens::To;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::mcp::tools::{error, ok};
 use crate::settings::edit::{self, Applies, Caution, EditError, Prepared};
@@ -293,7 +294,7 @@ impl Core {
             self.start_queued().await;
         }
         self.notice_suites_without_config();
-        self.send_snapshot(false).await;
+        self.send_snapshot(To::All).await;
         notes
     }
 

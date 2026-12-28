@@ -12,6 +12,7 @@ use dovetail_tools::SocketResponseBody;
 use dovetail_tools::home::{CreateProject, HomeTool, OpenProject, ProjectSummary};
 
 use crate::engine::Core;
+use crate::engine::screens::{ScreenId, To};
 use crate::mcp::tools::{error, ok};
 use crate::storage::DbError;
 use crate::tracking::projects::Project;
@@ -205,19 +206,27 @@ impl Core {
             .filter(|p| !p.is_empty());
         match prompt {
             None => {
-                self.open_other_project(ProjectId(project.id.clone()), None)
-                    .await;
+                let id = ProjectId(project.id.clone());
+                match self.screens.home_writer() {
+                    // Asked for on a joined screen: that one opens it, and this core stays.
+                    Some(screen) if screen != ScreenId::OWNER => {
+                        let opening = Event::Project(ProjectEvent::Opening { id });
+                        self.screens.event(To::One(screen), opening);
+                    }
+                    _ => self.open_other_project(id, None).await,
+                }
                 ok(format!(
                     "opening project `{}` ({}).",
                     project.id, project.name
                 ))
             }
             Some(prompt) => {
-                self.emit(Event::Project(ProjectEvent::ConfirmOpen {
+                let confirm = ProjectEvent::ConfirmOpen {
                     id: ProjectId(project.id.clone()),
                     name: project.name.clone(),
                     prompt,
-                }));
+                };
+                self.emit_for(self.screens.home_writer(), Event::Project(confirm));
                 ok(format!(
                     "pending confirmation: asked the user whether to open `{}` ({}) and send the \
                      initial prompt. Tell them to press Esc to leave the chat box, then y.",
@@ -250,11 +259,13 @@ impl Core {
             ProjectKind::Code => "code",
             ProjectKind::Research => "research",
         };
-        self.emit(Event::Project(ProjectEvent::ConfirmCreate {
+        // One screen only: two that both said yes would make two projects.
+        let confirm = ProjectEvent::ConfirmCreate {
             name: name.clone(),
             kind: args.kind,
             path,
-        }));
+        };
+        self.emit_for(self.screens.home_writer(), Event::Project(confirm));
         ok(format!(
             "pending confirmation: asked the user whether to add {kind_str} project `{name}`. \
              Tell them to press Esc to leave the chat box, then y."

@@ -1,0 +1,40 @@
+# Core
+
+The part of Dovetail that runs the sessions and saves everything. It has no screen of its own: the TUI and the GUI's window are screens on it. Last updated 2026-12-28. How it is laid out: [architecture](../architecture.md) and [`dovetail-core`'s own page](../../crates/dovetail-core/ARCHITECTURE.md).
+
+## What it looks after
+
+- `crates/dovetail-api`: the messages between the core and its screens, and `apply()`.
+- `crates/dovetail-core`: sessions, storage, worktrees, the tools agents call, settings, the project socket.
+- `crates/dovetail-tools`: what agents can call, and the messages on the socket.
+- `crates/dovetail`: the `dovetail` binary and its subcommands.
+
+## Unfinished or waiting
+
+- **GUI job 1a** of the [plan](../plan/gui-first-version.md) is built on branch `claude/gui-core-1a` and waits for landing: one start for every app (`start`), joining a running core (`attach`), and one call that does either (`open`).
+- **The TUI does not join.** It starts a core, or says that the project is open. This is the plan's choice.
+- **Next for the GUI**, steps 2 and 3 of the plan: questions with options, talking about a question, a worker's changes.
+
+## Traps
+
+**Screens**
+- Every screen has its own event numbers. Send events through `emit` and `send_event`, never to one screen by hand.
+- A new event must be placed in `audience` (`engine/screens.rs`): does it change the state, or answer someone? The compiler asks, but only you know.
+- An answer that comes from a background job must carry its `asker`. Without one it goes to every screen.
+- `ConversationEvent::Page` adds to what one screen has loaded. Sent to another, it would garble its chat.
+- What a joined screen may not do is in `refuse_joined`. A new command that uses the terminal, or ends or switches the core, belongs there.
+
+**Starting and ending**
+- `messages` ending means the core is gone, or this screen was dropped because it stopped reading. `open` again is right for both.
+- The socket's file is removed while the core still listens. The other way round, a core that ends could remove the socket of the one that follows it.
+- The lock files in the socket folder (`bind.lock`, `home.lock`) stay there. Only the lock on them counts.
+- Home's chat belongs to all cores together, and `greeter.lock` lets one write to it. A core takes it at the first message and keeps it until it ends.
+
+**Builds**
+- `dovetail_api::BUILD` is a fingerprint of that crate's source. Even a changed comment there makes older builds unable to join. That is on purpose: refusing too often is safe.
+
+## Decisions that bind it
+
+- [ADR 0039](../adr/0039-gui-main-client.md): one core per project, run by the app that opened it first, and it ends with that app.
+- [AGENTS.md](../../AGENTS.md): core and screens talk only by messages; protocol JSON stays in `dovetail-driver`; storage goes through one thread.
+- [CODING_STANDARDS.md](../../CODING_STANDARDS.md): tests only for what would hurt.

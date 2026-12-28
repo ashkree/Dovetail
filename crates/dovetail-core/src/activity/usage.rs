@@ -22,6 +22,7 @@ use dovetail_api::agents::{
 };
 use dovetail_driver::{ModelUsage, RateLimitInfo, RateLimitWindow, UsageQuery};
 
+use crate::engine::screens::ScreenId;
 use crate::engine::{Core, Input};
 use crate::sessions::state::Ended;
 use crate::storage::{LimitRecord, TurnEnd, TurnRecord};
@@ -169,7 +170,7 @@ impl Core {
                 ))
             })
             .collect();
-        let inputs = self.inputs.clone();
+        let (inputs, asker) = (self.inputs.clone(), self.screens.asker);
         tokio::spawn(async move {
             let handles: Vec<_> = queries
                 .into_iter()
@@ -185,12 +186,12 @@ impl Core {
                 };
                 reports.push(report);
             }
-            let _ = inputs.send(Input::UsageLoaded(reports));
+            let _ = inputs.send(Input::UsageLoaded { asker, reports });
         });
     }
 
     /// Receives usage reports from `:usage` or background refreshes, caching agy quota (task #58).
-    pub(crate) fn on_usage_loaded(&mut self, reports: Vec<DriverUsage>) {
+    pub(crate) fn on_usage_loaded(&mut self, asker: Option<ScreenId>, reports: Vec<DriverUsage>) {
         for report in &reports {
             self.record_reported_limits(report);
             if report.driver == DriverKind::Agy {
@@ -201,7 +202,7 @@ impl Core {
                 }
             }
         }
-        self.emit(Event::Status(StatusEvent::UsageLoaded(reports)));
+        self.emit_for(asker, Event::Status(StatusEvent::UsageLoaded(reports)));
     }
 
     /// The project usage is saved under: the open one, or `home` for Home and its agent.
@@ -318,7 +319,10 @@ impl Core {
         let inputs = self.inputs.clone();
         tokio::spawn(async move {
             let report = driver.usage(query).await;
-            let _ = inputs.send(Input::UsageLoaded(vec![report]));
+            let _ = inputs.send(Input::UsageLoaded {
+                asker: None,
+                reports: vec![report],
+            });
         });
     }
 
