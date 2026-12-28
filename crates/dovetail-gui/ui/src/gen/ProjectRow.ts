@@ -11,4 +11,12 @@ id: string,
 /**
  * Its name.
  */
-name: string, };
+name: string, 
+/**
+ * Where it is, or what it is for.
+ */
+place: string, 
+/**
+ * How many things in it wait for the user.
+ */
+waits: number, };

@@ -43,6 +43,9 @@ pub enum ViewMsg {
 /// Gets every [`ViewMsg`]; `false` once nobody is listening.
 pub type Subscriber = Box<dyn Fn(&ViewMsg) -> bool + Send>;
 
+/// Closes the window, which then calls [`Bridge::close`]. Must not wait for that.
+pub type CloseWindow = Box<dyn Fn() + Send>;
+
 /// One item for the loop.
 pub enum Input {
     /// From the thread that holds a connection to a core.
@@ -54,6 +57,8 @@ pub enum Input {
     },
     /// The page has loaded. It replaces an earlier one.
     Subscribe(Subscriber),
+    /// How to close the window.
+    ClosesWith(CloseWindow),
     /// The page wants some of a chat's messages.
     ChatSlice {
         /// Whose chat.
@@ -99,6 +104,11 @@ impl Bridge {
         self.put(Input::Subscribe(subscriber));
     }
 
+    /// Closes the window with `close` when the user asks for it.
+    pub fn closes_with(&self, close: CloseWindow) {
+        self.put(Input::ClosesWith(close));
+    }
+
     /// Up to `count` rows of `agent`'s chat, from row `from` on.
     pub fn chat_slice(&self, agent: AgentId, from: u32, count: u32) -> chat::Slice {
         let (reply, slice) = mpsc::channel();
@@ -133,7 +143,12 @@ impl Bridge {
 
 /// `subscribe` for the page.
 #[tauri::command]
-pub fn subscribe(bridge: tauri::State<'_, Bridge>, channel: Channel<ViewMsg>) {
+pub fn subscribe(
+    app: tauri::AppHandle,
+    bridge: tauri::State<'_, Bridge>,
+    channel: Channel<ViewMsg>,
+) {
+    bridge.closes_with(Box::new(move || app.exit(0)));
     bridge.subscribe(Box::new(move |msg| channel.send(msg.clone()).is_ok()));
 }
 
@@ -169,6 +184,7 @@ struct Loop {
     state: State,
     shown: Shown,
     subscriber: Option<Subscriber>,
+    close_window: Option<CloseWindow>,
     sent: Sent,
 }
 
@@ -179,6 +195,7 @@ impl Loop {
             state: State::default(),
             shown: Shown::default(),
             subscriber: None,
+            close_window: None,
             sent: Sent::default(),
         }
     }
@@ -215,6 +232,7 @@ impl Loop {
                 self.subscriber = Some(subscriber);
                 self.sent = Sent::default();
             }
+            Input::ClosesWith(close) => self.close_window = Some(close),
             Input::ChatSlice {
                 agent,
                 from,
@@ -225,10 +243,17 @@ impl Loop {
                 let _ = reply.send(chat::slice(&self.state, &agent, from, count));
             }
             Input::Act(act) => {
-                for effect in act::perform(act, &self.state, &mut self.shown) {
+                let host = self.host.view();
+                for effect in act::perform(act, &self.state, host, &mut self.shown) {
                     match effect {
                         Effect::Send(command) => self.command(command),
                         Effect::Open(target) => self.host.open(target),
+                        Effect::Tell(answer) => self.tell(ViewMsg::Answer(answer)),
+                        Effect::Close => {
+                            if let Some(close) = &self.close_window {
+                                close();
+                            }
+                        }
                     }
                 }
             }

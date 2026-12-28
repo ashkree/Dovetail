@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
 import type { Chat } from "../gen/Chat";
 import type { HostView } from "../gen/HostView";
@@ -8,16 +8,25 @@ import { MessageBox } from "../parts/MessageBox";
 import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
+import { HINTS } from "../keys";
+import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
 
-/** Something the user did that did not work. A new object each time. */
-export type Failure = { message: string };
+/** What came of something the user did. A new object each time. */
+export type News = {
+  /** Went right. Otherwise the box itself knows whether a message was lost. */
+  done?: string;
+  text: string;
+};
 
 type WriterProps = {
   chat: Chat;
   host: HostView;
-  failure?: Failure;
-  onFailureSeen(): void;
+  news?: News;
+  onNewsSeen(): void;
+  ask?: ReactNode;
+  /** The keys start in the box. */
+  startsTyping: boolean;
   log: RefObject<LogHandle | null>;
   atEnd: boolean;
 };
@@ -29,10 +38,12 @@ const drafts = new Map<string, string>();
 const LOST = 5000;
 
 /** Where you write. The text stays in the box until it shows up in the chat: whatever goes wrong, it is still there. */
-export function Writer({ chat, host, failure, onFailureSeen, log, atEnd }: WriterProps) {
+export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, atEnd }: WriterProps) {
   const place = `${chat.project}/${chat.agent}`;
   const [text, setText] = useState(drafts.get(place) ?? "");
   const [title, setTitle] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const at = usePlace();
   const sending = useRef<{ text: string; before: string | null; at: number }>(null);
   const write = (text: string) => {
     drafts.set(place, text);
@@ -51,10 +62,14 @@ export function Writer({ chat, host, failure, onFailureSeen, log, atEnd }: Write
   }, [chat.last_mine]);
 
   useEffect(() => {
-    if (!failure) return;
+    if (!news || news.done) return;
     setTitle(sending.current ? "Your message was not sent" : "That did not work");
     sending.current = null;
-  }, [failure]);
+  }, [news]);
+
+  useEffect(() => {
+    if (startsTyping) box.current!.focus();
+  }, []);
 
   const send = () => {
     const last = sending.current;
@@ -62,26 +77,23 @@ export function Writer({ chat, host, failure, onFailureSeen, log, atEnd }: Write
     sending.current = { text, before: chat.last_mine, at: Date.now() };
     void act({ do: "say", agent: chat.agent, text: text.trim() });
   };
-  const key = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    if (!(event.target instanceof HTMLTextAreaElement)) return;
-    event.preventDefault();
-    send();
-  };
+  useDoes({ send, type: () => box.current!.focus(), stop: letGo });
 
   return (
-    <div className="Writer" onKeyDown={key}>
+    <div className="Writer">
+      {ask}
       {host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
       {host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
-      {failure && <Notice key={failure.message} state="bad" title={title} text={failure.message} onClose={onFailureSeen} />}
+      {news && <Notice key={news.text} state={news.done ? "done" : "bad"} title={news.done ?? title} text={news.text} onClose={onNewsSeen} />}
       <MessageBox
+        ref={box}
         value={text}
         placeholder={chat.agent === "home" ? "Tell me what you want to do" : `Message ${chat.tone ? chat.name : "the coordinator"}`}
         onChange={write}
         onSend={send}
       />
       <div className="under">
-        <KeyHints keys={[["Enter", "send"], ["Shift+Enter", "new line"]]} />
+        <KeyHints keys={HINTS[at]} />
         {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
       </div>
     </div>

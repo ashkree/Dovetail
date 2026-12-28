@@ -39,5 +39,9 @@
     .Sidebar { width: var(--rail); }
     .Sidebar :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
     .SideSection > header::after { opacity: 1; }
+    /* While the keys are in it, it lies over the chat in full, so the chat does not wrap anew. */
+    .Sidebar:has(:focus-visible) { z-index: 1; width: var(--sidebar); margin-right: calc(var(--rail) - var(--sidebar)); }
+    .Sidebar:has(:focus-visible) :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: visible; }
+    .Sidebar:has(:focus-visible) .SideSection > header::after { opacity: 0; }
   }
 }

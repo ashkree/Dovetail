@@ -86,12 +86,17 @@ pub fn chat(state: &State, shown: &Shown) -> Chat {
     let snap = state.snap();
     // A worker that was closed takes its chat along.
     let there = |id: &AgentId| snap.agents.iter().any(|a| a.id == *id);
+    let home = AgentId(HOME_AGENT.into());
     let id = shown.chat.clone().filter(there).unwrap_or_else(|| {
+        // Home's core has a coordinator too, but nobody to talk to in it.
+        if snap.started_at_home {
+            return home;
+        }
         let coordinator = snap
             .agents
             .iter()
             .find(|a| a.kind == AgentKind::Coordinator);
-        coordinator.map_or_else(|| AgentId(HOME_AGENT.into()), |a| a.id.clone())
+        coordinator.map_or(home, |a| a.id.clone())
     });
     let agent = snap.agents.iter().find(|a| a.id == id);
     let tail = snap.conversations.get(&id);

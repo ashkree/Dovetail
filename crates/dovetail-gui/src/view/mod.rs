@@ -3,8 +3,12 @@
 
 use dovetail_api::agent::{Agent, AgentId, AgentKind};
 use dovetail_api::app::AppEvent;
+use dovetail_api::project::{ProjectEvent, ProjectKind};
 use dovetail_api::{Event, Snapshot};
 use serde::Serialize;
+
+use crate::act::{Act, Way};
+use crate::format;
 
 pub mod chat;
 pub mod home;
@@ -28,15 +32,102 @@ pub enum Answer {
         /// Why, for the user.
         message: String,
     },
+    /// The window goes to another place. What it showed is over, whatever comes of it.
+    Leaving {
+        /// Where to.
+        to: Way,
+        /// What the user calls it.
+        name: String,
+    },
+    /// It needs the user's yes first.
+    Ask {
+        /// What to ask.
+        question: Question,
+    },
+}
+
+/// A question with two answers. Yes does [`Question::act`]; no changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Question {
+    /// The question itself.
+    pub title: String,
+    /// What a yes means.
+    pub text: String,
+    /// The message that a yes sends, whole and ready to insert.
+    pub message: Option<String>,
+    /// The word on the button for yes.
+    pub yes: String,
+    /// The word on the button for no.
+    pub no: String,
+    /// What the page sends for yes.
+    pub act: Act,
+    /// What it sends after that, once it is where `act` leads.
+    pub then: Option<Act>,
 }
 
 /// The answer in `event`, if it is one.
 pub fn answer(event: &Event) -> Option<Answer> {
     match event {
         Event::App(AppEvent::CommandFailed { message }) => Some(Answer::Failed {
-            message: message.clone(),
+            message: in_plain_words(message),
         }),
+        Event::Project(ProjectEvent::ConfirmOpen { id, name, prompt }) => Some(Answer::Ask {
+            question: Question {
+                title: format!("Open {name} and send this?"),
+                text: "Your coordinator there gets it as your message and starts on it.".into(),
+                message: Some(format::typed(prompt)),
+                yes: "Open and send".into(),
+                no: "Not now".into(),
+                // Home's agent is at work when it asks this, so the yes covers leaving it too.
+                act: Act::LeaveAnyway {
+                    to: Way::Project { id: id.0.clone() },
+                },
+                then: Some(Act::SendFirst {
+                    project: id.0.clone(),
+                    text: prompt.clone(),
+                }),
+            },
+        }),
+        Event::Project(ProjectEvent::ConfirmCreate { name, kind, path }) => {
+            let research = *kind == ProjectKind::Research;
+            let path = path.as_ref().map(|p| p.display().to_string());
+            let folder = path.as_deref().map(home::short);
+            Some(Answer::Ask {
+                question: Question {
+                    title: format!("Add the project {name}?"),
+                    text: match (folder, research) {
+                        (Some(folder), false) => format!("It works on the code in {folder}."),
+                        (Some(folder), true) => format!("For research only, in {folder}."),
+                        (None, false) => "It has no code yet.".into(),
+                        (None, true) => "For research only, so it has no code.".into(),
+                    },
+                    message: None,
+                    yes: "Add it".into(),
+                    no: "Not now".into(),
+                    act: Act::CreateProject {
+                        name: name.clone(),
+                        research,
+                        path,
+                    },
+                    then: None,
+                },
+            })
+        }
         _ => None,
+    }
+}
+
+/// The core's `message` without the terminal app's keys and the system's numbers.
+fn in_plain_words(message: &str) -> String {
+    let message = match message.strip_suffix(": <leader>pp opens it") {
+        Some(what) => format!("{what}."),
+        None => message.to_owned(),
+    };
+    let message = message.split(" (os error ").next().unwrap_or_default();
+    match std::env::var("HOME") {
+        Ok(home) if home.len() > 1 => message.replace(&format!("{home}/"), "~/"),
+        _ => message.to_owned(),
     }
 }
 
