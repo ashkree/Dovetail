@@ -1,0 +1,16 @@
+@layer screens {
+  .Ask { outline: 0; }
+  .Ask > .inside { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s4); }
+  .Ask .Mark { margin-top: 6px; }
+  .Ask > .inside > div > p { margin-top: var(--s1); color: var(--quiet); }
+  .Ask .message { max-height: 30vh; margin-top: var(--s4); overflow-y: auto; outline: 0; }
+  .Ask .ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); margin-top: var(--s4); }
+  .Ask .ways small { color: var(--quiet); font-size: var(--t2); }
+
+  /* Above the message box: a line over it, and the box's own line under it. */
+  .Ask:not(.first) { flex: none; border-top: 1px solid var(--line); padding: var(--s4) 0 var(--s5); }
+
+  /* Over everything: a band from edge to edge between two lines. */
+  .Ask.first { width: 100%; border-block: 1px solid var(--line); background: var(--chat); padding: var(--s6) var(--s4); }
+  .Ask.first > .inside { width: min(var(--lane), 100%); margin: 0 auto; }
+}

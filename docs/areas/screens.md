@@ -4,7 +4,7 @@ Everything the user sees, presses and reads in the GUI. Last updated 2026-12-28.
 
 ## What it looks after
 
-- `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), and later the screens and `keys.ts`.
+- `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), the screens (`chat/`, `side/`, `home/`, `finder/`, `ask/`) and the keys (`keys.ts`, `useKeys.ts`).
 - `crates/dovetail-gui/src/`: `view/`, `format.rs` and `act.rs`.
 
 Platform owns the rest of the crate, the fonts and the Vite setup. The exact split is in the plan, "Who edits what".
@@ -12,7 +12,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 ## Where it is
 
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
-- **Part 2: being built.** The chat with its message box, the sidebar and the three tests are done. Next: Home, then the keys and the finder. "Find" is already in the sidebar and does nothing yet.
+- **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
 - **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
@@ -37,7 +37,25 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - Below 800 px the sidebar shows only its pictures, and section names get shorter. The same form is meant for an open page on a small screen.
 - Without a connection its lights stand still, and "Thinking" goes away.
 
+## Going somewhere else
+
+- `act::perform` decides. It asks only when this window runs the core, somebody works in it, and the way leads out. `CloseWindow` goes the same way: Platform sends it for the window's own close button.
+- Every question is an `Answer::Ask` with the act that a yes sends, so the page decides nothing. One about leaving lies over the window; one from Home's agent waits above the message box and takes no key while the user types.
+- When the loop in `bridge.rs` goes to another project, it sends `Answer::Leaving` before anything else. The page drops everything of the last one, so an error stands alone (`trip` in `App.tsx`). A project whose own core ended keeps its chat on screen.
+- A first message from Home's agent is shown whole. After the yes the loop keeps it, and sends it once the project's first full state is there. It takes the message out before sending, so a core that comes back cannot get it again. Going elsewhere drops it. If the project does not open, it becomes a draft in that project's message box.
+
+## Home, the keys and the finder
+
+- Home starts anew each time you come to it, with what was said before one step away. Otherwise its question and what waits would never show again after the first message.
+- Each key is one line in `keys.ts`, for the places where it holds. A screen says what a key does with `useDoes`; the screen that came last wins.
+- `j` and `k` go to the next thing to open while it is in sight, and scroll the text otherwise.
+- The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.
+
 ## Traps
+
+- **`dovetail-gui --mock` starts the real core as soon as you leave the sample project.** Set the four `DOVETAIL_*_DIR` to scratch folders first, and a stand-in for `claude`, as in [Platform's notes](platform.md).
+- **Home's core has a coordinator too.** Ask `started_at_home`, not who is there.
+- **An effect must not return what `scrollIntoView` returns.** Newer engines give a promise, and React then breaks the page. Write `void` before it.
 
 - **The grain fades out a quarter of the way down in the chat and on the page** (`--grain-end`), as the user asked in [the design](../plan/gui-design-round-2.md). The sidebar and the finder have it from top to bottom. The style guide does not show this.
 - **The parts use short class names inside (`.top`, `.body`, `.note`).** In a screen's CSS, reach your own elements with `>`, or you restyle every row.
@@ -52,4 +70,4 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - [ADR 0039](../adr/0039-gui-main-client.md), and the user's picks in [the design](../plan/gui-design-round-2.md) and [the style guide](../plan/gui-style-guide.md). Where those two differ, the style guide wins.
 - Selected is four corners and no fill. Filled is the main thing to press, one at most. Orange waits for the user, green is finished. What works moves, what waits stands still.
-- Only `Act::Say` sends a prompt.
+- Only `Act::Say` sends a prompt, and `Act::OpenWithMessage` after the user saw the text and said yes.

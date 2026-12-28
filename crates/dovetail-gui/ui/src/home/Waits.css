@@ -1,0 +1,4 @@
+@layer screens {
+  .Waits { margin: var(--s5) 22px var(--s5) calc(var(--s4) + 20px); }
+  .Waits > small { display: block; padding: 0 var(--s3) var(--s1); color: var(--quiet); font-size: var(--t2); }
+}
