@@ -11,10 +11,11 @@ use std::time::Duration;
 use dovetail_api::agent::AgentId;
 use dovetail_api::app::AppCommand;
 use dovetail_api::{Command, ServerMsg};
+use dovetail_core::COORDINATOR;
 use serde::Serialize;
 use tauri::ipc::Channel;
 
-use crate::act::{self, Act, Effect};
+use crate::act::{self, Act, Effect, FirstMessage};
 use crate::connect::{Connect, STOP_WAIT};
 use crate::host::{FromCore, Host, HostView, Target};
 use crate::state::{Received, State};
@@ -43,6 +44,9 @@ pub enum ViewMsg {
 /// Gets every [`ViewMsg`]; `false` once nobody is listening.
 pub type Subscriber = Box<dyn Fn(&ViewMsg) -> bool + Send>;
 
+/// Closes the window, which then calls [`Bridge::close`]. Must not wait for that.
+pub type CloseWindow = Box<dyn Fn() + Send>;
+
 /// One item for the loop.
 pub enum Input {
     /// From the thread that holds a connection to a core.
@@ -54,6 +58,8 @@ pub enum Input {
     },
     /// The page has loaded. It replaces an earlier one.
     Subscribe(Subscriber),
+    /// How to close the window.
+    ClosesWith(CloseWindow),
     /// The page wants some of a chat's messages.
     ChatSlice {
         /// Whose chat.
@@ -99,6 +105,11 @@ impl Bridge {
         self.put(Input::Subscribe(subscriber));
     }
 
+    /// Closes the window with `close` when the user asks for it.
+    pub fn closes_with(&self, close: CloseWindow) {
+        self.put(Input::ClosesWith(close));
+    }
+
     /// Up to `count` rows of `agent`'s chat, from row `from` on.
     pub fn chat_slice(&self, agent: AgentId, from: u32, count: u32) -> chat::Slice {
         let (reply, slice) = mpsc::channel();
@@ -133,7 +144,12 @@ impl Bridge {
 
 /// `subscribe` for the page.
 #[tauri::command]
-pub fn subscribe(bridge: tauri::State<'_, Bridge>, channel: Channel<ViewMsg>) {
+pub fn subscribe(
+    app: tauri::AppHandle,
+    bridge: tauri::State<'_, Bridge>,
+    channel: Channel<ViewMsg>,
+) {
+    bridge.closes_with(Box::new(move || app.exit(0)));
     bridge.subscribe(Box::new(move |msg| channel.send(msg.clone()).is_ok()));
 }
 
@@ -169,7 +185,10 @@ struct Loop {
     state: State,
     shown: Shown,
     subscriber: Option<Subscriber>,
+    close_window: Option<CloseWindow>,
     sent: Sent,
+    /// Waits for the project that is being opened.
+    first: Option<FirstMessage>,
 }
 
 impl Loop {
@@ -179,7 +198,9 @@ impl Loop {
             state: State::default(),
             shown: Shown::default(),
             subscriber: None,
+            close_window: None,
             sent: Sent::default(),
+            first: None,
         }
     }
 
@@ -190,18 +211,54 @@ impl Loop {
                 if matches!(item, Input::Close) {
                     break 'open;
                 }
-                let before = self.host.target().clone();
-                self.handle(item);
-                if *self.host.target() != before {
-                    // Nothing of the last project may show up in the next one.
-                    self.state.clear();
-                    self.shown = Shown::default();
-                }
+                self.take_in(item);
             }
             self.publish();
         }
         drop(items);
         self.host.close();
+    }
+
+    fn take_in(&mut self, item: Input) {
+        let before = self.host.target().clone();
+        self.handle(item);
+        if *self.host.target() != before {
+            // Nothing of the last project may show up in the next one, nor beside an error.
+            let leaving = act::leaving(self.host.target(), self.state.snap());
+            self.tell(ViewMsg::Answer(leaving));
+            self.sent = Sent::default();
+            self.state.clear();
+            self.shown = Shown::default();
+        }
+        self.first_message();
+    }
+
+    /// Sends the first message once its project is open. It is taken out before anything else,
+    /// so a core that ends and comes back cannot get it again.
+    fn first_message(&mut self) {
+        let Some(first) = self.first.take() else {
+            return;
+        };
+        if *self.host.target() != Target::Project(first.project.clone()) {
+            // The user went somewhere else.
+            return;
+        }
+        let failed = matches!(self.host.view(), HostView::Failed { .. });
+        if !failed && !self.state.is_ready() {
+            self.first = Some(first);
+            return;
+        }
+        let snap = self.state.snap();
+        let there = snap.project.as_ref().is_some_and(|p| p.id == first.project);
+        let coordinator = AgentId(COORDINATOR.into());
+        let prompt = act::prompt(coordinator, first.text.clone());
+        if failed || !there || !self.host.send(prompt) {
+            self.tell(ViewMsg::Answer(Answer::Draft {
+                project: first.project.0,
+                agent: COORDINATOR.into(),
+                text: first.text,
+            }));
+        }
     }
 
     fn handle(&mut self, item: Input) {
@@ -215,6 +272,7 @@ impl Loop {
                 self.subscriber = Some(subscriber);
                 self.sent = Sent::default();
             }
+            Input::ClosesWith(close) => self.close_window = Some(close),
             Input::ChatSlice {
                 agent,
                 from,
@@ -225,10 +283,18 @@ impl Loop {
                 let _ = reply.send(chat::slice(&self.state, &agent, from, count));
             }
             Input::Act(act) => {
-                for effect in act::perform(act, &self.state, &mut self.shown) {
+                let host = self.host.view();
+                for effect in act::perform(act, &self.state, host, &mut self.shown) {
                     match effect {
                         Effect::Send(command) => self.command(command),
                         Effect::Open(target) => self.host.open(target),
+                        Effect::SendFirst(message) => self.first = Some(message),
+                        Effect::Tell(answer) => self.tell(ViewMsg::Answer(answer)),
+                        Effect::Close => {
+                            if let Some(close) = &self.close_window {
+                                close();
+                            }
+                        }
                     }
                 }
             }
@@ -300,10 +366,148 @@ fn changed<T: Clone + PartialEq>(last: &mut Option<T>, now: T) -> Option<T> {
 mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
+    use anyhow::{Result, bail};
+    use dovetail_api::conversation::ConversationCommand;
+    use dovetail_api::project::ProjectId;
+    use dovetail_api::{CoreLink, Snapshot};
     use ts_rs::{Config, TS};
 
     use super::*;
+    use crate::act::Way;
+    use crate::connect::Connection;
+    use crate::host::Runner;
+
+    /// Cores that send their first full state and write down each prompt they get.
+    #[derive(Default)]
+    struct Fakes {
+        prompts: Arc<Mutex<Vec<String>>>,
+        /// The last core's end of its link: taking it ends the core.
+        running: Arc<Mutex<Option<Sender<ServerMsg>>>>,
+        /// No core starts.
+        broken: AtomicBool,
+    }
+
+    impl Connect for Fakes {
+        fn join(&self, _: &Target) -> Result<Option<CoreLink>> {
+            Ok(None)
+        }
+
+        fn open(&self, target: &Target) -> Result<Connection> {
+            if self.broken.load(Ordering::SeqCst) {
+                bail!("it is broken");
+            }
+            let mut snap = Snapshot::default();
+            if let Target::Project(id) = target {
+                let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+                snap = mock.state().clone();
+                snap.project.as_mut().expect("a project").id = id.clone();
+            }
+            let (commands, sent) = mpsc::channel();
+            let (messages, received) = mpsc::channel();
+            messages.send(ServerMsg::Snapshot(snap))?;
+            *self.running.lock().expect("running") = Some(messages);
+            let (running, prompts) = (Arc::clone(&self.running), Arc::clone(&self.prompts));
+            let target = target.clone();
+            thread::spawn(move || {
+                for command in sent {
+                    match command {
+                        Command::App(AppCommand::Quit { .. }) => {
+                            running.lock().expect("running").take();
+                        }
+                        Command::Conversation(ConversationCommand::Prompt {
+                            agent, text, ..
+                        }) => {
+                            let line = format!("{target:?} {}: {text}", agent.0);
+                            prompts.lock().expect("prompts").push(line);
+                        }
+                        _ => {}
+                    }
+                }
+            });
+            Ok(Connection {
+                link: CoreLink {
+                    commands,
+                    messages: received,
+                },
+                by: Runner::Window,
+                stopped: Box::new(|| {}),
+            })
+        }
+    }
+
+    /// Hands the loop what the cores report until `done`.
+    fn run(it: &mut Loop, items: &Receiver<Input>, done: impl Fn(&Loop) -> bool) {
+        while !done(it) {
+            let item = items.recv_timeout(Duration::from_secs(10));
+            it.take_in(item.expect("a report from the core"));
+        }
+    }
+
+    fn failed(it: &Loop) -> bool {
+        matches!(it.host.view(), HostView::Failed { .. })
+    }
+
+    /// The one prompt besides `Act::Say`. Sent twice, or to another project, it costs money and
+    /// makes agents do what nobody asked for.
+    #[test]
+    fn a_confirmed_first_message_goes_out_once_and_only_to_its_project() {
+        let (fakes, (inbox, items)) = (Arc::new(Fakes::default()), mpsc::channel());
+        let mut it = Loop::new(Host::new(Target::Home, Arc::clone(&fakes) as _, inbox));
+        let (told, answers) = mpsc::channel();
+        it.subscriber = Some(Box::new(move |msg| told.send(msg.clone()).is_ok()));
+        let ready = |it: &Loop| it.state.is_ready();
+        let open_with = |id: &str, text: &str| {
+            Input::Act(Act::OpenWithMessage {
+                id: id.into(),
+                text: text.into(),
+            })
+        };
+        let open = |id: &str| {
+            let to = Way::Project { id: id.into() };
+            Input::Act(Act::LeaveAnyway { to })
+        };
+        run(&mut it, &items, ready);
+
+        // It arrives, and does not come again with a core that ends and comes back.
+        it.take_in(open_with("garden", "plan the beds"));
+        run(&mut it, &items, ready);
+        it.state.clear();
+        fakes.running.lock().expect("running").take();
+        run(&mut it, &items, ready);
+
+        // The user goes somewhere else before the project is open, and there only later.
+        it.take_in(open_with("larder", "count the jars"));
+        it.take_in(open("atlas"));
+        run(&mut it, &items, ready);
+        it.take_in(open("larder"));
+        run(&mut it, &items, ready);
+
+        // The project does not open: the message is a draft now, and stays one.
+        fakes.broken.store(true, Ordering::SeqCst);
+        it.take_in(open_with("shed", "sort the tools"));
+        run(&mut it, &items, failed);
+        fakes.broken.store(false, Ordering::SeqCst);
+        it.take_in(open("shed"));
+        run(&mut it, &items, ready);
+        let drafts = answers.try_iter().filter_map(|msg| match msg {
+            ViewMsg::Answer(Answer::Draft { project, text, .. }) => Some((project, text)),
+            _ => None,
+        });
+        assert_eq!(
+            drafts.collect::<Vec<_>>(),
+            [("shed".into(), "sort the tools".into())]
+        );
+
+        // Closing waits until each core has read what it was sent.
+        drop(items);
+        it.host.close();
+        let garden = Target::Project(ProjectId("garden".into()));
+        let sent = format!("{garden:?} {COORDINATOR}: plan the beds");
+        assert_eq!(*fakes.prompts.lock().expect("prompts"), [sent]);
+    }
 
     fn files(dir: &Path) -> BTreeMap<String, String> {
         let Ok(entries) = std::fs::read_dir(dir) else {

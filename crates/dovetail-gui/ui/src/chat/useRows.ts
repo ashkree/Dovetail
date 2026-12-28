@@ -13,8 +13,9 @@ const MOST = 48;
 const NEAR = 800;
 /** This close to the end of the chat (px) counts as being there. */
 const THERE = 24;
-/** Asks for the newest rows. */
+/** Asks for the newest rows, and for the first ones that are loaded. */
 const NEWEST = 0xffffffff;
+const OLDEST = 0;
 /** The space above an answer that has reached the top of the screen (px). */
 const AIR = 16;
 
@@ -58,6 +59,8 @@ export function useRows(chat: Chat, box: RefObject<HTMLDivElement | null>) {
     around: 0,
     busy: false,
     again: false,
+    /** On the way to the first message. */
+    start: false,
     /** The first message when older ones were last asked for: ask once. */
     asked: 0,
   }).current;
@@ -84,13 +87,17 @@ export function useRows(chat: Chat, box: RefObject<HTMLDivElement | null>) {
       do {
         now.again = false;
         if (!box.current) return;
-        now.around = now.follow ? NEWEST : (middle(box.current) ?? NEWEST);
+        now.around = now.follow ? NEWEST : now.start ? OLDEST : (middle(box.current) ?? NEWEST);
         const next = await chatSlice(now.chat.agent, now.around, now.size);
         const el = box.current;
         if (!el) return;
         const kept = anchor(el, next.rows);
         flushSync(() => setShown({ ...next, chat: now.chat }));
         if (now.follow && !next.below) settle();
+        else if (now.start) {
+          now.start = false;
+          el.scrollTop = 0;
+        }
         else if (kept) {
           const li = el.querySelector(`li[data-key="${kept.key}"]`)!; // `anchor` took it from the new rows
           el.scrollTop += li.getBoundingClientRect().top - kept.top;
@@ -148,5 +155,12 @@ export function useRows(chat: Chat, box: RefObject<HTMLDivElement | null>) {
     [box, now, refresh],
   );
 
-  return { shown, atEnd, look, toEnd };
+  /** Goes to the first message that is loaded. Older ones then load, and it stays where it is. */
+  const toStart = useCallback(() => {
+    now.follow = false;
+    now.start = true;
+    void refresh();
+  }, [now, refresh]);
+
+  return { shown, atEnd, look, toEnd, toStart };
 }

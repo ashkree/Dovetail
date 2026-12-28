@@ -1,5 +1,6 @@
 @layer screens {
   .App {
+    position: relative;
     height: 100dvh;
     container-type: inline-size;
     overflow: hidden;
@@ -8,6 +9,20 @@
       var(--grain) 0 0 / var(--grain-size) var(--chat);
   }
   .App > .window { display: flex; height: 100%; }
+  /* Something that has to be answered or closed first: the window under it is dark. */
+  .App > .over {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background: oklch(0 0 0 / .5);
+  }
+  .App > .over:has(.Finder) { padding: min(80px, 9vh) var(--s4) var(--s4); }
+  .App > .over:has(.Ask) { padding-top: 22vh; }
+  .App .alone { width: var(--lane); padding: 22vh var(--s4) 0; }
+  .App .alone .ways > p { flex-basis: 100%; }
   /* The chat stands in the middle of what the sidebar leaves. */
   .App .center { flex: 1; display: flex; justify-content: center; }
 }

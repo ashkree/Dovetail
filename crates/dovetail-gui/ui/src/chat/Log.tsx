@@ -7,6 +7,7 @@ import type { Area } from "../parts/area";
 import { Fold } from "../parts/Fold";
 import { Message } from "../parts/Message";
 import { Thread, type ThreadItem } from "../parts/Thread";
+import { useDoes } from "../useKeys";
 import { useRows } from "./useRows";
 
 /** What the message box asks of the log. */
@@ -36,9 +37,10 @@ function press(event: MouseEvent) {
 /** The messages, on one line. */
 export function Log({ chat, connected, onEnd, ref }: LogProps) {
   const box = useRef<HTMLDivElement>(null);
-  const { shown, atEnd, look, toEnd } = useRows(chat, box);
+  const { shown, atEnd, look, toEnd, toStart } = useRows(chat, box);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   useImperativeHandle(ref, () => ({ toEnd }), [toEnd]);
+  useDoes({ top: toStart, bottom: () => toEnd("end") });
 
   const reported = useRef(true);
   if (reported.current !== atEnd) {
@@ -83,7 +85,7 @@ export function Log({ chat, connected, onEnd, ref }: LogProps) {
   }
 
   return (
-    <div className="Log" ref={box} onScroll={look} onClick={press} onAuxClick={press} tabIndex={0} role="log" aria-label={`Chat with ${chat.name}`}>
+    <div className="Log" data-moves data-scrolls ref={box} onScroll={look} onClick={press} onAuxClick={press} tabIndex={0} role="log" aria-label={`Chat with ${chat.name}`}>
       <Thread items={rows} above={shown?.above || shown?.chat.older} below={shown?.below} />
     </div>
   );

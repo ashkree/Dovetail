@@ -2,6 +2,13 @@
   /* The chat keeps its width whatever opens beside it, so its text never wraps anew. */
   .ChatPane { display: flex; flex-direction: column; height: 100%; width: var(--lane); }
 
+  .ChatPane > .earlier { margin: var(--s4) 22px var(--s5) calc(var(--s4) + 32px); }
+
+  /* Home, until you say something: the question, the box right under it, then what waits. */
+  .ChatPane.fresh { padding-top: clamp(28px, 11vh, 110px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .ChatPane.fresh > .Heading { flex: none; margin: 0 22px var(--s4) calc(var(--s4) + 32px); }
+  .ChatPane.fresh > .Writer { flex: none; }
+
   .ChatPane > header { flex: none; display: flex; align-items: center; min-height: var(--one); margin: 0 22px 0 calc(var(--s4) + 32px); border-bottom: 1px solid var(--line); color: var(--quiet); }
 
   .Log {
