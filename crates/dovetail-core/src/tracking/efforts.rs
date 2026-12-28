@@ -64,7 +64,7 @@ impl Core {
             EntryKind::User | EntryKind::Assistant | EntryKind::ToolSummary | EntryKind::Shell => {
                 self.tracking.effort_tags.get(agent).copied()
             }
-            EntryKind::Notice | EntryKind::AgentMessage => None,
+            EntryKind::Notice | EntryKind::ToAgent | EntryKind::AgentMessage => None,
         }
     }
 

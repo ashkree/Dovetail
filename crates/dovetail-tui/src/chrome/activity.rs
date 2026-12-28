@@ -80,7 +80,12 @@ pub fn turn_seed(entries: &[ConversationEntry]) -> u64 {
     entries
         .iter()
         .rev()
-        .find(|e| matches!(e.kind, EntryKind::User | EntryKind::Notice))
+        .find(|e| {
+            matches!(
+                e.kind,
+                EntryKind::User | EntryKind::Notice | EntryKind::ToAgent
+            )
+        })
         .map_or(0, |e| e.id.0)
 }
 

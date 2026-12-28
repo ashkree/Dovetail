@@ -347,10 +347,13 @@ impl Core {
                         round.n,
                         task.0
                     ),
-                    Err(e) => format!(
-                        "research_propose accepted \"{shown}\" as a new round, but it could not \
-                         open: {e}"
-                    ),
+                    Err(e) => {
+                        self.fail(format!("the research round could not open: {e}"));
+                        format!(
+                            "research_propose accepted \"{shown}\" as a new round, but it could \
+                             not open: {e}"
+                        )
+                    }
                 }
             }
             (_, ProposalKind::Idea) => self.accept_idea(&agent, task, &text, why, &evidence).await,
@@ -373,9 +376,12 @@ impl Core {
                         self.emit(Event::Decision(DecisionEvent::Added(logged)));
                         text
                     }
-                    Err(e) => format!(
-                        "research_propose accepted \"{shown}\", but it could not be logged: {e}"
-                    ),
+                    Err(e) => {
+                        self.fail(format!("the decision could not be saved: {e}"));
+                        format!(
+                            "research_propose accepted \"{shown}\", but it could not be logged: {e}"
+                        )
+                    }
                 }
             }
         };
@@ -418,7 +424,10 @@ impl Core {
                 "research_propose accepted: created task #{} in Unsorted, a follow-up of #{}",
                 id.0, task.0
             ),
-            Err(e) => format!("research_propose accepted, but the task could not be created: {e}"),
+            Err(e) => {
+                self.fail(format!("the task for the idea could not be created: {e}"));
+                format!("research_propose accepted, but the task could not be created: {e}")
+            }
         }
     }
 }

@@ -27,6 +27,10 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - `ConversationEvent::Page` adds to what one screen has loaded. Sent to another, it would garble its chat.
 - What a joined screen may not do is in `refuse_joined`. A new command that uses the terminal, or ends or switches the core, belongs there.
 
+**Notes to agents**
+- What Dovetail sends into a session is `EntryKind::ToAgent`, and the window leaves it out. `Notice` is for the user.
+- So a failure that only an agent is told of is one the user never hears of. Where the user said yes and it failed, call `fail` too.
+
 **Starting and ending**
 - `messages` ending means the core is gone, or this screen was dropped because it stopped reading. `open` again is right for both.
 - The socket's file is removed while the core still listens. The other way round, a core that ends could remove the socket of the one that follows it.

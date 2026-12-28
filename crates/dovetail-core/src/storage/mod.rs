@@ -113,6 +113,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0024_agent_effort.sql"),
     migration!("state", "0025_inbox_title.sql"),
     migration!("state", "0026_criterion_claim.sql"),
+    migration!("state", "0027_notes_to_agents.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.
@@ -1764,6 +1765,45 @@ mod tests {
         let queue = db.load_queue().wait().unwrap();
         assert_eq!(queue.len(), 2);
         assert_eq!(queue[1].driver, DriverKind::Agy);
+    }
+
+    /// State migration 0027 from version 26: only Dovetail's notes to agents change their kind.
+    #[test]
+    fn saved_notes_to_agents_get_their_own_kind() {
+        use dovetail_api::agents::conversation::EntryKind;
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let path = paths.state_db("p");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut old = Connection::open(&path).unwrap();
+        migrate(&mut old, &path, &STATE_MIGRATIONS[..26]).unwrap();
+        old.execute_batch(
+            "INSERT INTO conversation_entries (id, agent_id, at_ms, kind, text) VALUES
+               (1, 'coordinator', 1, 'notice', 'Dovetail: slice parser ready'),
+               (2, 'coordinator', 2, 'notice', 'Interrupted'),
+               (3, 'coordinator', 3, 'notice', 'Denied: Dovetail: not now'),
+               (4, 'coordinator', 4, 'user', 'Dovetail: what is it?'),
+               (5, 'coordinator', 5, 'assistant', 'Dovetail: an app');",
+        )
+        .unwrap();
+        drop(old);
+
+        let db = Db::open(&paths, Some("p")).unwrap();
+        let agent = AgentId("coordinator".into());
+        let (entries, _) = db.load_entries(agent, None, 10).wait().unwrap();
+        let kinds: Vec<_> = entries.iter().map(|e| e.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                EntryKind::ToAgent,
+                EntryKind::Notice,
+                EntryKind::Notice,
+                EntryKind::User,
+                EntryKind::Assistant,
+            ]
+        );
+        assert_eq!(entries[0].text, "Dovetail: slice parser ready");
     }
 
     /// Migration 0017 on a database as version 16 left it: every task goes to Unsorted, chat

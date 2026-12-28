@@ -957,7 +957,7 @@ impl Core {
             sent += 1;
         }
         for note in &notes[..sent] {
-            self.add_entry(&id, EntryKind::Notice, format!("Dovetail: {note}"));
+            self.add_entry(&id, EntryKind::ToAgent, format!("Dovetail: {note}"));
         }
         if sent == notes.len() {
             self.persist("delivered coordinator notes", self.db.clear_notes());
@@ -969,7 +969,7 @@ impl Core {
     }
 
     /// A message from Dovetail itself (a slice's ready signal, an answer that arrives later),
-    /// shown as a notice.
+    /// shown as [`EntryKind::ToAgent`].
     pub(crate) fn send_note(&mut self, id: &AgentId, text: &str) {
         // A session taken over gets it once headless is back (M14).
         if self.locked(id) {
@@ -977,7 +977,7 @@ impl Core {
             return;
         }
         if let Err(message) =
-            self.send_text(id, text, EntryKind::Notice, format!("Dovetail: {text}"))
+            self.send_text(id, text, EntryKind::ToAgent, format!("Dovetail: {text}"))
         {
             tracing::warn!(agent = %id.0, "could not send a note: {message}");
         }
