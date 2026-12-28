@@ -214,7 +214,6 @@ Each step ends with something the user can open.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
 - **What the check of step 1 showed** (2026-12-28, release build, scratch folders, a stand-in for `claude`): writing from both sides, closing either one, taking over, and the question before cutting off a worker all work. With 2,000 messages it takes 243 MB, and 335 MB at most. On the home computer's own desktop (Hyprland, Wayland) it draws correctly without the graphics driver; how scrolling feels is for the user to say.
-- **Left from step 1:** the chat shows Dovetail's own notes to the coordinator ("slice parser ready; …"). Core gives them a kind of their own, and the window then leaves them out.
 - **Waits for the user's word:** ADR 0014 should say that an upgrade replaces the window too, or nothing.
 - During development it runs on scratch projects with Dovetail's state under `target/`. It opens the user's real projects only when the user starts it.
 
