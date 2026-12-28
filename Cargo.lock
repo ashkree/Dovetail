@@ -1026,6 +1026,7 @@ dependencies = [
  "anyhow",
  "clap",
  "dovetail-api",
+ "dovetail-core",
  "dovetail-mock",
  "pulldown-cmark",
  "serde",
@@ -1035,6 +1036,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
  "ts-rs",
 ]
 

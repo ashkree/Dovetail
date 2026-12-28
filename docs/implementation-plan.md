@@ -186,7 +186,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `toml` | core | default | Recipe and `config.toml` |
 | `toml_edit` 0.25 | core | `parse`, `display` (`default-features = false`) | Writes `config.toml` changes keeping the user's comments and layout: `config_propose` and `dovetail login` (task #59). Shares `toml_parser`, `toml_writer` and `toml_datetime` with `toml` 1, so it adds one crate |
 | `thiserror`, `anyhow` | libraries, binary | none | Required by conventions |
-| `tracing`, `tracing-subscriber`, `tracing-appender` | core, tui, binary | `fmt`, `env-filter` | File logging only. The TUI uses only the `tracing` macros; the binary sets up the file writer (M2) |
+| `tracing`, `tracing-subscriber`, `tracing-appender` | core, tui, gui, binary | `fmt`, `env-filter` | File logging only. The TUI uses only the `tracing` macros; the binary sets up the file writer (M2), and the window its own |
 | `jiff` | core, driver, tui, binary | default | Local-time display with no unsafe of ours; the driver reads the usage reports' RFC 3339 reset times; the binary passes the system time zone to the UI; the core names journal files by local date (ADR 0012) |
 | `unicode-width` | tui | default | Pad, clip and wrap rows by terminal cell width (already a `ratatui` dependency) |
 | `uuid` | core | `v4` | Choose session ids |
@@ -205,6 +205,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `ts-rs` 12 | gui, dev only | default | Writes the page's types from the Rust ones, and a test fails when they lag behind (`docs/plan/gui-first-version.md`) |
 | npm: `react`, `react-dom` 19 | gui's page | n/a | The page (ADR 0039) |
 | npm, build only: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom` | gui's page | n/a | Build and type-check the page; none of it is in the app |
+| Fonts: Atkinson Hyperlegible Next, Chakra Petch, JetBrains Mono | gui's page | n/a | The picked look, shipped in the app with their licences (SIL Open Font License), so nothing is loaded from the internet. Sources in `crates/dovetail-gui/ui/src/fonts.css` |
 | `insta`, `tempfile` | dev only | default | Snapshot tests, temp databases |
 
 **Deliberately not added**

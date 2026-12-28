@@ -35,6 +35,15 @@ pub struct State {
 }
 
 impl State {
+    /// Forgets everything, for another project. Keeps counting, so a chat there never has the
+    /// revision that the page last saw here.
+    pub fn clear(&mut self) {
+        *self = Self {
+            changes: self.changes,
+            ..Self::default()
+        };
+    }
+
     /// The state as last received.
     pub fn snap(&self) -> &Snapshot {
         &self.snap

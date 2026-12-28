@@ -8,6 +8,8 @@ The page holds no state of its own beyond what is on screen. Rust keeps the [`do
 src/
   main.rs      the command line and the window
   host.rs      the connection to a core: opens one, and another when it ends or the user switches
+  connect.rs   finds the core: joins the one that runs, else starts one; checks the dovetail binary
+  logging.rs   the window's log, dovetail-gui.log.<date> in the state folder
   state.rs     the Snapshot, kept current with dovetail_api::apply
   bridge.rs    the page's three calls, and the loop that handles them and the core's messages
   view/        what each part of the screen needs: side, chat, page, home
@@ -26,6 +28,21 @@ ui/            the page: React and TypeScript, built by Vite into ui/dist
 ```
 
 A view is sent only when it differs from the one sent before. A chat's view carries no messages, only a revision; when that changes, the page asks for the rows near the screen with `chat_slice`.
+
+# The core behind it
+
+The window joins the core that already runs its project (or Home), and starts one only when there is none. `dovetail_core::open` does both.
+
+| What happens | What the window does |
+|---|---|
+| The user opens another project | Leaves, waits until a core of its own has stopped, then opens the next. The old project's state is cleared |
+| The core says `ProjectEvent::Opening` | The same: Home's agent asked for it |
+| A joined core ends | Opens again, which starts a core here |
+| It ends for an upgrade (`UpgradeRestarting`) | Only tries to join for up to 30 seconds, so the terminal app gets its project back. Then opens |
+| Two cores in a row end within 5 seconds | Stops and says so. Opening the project again starts over |
+| The window closes | Leaves, and waits up to 10 seconds for a core of its own |
+
+Sessions run their tools from a `dovetail` binary, never from the window: the one beside the window, else `~/.local/bin/dovetail`. Without one the window can only join.
 
 # Working on it
 

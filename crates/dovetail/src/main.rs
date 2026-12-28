@@ -12,15 +12,25 @@ mod usage;
 mod worktrees;
 
 use std::io::{self, BufWriter, Write};
+use std::sync::LazyLock;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use dovetail_mock::{MockConfig, MockCore};
 
+/// With the build, so that the window can tell whether this binary matches it.
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{} (build {})",
+        env!("CARGO_PKG_VERSION"),
+        dovetail_api::BUILD
+    )
+});
+
 #[derive(Debug, Parser)]
 #[command(
     name = "dovetail",
-    version,
+    version = VERSION.as_str(),
     about = "Keyboard-driven TUI for running many Claude Code agents on one project",
     args_conflicts_with_subcommands = true
 )]
