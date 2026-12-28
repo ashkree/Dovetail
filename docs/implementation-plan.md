@@ -183,7 +183,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `tokio` | driver, core | `rt-multi-thread`, `process`, `io-util`, `net`, `sync`, `time`, `macros` | Process and socket IO, core only |
 | `rusqlite` 0.41 | core; `dovetail` binary (dev only) | `bundled` (FTS5 included) | Required. The binary's end-to-end test (`crates/dovetail/tests/ssgit_sequence.rs`) seeds and reads scratch databases with it; nothing outside the core opens SQLite at run time |
 | `rusqlite_migration` | core | none | Small migration layer; check it supports this `rusqlite` version |
-| `toml` | core | default | Recipe and `config.toml` |
+| `toml` | core, gui | default | Recipe and `config.toml`; gui: the `[window]` table, read before a core exists |
 | `toml_edit` 0.25 | core | `parse`, `display` (`default-features = false`) | Writes `config.toml` changes keeping the user's comments and layout: `config_propose` and `dovetail login` (task #59). Shares `toml_parser`, `toml_writer` and `toml_datetime` with `toml` 1, so it adds one crate |
 | `thiserror`, `anyhow` | libraries, binary | none | Required by conventions |
 | `tracing`, `tracing-subscriber`, `tracing-appender` | core, tui, gui, binary | `fmt`, `env-filter` | File logging only. The TUI uses only the `tracing` macros; the binary sets up the file writer (M2), and the window its own |
