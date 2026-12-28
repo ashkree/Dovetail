@@ -24,7 +24,7 @@ The user says go. Core switches on, does job 1, writes its notes and switches of
 ## Decision
 
 1. **An area is a stored record**: a name, the paths it looks after, and one short page of notes. Its chat can be replaced. The same area comes back for later work.
-2. **The coordinator chooses the areas** to fit the work. It reuses one that fits before it makes a new one, starts with few and large ones, and merges or splits them when there is a reason. It tells the user; it does not ask.
+2. **The coordinator chooses the areas** to fit the work. It reuses one that fits before it makes a new one, starts with few and large ones, and merges or splits them when there is a reason. It tells the user; it does not ask. A project has at most six areas, counting those that are off (added with the user, 2026-12-28); before a seventh, the coordinator merges two or closes one. How many are on at once is a separate limit, set per machine.
 3. **Looking after code is not a lock.** An area is the default worker for its paths. A job that touches two areas is done by one of them, and the other is told what changed. A job is split only when both halves are large and the plan says how they connect.
 4. **One go.** Grill, then a one-page plan (goal, areas, jobs in order, what will need the user), then the user's go. The coordinator runs it to the end.
 5. **What reaches the user:** anything they would see, press or read; a change to the plan or work outside it; anything hard to undo, costly or risky. The coordinator settles the rest and lists what it settled when the work is done. A problem that no area owns is the coordinator's.

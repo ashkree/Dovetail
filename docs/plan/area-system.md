@@ -22,6 +22,7 @@ Nothing here is built. The user approved the write-up, [ADR 0038](../adr/0038-ar
 | 12 | Builds run in the order they were approved, and the user can change it. An urgent fix goes next, never in the middle of a job. | 2026-12-25 |
 | 13 | A small fix is done by a small helper session, not as an effort. | 2026-12-25 |
 | 14 | The queue is run by hand first, in [`queue.md`](queue.md), before it is built. | 2026-12-25 |
+| 15 | A project has **at most six areas**, counting those that are off. Before a seventh, the coordinator merges two or closes one, which frees its colour. How many are on at once is a separate limit, still open below. | 2026-12-28 |
 
 ## Confirmed with the write-up
 
@@ -45,7 +46,6 @@ A running Claude Code session used about 190 to 290 MB of memory. A stopped one 
 ## Open
 
 - How many efforts and areas may run at once, and which checks an area runs itself. Measured, with a recommendation for the user to accept or change: [checks and limits](../research/checks-and-limits.md).
-- How many areas a project may have. The user remembers 5 to 6 as the most (2026-12-28); it was not written down before. The style guide has six area colours. This is a different number from how many are on at once.
 - Whether the queue moves on while a build waits for the user.
 
 When these are settled, ADR 0038 gets the queue: it refines point 6 (an area may stay on for the next build) and answers its open point on efforts.
