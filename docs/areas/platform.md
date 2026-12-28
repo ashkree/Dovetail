@@ -26,6 +26,22 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 - **Not built:** step 6 of the [plan](../plan/native-platform.md), a check in `scripts/check.sh` that keeps system-specific code inside the crate. A few `cfg!(target_os = "macos")` lines in Core would need an exception or a move.
 - **Parked:** `agy` and previews on the Mac, and Windows. The plan keeps what was learned about Windows.
 
+## What the window takes
+
+Measured on 2026-12-28 with `scripts/measure-gui.py`: 1440 × 900 in a virtual display, a chat of 2,000 messages, paged to the first message and back. Memory is PSS of the window with its core and the web engine. The target is 500 MB, the limit 600 MB.
+
+| | Without the driver (default) | With it |
+|---|---|---|
+| Chat open | 243 MB | 407 MB |
+| After scrolling through it, 30 s later | 320 MB | 520 MB |
+| Three workers moving | 321 MB | 514 MB |
+| Most at any moment | 335 MB | 526 MB |
+| Processor, nothing happens | 0.1 % of one core | 0.1 % |
+| Processor, three workers moving | 13.3 % | 38.2 % (*) |
+
+- (*) The virtual display has no graphics card, so the processor plays one. On a real screen this should be lower.
+- **The wheel costs much more than the page keys:** without the driver about 90 % of one core at 60 pictures a second, and with three workers moving a whole core at about 40. With the driver it stayed at 60. These are from the version before Home and the keys, in a debug build.
+
 ## Traps
 
 **Both systems**
