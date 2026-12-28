@@ -365,15 +365,15 @@ pub enum BuildError {
     },
     /// npm is not installed.
     #[error(
-        "the window is installed, and building it needs Node: `npm` was not found. Install Node, \
-         then upgrade again"
+        "the window is installed, and building it needs Node: `npm` was not found. Install \
+         Node.js 22 or newer with npm, then upgrade again"
     )]
     NoNode,
     /// The web engine's development files are not installed (Linux).
     #[error(
         "the window is installed, and building it needs the development files of the web engine, \
-         WebKitGTK 4.1 (`{WEB_ENGINE}`): `pkg-config` did not find them. Install them, then \
-         upgrade again"
+         WebKitGTK 4.1 (`{WEB_ENGINE}`): `pkg-config` did not find them. Install them \
+         (Arch: webkit2gtk-4.1; Debian and Ubuntu: libwebkit2gtk-4.1-dev), then upgrade again"
     )]
     NoWebEngine,
     /// The source has no window to build.
@@ -569,7 +569,7 @@ fn build_page(
             e => e,
         })?;
     }
-    let packages = call("npm", &["ci"]);
+    let packages = call("npm", &["ci", "--no-audit", "--no-fund"]);
     step("fetching the page's packages (npm ci)", packages).map_err(|e| match e {
         BuildError::Step {
             cause: ExecError::Spawn { source, .. },
