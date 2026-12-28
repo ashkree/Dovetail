@@ -5,13 +5,9 @@ import type { Failure } from "./chat/Writer";
 import type { Chat } from "./gen/Chat";
 import type { HostView } from "./gen/HostView";
 import type { Side } from "./gen/Side";
-import { setLight } from "./light";
 import { Loading } from "./parts/Loading";
 import { Sidebar } from "./side/Sidebar";
-import "./tokens.css";
 import "./App.css";
-
-setLight(new URLSearchParams(location.search).has("day") ? "day" : "night");
 
 /** The window: the sidebar, and the chat beside it. It keeps what Rust last sent of each. */
 export function App() {
