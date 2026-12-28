@@ -1,6 +1,6 @@
 # The GUI becomes the main client, built with React and Tauri; the TUI stays until it is ready
 
-**Status: Accepted, not built.** Approved by the user as written on 2026-12-25.
+**Status: Accepted, being built** ([plan](../plan/gui-first-version.md)). Approved by the user as written on 2026-12-25; changed with the build plan on 2026-12-28 ([below](#changed-with-the-build-plan)).
 
 Supersedes:
 - [ADR 0030](0030-tui-main-client.md) on the client: the TUI as the main client (point 1), the shelved GUI (point 2), the reader page (point 4) and the order of work (point 7). Point 9 stands: previews stay dropped.
@@ -35,6 +35,15 @@ What the GUI gives in return: real typography, which the user needs to read comf
 8. **It is built around the workflow.** Opening it lands on the greeter. In a project: the coordinator's chat, the plan with Go in it, and a side column with only the areas that have something to do. A feature gets a screen when a step of the workflow needs it. The feature audit decides what carries over.
 9. **The separate reader page is dropped.** The GUI reads long reports itself.
 
+## Changed with the build plan
+
+Approved by the user with the plan's go, 2026-12-28:
+
+- **Point 3: the window joins a core that already runs.** If a TUI has the project open, the window connects to its core through the project's socket instead of starting one. The user wants both open at once, and to see sessions that are already running. This is not `dovetail serve`: no process of its own, and the core still ends with the app that started it.
+- **Point 7: the look** is the [picked design](../plan/gui-design-round-2.md) with its [style guide](../plan/gui-style-guide.md): grey with a hint of blue, soft colours that each mean one thing, single lines, corner marks for what is selected, 15 px.
+- **Order of work:** the Mac trial is done. The check on a real screen happens with the plan's step 1. The decisions on the feature audit are not needed first, because the first version leaves those features to the TUI.
+- **The GUI comes before areas**, because the user wants to use it now.
+
 ## Order of work
 
 1. The user's Mac trial, and fixes from it.
@@ -44,7 +53,7 @@ What the GUI gives in return: real typography, which the user needs to read comf
 
 ## Left open
 
-- **Areas first, or the GUI first?** The GUI's main screen shows areas, and areas belong to the backend rework (ADR 0038). Recommended: build the area part of the backend first, so the main screen is built once. Settled in the build plan.
+- **Areas first, or the GUI first?** The GUI's main screen shows areas, and areas belong to the backend rework (ADR 0038). Settled: the GUI first (above).
 - **Dovetail on a phone.** The mock has a phone layout, but a Tauri window runs on the computer only. A phone would need the core to serve a page (`dovetail serve`), which stays parked.
 
 ## Consequences

@@ -1,6 +1,6 @@
 # The first real version of the GUI
 
-**Status: waits for the user's go.** Written 2026-12-27, after "I'm pretty happy with where we've landed so I want to have a version on the actual app". Nothing is built.
+**Status: being built.** Written 2026-12-27, approved 2026-12-28: "Start building the first gui version. If possible make it so that i can get the GUI with the TUI already running." Progress is in [Steps](#steps).
 
 **Goal:** a Dovetail window the user can work in every day, with the [picked design](gui-design-round-2.md), on the Dovetail that exists today.
 
@@ -19,7 +19,7 @@
 - **Two small additions to the core** make questions work as the user asked: options you can pick, and talking about a question while it stays open.
 - **Nothing you press goes through the AI**, unless it is a message you send.
 - **You can try it after step 1**, not only at the end.
-- **The TUI stays as it is** and works on the same projects.
+- **The TUI stays as it is**, and the window can open beside it on the same project ([below](#beside-the-terminal-app)).
 
 ## What you see, and where it comes from
 
@@ -44,6 +44,42 @@
 - **"Claude Code is not logged in"**: a line above the message box with what to do. This is what stopped the user on the Mac.
 
 **Not in this version; the TUI still has it:** the canvas and maps, side chats and tangents, effort screens, the activity feed, take-over, the automatic upgrade.
+
+## Beside the terminal app
+
+The user, 2026-12-28: "make it so that i can get the GUI with the TUI already running", and it should "pick up existing work, like a session thats already running".
+
+**One core per project, and the window joins it.** Whoever opens a project first runs its core. A window that finds one running joins it through the project's socket and gets what the TUI gets: the full state, then every change. No session stops or starts for it.
+
+```
+ terminal app (first)                 window (second)
+ +---------------------------+        +------------------+
+ |  TUI  <--- core --------------------->  the page      |
+ |             |             | socket |                  |
+ |          sessions         |        +------------------+
+ +---------------------------+
+```
+
+| When you open the window | What happens |
+|---|---|
+| The TUI has the project open | It joins. Both show the same chat, live, and you can type in either |
+| The TUI is closed | The window runs the core. Chats, tasks and reports are all there, and sessions continue where they stopped |
+| The TUI has another project open | Each runs its own. Nothing is shared |
+| Both on Home | It joins too, so that one greeter chat is never run twice |
+| The TUI is an older version | The window says so, and what to do: close the TUI and open it again |
+
+- **Closing the window** ends nothing while the TUI runs the core.
+- **Closing the TUI, or opening another project in it,** ends its core, so a turn that is running is cut off, as today. The window waits, starts its own core and carries on from there.
+- **The other way round is not built:** with the window first, the TUI still says that the project is open. It would need the terminal for things the window's core cannot give it.
+- **Claude Code sessions started outside Dovetail** (in a terminal, or in Claude's own app) are not picked up. Dovetail does not know them today either.
+
+How it works in the code:
+
+- `SocketRequestBody::Attach { build }`: the connection then carries `ServerMsg` lines out and `Command` lines in. `build` is the commit both were built from, and must be equal. The message types change too often for a hand-kept version number.
+- `dovetail_core::attach(...)` returns the same `CoreLink` as `spawn`, so the window's code does not care which one it has.
+- **Each screen has its own numbering.** An answer to one screen (a paste, a path list, a failed command) goes to that screen only.
+- **A joined screen cannot** quit the core, switch its project, or borrow the terminal (editor, take-over). `Quit` only leaves.
+- A joined screen that stops reading is dropped. It must never slow down the core.
 
 ## Direct actions
 
@@ -103,7 +139,7 @@ The question stays open while you talk, and what you already picked stays picked
 
 - **`crates/dovetail-gui`**, its own binary. If it were inside `dovetail`, every session's helper process (`dovetail mcp`, `dovetail hook`) would load the web engine too.
   - `main.rs`: the window and the web engine's settings, including the graphics driver switch.
-  - `host.rs`: starts the core, forwards commands, and starts it again when you open another project. The TUI restarts its whole process for that; the window stays open.
+  - `host.rs`: joins a running core or starts one, forwards commands, and does so again when you open another project or the core it joined ends. The TUI restarts its whole process for that; the window stays open.
   - `state.rs`: the `Snapshot`, kept current with the existing `dovetail_api::apply`. The page has no copy of that logic.
   - `view/`: turns the snapshot into what a screen needs: `side.rs`, `chat.rs`, `page.rs`, `home.rs`. When areas come, mostly these files change.
   - `format.rs`: messages to HTML with `pulldown-cmark`, and code colours.
@@ -112,6 +148,28 @@ The question stays open while you talk, and what you already picked stays picked
 - **Types for the page are generated from Rust** (`ts-rs`), so the two cannot drift apart, as they did in the first GUI.
 - **Starting the core** moves from `crates/dovetail/src/tui.rs` into `dovetail-core`, so both apps start it the same way.
 - **Changes on a worker's page**: a new `WorktreeCommand::LoadChanges` gives the files and lines changed since the branch began. The core has only the counts and the pull request today.
+
+### How the two halves connect
+
+The page knows only these, all generated from Rust. Platform makes them with the first few fields; Screens fills them.
+
+| Call | What it does |
+|---|---|
+| `subscribe(channel)` | Sends the page a `ViewMsg` whenever something it shows changes: first everything, then only the part that changed (`Side`, `Chat`, `Page`, `Home`, `Host`) |
+| `chat_slice(agent, from, count)` | Formatted messages for the rows near the screen, and how many there are |
+| `act(Act)` | Everything the user does. Returns at once; what follows arrives as a `ViewMsg` |
+
+`Host` says who runs the core (this window, the TUI, or nobody yet) and what the user can do when joining failed.
+
+**It also runs on the mock core** (`dovetail-gui --mock`), which hands out the same `CoreLink`. So the screens are built and checked without real sessions, and before the core's part is ready.
+
+**Who edits what in `crates/dovetail-gui`**, so that two areas never write the same file:
+
+| Platform | Screens |
+|---|---|
+| `Cargo.toml`, `build.rs`, `tauri.conf.json`; `src/main.rs`, `host.rs`, `state.rs`, `bridge.rs`; `ui/package.json`, `ui/index.html`, `ui/*.config.ts`, `ui/src/main.tsx`; the fonts | `src/view/`, `format.rs`, `act.rs`; everything else in `ui/src/` |
+
+**The look** comes from the [style guide](gui-style-guide.md): its values become `ui/src/tokens.css`, and its parts keep their names. Screens and layout come from the [mock](gui-design-round-2.md). Where they differ, the style guide wins. The user is still marking the guide, so a part's look must be changeable in one place.
 
 ### New dependencies
 
@@ -123,7 +181,7 @@ The question stays open while you talk, and what you already picked stays picked
 | `ts-rs` (tests only) | The generated types |
 | `react`, `react-dom` | The page (ADR 0039) |
 | `vite`, `typescript` and React's `vite` plugin (build only) | Building the page |
-| Fonts: Atkinson Hyperlegible Next, Literata, JetBrains Mono | The picked look, shipped inside the app: nothing is loaded from the internet |
+| Fonts: Atkinson Hyperlegible Next, Chakra Petch, JetBrains Mono | The picked look, shipped inside the app: nothing is loaded from the internet |
 
 ## Steps
 
@@ -131,13 +189,24 @@ Each step ends with something the user can open.
 
 | Step | What works after it | Who |
 |---|---|---|
-| **1. The window** | Your real project opens: chat with the coordinator, answers arriving live, the sidebar, Home, switching projects | Core: shared start. Platform: crate, window, checks. Screens: chat and sidebar |
+| **1. The window** | Your real project opens, also beside a running TUI: chat with the coordinator, answers arriving live, the sidebar, Home, switching projects | Core: shared start, joining. Platform: crate, window, checks. Screens: chat and sidebar |
 | **2. What waits for you** | Requests, questions with options, talking about a question, the login line, `n` | Core: the additions. Screens: the page |
 | **3. The page** | Workers with their chat and changes, research reports with sources, files named in the chat | Core: changes. Screens: the rest |
 | **4. Everything direct** | The finder with every action, model and mode, settings, usage, code colours, pasted pictures | Screens, a little Core |
 | **5. Daily use** | Install on Linux and the Mac, memory measured, the notes in `docs/areas/` | Platform |
 
 - **Core and Platform continue in the sessions that exist; Screens is new.** The coordinator lands the work and runs the full checks once per landing.
+
+**Step 1, job by job:**
+
+| Job | Area | Needs | State |
+|---|---|---|---|
+| 1a. Start the core from `dovetail-core`; join a running one | Core | | Not started |
+| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Not started |
+| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push | Not started |
+| 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Not started |
+| 1e. Review against this plan, memory measured, then the user tries it | Coordinator | all | Not started |
+
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
 - During development it runs on scratch projects with Dovetail's state under `target/`. It opens the user's real projects only when the user starts it.
 
@@ -149,6 +218,7 @@ Only what would hurt:
 - **Only `Act::Say` sends a prompt**, over the whole list.
 - **Questions**: a round sends one message; talking about a question leaves it open; an added option can be picked.
 - **Opening another project** stops the first one's sessions and starts the second, without leftovers.
+- **Joining**: the state is complete and in order, leaving ends no session, a screen that hangs does not hold up the core, and a different build is refused.
 - **The page never holds more than its few spare messages** in a chat of 2,000.
 - **Memory**: 500 MB is the target and 600 the limit, measured with the real core.
 
@@ -156,20 +226,21 @@ The screens themselves are checked by eye against the mock, at night and by day,
 
 ## What changes in ADR 0039
 
-The user's go on this plan also approves these three, and the ADR is updated with it:
+The user's go on this plan also approved these, and the ADR is updated with it:
 
 | Point | Was | Becomes |
 |---|---|---|
 | 7, the look | Plain black, Dusk purple, 16 px | The [picked design](gui-design-round-2.md): grey with a hint of blue, soft colours that each mean something, 15 px |
 | Order of work | The Drop list and a screen check before the plan | The screen check happens with step 1. The Drop list is not needed first: this version leaves those things out, and the TUI keeps them |
 | Left open: areas or the GUI first | Areas first | The GUI first, because the user wants to use it now. The cost: "Building now", "Queue" and "Being planned" get their full form later |
+| 3, the core in the window's process | Always | Unless a TUI already runs it: then the window joins that one |
 
 ## Risks
 
 - **A big or sharp screen may scroll less smoothly without the graphics driver.** The driver can be switched on. Rules 1 and 2 of the [memory test](../spikes/gui-tauri.md) stayed at 414 MB with it.
 - **The Mac uses another web engine**, so neither its memory nor its look is known. Step 1 runs there too.
 - **The checks get heavier**: the window's crate is large to compile, and the automatic checks on Linux need the web engine installed. Its checks run on their own in worker sessions.
-- **Two apps on one project.** The TUI and the window must not open the same project at once. The core already allows one per project; the window has to say so clearly.
+- **Two screens on one project.** Each could show the other's answers, or a slow one could hold up the core. Both are tested. The user's TUI must be updated once and opened again before a window can join it.
 - **Agents may still ask in plain text.** The new instructions reduce it; a question asked in the chat can simply be answered there.
 
 ## Open questions

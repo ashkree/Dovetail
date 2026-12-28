@@ -8,7 +8,7 @@ Instructions for any coding agent working in this repository. Read in this order
 4. `docs/design-digest.md` — the v1 implementation-relevant design: locked decisions, spike results, protocol facts, open spikes;
 5. `docs/design.md` — the full v1 design doc (when present; it wins over the digest);
 6. `docs/adr/` — decisions made after the v1 baseline (an ADR wins over the design doc and digest on the decision it names);
-7. `mock/gui-next/index.html` — the GUI's settled look and layout. `docs/ui-session-brief.md` and `docs/screens/ui/` — the TUI's layout, look and keys. Screens are reference, the docs are spec;
+7. `docs/plan/gui-first-version.md` — the GUI being built. Its parts, colours and sizes: `mock/gui-style-guide/index.html`; its screens: `mock/gui-directions/index.html` (the style guide wins). `docs/ui-session-brief.md` and `docs/screens/ui/` — the TUI's layout, look and keys. Screens are reference, the docs are spec;
 8. `README.md` — product overview.
 
 ## What this is
@@ -19,10 +19,10 @@ The design phase is finished. **All decisions are locked.** Do not reopen them; 
 
 ## Scope
 
-Work follows ADR 0039's order, one step at a time: the user's Mac trial → their decisions on `docs/research/feature-audit.md` → the real-screen check → the GUI's build plan. The TUI gets fixes only. Features the design docs park are out of scope unless a plan in `docs/plan/` says otherwise; leave the seams for them.
+The build in progress is the GUI's first version, step by step as in `docs/plan/gui-first-version.md`. The TUI gets fixes only. Features the design docs park are out of scope unless a plan in `docs/plan/` says otherwise; leave the seams for them.
 
 Known conflicts, already resolved:
-- **Clients:** ADR 0039 supersedes ADR 0030 on the client and brings back ADR 0023: the Tauri window hosts the core in-process, as the TUI does today. The old GUI (`gui/`) and the ts-rs types (under `shelved-from-main/2026-11-21/`) live on the `gui-shelved` branch, for reference only. The local web page is dropped; `dovetail serve` is parked.
+- **Clients:** ADR 0039 supersedes ADR 0030 on the client and brings back ADR 0023: the Tauri window hosts the core in-process, as the TUI does today, or joins the core of a TUI that already has the project open. The old GUI (`gui/`) and the ts-rs types (under `shelved-from-main/2026-11-21/`) live on the `gui-shelved` branch, for reference only. The local web page is dropped; `dovetail serve` is parked.
 - **Layout:** Decision 15 (Layout B) binds the TUI as built; the mock settles the GUI's.
 - **Workers:** areas (ADR 0038) are accepted and not built; the running code and the role prompts still use slices.
 - **Edition:** the workspace uses edition 2024 (already in `Cargo.toml`).
@@ -76,7 +76,7 @@ Which skill when:
 
 ## Architecture rules (non-negotiable)
 
-- Crates: plain-data API (`dovetail-api`: snapshot, events, commands, `apply()`), tools (`dovetail-tools`: MCP tool catalogue and unix-socket RPC between agents and core), core, mock core, driver, TUI, and the `dovetail` binary; the GUI joins them when it is built. `dovetail-tui` must not depend on `dovetail-tools`. Core and clients talk only by message-passing: `Snapshot` then deltas out, `Command`s in.
+- Crates: plain-data API (`dovetail-api`: snapshot, events, commands, `apply()`), tools (`dovetail-tools`: MCP tool catalogue and unix-socket RPC between agents and core), core, mock core, driver, TUI, GUI (`dovetail-gui`, being built), and the `dovetail` binary. `dovetail-tui` must not depend on `dovetail-tools`. Core and clients talk only by message-passing: `Snapshot` then deltas out, `Command`s in.
 - Claude Code sits behind the `SessionDriver` trait; protocol JSON is parsed in `dovetail-driver`. The stream rules (digest §3–§6) are law.
 - Keys and `:` commands resolve to one `Action` enum through one keymap table. Storage goes through one DB thread. MCP tool handlers live in the core.
 
