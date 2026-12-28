@@ -108,6 +108,7 @@ pub(crate) fn spawn_in(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    dovetail_platform::window::keep_from(cmd.as_std_mut());
     for (k, v) in env {
         cmd.env(k, v);
     }

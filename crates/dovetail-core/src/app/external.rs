@@ -58,7 +58,9 @@ pub fn resolve(configured: Option<&OsStr>) -> OsString {
 /// Starts `opener` on `url`, detached from the terminal. The caller waits for the child.
 pub fn spawn(opener: &OsStr, url: &str) -> Result<Child, ExternalError> {
     check(url)?;
-    Command::new(opener)
+    let mut command = Command::new(opener);
+    dovetail_platform::window::keep_from(&mut command);
+    command
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

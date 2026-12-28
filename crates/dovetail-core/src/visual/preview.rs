@@ -204,6 +204,7 @@ impl Core {
                 c
             }
         };
+        dovetail_platform::window::keep_from(cmd.as_std_mut());
         cmd.current_dir(&worktree)
             .envs(recipe.env_for(&worktree))
             .stdin(Stdio::null())

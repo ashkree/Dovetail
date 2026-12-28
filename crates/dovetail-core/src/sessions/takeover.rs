@@ -249,6 +249,7 @@ fn run_native(run: NativeRun, inputs: &tokio::sync::mpsc::UnboundedSender<Input>
     }
     let shown = run.program.to_string_lossy().into_owned();
     let mut command = std::process::Command::new(&run.program);
+    dovetail_platform::window::keep_from(&mut command);
     command
         .args(&run.args)
         .current_dir(&run.cwd)

@@ -92,6 +92,10 @@ jobs:
             target
           key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: test-${{ runner.os }}-
+      # First, so that the window is built with its real page.
+      - name: Page
+        working-directory: crates/dovetail-gui/ui
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Build
         run: cargo build --workspace --all-targets --locked
       # The later steps run even if an earlier one failed, so one run shows everything.

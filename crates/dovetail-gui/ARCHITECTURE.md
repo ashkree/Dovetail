@@ -7,6 +7,7 @@ The page holds no state of its own beyond what is on screen. Rust keeps the [`do
 ```text
 src/
   main.rs      the command line and the window
+  launch.rs    restarts the program once, with the environment the window needs
   host.rs      the connection to a core: opens one, and another when it ends or the user switches
   connect.rs   finds the core: joins the one that runs, else starts one; checks the dovetail binary
   logging.rs   the window's log, dovetail-gui.log.<date> in the state folder
@@ -44,11 +45,21 @@ The window joins the core that already runs its project (or Home), and starts on
 
 Sessions run their tools from a `dovetail` binary, never from the window: the one beside the window, else `~/.local/bin/dovetail`. Without one the window can only join.
 
+# How it starts
+
+The program restarts itself once, with the hidden argument `--prepared`, because a running process cannot safely change its own environment:
+
+- **Graphics (Linux):** the web engine reads its settings from the environment. Without `graphics_driver = true` under `[window]` in `config.toml`, no graphics driver is loaded.
+- **`PATH`:** an app menu gives a short one, so `claude` or `git` would not be found. Without a terminal, the window asks the user's shell for theirs, for at most 3 seconds.
+
 # Working on it
+
+- **The window on a state of its own:** `scripts/dev.sh --window`. It uses `target/dovetail-dev/`; add `--mock` for sample data.
 
 - **The window:** `npm ci && npm run build` in `ui/`, then `cargo run -p dovetail-gui -- --mock`.
 - **The page in a browser:** `cargo run -p dovetail-gui -- --mock --serve` and, in `ui/`, `npm run dev`; then open <http://localhost:47815>. It reloads as you save.
 - **The window with the live page:** `npm run dev`, then `cargo run -p dovetail-gui --no-default-features -- --mock`.
+- **Memory and processor use:** `scripts/measure-gui.py`, on the release build, with a stand-in for `claude`.
 - **After changing a type that crosses over:** `UPDATE_TYPES=1 cargo test -p dovetail-gui types`.
 
 Rust builds without Node: if the page was never built, the window says how to build it. A release build refuses instead.
