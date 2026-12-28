@@ -13,6 +13,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
 - **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
+- **Waits for Core: Dovetail's notes to the coordinator still show in the chat.** They have the same kind, `EntryKind::Notice`, as notes for the user, and we do not go by the text. Core needs a kind of its own for what it sends into a session. Then `rows` in `view/chat.rs` leaves that kind out.
 - **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `OwnAnswer`, `Question`, `AskMore`, `Tabs`, `ActionBar`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
