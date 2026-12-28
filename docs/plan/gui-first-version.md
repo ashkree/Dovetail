@@ -201,9 +201,9 @@ Each step ends with something the user can open.
 
 | Job | Area | Needs | State |
 |---|---|---|---|
-| 1a. Start the core from `dovetail-core`; join a running one | Core | | Not started |
-| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Not started |
-| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push | Not started |
+| 1a. Start the core from `dovetail-core`; join a running one | Core | | Being built, `claude/gui-core-1a` |
+| 1b. The crate, the window on the mock core, the three calls, the checks on Linux and the Mac | Platform | | Being built, `claude/gui-platform-1b` |
+| 1c. The parts, the chat, the sidebar, Home, the keys | Screens | 1b's first push (the parts need nothing) | Being built: the parts |
 | 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | Not started |
 | 1e. Review against this plan, memory measured, then the user tries it | Coordinator | all | Not started |
 
