@@ -209,6 +209,10 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
 fn a_screen_that_stops_reading_is_dropped_and_the_core_goes_on() {
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     let mut stuck = UnixStream::connect(h.socket()).expect("connect");
+    // Now: macOS refuses it once the other side has closed.
+    stuck
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("timeout");
     let request = SocketRequest {
         id: 1,
         body: SocketRequestBody::Attach {
@@ -227,9 +231,6 @@ fn a_screen_that_stops_reading_is_dropped_and_the_core_goes_on() {
         h.wait_for("the task", |s| s.tasks.len() == n);
     }
     // It was cut off: what is left in the socket is far less than what was sent.
-    stuck
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .expect("timeout");
     let mut rest = Vec::new();
     reader.read_to_end(&mut rest).expect("the connection ends");
     assert!(rest.len() < 24 * 1024 * 1024);

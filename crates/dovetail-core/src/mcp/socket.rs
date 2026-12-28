@@ -442,6 +442,8 @@ pub fn attach(socket: &Path) -> Result<CoreLink, AttachError> {
                 | ErrorKind::ConnectionRefused
                 | ErrorKind::ConnectionReset
                 | ErrorKind::BrokenPipe
+                // What macOS says when a timeout is set on a socket whose other side has closed.
+                | ErrorKind::InvalidInput
         )
     };
     let failed = |e: std::io::Error| match e.kind() {
@@ -474,7 +476,7 @@ pub fn attach(socket: &Path) -> Result<CoreLink, AttachError> {
         }
         other => return Err(std::io::Error::other(format!("unexpected reply: {other:?}")).into()),
     }
-    stream.set_read_timeout(None)?;
+    stream.set_read_timeout(None).map_err(failed)?;
 
     let (command_tx, command_rx) = std::sync::mpsc::channel::<Command>();
     let (message_tx, message_rx) = std::sync::mpsc::channel::<ServerMsg>();

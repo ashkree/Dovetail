@@ -399,9 +399,9 @@ mod tests {
 
     impl Connect for Fakes {
         fn join(&self, target: &Target) -> Result<Option<CoreLink>> {
-            let tries = |left: u64| left.checked_sub(1);
-            let (set, get) = (Ordering::SeqCst, Ordering::SeqCst);
-            if self.not_back.fetch_update(set, get, tries).is_ok() {
+            let left = self.not_back.load(Ordering::SeqCst);
+            if left > 0 {
+                self.not_back.store(left - 1, Ordering::SeqCst);
                 return Ok(None);
             }
             self.note("join", target);
