@@ -18,7 +18,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use dovetail_api::project::ProjectId;
 use dovetail_core::settings::paths::Paths;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 use bridge::Bridge;
 use connect::Cores;
@@ -85,10 +85,20 @@ fn main() -> Result<()> {
         ])
         .build(tauri::generate_context!())
         .context("opening the window")?;
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            app.state::<Bridge>().close();
+    let handle = app.handle().clone();
+    app.state::<Bridge>()
+        .closes_with(Box::new(move || handle.exit(0)));
+    app.run(|app, event| match event {
+        // Closing may cut off a turn, so the page can ask first.
+        RunEvent::WindowEvent {
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            api.prevent_close();
+            app.state::<Bridge>().act(act::Act::CloseWindow);
         }
+        RunEvent::Exit => app.state::<Bridge>().close(),
+        _ => {}
     });
     Ok(())
 }
