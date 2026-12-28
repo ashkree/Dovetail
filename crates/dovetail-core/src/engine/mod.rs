@@ -10,6 +10,7 @@
 //! [`Core::tool`] are thin routers that delegate to each domain module.
 
 pub(crate) mod shutdown;
+pub mod start;
 pub(crate) mod startup;
 
 pub use shutdown::CoreHandle;

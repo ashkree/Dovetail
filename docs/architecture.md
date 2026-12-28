@@ -226,7 +226,7 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
 
 ```
  dovetail (in a repo)
-   1. read config.toml, open registry.db, find the project for this folder   tui.rs: run_real
+   1. read config.toml, open registry.db, find the project for this folder   engine/start.rs: start
    2. dovetail_core::spawn → open state.db (run migrations), bind the socket engine/mod.rs: spawn
    3. core thread: Core::load  → agents, chat tails, queue, open inbox items engine/mod.rs: load
    4. send Hello + Snapshot    → the UI can draw                              send_snapshot
