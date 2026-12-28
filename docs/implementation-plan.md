@@ -179,7 +179,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `ratatui` 0.30 | tui | default | Required |
 | `crossterm` 0.29 | tui | default | Required; no kitty keyboard protocol |
 | `nucleo` 0.5 | tui | default | Fuzzy picker (required) |
-| `pulldown-cmark` 0.13 | tui | no default features | Markdown (required) |
+| `pulldown-cmark` 0.13 | tui, gui | no default features; gui: `html` | Markdown (required). The GUI formats messages in Rust, so the page needs no parser (`docs/spikes/gui-tauri.md`) |
 | `tokio` | driver, core | `rt-multi-thread`, `process`, `io-util`, `net`, `sync`, `time`, `macros` | Process and socket IO, core only |
 | `rusqlite` 0.41 | core; `dovetail` binary (dev only) | `bundled` (FTS5 included) | Required. The binary's end-to-end test (`crates/dovetail/tests/ssgit_sequence.rs`) seeds and reads scratch databases with it; nothing outside the core opens SQLite at run time |
 | `rusqlite_migration` | core | none | Small migration layer; check it supports this `rusqlite` version |
@@ -200,7 +200,11 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `base64` | driver, tui | default | Standard base64 encoding for `UserInput` image attachments in `dovetail-driver` and kitty graphics payloads in `dovetail-tui`; replaces hand-rolled encoders (D42, already in the dependency tree) |
 | `sysinfo` 0.40 | platform, macOS only | `system` (`default-features = false`) | Process facts (start time, parent, memory, executable, command line) on macOS, which has no `/proc`; no unsafe of ours (ADR 0037, P2) |
 | `arboard` 3 | platform, macOS only | `image-data` (`default-features = false`) | The macOS clipboard, text and images: `pbpaste` cannot read images (ADR 0037, P3) |
-| `clap` 4 | binary | `std`, `derive`, `help`, `usage`, `error-context` (`default-features = false`) | CLI argument parsing for `dovetail` and its subcommands; replaces hand-rolled parsing (D42). `dovetail mcp` is dispatched before `clap` parses so MCP startup stays fast and never writes to stdout |
+| `clap` 4 | binary, gui | `std`, `derive`, `help`, `usage`, `error-context` (`default-features = false`) | CLI argument parsing for `dovetail` and its subcommands, and for `dovetail-gui`; replaces hand-rolled parsing (D42). `dovetail mcp` is dispatched before `clap` parses so MCP startup stays fast and never writes to stdout |
+| `tauri` 2, `tauri-build` 2 | gui | default | The window around the page (ADR 0039): the system's own web engine, so none is shipped. On Linux it needs WebKitGTK 4.1 |
+| `ts-rs` 12 | gui, dev only | default | Writes the page's types from the Rust ones, and a test fails when they lag behind (`docs/plan/gui-first-version.md`) |
+| npm: `react`, `react-dom` 19 | gui's page | n/a | The page (ADR 0039) |
+| npm, build only: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom` | gui's page | n/a | Build and type-check the page; none of it is in the app |
 | `insta`, `tempfile` | dev only | default | Snapshot tests, temp databases |
 
 **Deliberately not added**

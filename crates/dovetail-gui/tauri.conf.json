@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dovetail",
+  "identifier": "dev.dovetail.app",
+  "build": { "frontendDist": "ui/dist", "devUrl": "http://localhost:47815" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Dovetail", "width": 1440, "height": 900, "minWidth": 640, "minHeight": 480 }],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'",
+      "devCsp": null,
+      "capabilities": []
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+}

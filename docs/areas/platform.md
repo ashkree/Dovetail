@@ -1,10 +1,11 @@
 # Platform
 
-Dovetail runs on Linux and macOS. This area looks after what differs between them, the automatic checks (CI) and installing. Last updated 2026-12-25. Why it is built this way: [ADR 0037](../adr/0037-native-macos.md).
+Dovetail runs on Linux and macOS. This area looks after what differs between them, the automatic checks (CI) and installing. Last updated 2026-12-28. Why it is built this way: [ADR 0037](../adr/0037-native-macos.md).
 
 ## What it looks after
 
 - `crates/dovetail-platform`: folders (`dirs`), facts about running processes (`proc`), clipboard and link opener (`desktop`).
+- `crates/dovetail-gui`: the window, its connection to a core, and the build of its page ([ARCHITECTURE.md](../../crates/dovetail-gui/ARCHITECTURE.md)). Screens owns `src/view/`, `format.rs`, `act.rs` and the rest of `ui/src/`.
 - `.github/workflows/ci.yml`: format, lints, build, tests and both install scripts, on Linux and macOS.
 - `scripts/install.sh`, `scripts/bootstrap.sh`, and "On macOS" in the [README](../../README.md).
 
@@ -12,6 +13,7 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 
 ## Unfinished or waiting
 
+- **The window** ([plan](../plan/gui-first-version.md), job 1b). Part 1 is done: it runs on the mock core. Next is part 2: the graphics driver switch, the locked-down page, fonts, checks, `dev.sh` and measuring memory. Then job 1d: the real core in `host.rs`.
 - **The user's [Mac trial](../plan/mac-trial.md).** Nobody has run Dovetail on a real Mac yet. CI does pass on both systems: the last full pass is `dd7944d`, which has the same code as `main` at `1afa57f`.
 - **What may come back from it:**
   - Pasting and copying: the test that uses the real clipboard is skipped, in CI too.
