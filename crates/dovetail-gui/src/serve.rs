@@ -1,8 +1,9 @@
 //! The bridge over HTTP, so the page can run in an ordinary browser while it is being built. Debug
 //! builds only, and only with sample data: it answers any program on this computer.
 //!
-//! The three calls of `bridge.rs`, each a POST with its arguments as JSON. `subscribe` answers
-//! with an endless list of events (`text/event-stream`).
+//! The calls of `bridge.rs` but `ask_shown`, as a browser tab closes without asking.
+//! Each is a POST with its arguments as JSON. `subscribe` answers with an endless list of events
+//! (`text/event-stream`).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
