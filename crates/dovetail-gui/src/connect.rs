@@ -11,7 +11,7 @@ use dovetail_api::CoreLink;
 use dovetail_api::project::ProjectId;
 use dovetail_core::app::upgrade::install_path;
 use dovetail_core::settings::paths::Paths;
-use dovetail_core::{CoreError, Launch, OpenError, Opened, StartError};
+use dovetail_core::{CoreError, Launch, Opened, StartError};
 use dovetail_mock::MockConfig;
 
 use crate::host::{Runner, Target};
@@ -92,16 +92,7 @@ impl Connect for Cores {
         let Some(target) = core_target(target) else {
             return Ok(None);
         };
-        // Core has no call that only joins, so this one never manages to start.
-        let start = || {
-            let only_joining = std::io::Error::other("only joining");
-            Err(StartError::Core(CoreError::Thread(only_joining)))
-        };
-        match dovetail_core::open_with(&self.paths, &target, start) {
-            Ok(opened) => Ok(Some(opened.link)),
-            Err(OpenError::Start(_)) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(dovetail_core::join(&self.paths, &target)?)
     }
 
     fn open(&self, target: &Target) -> Result<Connection> {

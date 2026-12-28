@@ -14,7 +14,7 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 ## Unfinished or waiting
 
 - **The window** ([plan](../plan/gui-first-version.md)): jobs 1b and 1d are built, but for the points below.
-- **`:upgrade` on `main` replaces only `dovetail`.** Core is changing it to replace both or neither (`app/upgrade/`, branch `claude/gui-core-upgrade`).
+- **An upgrade replaces both programs or neither** (Core, `app/upgrade/`). Nobody has run a real one with a window installed yet.
 - **On the Mac the window starts from a terminal only.** An entry in Launchpad needs an app bundle. One built on the user's own Mac needs no paid signing, but nobody has tried it.
 - **Not tried for real:** a window that is open during `:upgrade`. A test covers it with a stand-in core.
 - **The user's [Mac trial](../plan/mac-trial.md).** Nobody has run Dovetail on a real Mac yet. CI does pass on both systems: the last full pass is `dd7944d`, which has the same code as `main` at `1afa57f`.

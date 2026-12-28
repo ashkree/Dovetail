@@ -144,12 +144,7 @@ impl Bridge {
 
 /// `subscribe` for the page.
 #[tauri::command]
-pub fn subscribe(
-    app: tauri::AppHandle,
-    bridge: tauri::State<'_, Bridge>,
-    channel: Channel<ViewMsg>,
-) {
-    bridge.closes_with(Box::new(move || app.exit(0)));
+pub fn subscribe(bridge: tauri::State<'_, Bridge>, channel: Channel<ViewMsg>) {
     bridge.subscribe(Box::new(move |msg| channel.send(msg.clone()).is_ok()));
 }
 
