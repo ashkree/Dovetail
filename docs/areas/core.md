@@ -11,7 +11,7 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 ## Unfinished or waiting
 
-- **GUI job 1a** of the [plan](../plan/gui-first-version.md) is on `main`, and no window uses it yet (job 1d): one start for every app (`start`), joining a running core (`attach`), and one call that does either (`open`).
+- **How an app gets a core** (used by the TUI and the window): `start` starts one, `join` only joins a running one, `open` does either.
 - **The TUI does not join.** It starts a core, or says that the project is open. This is the plan's choice.
 - **Next for the GUI**, steps 2 and 3 of the plan: questions with options, talking about a question, a worker's changes.
 
@@ -34,6 +34,9 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - Home's chat belongs to all cores together, and `greeter.lock` lets one write to it. A core takes it at the first message and keeps it until it ends.
 
 **Builds**
+- An upgrade replaces `dovetail` and an installed window together, or neither (`app/upgrade`, [ADR 0014](../adr/0014-upgrade-from-inside-the-app.md)). It builds the page with the same steps as `scripts/install.sh`: change both together.
+- They are built one after the other. In one `cargo build`, both would link at the same time and need twice the memory.
+- Any `dovetail-gui` beside the installed `dovetail` counts as an installed window, also an old one.
 - `dovetail_api::BUILD` is a fingerprint of that crate's source. Even a changed comment there makes older builds unable to join. That is on purpose: refusing too often is safe.
 
 ## Decisions that bind it

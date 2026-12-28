@@ -104,8 +104,9 @@ pub fn open_with(
     }
 }
 
-/// Joins a core that runs `target`; `None` when none does.
-fn join(paths: &Paths, target: &Target) -> Result<Option<CoreLink>, AttachError> {
+/// Joins a core that runs `target`, and never starts one; `None` when none runs. One that is just
+/// starting or ending counts as not running.
+pub fn join(paths: &Paths, target: &Target) -> Result<Option<CoreLink>, AttachError> {
     let sockets = match target {
         Target::Project(id) => vec![paths.socket(id)],
         Target::Home { .. } => home_sockets(paths),

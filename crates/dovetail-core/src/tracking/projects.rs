@@ -289,7 +289,7 @@ pub enum ProjectError {
     #[error("{0} is not a Dovetail project yet. Open `dovetail` and run `:project add {0}`")]
     NotRegistered(PathBuf),
     /// No registered project has this id (`dovetail project <id>`).
-    #[error("there is no project `{0}`; open dovetail and pick one with <leader>pp")]
+    #[error("there is no project `{0}`")]
     UnknownId(String),
     /// A research project needs a name.
     #[error("a research project needs a name: :project new <name> --research")]

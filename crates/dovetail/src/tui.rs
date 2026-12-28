@@ -6,7 +6,8 @@ use anyhow::{Context, Result};
 use dovetail_core::app::upgrade;
 use dovetail_core::settings::paths::Paths;
 use dovetail_core::storage::Db;
-use dovetail_core::{Launch, Target};
+use dovetail_core::tracking::projects::ProjectError;
+use dovetail_core::{Launch, StartError, Target};
 use dovetail_mock::{MockConfig, spawn};
 use dovetail_tui::{App, Clock};
 use jiff::tz::TimeZone;
@@ -46,7 +47,15 @@ pub fn run_real(project: Option<&str>, initial_prompt: Option<String>) -> Result
         initial_prompt,
         upgrades: true,
     };
-    let (link, core) = dovetail_core::start(&paths, launch)?;
+    let (link, core) = dovetail_core::start(&paths, launch).map_err(|e| {
+        let unknown = matches!(e, StartError::Project(ProjectError::UnknownId(_)));
+        let e = anyhow::Error::from(e);
+        if unknown {
+            anyhow::anyhow!("{e}; open dovetail and pick one with <leader>pp")
+        } else {
+            e
+        }
+    })?;
     let clock: Clock = Box::new(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
