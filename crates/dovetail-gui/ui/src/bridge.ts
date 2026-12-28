@@ -1,4 +1,4 @@
-// The page's three calls into Rust (`src/bridge.rs`). In the window they go through Tauri; in a
+// The page's four calls into Rust (`src/bridge.rs`). In the window they go through Tauri; in a
 // browser, to `dovetail-gui --mock --serve`.
 import type { Act } from "./gen/Act";
 import type { Slice } from "./gen/Slice";
@@ -20,9 +20,21 @@ async function post(call: string, args: object): Promise<Response> {
 
 /** Every view once, then each one again whenever it changes. The last caller gets them. */
 export async function subscribe(onMessage: (msg: ViewMsg) => void): Promise<void> {
-  if (tauri) return tauri.invoke("subscribe", { channel: new tauri.Channel(onMessage) });
+  if (tauri) {
+    const channel = new tauri.Channel<ViewMsg>((msg) => {
+      onMessage(msg);
+      if (msg.view === "answer" && msg.data.kind === "ask") askShown();
+    });
+    return tauri.invoke("subscribe", { channel });
+  }
   const events = new EventSource("/bridge/subscribe");
   events.onmessage = (event) => onMessage(JSON.parse(event.data));
+}
+
+/** Says that the question before leaving is on the screen, if it is. Without this, closing the window again closes it. */
+function askShown(tries = 10) {
+  if (document.querySelector("[role=alertdialog]")) void tauri!.invoke("ask_shown", {});
+  else if (tries) setTimeout(askShown, 100, tries - 1);
 }
 
 /** Up to `count` rows of an agent's chat, from row `from` on. */

@@ -1,4 +1,4 @@
-//! Where the page and Rust meet: the three calls the page can make, and the one loop behind them.
+//! Where the page and Rust meet: the four calls the page can make, and the one loop behind them.
 //!
 //! Everything goes through the loop's inbox, one item at a time: the core's messages and the
 //! page's calls. After each batch the views are made again, and those that changed are sent.
@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dovetail_api::agent::AgentId;
 use dovetail_api::app::AppCommand;
@@ -20,6 +20,10 @@ use crate::connect::{Connect, STOP_WAIT};
 use crate::host::{FromCore, Host, HostView, Target};
 use crate::state::{Received, State};
 use crate::view::{self, Answer, Shown, chat, home, page, side};
+
+/// How long the page has to show the question before closing, until closing again needs no answer.
+/// Longer than a double click takes.
+const SHOW_WAIT: Duration = Duration::from_secs(1);
 
 /// What Rust sends the page. After `subscribe` it gets every view once, then each one again
 /// whenever it has changed.
@@ -73,6 +77,8 @@ pub enum Input {
     },
     /// The user did something.
     Act(Act),
+    /// The question before leaving is on the screen.
+    AskShown,
     /// The window is closing.
     Close,
 }
@@ -128,6 +134,11 @@ impl Bridge {
         self.put(Input::Act(act));
     }
 
+    /// The page shows the question before leaving.
+    pub fn ask_shown(&self) {
+        self.put(Input::AskShown);
+    }
+
     /// Leaves the core and waits until the loop has ended.
     pub fn close(&self) {
         self.put(Input::Close);
@@ -165,6 +176,12 @@ pub fn act(bridge: tauri::State<'_, Bridge>, act: Act) {
     bridge.act(act);
 }
 
+/// `ask_shown` for the page.
+#[tauri::command]
+pub fn ask_shown(bridge: tauri::State<'_, Bridge>) {
+    bridge.ask_shown();
+}
+
 /// The views as last sent to the page.
 #[derive(Default)]
 struct Sent {
@@ -181,6 +198,8 @@ struct Loop {
     shown: Shown,
     subscriber: Option<Subscriber>,
     close_window: Option<CloseWindow>,
+    /// Since when the page has not shown the question before closing. It may have crashed.
+    unseen: Option<Instant>,
     sent: Sent,
     /// Waits for the project that is being opened.
     first: Option<FirstMessage>,
@@ -194,6 +213,7 @@ impl Loop {
             shown: Shown::default(),
             subscriber: None,
             close_window: None,
+            unseen: None,
             sent: Sent::default(),
             first: None,
         }
@@ -277,23 +297,40 @@ impl Loop {
                 // An error means the page no longer waits for it.
                 let _ = reply.send(chat::slice(&self.state, &agent, from, count));
             }
+            Input::AskShown => self.unseen = None,
+            Input::Act(Act::CloseWindow)
+                if self
+                    .unseen
+                    .is_some_and(|since| since.elapsed() >= SHOW_WAIT) =>
+            {
+                tracing::warn!("closing without an answer: the page does not show the question");
+                self.close_window();
+            }
             Input::Act(act) => {
+                let closing = act == Act::CloseWindow;
                 let host = self.host.view();
                 for effect in act::perform(act, &self.state, host, &mut self.shown) {
                     match effect {
                         Effect::Send(command) => self.command(command),
                         Effect::Open(target) => self.host.open(target),
                         Effect::SendFirst(message) => self.first = Some(message),
-                        Effect::Tell(answer) => self.tell(ViewMsg::Answer(answer)),
-                        Effect::Close => {
-                            if let Some(close) = &self.close_window {
-                                close();
+                        Effect::Tell(answer) => {
+                            if closing {
+                                self.unseen.get_or_insert_with(Instant::now);
                             }
+                            self.tell(ViewMsg::Answer(answer));
                         }
+                        Effect::Close => self.close_window(),
                     }
                 }
             }
             Input::Close => {}
+        }
+    }
+
+    fn close_window(&self) {
+        if let Some(close) = &self.close_window {
+            close();
         }
     }
 
@@ -502,6 +539,37 @@ mod tests {
         let garden = Target::Project(ProjectId("garden".into()));
         let sent = format!("{garden:?} {COORDINATOR}: plan the beds");
         assert_eq!(*fakes.prompts.lock().expect("prompts"), [sent]);
+    }
+
+    /// Closing cuts off whoever is working, so it needs a yes. But a page that has crashed cannot
+    /// ask for one, and the window must still close.
+    #[test]
+    fn closing_again_needs_no_answer_only_when_the_page_shows_no_question() {
+        let (fakes, (inbox, items)) = (Arc::new(Fakes::default()), mpsc::channel());
+        let garden = Target::Project(ProjectId("garden".into()));
+        let mut it = Loop::new(Host::new(garden, fakes, inbox));
+        let (close, closed) = mpsc::channel();
+        it.close_window = Some(Box::new(move || close.send(()).expect("the test")));
+        run(&mut it, &items, |it| it.state.is_ready());
+        let press = |it: &mut Loop| it.take_in(Input::Act(Act::CloseWindow));
+        let later = |it: &mut Loop| {
+            it.unseen = it.unseen.and_then(|since| since.checked_sub(SHOW_WAIT));
+        };
+
+        // Shown, and answered with "stay" long ago: it asks again.
+        press(&mut it);
+        it.take_in(Input::AskShown);
+        later(&mut it);
+        press(&mut it);
+        // A double click.
+        press(&mut it);
+        assert!(closed.try_recv().is_err());
+
+        later(&mut it);
+        press(&mut it);
+        assert!(closed.try_recv().is_ok());
+        drop(items);
+        it.host.close();
     }
 
     fn files(dir: &Path) -> BTreeMap<String, String> {

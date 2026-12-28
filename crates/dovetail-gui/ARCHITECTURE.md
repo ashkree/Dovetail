@@ -12,7 +12,7 @@ src/
   connect.rs   finds the core: joins the one that runs, else starts one; checks the dovetail binary
   logging.rs   the window's log, dovetail-gui.log.<date> in the state folder
   state.rs     the Snapshot, kept current with dovetail_api::apply
-  bridge.rs    the page's three calls, and the loop that handles them and the core's messages
+  bridge.rs    the page's four calls, and the loop that handles them and the core's messages
   view/        what each part of the screen needs: side, chat, page, home
   act.rs       everything the user can do, and what each does
   format.rs    messages to HTML
@@ -41,6 +41,7 @@ The window joins the core that already runs its project (or Home), and starts on
 | A joined core ends | Opens again, which starts a core here |
 | It ends for an upgrade (`UpgradeRestarting`) | Only tries to join for up to 30 seconds, so the terminal app gets its project back. Then opens |
 | Two cores in a row end within 5 seconds | Stops and says so. Opening the project again starts over |
+| The close button would cut off a turn | Asks. The page confirms that the question is on the screen. If it has not, because it crashed or hangs, pressing close again after a second closes |
 | The window closes | Leaves, and waits up to 10 seconds for a core of its own |
 
 Sessions run their tools from a `dovetail` binary, never from the window: the one beside the window, else `~/.local/bin/dovetail`. Without one the window can only join.

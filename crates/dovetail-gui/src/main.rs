@@ -81,7 +81,8 @@ fn main() -> Result<()> {
         .invoke_handler(tauri::generate_handler![
             bridge::subscribe,
             bridge::chat_slice,
-            bridge::act
+            bridge::act,
+            bridge::ask_shown
         ])
         .build(tauri::generate_context!())
         .context("opening the window")?;

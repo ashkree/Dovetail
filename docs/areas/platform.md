@@ -28,6 +28,8 @@ Core owns the code that uses the crate, including the Mac's memory limit (`sessi
 
 ## What the window takes
 
+It was also opened on a real desktop on 2026-12-28 (Hyprland, Wayland without XWayland). It draws correctly without the graphics driver, at scale 1 and 2.
+
 Measured on 2026-12-28 with `scripts/measure-gui.py`: 1440 × 900 in a virtual display, a chat of 2,000 messages, paged to the first message and back. Memory is PSS of the window with its core and the web engine. The target is 500 MB, the limit 600 MB.
 
 | | Without the driver (default) | With it |
@@ -68,7 +70,8 @@ They differ in one point. When something for the window is missing, `install.sh`
 - After `cargo build -p dovetail-gui`, an old `target/debug/dovetail` may lie beside the window and be refused. Build both.
 - Try it on scratch folders with a stand-in for `claude`: a script named in `config.toml` (`claude = "…"`) that answers from `plain_turn.ndjson`. It must report its real `cwd` in `init`; otherwise Core believes the coordinator moved and starts a fresh one.
 - On Linux the window's environment says "no graphics driver". `window::without_driver` leaves what the user has set as it is, and records what it adds in `DOVETAIL_WINDOW_ENV`. `window::keep_from` takes only that away again. Call it for every program of the user's.
-- If the web engine crashes while an agent works, the close button asks a question that nobody sees. The window must then be stopped from outside.
+- The close button asks before it cuts off a turn, and the page then calls `ask_shown`. If it never does (crashed, hung, or drew nothing), closing again after a second closes. While the question is on the screen, closing again only asks again: Rust does not hear about "Stay", so an old question must not count as open. Tried by killing and by stopping the web engine's process.
+- A window on a hidden workspace is not drawn, so a picture of one is plain grey (Hyprland).
 - `scripts/measure-gui.py`: run one at a time. Two runs share the web engine's libraries, and PSS then shows too little. Sessions run in systemd units named after the project and the agent, so a trial needs a project name that nobody else has: a second one with the same name kills the first one's sessions.
 - Xvfb has no window manager, so `xdotool windowquit` does nothing there. Send `WM_DELETE_WINDOW` to the window itself.
 - In the loop, close the inbox before waiting for the core. A core that has just started would otherwise wait in the queue, and nobody would tell it to quit.
