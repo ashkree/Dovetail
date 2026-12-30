@@ -1,6 +1,6 @@
 # A pipeline you can edit
 
-**Status: parked by the user on 2026-12-30, until the GUI's first version is built. A draft: nothing here is approved or built, and the questions at the end are open.** It changes locked decisions ([below](#what-this-changes)), so building it needs the user's go and an ADR.
+**Status: taken up again on 2026-12-30, together with areas, in [one plan](areas-and-pipeline.md), which waits for the user's go.** That plan has the steps and the answers to the questions below, and wins where the two differ. This page keeps the reasons, the idea page and the form of the file. It was parked earlier the same day.
 
 **Goal:** the way work moves from idea to "I use it" is a short file the user owns. It fits small, medium and large work, and Dovetail makes sure no step is skipped.
 
