@@ -42,15 +42,15 @@ Measured on 2026-12-28 with `scripts/measure-gui.py`: 1440 × 900 in a virtual d
 | After scrolling through it, 30 s later | 320 MB | 520 MB |
 | Three workers moving | 321 MB | 514 MB |
 | Most at any moment | 335 MB | 526 MB |
-
-Step 4 has not been measured this way yet. On 2026-12-30, in a cloud container with software graphics, the grammars for the code colours added about 7 MB to the window's own process.
-
-**WebKitGTK 2.52.6 (Ubuntu 24.04) does not start without the graphics driver** in that container: its page process ends with `Could not create default EGL display`, and the window stays blank. `graphics_driver = true` helps. The setup without the driver was measured on 2.54.
 | Processor, nothing happens | 0.1 % of one core | 0.1 % |
 | Processor, three workers moving | 13.3 % | 38.2 % (*) |
 
 - (*) The virtual display has no graphics card, so the processor plays one. On a real screen this should be lower.
 - **The wheel costs much more than the page keys:** without the driver about 90 % of one core at 60 pictures a second, and with three workers moving a whole core at about 40. With the driver it stayed at 60. These are from the version before Home and the keys, in a debug build.
+
+Step 4 has not been measured this way yet. On 2026-12-30, in a cloud container with software graphics, the grammars for the code colours added about 7 MB to the window's own process.
+
+**WebKitGTK 2.52.6 (Ubuntu 24.04) does not start without the graphics driver** in that container: its page process ends with `Could not create default EGL display`, and the window stays blank. `graphics_driver = true` helps. The setup without the driver was measured on 2.54.
 
 ## How both programs are built
 
