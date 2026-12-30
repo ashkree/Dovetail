@@ -63,6 +63,8 @@ h1,h2,h3,h4,p,ol,ul,dl,dd,figure{margin:0;padding:0}ol,ul{list-style:none}
 /* ===== Parts: things you press ===== */
 .Button{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:var(--one);padding:var(--s1) var(--s4);border:1px solid var(--edge);border-radius:var(--round);font-weight:500;--out:-5px}.Button.main{background:var(--fill)!important;border-color:var(--fill);color:var(--on-fill);font-weight:600}.Button.main:is(.is-over,:hover):not(.is-off){background:var(--text)!important;border-color:var(--text)}.Button.is-off,.Button.main.is-off{background:none!important;border-color:var(--line)}.Button.send{width:var(--one);padding:0}
 .IconButton{display:inline-grid;place-items:center;width:var(--small);height:var(--small);color:var(--quiet);flex:none}.IconButton.is-selected{color:var(--text)}
+.Pictures{display:flex;flex-wrap:wrap;gap:var(--s3)}.Pictures>div{display:flex;gap:var(--s1)}.Thumbnail{--out:-4px;flex:none;display:grid;grid:100%/100%;place-items:center;width:96px;height:72px;border:1px solid var(--line);border-radius:var(--round);background:var(--side);font-size:var(--t1);text-align:center}.Thumbnail svg,.FullPicture svg{display:block;width:100%;height:100%;border-radius:inherit}.Message.mine .Pictures{justify-content:flex-end;margin-bottom:var(--s2)}
+.FullPicture{width:min(360px,100%);border:1px solid var(--line);border-radius:var(--round);background:var(--chat)}.FullPicture figcaption{display:flex;align-items:center;gap:var(--s4);height:var(--one);padding:0 var(--s2) 0 var(--s4);border-top:1px solid var(--line);color:var(--quiet);font-size:var(--t2)}.FullPicture figcaption>span:first-child{flex:1}
 .ToEnd{display:flex;justify-content:center}.ToEnd .IconButton{border:1px solid var(--edge);border-radius:50%;background:var(--side);color:var(--text)}
 .Tab{display:inline-flex;align-items:center;min-height:var(--small);padding:0 var(--s3);color:var(--quiet);font-weight:500}.Tab:is(.is-open,.is-selected){color:var(--text)}
 .Tabs{display:flex;align-items:center;gap:var(--s1);min-height:52px;border-bottom:1px solid var(--line)}.Tabs .IconButton{margin-left:auto}
@@ -226,6 +228,9 @@ const Field=(name,inner,o={})=>`<div class="Field ${name}${st(o)}" data-part="${
 /* from Pressable */
 const Button=(t,{key,main,...o}={})=>Pressable('Button'+(main?' main':''),t+(key?Kbd(key):''),o);
 const IconButton=(n,label,o={})=>Pressable('IconButton',Icon(n,true),{...o,label});
+const sample=n=>`<svg viewBox="0 0 96 72" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="72" fill="var(--${['sky','sand','teal'][n]})"/><path d="M0 72 30 34l18 20 14-14 34 32z" fill="var(--side)"/><circle cx="72" cy="20" r="7" fill="var(--text)"/></svg>`;
+const Pictures=(n,drop,gone)=>`<div class="Pictures" data-part="Pictures">${Array.from({length:n},(_,i)=>`<div>${Pressable('Thumbnail',gone?'Not available':sample(i),{label:'Open the picture (PNG, 56 KB)',off:gone})}${drop?IconButton('x','Without this picture'):''}</div>`).join('')}</div>`;
+const FullPicture=()=>`<figure class="FullPicture" data-part="FullPicture">${sample(0)}<figcaption><span>PNG, 56 KB</span><span>${Kbd('Esc')} close</span>${IconButton('x','Close')}</figcaption></figure>`;
 const ToEnd=()=>`<div class="ToEnd" data-part="ToEnd">${IconButton('down','Go to the end')}</div>`;
 const Tab=(t,o={})=>Pressable('Tab',t,o);
 const Tabs=(l,on,close='')=>`<div class="Tabs" data-part="Tabs">${l.map((t,i)=>Tab(t,{open:i===on,does:'tab:'+i})).join('')}${close}</div>`;
@@ -293,7 +298,7 @@ const T={
  FinderRow:[2,'Row',['Icon','Mark'],'D12','One result in the finder.','type FinderRowProps = RowProps'],
  ChatRow:[2,'Row',[],'D13','A build, a report or a suggestion, on one line in the chat.','type ChatRowProps = RowProps & { done?: boolean }'],
  StepRow:[2,'Row',['Mark'],'D14','One step of something: a job, a part of a job, a question of a research run.',"type StepRowProps = RowProps & { state: MarkProps['state']; now?: string }"],
- MessageBox:[2,'Field',['Button'],'D15','Where you write to the coordinator or an area.','type MessageBoxProps = FieldProps & { about?: string; onSend(): void }'],
+ MessageBox:[2,'Field',['Button','Pictures'],'D15','Where you write to the coordinator or an area.','type MessageBoxProps = FieldProps & { about?: string; onSend(): void }'],
  OwnAnswer:[2,'Field',['Box'],'D16','The last answer of every question: your own words.','type OwnAnswerProps = FieldProps & { number: number }'],
  FinderField:[2,'Field',['Icon'],'D17','What you are looking for.','type FinderFieldProps = FieldProps'],
  AreaPicture:[2,'Box',['Icon','Mark'],'C3','Who it is and what they are doing. A light runs round it while they work.',"type AreaPictureProps = { area: Area; state: AreaState }"],
@@ -303,7 +308,7 @@ const T={
  AskMore:[3,'',['Tab','Kbd'],'D20','Three ways to talk about a question before you pick.','type AskMoreProps = { onExplain(): void; onIdeas(): void; onTalk(): void }'],
  Question:[3,'',['Heading','Line','OptionRow','OwnAnswer','AskMore'],'D20','A question for you. Never looks like its answers.','type QuestionProps = {\n  from: string; title: string; why?: string;\n  options: Option[]; onPick(answer: string): void\n}'],
  Steps:[3,'',['StepRow','ProgressStrip','AreaTag'],'D14','Steps on one line, in order.','type StepsProps = { steps: StepRowProps[] }'],
- Message:[3,'',['Icon','FileLink','Fold','CodeBlock','Table'],'D21','What somebody said.',"type MessageProps = { from: 'me' | Area; blocks: Block[] }"],
+ Message:[3,'',['Icon','FileLink','Fold','CodeBlock','Table','Pictures'],'D21','What somebody said.',"type MessageProps = { from: 'me' | Area; blocks: Block[] }"],
  Thread:[3,'',['Mark','Message','ChatRow'],'D27','The one line everything in a chat hangs on. A build leaves it and runs beside it.',"type ThreadProps = { items: { mark?: MarkProps['state']; beside?: boolean; children: ReactNode }[] }"],
  CodeBlock:[3,'',['FileLink','Tab'],'D22','A piece of a file.','type CodeBlockProps = { file: string; lines: Span[][] }'],
  Table:[3,'',[],'D23','Things side by side.','type TableProps = { head: string[]; rows: string[][] }'],
@@ -316,10 +321,12 @@ const T={
  Notice:[3,'',['Mark','IconButton'],'D28','Something happened by itself.',"type NoticeProps = { state: 'done' | 'need' | 'bad'; title: string; text: string }"],
  Empty:[3,'',['Button'],'D29','Nothing here yet, and what to do about it.','type EmptyProps = { title: string; text: string; action?: ButtonProps }'],
  Problem:[3,'',['Mark','Button'],'D30','Something went wrong, and the way out.','type ProblemProps = { title: string; text: string; children: ReactNode }'],
+ Pictures:[3,'',['Pressable','IconButton'],'D33','Pasted pictures, small and side by side, above the message box and in what you sent.','type PicturesProps = { pictures: Picture[]; onOpen(picture: Picture): void; onDrop?(at: number): void }'],
  Loading:[3,'',['Mark','Line'],'D31','Not here yet.','type LoadingProps = { text: string }'],
  Sidebar:[4,'',['SideSection','SideRow','AreaPicture','ProgressRing','ProgressStrip','Notice'],'F1','What is building, what comes next, what is finished.','type SidebarProps = { side: SideView }'],
  Chat:[4,'',['Thread','ToEnd','MessageBox','KeyHints'],'F1','You and the coordinator, on one line.','type ChatProps = { chat: ChatView }'],
  Page:[4,'',['Tabs','Heading','Steps','Question','ActionBar','ToEnd','SourceNumber','SourceNote','Empty','Problem','Loading'],'F1','What is open beside the chat: a question, a plan, a build, a report, a file.','type PageProps = { page: PageView }'],
+ FullPicture:[4,'',['KeyHints','IconButton'],'D34','One picture at its full size, over everything.','type FullPictureProps = { picture: Picture; onClose(): void }'],
  Finder:[4,'',['FinderField','FinderRow'],'D17','Everything, by typing.','type FinderProps = { results: FinderRowProps[] }'],
  Home:[4,'',['Heading','SideRow','MessageBox'],'F1','All projects, and what you want to do.','type HomeProps = { projects: ProjectView[] }']};
 const COLS=[['Base','Know nothing about Dovetail'],['Shared','How pressing and typing work'],['Parts','One thing each'],['Groups','Parts that belong together'],['Screens','What you look at']];
@@ -412,7 +419,9 @@ const D=()=>`<h3>Small pieces</h3>${[
  spec('D29','Empty','Nothing here yet, and what to do about it.',show(Empty('No notes yet','Database writes down what it learned when a build is finished.')),{is:'Empty',isNew:1}),
  spec('D30','Problem','What went wrong in plain words, and the way out.',show(Problem('You are logged out of Claude Code','Nothing is lost. The build goes on once you are back.',Button('Log in',{main:1})+Button('Show what it said'))),{is:'Problem',isNew:1}),
  spec('D31','Loading','Only when it takes longer than half a second.',show(Loading('Reading the changes')),{is:'Loading',isNew:1}),
- spec('D32','ToEnd','Floats over the chat, or over a page, while there is more below. It takes no room of its own, and it goes at the end. The key G does the same.',show(ToEnd(),'chat'),{is:'ToEnd',isNew:1})].join('')}`;
+ spec('D32','ToEnd','Floats over the chat, or over a page, while there is more below. It takes no room of its own, and it goes at the end. The key G does the same.',show(ToEnd(),'chat'),{is:'ToEnd',isNew:1}),
+ spec('D33','Pictures','Always 96 by 72, cut from the middle, so nothing moves when one arrives. A press opens it. Beside the message box each has its own ✕. The last one is no longer there.',show(Pictures(3,1)+Pictures(2)+Pictures(1,0,1),'chat'),{is:'Pictures',isNew:1}),
+ spec('D34','FullPicture','Full size, or as large as the window allows, over a dark window like the finder. Esc, the ✕ and a press outside close it.',show(FullPicture(),'chat'),{is:'FullPicture',isNew:1})].join('')}`;
 
 /* ================= E: family tree ================= */
 const E=()=>`<div id="tree" class="stage" data-kind="tree"><svg id="wires" aria-hidden="true"></svg>${COLS.map(([t,d],i)=>`<div data-col="${i}"><h3>${t}<small>${d}</small></h3>${Object.keys(T).filter(n=>T[n][0]===i).map(n=>Pressable('Node'+(T[T[n][1]]?.[0]===i||i===2&&T[n][1]==='TextLink'?' in':''),n,{does:'node:'+n})).join('')}</div>`).join('')}</div><div id="about" aria-live="polite"></div>`;

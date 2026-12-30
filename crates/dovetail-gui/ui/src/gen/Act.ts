@@ -152,7 +152,15 @@ what: Direct, } | { "do": "paste",
 /**
  * Whose message box.
  */
-agent: string, } | { "do": "drop_picture", 
+agent: string, } | { "do": "paste_text", 
+/**
+ * Whose message box.
+ */
+agent: string, 
+/**
+ * The text, or the file's path.
+ */
+text: string, } | { "do": "drop_picture", 
 /**
  * Whose message box.
  */

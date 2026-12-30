@@ -7,7 +7,7 @@
     "withGlobalTauri": true,
     "windows": [{ "title": "Dovetail", "width": 1440, "height": 900, "minWidth": 640, "minHeight": 480 }],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'",
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: picture:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'",
       "devCsp": null,
       "capabilities": []
     }

@@ -3,6 +3,7 @@ import type { About } from "./About";
 import type { AboutReport } from "./AboutReport";
 import type { Login } from "./Login";
 import type { Now } from "./Now";
+import type { Picture } from "./Picture";
 import type { Runs } from "./Runs";
 import type { Tone } from "./Tone";
 import type { Unseen } from "./Unseen";
@@ -73,6 +74,6 @@ waiting: boolean,
  */
 runs: Runs | null, 
 /**
- * The pictures that go with the next message, each in a few words.
+ * The pictures that go with the next message.
  */
-pictures: Array<string>, };
+pictures: Array<Picture>, };

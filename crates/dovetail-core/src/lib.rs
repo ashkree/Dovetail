@@ -16,6 +16,7 @@ pub(crate) mod visual;
 // Root re-exports for moved domains/infrastructure kept for crate-internal callers and
 // integration tests in `crates/dovetail-core/tests/` (docs/plan/core-by-domain.md, task #59).
 pub(crate) use activity::inbox;
+pub use agents::attachments::read_picture;
 pub(crate) use agents::{attachments, journal, slice, tangents};
 pub(crate) use app::clipboard;
 pub use app::upgrade;

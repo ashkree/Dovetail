@@ -3,6 +3,7 @@
 //! Everything goes through the loop's inbox, one item at a time: the core's messages and the
 //! page's calls. After each batch the views are made again, and those that changed are sent.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -79,6 +80,13 @@ pub enum Input {
     },
     /// The user did something.
     Act(Act),
+    /// Files were dropped on the window.
+    Dropped {
+        /// How far from the left and the top.
+        at: (f64, f64),
+        /// Where they are.
+        paths: Vec<PathBuf>,
+    },
     /// The question before leaving is on the screen.
     AskShown,
     /// The window is closing.
@@ -134,6 +142,11 @@ impl Bridge {
     /// Carries out `act`. What comes of it arrives as a [`ViewMsg`].
     pub fn act(&self, act: Act) {
         self.put(Input::Act(act));
+    }
+
+    /// Files were dropped on the window, so far from its left and its top.
+    pub fn dropped(&self, at: (f64, f64), paths: Vec<PathBuf>) {
+        self.put(Input::Dropped { at, paths });
     }
 
     /// The page shows the question before leaving.
@@ -321,6 +334,14 @@ impl Loop {
             } => {
                 // An error means the page no longer waits for it.
                 let _ = reply.send(chat::slice(&self.state, &agent, from, count));
+            }
+            Input::Dropped { at: (x, y), paths } => {
+                let paths = paths.iter().map(|p| p.display().to_string());
+                self.tell(ViewMsg::Answer(Answer::Dropped {
+                    x,
+                    y,
+                    paths: paths.collect(),
+                }));
             }
             Input::AskShown => self.unseen = None,
             Input::Act(Act::CloseWindow)

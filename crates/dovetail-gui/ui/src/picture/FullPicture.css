@@ -1,0 +1,9 @@
+@layer screens {
+  .App > .over:has(.FullPicture) { align-items: center; }
+  .FullPicture { min-width: 280px; border: 1px solid var(--line); border-radius: var(--round); background: var(--chat); box-shadow: 0 30px 80px oklch(0 0 0 / .55); outline: 0; }
+  /* Never larger than it is, nor than what the window leaves beside its edge and the line under it. */
+  .FullPicture > img { display: block; margin: 0 auto; max-width: calc(100cqw - 2 * var(--s5)); max-height: calc(100dvh - 2 * var(--s5) - var(--one)); }
+  .FullPicture > p { padding: var(--s6) var(--s4); text-align: center; }
+  .FullPicture > figcaption { display: flex; align-items: center; gap: var(--s4); height: var(--one); padding: 0 var(--s2) 0 var(--s4); border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--t2); }
+  .FullPicture > figcaption > span { flex: 1; }
+}

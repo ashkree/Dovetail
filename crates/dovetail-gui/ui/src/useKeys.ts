@@ -36,6 +36,7 @@ const within = (part: string) => !!document.activeElement?.closest(part);
 /** Where the keys are now. */
 export function place(): Place {
   if (document.querySelector(".over .Ask")) return "ask";
+  if (document.querySelector(".FullPicture")) return "picture";
   if (document.querySelector(".Finder")) return "finder";
   if (within(".Question input")) return "own";
   if (within(".Page input")) return "reason";

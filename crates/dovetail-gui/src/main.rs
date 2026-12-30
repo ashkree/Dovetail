@@ -9,22 +9,25 @@ mod format;
 mod host;
 mod launch;
 mod logging;
+mod picture;
 #[cfg(debug_assertions)]
 mod serve;
 mod state;
 mod view;
 
 use std::sync::Arc;
+use std::thread;
 
 use anyhow::{Context, Result};
 use clap::Parser;
 use dovetail_api::project::ProjectId;
 use dovetail_core::settings::paths::Paths;
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 
 use bridge::Bridge;
 use connect::Cores;
 use host::Target;
+use picture::Pictures;
 
 /// Dovetail in a window of its own.
 #[derive(Debug, Parser)]
@@ -72,14 +75,20 @@ fn main() -> Result<()> {
             .map_or(Target::Home, |id| Target::Project(ProjectId(id)))
     };
     logging::init(&paths);
+    let pictures = Arc::new(Pictures::new(paths.attachments()));
     let bridge = Bridge::start(target, Arc::new(Cores { paths }));
     #[cfg(debug_assertions)]
     if cli.serve {
-        return serve::run(bridge).context("serving the sample data");
+        return serve::run(bridge, pictures).context("serving the sample data");
     }
     let app = tauri::Builder::default()
         .plugin(stay_on_the_page())
         .manage(bridge)
+        .register_asynchronous_uri_scheme_protocol(picture::SCHEME, move |_, request, answer| {
+            let pictures = Arc::clone(&pictures);
+            // Reading and shrinking take a while, and this is the window's own thread.
+            thread::spawn(move || answer.respond(pictures.answer(request.uri())));
+        })
         .invoke_handler(tauri::generate_handler![
             bridge::subscribe,
             bridge::chat_slice,
@@ -100,6 +109,13 @@ fn main() -> Result<()> {
             api.prevent_close();
             app.state::<Bridge>().act(act::Act::CloseWindow);
         }
+        RunEvent::WindowEvent {
+            event: WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }),
+            ..
+        } => app
+            .state::<Bridge>()
+            // The web engines give the page's own pixels here, whatever the type says.
+            .dropped((position.x, position.y), paths),
         RunEvent::Exit => app.state::<Bridge>().close(),
         _ => {}
     });

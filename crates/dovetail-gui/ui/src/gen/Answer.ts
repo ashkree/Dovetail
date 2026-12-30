@@ -29,7 +29,27 @@ agent: string,
 /**
  * The message.
  */
-text: string, } | { "kind": "note", 
+text: string, } | { "kind": "text", 
+/**
+ * Whose message box.
+ */
+agent: string, 
+/**
+ * The text.
+ */
+text: string, } | { "kind": "dropped", 
+/**
+ * How far from the left, in the page's pixels.
+ */
+x: number, 
+/**
+ * How far from the top.
+ */
+y: number, 
+/**
+ * Where they are.
+ */
+paths: Array<string>, } | { "kind": "note", 
 /**
  * What, in a few words.
  */

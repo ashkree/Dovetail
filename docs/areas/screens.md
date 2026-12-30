@@ -4,7 +4,7 @@ Everything the user sees, presses and reads in the GUI. Last updated 2026-12-30.
 
 ## What it looks after
 
-- `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), the screens (`chat/`, `side/`, `home/`, `finder/`, `ask/`) and the keys (`keys.ts`, `useKeys.ts`).
+- `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), the screens (`chat/`, `side/`, `home/`, `finder/`, `ask/`, `picture/`) and the keys (`keys.ts`, `useKeys.ts`).
 - `crates/dovetail-gui/src/`: `view/`, `format.rs`, `colour.rs`, `act.rs` and `direct.rs`.
 
 Platform owns the rest of the crate, the fonts and the Vite setup. The exact split is in the plan, "Who edits what".
@@ -80,8 +80,17 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Settings are a closed list** in the core (`app::Setting`). Which program runs, which account is billed and what sessions may do is not in it; the page names the file for the rest.
 - `n` goes to the goals when nothing else waits and a criterion is said to be met.
 - A worker started here is named after its task's title and gets "Do this task." as its brief: the core adds the task and its notes. With several repos, the task's page offers one start for each.
-- **A picture**: a paste without text asks the core for the clipboard. It stays beside the box until its message has arrived in the chat.
 - **Code has two colours**, comments and the language's own words, as in the style guide. `colour.rs` finds them with `syntect`. TypeScript takes JavaScript's grammar; TOML has none. Long pieces stay plain, because a message is made anew with every word that arrives.
+
+## Pictures
+
+- **Three ways in.** A paste without text asks the core for the clipboard. A pasted line that begins like a path, and files dropped on the window (`main.rs`, then `Answer::Dropped`), go to the core as `Act::PasteText`. What is no picture comes back as `Answer::Text` and is typed at the cursor.
+- Beside the box, a picture stays until its message has arrived in the chat.
+- **A view has only a picture's name** (`chat::Picture`). The page's `<img>` asks for `picture://localhost/<name>`, and with `?small` for a preview (`src/picture.rs`). In a browser it is `/bridge/picture/<name>`. So the full picture is read only when it is opened.
+- **Previews are made in Rust**, one at a time, as PNGs of 192 by 144, and the last 100 are kept. `SMALL` is twice the size in `Pictures.css`: change both together.
+- **The core decides what is shown** (`dovetail_core::read_picture`): a plain file name, directly in `attachments/` once links are resolved, whose first bytes are PNG, JPEG, GIF or WebP. The content rules allow `picture:` for images only.
+- The core deletes the pictures of an archived agent. A thumbnail then says "Not available".
+- Tried in Chromium on a real core with a stand-in for `claude`, and in the Mac's web engine: previews, the full picture, and dropped files handed in by a test. Not tried: a drop by hand, WebKitGTK, a picture on a real clipboard, day mode.
 
 ## Questions
 

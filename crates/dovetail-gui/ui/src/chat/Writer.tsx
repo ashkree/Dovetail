@@ -12,6 +12,7 @@ import { ToEnd } from "../parts/ToEnd";
 import { howItRuns, OpenFinder } from "../finder/modes";
 import { HINTS } from "../keys";
 import { openItem, openReport } from "../page/open";
+import { OpenPicture } from "../picture/FullPicture";
 import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
 import { Working } from "./Working";
@@ -54,6 +55,25 @@ export const addDraft = ({ project, agent, text }: { project: string; agent: str
   drafts.set(place, [drafts.get(place), text].filter(Boolean).join("\n\n"));
 };
 
+/** Puts text where the cursor is in the message box of `agent`'s chat, as if it was typed. */
+export const typeInto = (agent: string, text: string) => {
+  document.querySelector<HTMLTextAreaElement>(`.Writer[data-agent="${CSS.escape(agent)}"] textarea`)?.focus();
+  // The only way to write into a field that Ctrl+Z can take back.
+  if (document.activeElement instanceof HTMLTextAreaElement) document.execCommand("insertText", false, text);
+};
+
+/** Files were dropped at this place in the window: for the message box of the chat there, else of the open one. */
+export const dropInto = (x: number, y: number, paths: string[]) => {
+  const on = document.elementFromPoint(x, y)?.closest(".Page");
+  const writer = on?.querySelector<HTMLElement>(".Writer") ?? document.querySelector<HTMLElement>(".center .Writer");
+  if (!writer) return;
+  writer.querySelector("textarea")!.focus();
+  for (const text of paths) void act({ do: "paste_text", agent: writer.dataset.agent!, text });
+};
+
+/** One line that begins like the path of a file, as the core reads it (`paste_text`). */
+const PATH = /^\s*['"]?(\/|~\/|file:\/\/)[^\n]+$/;
+
 /** What is on its way counts as lost after this long (ms), and can be sent again. */
 const LOST = 5000;
 
@@ -65,6 +85,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   const box = useRef<HTMLTextAreaElement>(null);
   const at = usePlace();
   const find = use(OpenFinder);
+  const show = use(OpenPicture);
   const sending = useRef<{ text: string; before: string | null; at: number }>(null);
   const write = (text: string) => {
     drafts.set(place, text);
@@ -102,6 +123,13 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
       // Words about a report name it in the message itself, where you read them.
       : { do: "say", agent: chat.agent, text: (chat.report?.lead ?? "") + said });
   };
+  const paste = (text: string) => {
+    if (!text) void act({ do: "paste", agent: chat.agent });
+    // The core knows whether that is a picture; if not, the text comes back. Nothing may get lost on the way.
+    else if (host.state === "connected" && PATH.test(text)) void act({ do: "paste_text", agent: chat.agent, text });
+    else return false;
+    return true;
+  };
   const turn = host.state === "connected" ? chat.now : null;
   const halt = () => void act({ do: "stop", agent: chat.agent });
   useDoes({ send, type: () => box.current!.focus(), stop: () => (part ? part.current!.focus() : letGo()), interrupt: turn ? halt : undefined }, part);
@@ -130,7 +158,8 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
         onChange={write}
         onSend={send}
         pictures={pictures}
-        onPaste={() => void act({ do: "paste", agent: chat.agent })}
+        onOpenPicture={show}
+        onPaste={paste}
         onDropPicture={(at) => void act({ do: "drop_picture", agent: chat.agent, at })}
         about={about ? {
           what: about.what,

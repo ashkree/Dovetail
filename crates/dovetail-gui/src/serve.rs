@@ -2,7 +2,7 @@
 //! builds only, and only with sample data: it answers any program on this computer.
 //!
 //! The calls of `bridge.rs` but `ask_shown`, as a browser tab closes without asking.
-//! Each is a POST with its arguments as JSON. `subscribe` answers with an endless list of events
+//! Each is a POST with its arguments as JSON; pictures are a GET, as the page's `<img>` asks. `subscribe` answers with an endless list of events
 //! (`text/event-stream`).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -14,6 +14,7 @@ use dovetail_api::agent::AgentId;
 use serde::Deserialize;
 
 use crate::bridge::Bridge;
+use crate::picture::Pictures;
 
 /// Where Vite's dev server expects it (`ui/vite.config.ts`).
 const PORT: u16 = 47_816;
@@ -31,19 +32,20 @@ struct ActArgs {
 }
 
 /// Serves `bridge` until the process is stopped.
-pub fn run(bridge: Bridge) -> io::Result<()> {
+pub fn run(bridge: Bridge, pictures: Arc<Pictures>) -> io::Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT))?;
     println!("Sample data is ready. Now run `npm run dev` in crates/dovetail-gui/ui.");
     let bridge = Arc::new(bridge);
     for stream in listener.incoming() {
         let (stream, bridge) = (stream?, Arc::clone(&bridge));
+        let pictures = Arc::clone(&pictures);
         // An error is a browser that went away.
-        thread::spawn(move || drop(answer(&bridge, stream)));
+        thread::spawn(move || drop(answer(&bridge, &pictures, stream)));
     }
     Ok(())
 }
 
-fn answer(bridge: &Bridge, mut stream: TcpStream) -> io::Result<()> {
+fn answer(bridge: &Bridge, pictures: &Pictures, mut stream: TcpStream) -> io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
@@ -88,6 +90,16 @@ fn answer(bridge: &Bridge, mut stream: TcpStream) -> io::Result<()> {
             }
             Err(e) => respond(&mut stream, "400 Bad Request", &e.to_string()),
         },
+        _ if path.starts_with("/bridge/picture/") => {
+            let there = path.trim_start_matches("/bridge/picture").parse();
+            let answer = pictures.answer(&there.unwrap_or_default());
+            write!(stream, "HTTP/1.1 {}\r\n", answer.status())?;
+            for (name, value) in answer.headers() {
+                write!(stream, "{name}: {}\r\n", value.to_str().unwrap_or_default())?;
+            }
+            write!(stream, "Connection: close\r\n\r\n")?;
+            stream.write_all(answer.body())
+        }
         _ => respond(&mut stream, "404 Not Found", "no such call"),
     }
 }
