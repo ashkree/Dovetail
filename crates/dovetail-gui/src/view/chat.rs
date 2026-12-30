@@ -209,10 +209,12 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
     }
 }
 
-/// The core's warning, its first sentence as the heading and the rest as what to do.
+/// The core's warning, its first sentence as the heading and the rest as what to do. It is
+/// written with Markdown's backticks, which mean nothing here.
 fn login(snap: &Snapshot) -> Option<Login> {
     let warning = snap.warnings.iter().find(|w| w.is_login())?;
-    let (title, text) = warning.text.split_once(". ").unwrap_or((&warning.text, ""));
+    let words = warning.text.replace('`', "");
+    let (title, text) = words.split_once(". ").unwrap_or((&words, ""));
     Some(Login {
         title: title.into(),
         text: text.into(),

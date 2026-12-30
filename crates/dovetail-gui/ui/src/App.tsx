@@ -21,7 +21,7 @@ import { Problem } from "./parts/Problem";
 import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
 import { PagePane } from "./page/PagePane";
 import { Frame, Sidebar } from "./side/Sidebar";
-import { lastTyped, letGo, move, page, pageEnd, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
+import { lastTyped, letGo, move, page, pageEnd, PAUSE, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
 
 /** Whether `question` is about leaving, which nothing else can wait for. */
@@ -29,9 +29,6 @@ const leaves = (question?: Question) => question?.act.do === "leave_anyway";
 
 /** Nothing else can be done here, so the keys start on the way out. */
 const toWayOut = (alone: HTMLElement | null) => alone?.querySelector<HTMLElement>(".Pressable")?.focus();
-
-/** A request or a question opens by itself once nothing has been typed for this long (ms). */
-const PAUSE = 2000;
 
 /** Whether the window is as `query` says. */
 function useWindow(query: string) {

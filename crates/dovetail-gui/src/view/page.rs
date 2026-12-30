@@ -856,13 +856,19 @@ mod tests {
             assert!(all.contains(part), "{part} is missing: {all}");
         }
 
-        // Nothing on the page is ever inserted as HTML.
-        let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/src/page");
-        for entry in std::fs::read_dir(page).expect("ui/src/page") {
-            let path = entry.expect("entry").path();
-            let text = std::fs::read_to_string(&path).expect("a text file");
-            assert!(!text.contains("innerHTML"), "{}", path.display());
-            assert!(!text.contains("InnerHTML"), "{}", path.display());
+        // Nothing on the page, nor in the parts it is made of, is ever inserted as HTML. The one
+        // exception is a message of the chat, which `format.rs` writes.
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/src");
+        for folder in ["page", "parts"] {
+            for entry in std::fs::read_dir(source.join(folder)).expect(folder) {
+                let path = entry.expect("entry").path();
+                if path.ends_with("parts/Message.tsx") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).expect("a text file");
+                assert!(!text.contains("innerHTML"), "{}", path.display());
+                assert!(!text.contains("InnerHTML"), "{}", path.display());
+            }
         }
     }
 

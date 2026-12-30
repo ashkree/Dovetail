@@ -28,6 +28,8 @@ export const Pressable = ({ look, label, children, onPress, ...state }: Pressabl
     aria-expanded={state.open}
     aria-disabled={state.off}
     onClick={state.off ? undefined : onPress}
+    // A held Enter would press again and again: one press, one thing done.
+    onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
   >
     {children}
   </button>

@@ -61,9 +61,18 @@ let first = { key: "", at: 0 };
 /** When something was last typed, in Unix milliseconds: nothing opens by itself right after. */
 let typed = 0;
 export const lastTyped = () => typed;
+/** Typing that stops for this long (ms) is over. */
+export const PAUSE = 2000;
 
-/** Held down, these do nothing more: one press, one answer. */
-const ONCE: Do[] = ["allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss"];
+/** A field with the keys in it went away: what follows was meant for it, until a pause. */
+let cut = false;
+export function fieldGone() {
+  cut = true;
+  typed = Date.now();
+}
+
+/** Held down, these do nothing more: one press, one answer. `open` presses what the keys are on. */
+const ONCE: Do[] = ["open", "allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss"];
 
 /** Whether some text is selected, which Ctrl+C then copies. */
 function selected() {
@@ -77,7 +86,15 @@ function selected() {
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing || event.metaKey || event.altKey || event.key === "Shift") return;
   const at = place();
-  if (at === "typing" || at === "reason" || at === "own") typed = Date.now();
+  const inField = at === "typing" || at === "reason" || at === "own";
+  if (cut) {
+    cut = !inField && event.key !== "Escape" && !event.ctrlKey && Date.now() - typed < PAUSE;
+    if (cut) {
+      typed = Date.now();
+      return event.preventDefault();
+    }
+  }
+  if (inField) typed = Date.now();
   const plain = event.key === " " ? "Space" : event.key;
   // Shift+Enter writes a new line; for letters, Shift is in the letter.
   const key = (event.ctrlKey ? "Ctrl+" : "") + (event.shiftKey && plain.length > 1 ? "Shift+" : "") + plain;

@@ -11,7 +11,7 @@ import { Kbd } from "../parts/Kbd";
 import { Pressable } from "../parts/Pressable";
 import { Question } from "../parts/Question";
 import { Steps } from "../parts/Steps";
-import { useDoes, usePlace } from "../useKeys";
+import { fieldGone, keysGone, useDoes, usePlace } from "../useKeys";
 import { openItem, toBox } from "./open";
 import { UNREAD, useMore } from "./shared";
 
@@ -30,12 +30,14 @@ export function Questions({ round, page }: { round: Round } & Page) {
   const open = round.questions.find((q) => q.item === round.item);
   const many = round.questions.length > 1;
 
-  // A new question, or a new answer on it, takes no press at once.
+  // A new question, a new answer on it, or one more or less in the round: no press at once.
   const shownAt = useRef(Date.now());
   const unread = () => Date.now() - shownAt.current < UNREAD;
   useLayoutEffect(() => {
     shownAt.current = Date.now();
-  }, [open?.item, open?.options.length]);
+  }, [open?.item, open?.options.length, round.questions.map((q) => q.item).join()]);
+  /** What was typed for a question that went away from elsewhere, so that it is not lost. */
+  const typedFor = round.gone_items.map((item) => ({ item, text: owns.get(`${round.project}/${item}`) })).filter((t) => t.text?.trim());
 
   /** The keys stay on the page when what they were on goes away. */
   const stay = () => {
@@ -46,10 +48,36 @@ export function Questions({ round, page }: { round: Round } & Page) {
     stay();
     void act({ do: "agree", project: round.project, item: round.item });
   };
-  useDoes({ allow: round.send ? agree : undefined, unwhy: () => page.current!.focus() });
+  // Dismissing takes two presses; the first one asks, at the foot of the page where it shows.
+  const [asking, setAsking] = useState<number>();
+  const askedAt = useRef(0);
+  const dismissing = open !== undefined && asking === open.item;
+  const keep = () => setAsking(undefined);
+  const dismiss = () => {
+    if (unread() || !open) return;
+    if (!dismissing) {
+      askedAt.current = Date.now();
+      return setAsking(open.item);
+    }
+    // A double press is one press.
+    if (Date.now() - askedAt.current < UNREAD) return;
+    keep();
+    owns.delete(`${round.project}/${open.item}`);
+    stay();
+    void act({ do: "dismiss", project: round.project, item: open.item });
+  };
+  useCancel(asking !== undefined, keep);
+
+  useDoes({
+    allow: round.send ? agree : undefined,
+    unwhy: () => page.current!.focus(),
+    dismiss: open ? dismiss : undefined,
+    // Esc takes the question about dismissing back, and only that.
+    out: dismissing ? keep : undefined,
+  });
 
   const question = (asked: Asked) => (
-    <OpenQuestion key={asked.item} asked={asked} round={round} unread={unread} stay={stay} page={page} />
+    <OpenQuestion key={asked.item} asked={asked} round={round} unread={unread} stay={stay} page={page} onDismiss={dismiss} />
   );
 
   return (
@@ -57,31 +85,42 @@ export function Questions({ round, page }: { round: Round } & Page) {
       <div className="body" data-scrolls ref={body} onScroll={look}>
         <p className="who">{round.who}</p>
         {round.gone && <p className="caution">{round.gone}</p>}
+        {typedFor.map((t) => <p className="typed" key={t.item}>You had typed: {t.text}</p>)}
         {round.questions.length === 0 ? (
           <Empty title="Nothing to answer" text="There is nothing left to do here." action={{ shortcut: "h", children: "Close", onPress: () => void act({ do: "close_page", talking: false }) }} />
-        ) : many ? (
+        ) : (
+          // One tree for one question and for many, so that a field being typed in stays.
           <Steps
             steps={round.questions.map((q, i) => ({
               id: q.item,
-              ...(q.item === round.item
-                ? { state: "wait" as const, title: `Question ${i + 1} of ${round.questions.length}`, under: question(q) }
-                : {
-                    state: q.picked === null ? ("plan" as const) : ("done" as const),
-                    title: q.title,
-                    now: q.picked ?? `Question ${i + 1}`,
-                    onPress: () => openItem(q.item),
-                  }),
+              row: !many
+                ? undefined
+                : q.item === round.item
+                  ? { state: "wait" as const, title: `Question ${i + 1} of ${round.questions.length}` }
+                  : {
+                      state: q.picked === null ? ("plan" as const) : ("done" as const),
+                      title: q.title,
+                      now: q.picked ?? `Question ${i + 1}`,
+                      onPress: () => openItem(q.item),
+                    },
+              under: q.item === round.item ? question(q) : undefined,
             }))}
           />
-        ) : (
-          open && question(open)
         )}
       </div>
       <footer>
-        {round.send && (
-          <ActionBar question={more ? "There is more below." : ""}>
-            <Button main shortcut="y" onPress={agree}>{round.send}</Button>
-          </ActionBar>
+        {dismissing ? (
+          <div className="asking" data-dismiss>
+            <ActionBar question="Dismiss without answering?">
+              <Button shortcut="x" onPress={dismiss}>Dismiss</Button>
+            </ActionBar>
+          </div>
+        ) : (
+          round.send && (
+            <ActionBar question={more ? "There is more below." : ""}>
+              <Button main shortcut="y" onPress={agree}>{round.send}</Button>
+            </ActionBar>
+          )
         )}
         {typing && open && <p className="first">Esc first, then a number{round.send ? " or y" : ""}</p>}
       </footer>
@@ -89,16 +128,17 @@ export function Questions({ round, page }: { round: Round } & Page) {
   );
 }
 
-/** Whether dismissing is being asked about. Doing anything else takes the question back. */
-function useDismissing(button: RefObject<HTMLElement | null>) {
-  const [asking, ask] = useState(false);
+/** While something is asked about, doing anything else takes the question back. */
+function useCancel(asking: boolean, cancel: () => void) {
   useEffect(() => {
     if (!asking) return;
     const moved = (event: Event) => {
-      // `x` confirms, and Esc has its own way (`out`).
-      if (event instanceof KeyboardEvent && (event.key === "x" || event.key === "Escape" || event.key === "Shift")) return;
-      if (button.current!.contains(event.target as Node)) return;
-      ask(false);
+      const onIt = (event.target as Element).closest?.("[data-dismiss]");
+      if (event instanceof KeyboardEvent) {
+        // `x` confirms, Esc has its own way (`out`), and a press on the button is that button's.
+        if (["x", "Escape", "Shift"].includes(event.key) || (onIt && ["Enter", " ", "l", "ArrowRight"].includes(event.key))) return;
+      } else if (onIt) return;
+      cancel();
     };
     document.addEventListener("keydown", moved, true);
     document.addEventListener("pointerdown", moved, true);
@@ -107,19 +147,25 @@ function useDismissing(button: RefObject<HTMLElement | null>) {
       document.removeEventListener("pointerdown", moved, true);
     };
   }, [asking]);
-  return [asking, ask] as const;
 }
 
-type OpenProps = { asked: Asked; round: Round; unread(): boolean; stay(): void } & Page;
+type OpenProps = { asked: Asked; round: Round; unread(): boolean; stay(): void; onDismiss(): void } & Page;
 
 /** The question that is open: its answers, your own, and the ways to talk about it. */
-function OpenQuestion({ asked, round, unread, stay, page }: OpenProps) {
+function OpenQuestion({ asked, round, unread, stay, page, onDismiss }: OpenProps) {
   const at = `${round.project}/${asked.item}`;
   const [own, setOwn] = useState(owns.get(at) ?? (asked.own ? asked.picked! : ""));
   const input = useRef<HTMLInputElement>(null);
   const said = useRef(0);
-  const dismissing = useRef<HTMLDivElement>(null);
-  const [asking, keep] = useDismissing(dismissing);
+  // Taken away from elsewhere while being typed in: the keys that follow are still words.
+  useLayoutEffect(() => {
+    const field = input.current;
+    return () => {
+      if (document.activeElement !== field) return;
+      fieldGone();
+      keysGone();
+    };
+  }, []);
 
   const write = (text: string) => {
     owns.set(at, text);
@@ -150,15 +196,6 @@ function OpenQuestion({ asked, round, unread, stay, page }: OpenProps) {
     void act({ do: "talk_about", project: round.project, item: asked.item, text });
     if (covers()) void act({ do: "close_page", talking: true });
   };
-  /** Takes the question away, on the second press: the first one asks. */
-  const dismiss = () => {
-    if (unread()) return;
-    if (!asking) return keep(true);
-    keep(false);
-    owns.delete(at);
-    stay();
-    void act({ do: "dismiss", project: round.project, item: asked.item });
-  };
   const explain = () => say("Explain this one to me.");
   const ideas = () => say("Any other ideas?");
 
@@ -171,9 +208,6 @@ function OpenQuestion({ asked, round, unread, stay, page }: OpenProps) {
     answer: send,
     explain,
     ideas,
-    dismiss,
-    // Esc takes the question about dismissing back, and only that.
-    out: asking ? () => keep(false) : undefined,
     // On the page it talks about the question; in the chat it only starts typing.
     type: () => (page.current!.contains(document.activeElement) ? talk() : toBox(round.agent)),
   });
@@ -184,11 +218,11 @@ function OpenQuestion({ asked, round, unread, stay, page }: OpenProps) {
       why={asked.why}
       options={asked.options}
       onPick={number}
-      own={{ value: own, picked: asked.own && own === asked.picked, onChange: write, onSend: send, ref: input }}
+      own={{ value: own, picked: asked.own && own.trim() === asked.picked, onChange: write, onSend: send, ref: input }}
     >
       <AskMore onExplain={explain} onIdeas={ideas} onTalk={talk} />
-      <div className={asking ? "dismiss asking" : "dismiss"} ref={dismissing}>
-        <Pressable look="Tab" onPress={dismiss}>{asking ? "Dismiss without answering?" : "Dismiss"}<Kbd>x</Kbd></Pressable>
+      <div className="dismiss" data-dismiss>
+        <Pressable look="Tab" onPress={onDismiss}>Dismiss<Kbd>x</Kbd></Pressable>
       </div>
     </Question>
   );

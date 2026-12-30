@@ -733,6 +733,10 @@ mod tests {
             .expect("a coordinator")
             .id
             .clone();
+        // At work, so that there is a turn to stop.
+        for working in snap.agents.iter_mut().filter(|a| a.id == agent) {
+            working.status = AgentStatus::Working;
+        }
         let item = |id, round: Option<u64>, kind| InboxItem {
             id: InboxId(id),
             agent: agent.clone(),
@@ -793,7 +797,13 @@ mod tests {
 
     /// One of each. A new act does not compile until it is in here. Each is for something that
     /// is there in [`asking`], so that what it would send is sent.
-    fn every_act(project: &str) -> Vec<Act> {
+    fn every_act(snap: &Snapshot) -> Vec<Act> {
+        let project = &snap.project.as_ref().expect("a project").id.0;
+        let working = snap
+            .agents
+            .iter()
+            .find(|a| a.status == AgentStatus::Working);
+        let working = working.expect("an agent at work").id.0.clone();
         let word = || String::from("x");
         let here = || project.to_owned();
         let after = |act: &Act| match act {
@@ -826,7 +836,9 @@ mod tests {
             }),
             Act::Dismiss { .. } => Some(Act::Subject { item: 2, on: true }),
             Act::Subject { .. } => Some(Act::Next),
-            Act::Next => Some(Act::Stop { agent: word() }),
+            Act::Next => Some(Act::Stop {
+                agent: working.clone(),
+            }),
             Act::Stop { .. } => Some(Act::OpenLink {
                 url: "https://example.com".into(),
             }),
@@ -864,9 +876,9 @@ mod tests {
     #[test]
     fn only_what_the_user_writes_is_sent_to_an_agent_as_a_message() {
         let snap = asking();
-        let project = snap.project.as_ref().expect("a project").id.0.clone();
+        let acts = every_act(&snap);
         let state = state_of(snap);
-        for act in every_act(&project) {
+        for act in acts {
             let effects = done(act.clone(), &state, &mut Shown::default());
             let has = |is: fn(&Effect) -> bool| effects.iter().any(is);
             let message = has(|effect| {
@@ -890,7 +902,11 @@ mod tests {
             // An answer is sent as an answer, or the checks above would have said nothing.
             if matches!(
                 act,
-                Act::Decide { .. } | Act::Pick { .. } | Act::Agree { .. } | Act::Dismiss { .. }
+                Act::Decide { .. }
+                    | Act::Pick { .. }
+                    | Act::Agree { .. }
+                    | Act::Dismiss { .. }
+                    | Act::Stop { .. }
             ) {
                 assert!(!sent(&effects).is_empty(), "{act:?}");
             }
@@ -938,6 +954,19 @@ mod tests {
         done(Act::Next, &state, &mut shown);
         assert_eq!(shown.page, Some(InboxId(4)));
         assert_eq!(shown.picks[&InboxId(3)], "A");
+
+        let typed = "a\u{200d}b";
+        let own = Act::Pick {
+            project: project.clone(),
+            item: 3,
+            pick: Pick::Own { text: typed.into() },
+        };
+        let mut kept = shown.clone();
+        done(Act::OpenItem { item: 3 }, &state, &mut kept);
+        done(own, &state, &mut kept);
+        let opened = kept.round.as_ref().expect("a round");
+        let view = crate::view::round::round(state.snap(), &kept, opened);
+        assert_eq!(view.questions[0].picked.as_deref(), Some(typed));
 
         snap.inbox[3].options.push(QuestionOption {
             label: "Both".into(),

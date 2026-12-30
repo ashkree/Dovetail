@@ -14,7 +14,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
 - **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
 - **Step 2, requests and Stop: done** (task #89). A permission request is answered on the page beside the chat, and Stop or `Ctrl+C` ends a turn. Tried in the window on a virtual display, against a real core with a stand-in for `claude`, and on the sample project. Not tried: the user's own screen, a window joined to a terminal (where the upgrade's yes is off), a Mac, memory with the page open.
-- **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen, the login line coming and going, and a 700 px window. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
+- **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen (also while its answer was being typed), held keys and a double press, the login line coming and going, and windows of 700 and 640 px. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
 - **Parts left for later steps:** `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
@@ -52,9 +52,9 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - A number picks. A question asked alone is answered at once. In a round the picks stay in Rust (`Shown.picks`) until every question has one, then go as **one** message (`AnswerRound`); `y` takes the recommended answer for the rest and sends. The page opens a round on its first question without a pick.
 - The last number is your own words. Text not sent is kept in the page for as long as the window lives.
 - **Talking** ("Explain it" `e`, "More ideas" `m`, "Talk about it" `i`): the message box says "About …", and `Writer.tsx` then sends `TalkAbout` instead of `Say`. The question stays open and the picks stay. The page only makes way where it covers the chat (below 800 px), and "Open it" leads back.
-- **Dismiss** (`x`, or the button): the first press asks, the second takes away the one question shown. Anything else takes the asking back, and a held key does not repeat.
-- `Shown.round` remembers which questions came to the page. One answered elsewhere or taken back is said to be gone, and an act for it sends nothing.
-- A new question or a new option takes no answer for 0.5 s, like a request.
+- **Dismiss** (`x`, or the button): the first press asks at the foot of the page, where it is always in sight; the second takes away the one question shown. Anything else takes the asking back. The second press is refused for 0.5 s, so a double click is one press.
+- `Shown.round` remembers which questions came to the page. One answered elsewhere or taken back is said to be gone, and an act for it sends nothing. What was typed for it is shown ("You had typed: …").
+- A new question, a new option, or one question more or less takes no answer for 0.5 s, like a request.
 - The login line is the core's warning (`Warning::is_login`), shown in every chat of the project, and goes when the core takes the warning back.
 
 ## What the sidebar shows
@@ -77,6 +77,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - Home starts anew each time you come to it, with what was said before one step away. While its agent works or waits for you it shows the chat instead, and keeps showing it. Otherwise its question and what waits would never show again after the first message.
 - Each key is one line in `keys.ts`, for the places where it holds. A screen says what a key does with `useDoes`; the screen that came last wins.
+- **One press does one thing.** A key that answers, sends or presses is in `ONCE` (`useKeys.ts`), and `Pressable` ignores a held `Enter`. A new one goes there too.
+- **The keys never jump out of typing.** One question and a round are one React tree, so a field being typed in is not made anew. When a field with the keys goes away, call `fieldGone()`: keys are then not commands until typing has paused. The page takes the keys only when asked within the last second, and not from a field with something written in it (`page/open.ts`).
 - `j` and `k` go to the next thing to open while it is in sight, and scroll the text otherwise.
 - `Ctrl+C` copies when text is selected, also in the message box, and stops the open chat's turn otherwise.
 - The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.
@@ -86,7 +88,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **`dovetail-gui --mock` starts the real core as soon as you leave the sample project.** Set the four `DOVETAIL_*_DIR` to scratch folders first, and a stand-in for `claude`, as in [Platform's notes](platform.md).
 - **Home's core has a coordinator too.** Ask `started_at_home`, not who is there.
 - **Trying it on a virtual display:** `Trial` in `scripts/measure-gui.py` starts the window; `xdotool` presses. To change something from outside, as a terminal would, connect to `run/<project>.sock`, send `{"id": 1, "body": {"kind": "attach", "build": …}}` with the build from `dovetail --version`, then bare `Command` lines.
-- **In a narrow window the key hints wrap to two lines** once the message box loses the keys, so the box moves up a line. A scripted press has to aim where it is then.
+- **The key hints under the message box wrap in a narrow chat.** `ChatPane.css` keeps room for two lines below 570 px, so the box does not move. A third hint line would move it again.
+- **`Trial`'s virtual screen is 1280 px wide**, and the window 1440: a scripted pointer never reaches the right edge. Make the window 1280 first (`xdotool windowsize`).
 - **A focused element that is removed sends no `focusout`**, so the hints keep naming its keys. Call `keysGone()` (`useKeys.ts`) when such a screen goes.
 - **An effect must not return what `scrollIntoView` returns.** Newer engines give a promise, and React then breaks the page. Write `void` before it.
 

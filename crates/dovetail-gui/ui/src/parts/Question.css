@@ -5,6 +5,4 @@
   .Question .Options > * + * { border-top: 1px solid var(--line); }
   .Question .dismiss { margin-top: var(--s2); }
   .Question .dismiss .Tab { gap: var(--s2); padding-inline: var(--s2); }
-  /* Orange waits for you: here for the second press. */
-  .Question .dismiss.asking .Tab { color: var(--waits); font-weight: 600; }
 }

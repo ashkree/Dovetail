@@ -35,6 +35,10 @@ questions: Array<Asked>,
  */
 gone: string | null, 
 /**
+ * Those questions, so that what was typed for one can still be shown.
+ */
+gone_items: Array<number>, 
+/**
  * The word on the button that sends what is picked, taking the recommended answer for the
  * rest; `None` when that cannot be done.
  */

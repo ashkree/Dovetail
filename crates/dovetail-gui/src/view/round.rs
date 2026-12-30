@@ -30,6 +30,9 @@ pub struct Round {
     pub questions: Vec<Asked>,
     /// What to say when a question went away without the user's answer from here.
     pub gone: Option<String>,
+    /// Those questions, so that what was typed for one can still be shown.
+    #[cfg_attr(test, ts(type = "Array<number>"))]
+    pub gone_items: Vec<u64>,
     /// The word on the button that sends what is picked, taking the recommended answer for the
     /// rest; `None` when that cannot be done.
     pub send: Option<String>,
@@ -49,7 +52,7 @@ pub struct Asked {
     /// The answers it offers, the recommended one first. The number of one is its place here,
     /// counted from one.
     pub options: Vec<Choice>,
-    /// The answer picked and not sent yet.
+    /// The answer picked and not sent yet. The user's own words are as they typed them.
     pub picked: Option<String>,
     /// The picked answer is the user's own words, not one of the options.
     pub own: bool,
@@ -123,7 +126,13 @@ pub fn round(snap: &Snapshot, shown: &Shown, opened: &Opened) -> Round {
         .iter()
         .filter_map(|id| question(snap, *id))
         .collect();
-    let gone = opened.items.len() - open.len();
+    let gone_items: Vec<_> = opened
+        .items
+        .iter()
+        .filter(|id| question(snap, **id).is_none())
+        .map(|id| id.0)
+        .collect();
+    let gone = gone_items.len();
     let gone = (gone > 0).then(|| match (opened.items.len(), gone, open.len()) {
         (1, ..) => "This question was answered elsewhere or taken back.".into(),
         (_, _, 0) => "These questions were answered elsewhere or taken back.".into(),
@@ -142,6 +151,7 @@ pub fn round(snap: &Snapshot, shown: &Shown, opened: &Opened) -> Round {
         send: send_word(&open, &shown.picks),
         questions: open.iter().map(|i| asked(i, &shown.picks)).collect(),
         gone,
+        gone_items,
     }
 }
 
@@ -184,12 +194,14 @@ fn asked(item: &InboxItem, picks: &BTreeMap<InboxId, String>) -> Asked {
         picked: picked == Some(&option.label),
     };
     let options: Vec<_> = item.options.iter().enumerate().map(choice).collect();
+    let own = picked.is_some() && !options.iter().any(|o| o.picked);
     Asked {
         item: item.id.0,
         title: title.into(),
         why: why.trim().into(),
-        own: picked.is_some() && !options.iter().any(|o| o.picked),
-        picked: picked.map(|p| visible(p)),
+        own,
+        // Only what an agent wrote is escaped: the user's own words go back into their field.
+        picked: picked.map(|p| if own { p.clone() } else { visible(p) }),
         options,
     }
 }

@@ -5,5 +5,5 @@
   .Steps > li:not(:last-child)::before { content: ""; position: absolute; left: 7.5px; top: 29px; bottom: 0; width: 1px; background: var(--line); }
   .Steps > li.done:not(:last-child)::before { background: var(--done); }
   .Steps > li.need:not(:last-child)::before { background: var(--waits); }
-  .Steps .under { padding-left: 28px; }
+  .Steps .under:not(:only-child) { padding-left: 28px; }
 }

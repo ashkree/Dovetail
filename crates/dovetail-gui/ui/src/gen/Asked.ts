@@ -23,7 +23,7 @@ why: string,
  */
 options: Array<Choice>, 
 /**
- * The answer picked and not sent yet.
+ * The answer picked and not sent yet. The user's own words are as they typed them.
  */
 picked: string | null, 
 /**

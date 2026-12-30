@@ -1,12 +1,17 @@
 import { act } from "../bridge";
 
-/** Set when the user asked for what comes next on the page: the keys go there with it. */
-let asked = false;
+/** When the user asked for what comes next on the page, so that the keys go there with it. */
+let asked = 0;
+/** What is asked for comes at once, or not at all: `n` may find nothing further. */
+const SOON = 1000;
 
+/** Whether the keys go to the page now. They never leave a field with something written in it. */
 export const takeKeys = () => {
-  const was = asked;
-  asked = false;
-  return was;
+  const wanted = Date.now() - asked < SOON;
+  asked = 0;
+  const on = document.activeElement;
+  const writing = (on instanceof HTMLTextAreaElement || on instanceof HTMLInputElement) && on.value !== "";
+  return wanted && !writing;
 };
 
 const onPage = (item?: number) => document.querySelector<HTMLElement>(item === undefined ? ".Page" : `.Page[data-item="${item}"]`);
@@ -15,7 +20,7 @@ const onPage = (item?: number) => document.querySelector<HTMLElement>(item === u
 export function openItem(item: number) {
   const there = onPage(item);
   if (there) return there.focus();
-  asked = true;
+  asked = Date.now();
   void act({ do: "open_item", item });
 }
 
@@ -23,13 +28,13 @@ export function openItem(item: number) {
 export function goNext() {
   const page = onPage();
   if (page && !page.contains(document.activeElement)) return page.focus();
-  asked = true;
+  asked = Date.now();
   void act({ do: "next" });
 }
 
 /** A request or a question that opens by itself; `covers`: there is no room beside the chat, so the keys go along. */
 export function openByItself(item: number, covers: boolean) {
-  asked = covers;
+  asked = covers ? Date.now() : 0;
   void act({ do: "open_item", item });
 }
 

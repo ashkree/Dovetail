@@ -1,4 +1,5 @@
 @layer groups {
   .KeyHints { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); color: var(--quiet); font-size: var(--t2); }
-  .KeyHints span { display: inline-flex; align-items: center; gap: 5px; }
+  /* A line is as high as its key caps, so whoever keeps room for two knows how much. */
+  .KeyHints span { display: inline-flex; align-items: center; gap: 5px; height: var(--box2); }
 }
