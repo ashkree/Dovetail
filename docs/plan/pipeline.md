@@ -1,6 +1,6 @@
 # A pipeline you can edit
 
-**Status: taken up again on 2026-12-30, together with areas, in [one plan](areas-and-pipeline.md), which waits for the user's go.** That plan has the steps and the answers to the questions below, and wins where the two differ. This page keeps the reasons, the idea page and the form of the file. It was parked earlier the same day.
+**Status: taken up again on 2026-12-30, together with areas, in [one plan](areas-and-pipeline.md), which waits for the user's go.** That plan has the milestones and the answers to the questions below, and wins where the two differ. This page keeps the reasons, the idea page and the form of the file. It was parked earlier the same day.
 
 **Goal:** the way work moves from idea to "I use it" is a short file the user owns. It fits small, medium and large work, and Dovetail makes sure no step is skipped.
 

@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: the concept is settled with the user (2026-12-30). Nothing is built: the steps and the choices under [Taken as recommended](#taken-as-recommended) still need their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: the concept is settled with the user (2026-12-30). Nothing is built: the milestones and the choices under [Taken as recommended](#taken-as-recommended) still need their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -83,25 +83,32 @@ As three jobs in two areas, the same feature took at least five reviews and four
 8. An idea can be worked out in a chat that does not see the code, and sent to the coordinator.
 9. Everything Dovetail runs stays under one memory limit (Linux).
 
-## Steps
+## Milestones
 
-Each step lands by itself and leaves Dovetail working. Slices keep running until step 7.
+The user, 2026-12-30: "I want it to be somewhat usable after each milestone so core features first then everything around it". So each milestone goes through the core and the window, ends with something the user does for real, and is a place to stop. Slices keep working until the last one.
 
-| Step | What works after it | Where |
+| Milestone | What the user can do after it | Still as today |
 |---|---|---|
-| **1. Areas and their jobs** | The coordinator gives jobs to areas. Each job goes through build, review and land in a borrowed copy; then the area writes its notes and switches off | Core |
-| **2. Areas in the window** | The sidebar's lines with each job's stage, an area's page with its notes, a colour that stays | Screens, a little Core |
-| **3. The file, the go, the queue** | The three sizes in a file the user can edit. A plan with Go on the page. Approved builds wait in an order. A build with several jobs is reviewed as a whole | Core, Screens |
-| **4. To try** | Finished builds with "try it", "good" and "change this", before or after landing | Core, Screens |
-| **5. Ideate** | The ideas chat, with "send to coordinator" | Core, Screens |
-| **6. Limits** | One memory limit for everything, and heavy checks one at a time | Core |
-| **7. Slices go** | Helpers replace slices, effort leads are removed, prompts and docs match | All |
+| **1. An area does a job** | Ask for something in the chat. An area builds it, a fresh reviewer checks it, it lands, and the window shows it happening. The next job finds the area's notes | The plan and the go are in the chat. One job at a time |
+| **2. Your go and your good** | Press Go on a plan. Find finished work under "To try", open it with one press, say "good" or "change this" | One job at a time |
+| **3. Several at once** | Run large builds with several areas, and approve the next build while one runs | The stages are fixed |
+| **4. Make it yours** | Change the sizes and stages in a file, for all projects or one | Ideas are worked out in an ordinary chat |
+| **5. Ideas** | Think in a chat that does not see the code, and send the page to the coordinator | Slices still exist |
+| **6. Tidy up** | Nothing new to learn: helpers replace slices, and heavy checks take turns | |
 
-The stages are in the code from step 1, with a fixed list, so step 3 only has to read them from a file. After step 2 the user can try it on real work.
+- **Milestones 1 and 2 are the core**: the whole path of a medium build, from asking to "good". 3 makes it wide, 4 and 5 make it the user's own, 6 removes what it replaced.
+- **A milestone is done** when `scripts/check.sh` passes, a fresh reviewer has checked it against this page, and the user has used it on real work. The next one starts after that, and may change because of it.
 
-## Step 1: areas and their jobs
+## Milestone 1: an area does a job
 
-**First, ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
+**In it:** areas with notes, one shared code copy, the stages build, review and land, and the area in the window.
+
+**Not in it:** Go on the page, "To try", several jobs at once. Work with no open choices is small (build, land); everything else goes through review. The coordinator still agrees plans in the chat with `plan-with-me`.
+
+**First:**
+
+- **A spike**: does a chat resume in another folder every time (`carry::carry_session`)? Moved repos use it today, not every job. The part with real sessions needs the user's yes, because it costs a little.
+- **ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
 
 **Storage.** One migration, `state/0028_areas.sql` (the number is taken when it lands):
 
@@ -120,76 +127,77 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 | `areas_create` | Name, paths, first notes. The seventh is refused, with the list |
 | `areas_update` | Name, paths, notes |
 | `areas_close` | Closes one. With `into`, its paths and notes go to another area: a merge |
-| `areas_start_job` | Area, task, brief, repo, model and effort. Queued when no place or copy is free |
+| `areas_start_job` | Area, task, brief, repo, model and effort. Queued while another job runs |
 
 **One tool for the area and the reviewer:** `coordination_finish_stage`, with `pass`, `back` or `blocked`, a line of why, and the page the stage leaves. Only the session doing the stage may call it. An area ends its last stage with its new notes, which are required and limited to one page (6,000 characters).
 
 **A job, from start to end** (`dovetail-core/src/agents/area.rs`):
 
-1. It waits for a place (`max_areas_on`) and a copy.
+1. It waits for the code copy.
 2. The copy is prepared, on a blocking task: a new branch `dovetail/<area>-<job>` from the up-to-date default branch, links, the recipe's setup.
-3. The session starts in the copy. It goes on in the area's chat from this build, or starts fresh with the notes and the paths. The first message is the brief.
+3. The session starts in the copy, with the area's notes and paths. The first message is the brief.
 4. The area builds, commits to its branch and finishes the stage.
 5. The core switches the area off and starts the reviewer in the same copy, with the plan and the commits, not the area's opinion of them. On `back`, the area goes on in its own chat with the findings.
 6. The area lands the work with its landing skill and writes its notes.
 7. The core checks that the copy is clean and its commits are saved, stores the notes, stops the session, frees the copy and tells the coordinator.
 
-**Code copies** (`dovetail-core/src/code/copies.rs`, on top of `worktree.rs`):
+**The code copy** (`dovetail-core/src/code/copies.rs`, on top of `worktree.rs`) is `<repo>/.worktrees/copy-1`, one per repo, and stays between jobs with its build output. Nothing is taken from a copy with uncommitted work, and Dovetail never commits for an area. A job that waits for the user keeps the copy; milestone 3 changes that. In a folder without git, one area writes at a time.
 
-- They are `<repo>/.worktrees/copy-1` and `copy-2`, and stay between jobs with their build output. `code_copies` limits how many are in use at once in a project; a project with several repos has its own folders in each.
-- **A waiting area gives its copy back only when another job needs it.** The area is told to commit to its branch first. Nothing is taken from a copy with uncommitted work, and Dovetail never commits for it.
-- When the answer comes, the job waits for a copy and goes on with its branch.
-- In a folder without git, one area writes at a time.
+**An area's chat lasts for one build.** Later jobs and fixes in the same build go on in it; the next build starts a fresh one with the area's notes. So notes are what an area is made of, and the chat only saves rereading within a build. Until milestone 2 brings builds, that means one job and its fixes. If a chat is too full for another job, the area starts fresh between jobs, never during one.
 
-**An area's chat lasts for one build.** Later jobs and fixes in the same build go on in it; the next build starts a fresh one with the area's notes. So notes are what an area is made of, and the chat only saves rereading within a build. A small job outside a build gets a fresh chat. If a chat is too full for another job, the area starts fresh between jobs, never during one.
+**Stage prompts are files from the start**, in `~/.config/dovetail/stages/`: `build.md`, `review.md`, `land-on-main.md`, `open-pull-request.md`. The user can edit them. `scripts/bootstrap.sh` installs them without overwriting edits, and the project's recipe picks how work lands.
 
-**What exists and is reused:** `worktree::create` before launch (the way `agy` slices start today), `carry::carry_session` (Claude Code resumes a chat only from its own folder, and an area may get another copy next time), the slice queue's restart handling, `coordination_report`.
+**In the window:**
 
-**After a crash or restart**, a running job is shown as stopped, with its branch and copy kept, and goes on at the next message, as slices do.
-
-## Step 2: areas in the window
-
-- `view/side.rs`: areas with something to do get a line each, with the stage of the job; the rest are "2 more, off", which opens the full list. Helpers follow.
-- `view/worker.rs` becomes the page of an area too: work, chat, changes, and **notes**, which the user can read and edit.
+- `view/side.rs`: an area with something to do gets a line with its job and stage; the rest are "2 more, off", which opens the full list.
+- `view/worker.rs` becomes the page of an area too: work, chat, changes, and notes, which the user can read and edit.
 - `tone()` takes the area's stored colour instead of counting workers.
 - `Act` gets: open an area, edit its notes, stop its job, close it. All direct, none through the AI.
 - **The TUI** lists areas where it lists slices, with nothing new to press.
 
-## Step 3: the file, the go, the queue
+**Memory:** a running area counts as one of `max_slices`, so nothing more runs at once than today.
 
-**The file** is `~/.config/dovetail/pipeline.toml`, with `projects/<id>.pipeline.toml` for one project, read by `settings/pipeline.rs`. Its form is in [the draft](pipeline.md#the-file), and what stays out of it: no conditions, branches or loops.
+**After a crash or restart**, a running job is shown as stopped, with its branch and copy kept, and goes on at the next message, as slices do.
 
-- An edit applies to new work. A mistake is shown with its line, and the last good version stays in use. An agent can only propose a change.
-- Prompts are in `~/.config/dovetail/stages/`, installed by `scripts/bootstrap.sh` without overwriting the user's edits. `plan-with-me` becomes `shape.md`, `review-before-done` becomes `review.md`, and the landing skills become `land-on-main.md` and `open-pull-request.md`. The project's recipe still picks which.
+**Reused:** `worktree::create` before launch (the way `agy` slices start today), `carry::carry_session`, the slice queue's restart handling, `coordination_report`.
+
+**Dovetail's own areas** start from the pages in [`docs/areas/`](../areas/): Core, Platform, Screens.
+
+## Milestone 2: your go and your good
 
 **A build is an effort**, with new columns: `size`, `plan` (one page), `stages`, `stage` and `position`. Its jobs are the jobs of its tasks.
+
+**The go:**
 
 - `efforts_propose_plan` puts the plan on the page with **Go** and "Change something". Go is a direct action.
 - `areas_start_job` is refused while the task's build has no go. A task in no build is small.
 - The coordinator names the size in one line, and the user can change it. Work that grows stops, says why, and moves up a size.
-- When the last of several jobs has landed, the core starts a reviewer for the whole build.
-- When a build finishes, the core tells the coordinator which one is next. An area the next build needs stays on.
-- `J` and `K` change the order. An urgent fix goes next and never cuts into a job. This takes the place of [`queue.md`](queue.md), kept by hand today.
+- `plan-with-me` becomes the stage prompt `shape.md`.
 
-## Step 4: to try
+**To try:**
 
-- A build goes to "To try" after the review of the whole, before or after landing as [the project lands its work](#how-they-fit). Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
+- A finished build goes to "To try", before or after landing as [the project lands its work](#how-they-fit). Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
 - **"Good"** finishes the build and its tasks. **"Change this"** starts one job with the user's words, in the area that did the work, and the build comes back here after its review.
-- **"Try it"** runs the recipe's `try` command (`try = "..."`, also per repo) in a borrowed copy, with `{worktree}` and the recipe's `[env]` as setup commands have today. It is next to `preview`, which serves a web page. If no copy is free, it says which job it waits for.
+- **"Try it"** runs the recipe's `try` command (`try = "..."`, also per repo) in the code copy, with `{worktree}` and the recipe's `[env]` as setup commands have today. It is next to `preview`, which serves a web page. If the copy is in use, it says which job it waits for.
 - For Dovetail, `scripts/dev.sh` already runs the TUI on scratch data. The window needs the same.
 - At `to_try_limit` (5), new medium and large builds wait, with "start anyway". Small work goes through.
 - A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
 
-## Step 5: ideate
+## Milestone 3: several at once
 
-- A new kind of session, `AgentKind::Ideate`: it sees the project's notes and not its repos, and writes only in `.dovetail/ideas/`.
-- **A spike comes first:** where it can start without Claude Code reading the repo's `CLAUDE.md` files from the folders above it.
-- "Send to coordinator" is a direct action. No other agent reads an idea page before that.
-- The page marks each point decided, suggested or unknown ([the draft](pipeline.md#the-idea-page)).
+**Large builds:** several jobs, in one or more areas. Jobs that wait for each other follow the tasks' order. When the last one has landed, the core starts a reviewer for the whole build. Where try comes before landing, the jobs land on the build's own branch, and the build lands as one pull request.
 
-## Step 6: limits
+**The queue:**
 
-New settings in `config.toml`, with the values from [checks and limits](../research/checks-and-limits.md):
+- When a build finishes, the core tells the coordinator which one is next. An area the next build needs stays on.
+- `J` and `K` change the order. An urgent fix goes next and never cuts into a job. This takes the place of [`queue.md`](queue.md), kept by hand today.
+
+**More than one code copy:** `copy-1` and `copy-2`. `code_copies` limits how many are in use at once in a project; a project with several repos has its own folders in each.
+
+- **A waiting area gives its copy back only when another job needs it.** The area is told to commit to its branch first.
+- When the answer comes, the job waits for a copy, maybe another one, and goes on with its branch and its chat.
+
+**Limits come here, because this is when a PC can fill up.** New settings in `config.toml`, with the values from [checks and limits](../research/checks-and-limits.md):
 
 | Setting | 32 GB | 16 GB |
 |---|---|---|
@@ -197,20 +205,31 @@ New settings in `config.toml`, with the values from [checks and limits](../resea
 | `max_areas_on` | 3 | 2 |
 | `code_copies` | 2 | 1 |
 | `[memory] total_gb` | 20 | 9 |
-| `[memory] heavy_gb` | 12 | 8 |
 
-- **Without a setting**, the column is chosen by the machine's memory: under 24 GB gets the smaller one. Steps 1 to 5 already use the first three.
-- **The memory limit** is one systemd slice around every session (`--slice=` in `SystemdScope`).
-- **Heavy checks:** the recipe lists them, `[checks] heavy = ["npm run typecheck"]`. An area runs them as `dovetail heavy -- <command>`, which waits for its turn on the machine. This rests on the prompt: a heavy check run without it is still held by the memory limit.
-- **On a Mac** there is no shared memory limit; the limit per session stays. Heavy checks take turns there too.
+- **Without a setting**, the column is chosen by the machine's memory: under 24 GB gets the smaller one.
+- **The memory limit** is one systemd slice around every session (`--slice=` in `SystemdScope`). On a Mac there is none; the limit per session stays.
 
-## Step 7: slices go
+## Milestone 4: make it yours
+
+**The file** is `~/.config/dovetail/pipeline.toml`, with `projects/<id>.pipeline.toml` for one project, read by `settings/pipeline.rs`. Its form is in [the draft](pipeline.md#the-file), and what stays out of it: no conditions, branches or loops.
+
+- It holds the sizes and their stages, and stages of the user's own, each with a prompt file. Until now these lists are fixed in the code, so this milestone only has to read them from a file.
+- An edit applies to new work. A mistake is shown with its line, and the last good version stays in use. An agent can only propose a change.
+
+## Milestone 5: ideas
+
+- A new kind of session, `AgentKind::Ideate`: it sees the project's notes and not its repos, and writes only in `.dovetail/ideas/`.
+- **A spike comes first:** where it can start without Claude Code reading the repo's `CLAUDE.md` files from the folders above it.
+- "Send to coordinator" is a direct action. No other agent reads an idea page before that.
+- The page marks each point decided, suggested or unknown ([the draft](pipeline.md#the-idea-page)).
+
+## Milestone 6: tidy up
 
 - A helper is a small job without an area: a fresh session, a borrowed copy, no notes. `project_start_slice` and `project_archive_slice` go, and so does `max_slices`.
 - Effort leads go, with their role prompt and the TUI's `:effort chat` (ADR 0038).
 - Slices that still run at the update finish as they are, in their own worktrees. No new ones start.
-- `config/roles/area.md` replaces `slice.md`; `coordinator.md`, `scripts/bootstrap.sh`, `GLOSSARY.md`, `AGENTS.md`, `docs/architecture.md` and ADR 0038's status follow.
-- Dovetail's own areas start from the pages in [`docs/areas/`](../areas/): Core, Platform, Screens.
+- **Heavy checks take turns:** the recipe lists them, `[checks] heavy = ["npm run typecheck"]`. An area runs them as `dovetail heavy -- <command>`, which waits for its turn on the machine and may use `[memory] heavy_gb` (12, or 8 on 16 GB). This rests on the prompt: a heavy check run without it is still held by the memory limit.
+- The role prompts, `GLOSSARY.md`, `AGENTS.md` and `docs/architecture.md` are kept in step in every milestone. Here `slice.md` goes, and ADR 0038 becomes built.
 
 ## Taken as recommended
 
@@ -218,7 +237,7 @@ The go on this plan also approves these, unless the user says otherwise:
 
 | Open until now | Taken |
 |---|---|
-| How much runs at once | The table in step 6 |
+| How much runs at once | The table in milestone 3 |
 | Which checks an area runs | Light ones whenever it likes, the full type check once per job. All tests once before landing, by the pull request where there is one |
 | A build that waits for the user | It keeps its place. Others use only what is free |
 | Efforts (left open in ADR 0038) | They stay, as builds |
@@ -269,12 +288,12 @@ All with the fake driver. One check with real Claude Code sessions on a scratch 
 
 ## Risks
 
-- **An older `dovetail` cannot open the data after step 1.** Copy `~/.local/share/dovetail` before installing. Installing needs the user's yes.
+- **An older `dovetail` cannot open the data after milestone 1,** and again after 2. Copy `~/.local/share/dovetail` before installing. Installing needs the user's yes.
 - **Reused copies carry leftovers.** Ignored files from one job stay for the next. That is the point for build output, and a trap for generated files.
-- **Resuming in another folder** is used for moved repos today, not between every job. It is the first thing step 1 tries, as a small spike.
-- **Two places change the window.** The coordinator on the home computer leads the GUI and also works on `main`. Steps 2 to 5 touch the same files, so only one of the two works on the window at a time.
+- **Resuming in another folder** is used for moved repos today, not between every job. It is the first thing milestone 1 tries, as a small spike.
+- **Two places change the window.** The coordinator on the home computer leads the GUI and also works on `main`. Every milestone but the last touches the same files, so only one of the two works on the window at a time.
 - **Areas may not pay off.** The evidence is one day and two areas. The usage record counts second jobs per area and fresh starts; if second jobs stay rare, ADR 0038 was wrong.
 - **Landing early cannot be prevented**, because an area has a shell. Dovetail notices a push before the review and reports it.
 - **The pipeline tool could become the project.** A new key in the file needs a prompt that has already failed to do the same on real work.
-- **It is a big build.** It can stop after step 2, 4 or 6 and still be useful.
+- **It is a big build.** It can stop after any milestone and still be useful.
 - **The 16 GB numbers are a guess** until the work computer's checks are measured.
