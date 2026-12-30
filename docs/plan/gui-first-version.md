@@ -231,7 +231,7 @@ Each step ends with something the user can open.
 | Job | Area | State |
 |---|---|---|
 | 4a. A permission mode set directly, criteria reworded and removed, settings changed without the AI | Core | **Done** |
-| 4b. The finder with every action, the line under the message box, a task, the goals, usage, settings | Screens | **Done**. Not tried in the window or against a real core yet |
+| 4b. The finder with every action, the line under the message box, a task, the goals, usage, settings | Screens | **Done**. Tried in the window on a virtual display, on a real core with a stand-in for `claude` |
 | 4c. Code colours, pasted pictures | Screens | **Done**. A real clipboard is not tried yet |
 
 **Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.

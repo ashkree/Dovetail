@@ -443,6 +443,9 @@ pub fn usage(looking: &Looking) -> Usage {
         let mut notes: Vec<_> = report.plan.iter().map(|p| format!("Plan: {p}")).collect();
         notes.extend(report.note.as_deref().map(visible));
         if report.groups.is_empty() {
+            if notes.is_empty() {
+                notes.push("It named no limits.".into());
+            }
             pools.push(Pool {
                 name: label.into(),
                 notes,

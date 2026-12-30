@@ -12,7 +12,7 @@ import { Icon } from "../parts/Icon";
 import { openBoard, openReport, openWorker } from "../page/open";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
-import { addRepo, closeWorker, doNow, type FinderMode, howItRuns, justHappens, newTask, renameTask, startWorker } from "./modes";
+import { addCriterion, addRepo, closeWorker, doNow, type FinderMode, howItRuns, justHappens, newTask, renameTask, returnCriterion, setTo, startWorker } from "./modes";
 import "./Finder.css";
 
 type FinderProps = {
@@ -64,6 +64,21 @@ function doing({ open, chat, talk, page, onMode }: FinderProps): { here: Hit[]; 
     if (talk?.now) here.push(hit(group, "Stop it", stop(talk)));
     if (talk?.runs) here.push(hit(group, "Its model, effort and permissions", () => onMode(howItRuns(talk)), { note: talk.runs.line, stays: true }));
     here.push(hit(group, "Close it", () => doNow(project, { is: "close_worker", agent: page.id, sure: false })));
+  }
+  if (open && page?.kind === "goals") {
+    for (const goal of page.goals) {
+      for (const c of goal.criteria.filter((c) => c.state === "claimed")) {
+        const more = { key: `criterion ${c.id}`, note: goal.name, waits: true };
+        here.push(
+          hit("Said to be met", `It is met: ${c.text}`, () => doNow(project, { is: "approve_criterion", criterion: c.id }), { ...more, done: true }),
+          hit("Said to be met", `Not yet: ${c.text}`, () => onMode(returnCriterion(project, c.id)), { ...more, key: `not ${c.id}`, stays: true }),
+        );
+      }
+    }
+    here.push(...page.goals.map((g) => hit("Add what must be true", `For ${g.name}`, () => onMode(addCriterion(project, g.id, g.name)), { key: `goal ${g.id}`, also: "add what must be true", stays: true })));
+  }
+  if (page?.kind === "settings") {
+    here.push(...page.groups.flatMap((g) => g.settings.map((s) => hit(g.title, s.name, () => onMode(setTo(s)), { note: s.value, stays: true }))));
   }
   const any: Hit[] = [];
   if (open) {
