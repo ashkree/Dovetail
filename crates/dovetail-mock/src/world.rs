@@ -26,7 +26,10 @@ use dovetail_api::{
     status::{UsageLimits, UsageStatus, UsageWindow},
     tangent::tangent_agent,
     task::{Bucket, PLevel, Task, TaskId, TaskStatus},
-    worktree::{Changes, PrLookup, PrState, PullRequest, SyncState, WorktreeInfo, WorktreeSetup},
+    worktree::{
+        ChangeKind, Changes, DiffLine, FileChange, FileContent, Hunk, LineKind, PrLookup, PrState,
+        PullRequest, SyncState, WorktreeDiff, WorktreeInfo, WorktreeSetup,
+    },
 };
 use serde_json::json;
 
@@ -806,6 +809,104 @@ pub(crate) fn paths(dir: Option<&str>) -> Vec<String> {
         .map(String::from)
         .to_vec(),
         Some(_) => ["notes.md", "projects/"].map(String::from).to_vec(),
+    }
+}
+
+/// Sample changes for a worker's page: each kind of change, and each reason for no lines.
+pub(crate) fn worktree_changes() -> WorktreeDiff {
+    let line = |kind: LineKind, text: &str| DiffLine {
+        kind,
+        text: text.to_owned(),
+        cut: false,
+    };
+    let hunk = |old_start, new_start, lines| Hunk {
+        old_start,
+        new_start,
+        lines,
+    };
+    let file = |path: &str, kind, added, removed, content| FileChange {
+        path: path.to_owned(),
+        old_path: None,
+        kind,
+        added,
+        removed,
+        content,
+    };
+    let text = |hunks| FileContent::Lines { hunks, cut: false };
+    use LineKind::{Added, Context, Removed};
+    let changed = vec![
+        hunk(
+            12,
+            12,
+            vec![
+                line(Context, "fn visible_rows(&self) -> Vec<Row> {"),
+                line(Removed, "    self.rows.clone()"),
+                line(Added, "    let open = self.open_folders();"),
+                line(
+                    Added,
+                    "    self.rows.iter().filter(|r| open.has(r)).collect()",
+                ),
+                line(Context, "}"),
+            ],
+        ),
+        hunk(
+            80,
+            81,
+            vec![
+                line(Context, ""),
+                line(Added, "/// Folds every folder but the current one."),
+                line(Added, "fn fold_others(&mut self) {}"),
+            ],
+        ),
+    ];
+    let mut renamed = file("src/tree/keys.rs", ChangeKind::Renamed, 0, 0, text(vec![]));
+    renamed.old_path = Some("src/keys.rs".to_owned());
+    let new = vec![line(Added, "# Tree view"), line(Added, "`za` folds.")];
+    let gone = vec![line(Removed, "// replaced by the tree view")];
+    let files = vec![
+        file(
+            "src/tree/view.rs",
+            ChangeKind::Modified,
+            4,
+            1,
+            text(changed),
+        ),
+        renamed,
+        file(
+            "docs/tree.md",
+            ChangeKind::Added,
+            2,
+            0,
+            text(vec![hunk(0, 1, new)]),
+        ),
+        file(
+            "src/list.rs",
+            ChangeKind::Deleted,
+            0,
+            1,
+            text(vec![hunk(1, 0, gone)]),
+        ),
+        file(
+            "docs/tree.png",
+            ChangeKind::Added,
+            0,
+            0,
+            FileContent::Binary,
+        ),
+        file(
+            "tests/big.json",
+            ChangeKind::Modified,
+            0,
+            0,
+            FileContent::TooLarge,
+        ),
+    ];
+    WorktreeDiff {
+        base: "main".to_owned(),
+        files,
+        files_omitted: 0,
+        added: 6,
+        removed: 2,
     }
 }
 

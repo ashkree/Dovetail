@@ -61,7 +61,7 @@ use dovetail_api::{
     status::{StatusCommand, StatusEvent},
     tangent::{TangentCommand, TangentEvent},
     task::{TaskCommand, TaskEvent},
-    worktree::{WorktreeCommand, WorktreeEvent},
+    worktree::{ChangesError, WorktreeCommand, WorktreeEvent},
 };
 use rng::Rng;
 use world::{COORDINATOR, agent_id, round_cents};
@@ -774,6 +774,16 @@ impl MockCore {
                 for info in infos {
                     self.emit(Event::Worktree(WorktreeEvent::Upserted(info)));
                 }
+            }
+            Command::Worktree(WorktreeCommand::LoadChanges { agent }) => {
+                let changes = match self.agent(&agent) {
+                    Some(a) if a.worktree.is_some() => Ok(world::worktree_changes()),
+                    _ => Err(ChangesError::NoWorktree),
+                };
+                self.emit(Event::Worktree(WorktreeEvent::ChangesLoaded {
+                    agent,
+                    changes,
+                }));
             }
             Command::App(AppCommand::Resync) => self
                 .ready

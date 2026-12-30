@@ -18,4 +18,10 @@ pub enum WorktreeCommand {
     /// opens): `git fetch origin <base>` first, then local git and `gh pr list`. The core
     /// answers with one [`super::WorktreeEvent::Upserted`] per worktree.
     Refresh,
+    /// Read what one worker has changed since its branch began (its page's changes). The core
+    /// answers the asking screen with [`super::WorktreeEvent::ChangesLoaded`]. Read-only.
+    LoadChanges {
+        /// An agent with a worktree.
+        agent: AgentId,
+    },
 }

@@ -3,15 +3,21 @@
 use crate::common::{AgentStatus, Case, agent, id, roundtrip, run, worktree_infos};
 use dovetail_api::agent::AgentEvent;
 use dovetail_api::worktree::{
-    Changes, PrLookup, WorktreeCommand, WorktreeEvent, WorktreeInfo, WorktreeSetup,
+    Changes, ChangesError, PrLookup, WorktreeCommand, WorktreeEvent, WorktreeInfo, WorktreeSetup,
 };
 use dovetail_api::{Command, Event, ServerMsg, Snapshot};
 
 pub fn cases() -> Vec<Case> {
+    let loaded = WorktreeEvent::ChangesLoaded {
+        agent: id("slice-a"),
+        changes: Err(ChangesError::NoWorktree),
+    };
     let events = worktree_infos()
         .into_iter()
+        .map(WorktreeEvent::Upserted)
+        .chain([loaded])
         .enumerate()
-        .map(|(i, w)| (i as u64 + 1, Event::Worktree(WorktreeEvent::Upserted(w))))
+        .map(|(i, e)| (i as u64 + 1, Event::Worktree(e)))
         .collect();
     vec![Case::new("worktree", Snapshot::default(), events)]
 }
@@ -31,6 +37,9 @@ fn worktree_commands_and_events_roundtrip() {
             confirmed: true,
         }),
         Command::Worktree(WorktreeCommand::Refresh),
+        Command::Worktree(WorktreeCommand::LoadChanges {
+            agent: id("slice-a"),
+        }),
     ] {
         roundtrip(&command);
     }

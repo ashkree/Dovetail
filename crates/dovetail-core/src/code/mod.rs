@@ -4,6 +4,7 @@
 pub mod fingerprint;
 pub mod migrate;
 pub mod worktree;
+mod worktree_changes;
 pub(crate) mod worktree_info;
 
 use std::collections::BTreeMap;
@@ -27,6 +28,7 @@ impl Core {
                 self.remove_worktree(&agent, confirmed);
             }
             WorktreeCommand::Refresh => self.refresh_worktrees(),
+            WorktreeCommand::LoadChanges { agent } => self.load_changes(agent),
         }
     }
 }

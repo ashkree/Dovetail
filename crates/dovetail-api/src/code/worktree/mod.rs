@@ -2,9 +2,11 @@
 
 mod apply;
 mod command;
+mod diff;
 mod event;
 pub(crate) use apply::apply;
 pub use command::WorktreeCommand;
+pub use diff::*;
 pub use event::WorktreeEvent;
 
 use crate::agent::AgentId;

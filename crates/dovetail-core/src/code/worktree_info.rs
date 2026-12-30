@@ -105,6 +105,18 @@ async fn run_env<S: AsRef<OsStr>>(
     env: &[(&str, String)],
     timeout: Duration,
 ) -> Result<String, InfoError> {
+    let out = run_bytes(dir, program, args, env, timeout).await?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// [`run_env`] with the output as it is: paths need not be UTF-8.
+pub(crate) async fn run_bytes<S: AsRef<OsStr>>(
+    dir: &Path,
+    program: &Path,
+    args: &[S],
+    env: &[(&str, String)],
+    timeout: Duration,
+) -> Result<Vec<u8>, InfoError> {
     let name = program.display().to_string();
     let child = tokio::process::Command::new(program)
         .args(args)
@@ -136,7 +148,7 @@ async fn run_env<S: AsRef<OsStr>>(
             source,
         })?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        Ok(out.stdout)
     } else {
         Err(InfoError::Failed {
             program: name,
@@ -743,7 +755,7 @@ fn setup(paths: &Paths, key: &str, name: &str) -> WorktreeSetup {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::process::{Command, Stdio};
 
@@ -781,7 +793,7 @@ mod tests {
     use crate::recipe::Recipe;
     use crate::worktree::{CreateRequest, create};
 
-    fn run_git(dir: &Path, args: &[&str]) {
+    pub(crate) fn run_git(dir: &Path, args: &[&str]) {
         let ok = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -795,21 +807,21 @@ mod tests {
         assert!(ok, "git {args:?}");
     }
 
-    fn commit(dir: &Path, file: &str) {
+    pub(crate) fn commit(dir: &Path, file: &str) {
         fs::write(dir.join(file), format!("{file}\n")).expect("write");
         run_git(dir, &["add", file]);
         run_git(dir, &["commit", "-q", "-m", file]);
     }
 
-    struct Scratch {
-        _dir: tempfile::TempDir,
-        ctx: Context,
-        target: Target,
+    pub(crate) struct Scratch {
+        pub(crate) _dir: tempfile::TempDir,
+        pub(crate) ctx: Context,
+        pub(crate) target: Target,
     }
 
     /// A repo on `main` with a bare `origin`, and a slice worktree `s` (with `.env`
     /// symlinked) made by [`create`], as the hook does. `gh` is a program that does not exist.
-    fn scratch() -> Scratch {
+    pub(crate) fn scratch() -> Scratch {
         let dir = tempfile::tempdir().expect("tempdir");
         let paths = Paths {
             data: dir.path().join("data"),

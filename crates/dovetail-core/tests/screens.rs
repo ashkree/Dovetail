@@ -14,6 +14,7 @@ use dovetail_api::app::{AppCommand, AppEvent};
 use dovetail_api::conversation::{ConversationCommand, ConversationEvent};
 use dovetail_api::project::{ProjectCommand, ProjectId};
 use dovetail_api::task::{NewTask, TaskCommand};
+use dovetail_api::worktree::{WorktreeCommand, WorktreeEvent};
 use dovetail_api::{ApplyResult, Command, CoreLink, Event, ServerMsg, Snapshot, apply};
 use dovetail_core::config::Config;
 use dovetail_core::paths::Paths;
@@ -147,6 +148,18 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
         agent: coordinator,
         dir: Some(String::new()),
     }));
+    screen.send(Command::Worktree(WorktreeCommand::LoadChanges {
+        agent: AgentId("nobody".into()),
+    }));
+    let changes = |e: &Event| {
+        matches!(
+            e,
+            Event::Worktree(WorktreeEvent::ChangesLoaded {
+                changes: Err(_),
+                ..
+            })
+        )
+    };
     let listed = |e: &Event| {
         matches!(
             e,
@@ -155,6 +168,7 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
     };
     let page = |e: &Event| matches!(e, Event::Conversation(ConversationEvent::Page { .. }));
     screen.wait_for("the paths", |s| s.events.iter().any(listed));
+    screen.wait_for("the changes", |s| s.events.iter().any(changes));
     assert!(screen.events.iter().any(page));
     assert_eq!(screen.failures().len(), 1);
 
@@ -174,7 +188,7 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
         screen.wait_for("a refusal", |s| s.failures().len() > before);
     }
     h.drain(Duration::from_millis(200));
-    assert!(!h.events.iter().any(|e| listed(e) || page(e)));
+    assert!(!h.events.iter().any(|e| listed(e) || page(e) || changes(e)));
     assert_eq!((h.failures.len(), h.lent, h.returned.len()), (0, 0, 0));
 
     // `Quit` only leaves, and so does closing the window.

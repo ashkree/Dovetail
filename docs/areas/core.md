@@ -1,6 +1,6 @@
 # Core
 
-The part of Dovetail that runs the sessions and saves everything. It has no screen of its own: the TUI and the GUI's window are screens on it. Last updated 2026-12-28. How it is laid out: [architecture](../architecture.md) and [`dovetail-core`'s own page](../../crates/dovetail-core/ARCHITECTURE.md).
+The part of Dovetail that runs the sessions and saves everything. It has no screen of its own: the TUI and the GUI's window are screens on it. Last updated 2026-12-30. How it is laid out: [architecture](../architecture.md) and [`dovetail-core`'s own page](../../crates/dovetail-core/ARCHITECTURE.md).
 
 ## What it looks after
 
@@ -13,7 +13,7 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 
 - **How an app gets a core** (used by the TUI and the window): `start` starts one, `join` only joins a running one, `open` does either.
 - **The TUI does not join.** It starts a core, or says that the project is open. This is the plan's choice.
-- **Next for the GUI**: the window's side of step 2 (the core's part is done), then step 3, a worker's changes (`WorktreeCommand::LoadChanges`).
+- **Next for the GUI**: the window's side of steps 2 and 3. The core's part of both is done.
 
 ## Questions and the login
 
@@ -22,6 +22,13 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - A round's id is the number of its first question. `InboxCommand::AnswerRound` sends one message; answering one at a time (the TUI) sends one each.
 - What the user writes to an agent goes through `Core::say` (a prompt, an answer, talk about a question). Add to it, not beside it.
 - "Not logged in" is the status warning `login` (`login:<profile>`), raised when a session reports `authentication_failed` and cleared by the first answer from the model under that Claude home. Nothing reads `.credentials.json` for it: on macOS the login is not in that file. A running session picks up a new login by itself (tried on Claude Code 2.1.358).
+
+## A worker's changes
+
+- `WorktreeCommand::LoadChanges` answers the asker with `WorktreeEvent::ChangesLoaded` (`code/worktree_changes.rs`). Not in the snapshot: a screen asks again to refresh. The limits are constants beside the types (`dovetail-api`, `code/worktree/diff.rs`).
+- "Since the branch began" is the merge base of the worktree's `HEAD` and the branch checked out in the main checkout, with no fetch. If that branch is behind `origin` and the worker rebased onto `origin`, the newer commits show as the worker's. After the branch is merged into it, only uncommitted work shows.
+- Untracked files are marked intent-to-add in a throwaway copy of the index in the runtime folder. The copy keeps the index's modification time, or git could miss a change. It writes nothing of the worker's; git may add the empty blob to the object store.
+- Diffs run with no external diff, textconv, hooks or file system monitor. Clean filters in the repo's config still run, as they do for `git status`.
 
 ## Traps
 

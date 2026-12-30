@@ -16,6 +16,7 @@ use dovetail_api::research::ResearchEvent;
 use dovetail_api::status::StatusEvent;
 use dovetail_api::tangent::TangentEvent;
 use dovetail_api::visual::canvas::CanvasEvent;
+use dovetail_api::worktree::WorktreeEvent;
 use dovetail_api::{Command, Event, PROTOCOL_VERSION, ServerMsg, Snapshot};
 use tokio::sync::oneshot;
 
@@ -245,6 +246,10 @@ fn audience(event: &Event, asker: Option<ScreenId>) -> To {
             TangentEvent::Loaded { .. } => answer,
             TangentEvent::Upserted(_) | TangentEvent::Removed(_) => To::All,
         },
+        Event::Worktree(event) => match event {
+            WorktreeEvent::ChangesLoaded { .. } => answer,
+            WorktreeEvent::Upserted(_) => To::All,
+        },
         // Every one of these answers a command.
         Event::Library(_) | Event::Mcp(_) => answer,
         Event::Task(_)
@@ -252,7 +257,6 @@ fn audience(event: &Event, asker: Option<ScreenId>) -> To {
         | Event::Design(_)
         | Event::Agent(_)
         | Event::Inbox(_)
-        | Event::Worktree(_)
         | Event::Activity(_)
         | Event::Decision(_)
         | Event::Model(_)

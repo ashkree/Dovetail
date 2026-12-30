@@ -33,6 +33,7 @@ use dovetail_api::agents::{
     conversation::{ConversationEvent, ConversationTail},
 };
 use dovetail_api::app::{AppCommand, AppEvent, Paste};
+use dovetail_api::code::worktree::{ChangesError, WorktreeDiff, WorktreeEvent};
 use dovetail_api::snapshot::CONVERSATION_TAIL;
 use dovetail_api::tracking::{
     effort::EffortId,
@@ -387,6 +388,12 @@ pub(crate) enum Input {
     TodosChanged { list: TodoListId },
     /// A slice worktree's state for the worktree view was gathered.
     WorktreeGathered(crate::worktree_info::Gathered),
+    /// A worker's changes were read for the screen that asked.
+    ChangesLoaded {
+        asker: Option<ScreenId>,
+        agent: AgentId,
+        changes: Result<WorktreeDiff, ChangesError>,
+    },
     /// A clipboard read for an agent's chat bar finished.
     Pasted {
         asker: Option<ScreenId>,
@@ -775,6 +782,14 @@ impl Core {
                 Input::OrphanRemoved { name, result } => self.on_orphan_removed(name, result),
                 Input::TodosChanged { list } => self.mark_todos(list),
                 Input::WorktreeGathered(info) => self.on_worktree_gathered(info).await,
+                Input::ChangesLoaded {
+                    asker,
+                    agent,
+                    changes,
+                } => {
+                    let loaded = WorktreeEvent::ChangesLoaded { agent, changes };
+                    self.emit_for(asker, Event::Worktree(loaded));
+                }
                 Input::Pasted {
                     asker,
                     agent,
