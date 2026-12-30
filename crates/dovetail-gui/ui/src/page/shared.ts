@@ -27,7 +27,7 @@ export function useKeysOn(page: RefObject<HTMLElement | null>, of: unknown) {
   }, []);
 }
 
-/** Whether the page's body, which gets `body` and `look`, has more below. */
+/** Whether the page's body, which gets `body` and `look`, has more below, and the way there. */
 export function useMore() {
   const [more, setMore] = useState(false);
   const body = useRef<HTMLDivElement>(null);
@@ -48,5 +48,6 @@ export function useMore() {
       made.disconnect();
     };
   }, []);
-  return { body, more, look };
+  const toEnd = () => body.current!.scrollTo({ top: body.current!.scrollHeight });
+  return { body, more, look, toEnd };
 }
