@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: the concept is being reviewed with the user. Nothing is built, and building needs their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: the concept is settled with the user (2026-12-30). Nothing is built: the steps and the choices under [Taken as recommended](#taken-as-recommended) still need their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -91,8 +91,8 @@ Each step lands by itself and leaves Dovetail working. Slices keep running until
 |---|---|---|
 | **1. Areas and their jobs** | The coordinator gives jobs to areas. Each job goes through build, review and land in a borrowed copy; then the area writes its notes and switches off | Core |
 | **2. Areas in the window** | The sidebar's lines with each job's stage, an area's page with its notes, a colour that stays | Screens, a little Core |
-| **3. The file, the go, the queue** | The three sizes in a file the user can edit. A plan with Go on the page. Approved builds wait in an order | Core, Screens |
-| **4. To try** | Finished builds with "good" and "change this" | Core, Screens |
+| **3. The file, the go, the queue** | The three sizes in a file the user can edit. A plan with Go on the page. Approved builds wait in an order. A build with several jobs is reviewed as a whole | Core, Screens |
+| **4. To try** | Finished builds with "try it", "good" and "change this", before or after landing | Core, Screens |
 | **5. Ideate** | The ideas chat, with "send to coordinator" | Core, Screens |
 | **6. Limits** | One memory limit for everything, and heavy checks one at a time | Core |
 | **7. Slices go** | Helpers replace slices, effort leads are removed, prompts and docs match | All |
@@ -167,6 +167,7 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 - `efforts_propose_plan` puts the plan on the page with **Go** and "Change something". Go is a direct action.
 - `areas_start_job` is refused while the task's build has no go. A task in no build is small.
 - The coordinator names the size in one line, and the user can change it. Work that grows stops, says why, and moves up a size.
+- When the last of several jobs has landed, the core starts a reviewer for the whole build.
 - When a build finishes, the core tells the coordinator which one is next. An area the next build needs stays on.
 - `J` and `K` change the order. An urgent fix goes next and never cuts into a job. This takes the place of [`queue.md`](queue.md), kept by hand today.
 
