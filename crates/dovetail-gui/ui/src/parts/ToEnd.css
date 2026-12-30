@@ -1,0 +1,8 @@
+@layer groups {
+  /* No height of its own: the button stands on it, over what is above. */
+  .ToEnd { position: relative; z-index: 1; flex: none; display: flex; justify-content: center; align-items: flex-end; height: 0; pointer-events: none; }
+  .ToEnd .IconButton { margin-bottom: var(--s2); border: 1px solid var(--edge); border-radius: 50%; background: var(--side); color: var(--text); pointer-events: auto; }
+  @media (hover: hover) {
+    .ToEnd .IconButton:hover { background: var(--over); }
+  }
+}

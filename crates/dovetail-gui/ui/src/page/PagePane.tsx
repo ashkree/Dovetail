@@ -9,6 +9,7 @@ import { CodeBlock } from "../parts/CodeBlock";
 import { Heading } from "../parts/Heading";
 import { OwnAnswer } from "../parts/OwnAnswer";
 import { Tabs } from "../parts/Tabs";
+import { ToEnd } from "../parts/ToEnd";
 import { useDoes, usePlace } from "../useKeys";
 import { Questions } from "./Questions";
 import { close, copy, UNREAD, useKeysOn, useMore } from "./shared";
@@ -38,7 +39,7 @@ export function PagePane({ shown }: { shown: Extract<Shown, { kind: "request" | 
 function Asked({ request, page }: { request: Request; page: RefObject<HTMLElement | null> }) {
   const [why, setWhy] = useState("");
   const [shownAt] = useState(Date.now);
-  const { body, more, look } = useMore();
+  const { body, more, look, toEnd } = useMore();
   const reason = useRef<HTMLInputElement>(null);
   const typing = usePlace() === "typing";
 
@@ -84,6 +85,7 @@ function Asked({ request, page }: { request: Request; page: RefObject<HTMLElemen
           </table>
         )}
       </div>
+      {more && <ToEnd onPress={toEnd} />}
       <footer>
         {request.always.length > 0 && (
           <div className="always">
@@ -93,7 +95,7 @@ function Asked({ request, page }: { request: Request; page: RefObject<HTMLElemen
         )}
         {request.blocked && <p className="blocked">{request.blocked}</p>}
         {request.reason && <OwnAnswer ref={reason} value={why} placeholder="If not, say why (optional)" onChange={setWhy} />}
-        <ActionBar question={more ? "There is more below." : ""}>
+        <ActionBar question="">
           <Button shortcut="d" onPress={deny}>{request.no}</Button>
           {request.always.length > 0 && <Button shortcut="A" onPress={always}>Always allow</Button>}
           <Button main={request.main && can} off={!can} shortcut="y" onPress={allow}>{request.yes}</Button>

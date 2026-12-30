@@ -30,6 +30,8 @@ const DRAWINGS = {
   up: <><path d="M12 19V5M6 11l6-6 6 6"/></>,
   /** Move up in the queue. It was the send arrow, so one drawing meant two things */
   raise: <><path d="M6 19.5h12M12 15.5V4.5M7.5 9 12 4.5 16.5 9"/></>,
+  /** To the end. Only on the arrow that floats over what goes on below */
+  down: <path d="M12 5v14M6 13l6 6 6-6"/>,
   /** Unfold. Turns down when it is open */
   next: <><path d="m9 6 6 6-6 6"/></>,
   /** Back. On a phone only */

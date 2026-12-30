@@ -11,6 +11,7 @@ import { Kbd } from "../parts/Kbd";
 import { Pressable } from "../parts/Pressable";
 import { Question } from "../parts/Question";
 import { Steps } from "../parts/Steps";
+import { ToEnd } from "../parts/ToEnd";
 import { fieldGone, keysGone, useDoes, usePlace } from "../useKeys";
 import { openItem, toBox } from "./open";
 import { covers, UNREAD, useMore } from "./shared";
@@ -22,7 +23,7 @@ type Page = { page: RefObject<HTMLElement | null> };
 
 /** A question, or a round of them with one open at a time. */
 export function Questions({ round, page }: { round: Round } & Page) {
-  const { body, more, look } = useMore();
+  const { body, more, look, toEnd } = useMore();
   const typing = usePlace() === "typing";
   const open = round.questions.find((q) => q.item === round.item);
   const many = round.questions.length > 1;
@@ -105,6 +106,7 @@ export function Questions({ round, page }: { round: Round } & Page) {
           />
         )}
       </div>
+      {more && <ToEnd onPress={toEnd} />}
       <footer>
         {dismissing ? (
           <div className="asking" data-dismiss>
@@ -114,7 +116,7 @@ export function Questions({ round, page }: { round: Round } & Page) {
           </div>
         ) : (
           round.send && (
-            <ActionBar question={more ? "There is more below." : ""}>
+            <ActionBar question="">
               <Button main shortcut="y" onPress={agree}>{round.send}</Button>
             </ActionBar>
           )

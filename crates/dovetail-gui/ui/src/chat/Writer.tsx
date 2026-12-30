@@ -8,6 +8,7 @@ import { MessageBox } from "../parts/MessageBox";
 import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
+import { ToEnd } from "../parts/ToEnd";
 import { howItRuns, OpenFinder } from "../finder/modes";
 import { HINTS } from "../keys";
 import { openItem, openReport } from "../page/open";
@@ -109,6 +110,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   const keys = at === "page" && report && !report.away ? REPORT : at === "page" && document.querySelector(".WorkerPage") ? WORKER : HINTS[at];
   return (
     <div className="Writer" data-agent={chat.agent}>
+      {!atEnd && <ToEnd onPress={() => log.current?.toEnd("end")} />}
       {ask}
       {/* what holds for the whole window is said once, by the open chat */}
       {!part && host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
@@ -142,7 +144,6 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
       />
       <div className="under">
         {!part && <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : [])]} />}
-        {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
         {runs && <span className="runs"><TextLink onPress={() => find(howItRuns(chat))}>{runs.line}</TextLink></span>}
       </div>
     </div>

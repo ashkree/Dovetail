@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
-import { keysGone } from "../useKeys";
+import { keysGone, scrollToEnd } from "../useKeys";
 import { stayOnPage, takeKeys } from "./open";
 
 /** What is asked takes no answer for this long (ms), so a second press never answers one unread. */
@@ -27,7 +27,7 @@ export function useKeysOn(page: RefObject<HTMLElement | null>, of: unknown) {
   }, []);
 }
 
-/** Whether the page's body, which gets `body` and `look`, has more below. */
+/** Whether the page's body, which gets `body` and `look`, has more below, and the way there. */
 export function useMore() {
   const [more, setMore] = useState(false);
   const body = useRef<HTMLDivElement>(null);
@@ -48,5 +48,6 @@ export function useMore() {
       made.disconnect();
     };
   }, []);
-  return { body, more, look };
+  const toEnd = () => scrollToEnd(body.current!, -1);
+  return { body, more, look, toEnd };
 }

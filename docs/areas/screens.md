@@ -31,7 +31,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - Rust hands out a few rows around one message (`view/chat.rs`; the call's `from` is that message's id), the page shows exactly those (`chat/useRows.ts`), and after every change it puts the row being read back where it was.
 - Rows are named by their id, never by a number from the top: older messages load above, and the oldest are dropped.
-- At the end of the chat, an answer comes up until its first line is at the top of the screen, then grows out of sight. "More below" goes to the very end, and from there the chat follows every line.
+- At the end of the chat, an answer comes up until its first line is at the top of the screen, then grows out of sight. The round arrow above the message box (`parts/ToEnd.tsx`), or `G`, goes to the very end, and from there the chat follows every line.
 - What you typed stays in the box until it shows up in the chat (`chat/Writer.tsx`). So there is nothing to put back when sending fails.
 
 ## The working line

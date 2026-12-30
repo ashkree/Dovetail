@@ -178,10 +178,13 @@ export function page(by: 1 | -1) {
   scroll?.scrollBy({ top: by * scroll.clientHeight * 0.85 });
 }
 
+/** Scrolls `el` to its top or its end. */
+export const scrollToEnd = (el: Element, at: 0 | -1) => el.scrollTo({ top: at === 0 ? 0 : el.scrollHeight });
+
 /** The top or the end of the page. */
 export function pageEnd(at: 0 | -1) {
   const { scroll } = area();
-  scroll?.scrollTo({ top: at === 0 ? 0 : scroll.scrollHeight });
+  if (scroll) scrollToEnd(scroll, at);
 }
 
 /** The first or the last row of the sidebar. */

@@ -19,7 +19,7 @@ Measured in the mock on 2026-12-27, Hairline style, over 13 screens:
 | Text sizes | 17, the smallest 11.3 px | 6: 13, 14, 15, 17, 21, 28 px |
 | Heights of things you press | 16 | 3: small 32, one line 44, two lines 60 px, plus links inside a sentence. Rows with progress grow |
 | Icon sizes | 8 | 2: 16 px beside text, 20 px on its own |
-| Roundness of outlines | 5 | 1: 4 px. Only dots are round |
+| Roundness of outlines | 5 | 1: 4 px. Only dots and the arrow to the end (`ToEnd`) are round |
 
 The page shows the tidied version. Where that changes something, the old one stands beside it.
 
@@ -29,7 +29,7 @@ The page shows the tidied version. Where that changes something, the old one sta
 |---|---|
 | **1. Basics** | Colours by what they mean (surfaces, lines, text, waits for you, finished, one for each area), text, spacing, lines, the Depth pattern, the grain, movement |
 | **2. Selection** | One table: every kind of thing you can select, in every state. You can move through it with `j` `k` and the mouse |
-| **3. Icons** | The 16 icons, the 5 state marks and the area pictures, at both sizes, each with its one meaning and where it is used |
+| **3. Icons** | The icons, the 5 state marks and the area pictures, at both sizes, each with its one meaning and where it is used |
 | **4. Parts** | Every part, live, with its states, its name in the code and what you can set on it |
 | **5. Family tree** | Which part is built from which. Press one: what it is built from and what uses it light up |
 | **6. In place** | A small Dovetail screen made only of these parts. Point at anything and it tells you its number |
@@ -91,6 +91,7 @@ tokens.css                 colours, sizes, spacing, movement
 │  ├─ Thread               the one line of the chat; holds Mark, Message and ChatRow
 │  ├─ CodeBlock   Table   SourceNote
 │  ├─ SideSection   Tabs   ActionBar   KeyHints
+│  ├─ ToEnd           a round IconButton over what goes on below
 │  └─ Notice   Empty   Problem   Loading       new, see below
 │
 └─ Screens
@@ -115,6 +116,7 @@ The mock never needed these; the real app does:
 | Empty | A list with nothing in it yet, and what to do about it |
 | Problem | Something failed, in plain words, with the way out. Being logged out of Claude Code, for example |
 | Loading | A page that is not there yet |
+| ToEnd | There is more below, in the chat or on a page. A round arrow floats over it and goes to the end. It has its own icon, `down` |
 
 ## What changed while tidying
 
