@@ -5,9 +5,11 @@
 mod apply;
 mod command;
 mod event;
+mod settings;
 pub(crate) use apply::apply;
 pub use command::AppCommand;
 pub use event::AppEvent;
+pub use settings::{Setting, Settings};
 
 use crate::agents::conversation::Attachment;
 use serde::{Deserialize, Serialize};

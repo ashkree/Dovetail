@@ -103,7 +103,9 @@ fn command_name(command: &Command) -> Option<&'static str> {
         Command::Decision(DecisionCommand::Log(_)) => "decision.log",
         Command::Agent(c) => match c {
             AgentCommand::Interrupt { .. } => "agent.interrupt",
-            AgentCommand::CyclePermissionMode { .. } => "agent.permission_mode",
+            AgentCommand::CyclePermissionMode { .. } | AgentCommand::SetPermissionMode { .. } => {
+                "agent.permission_mode"
+            }
             AgentCommand::NewSlice { .. } => "agent.new_slice",
             AgentCommand::CloseSlice { .. } => "agent.close",
             AgentCommand::NewSideChat { .. } => "agent.new_side_chat",
@@ -172,6 +174,8 @@ fn command_name(command: &Command) -> Option<&'static str> {
             EffortCommand::Update { .. } => "effort.update",
             EffortCommand::SetWhereWasI { .. } => "effort.where_was_i",
             EffortCommand::AddCriterion { .. } => "effort.add_criterion",
+            EffortCommand::UpdateCriterion { .. } => "effort.update_criterion",
+            EffortCommand::RemoveCriterion { .. } => "effort.remove_criterion",
             EffortCommand::ClaimCriterion { .. } => "effort.claim_criterion",
             EffortCommand::ApproveCriterion { .. } => "effort.approve_criterion",
             EffortCommand::ReturnCriterion { .. } => "effort.return_criterion",
@@ -219,8 +223,12 @@ fn command_name(command: &Command) -> Option<&'static str> {
             AppCommand::TakeOver { .. } => "app.take_over",
             AppCommand::Paste { .. } | AppCommand::PasteText { .. } => "app.paste",
             AppCommand::Copy { .. } => "app.copy",
+            AppCommand::ChangeSetting(_) => "app.change_setting",
             AppCommand::StartUpgrade { .. } => "app.upgrade",
-            AppCommand::Resync | AppCommand::Quit { .. } | AppCommand::TerminalReleased => {
+            AppCommand::LoadSettings
+            | AppCommand::Resync
+            | AppCommand::Quit { .. }
+            | AppCommand::TerminalReleased => {
                 return None;
             }
         },

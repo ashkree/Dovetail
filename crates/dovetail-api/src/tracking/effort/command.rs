@@ -40,6 +40,18 @@ pub enum EffortCommand {
         /// What must be true.
         text: String,
     },
+    /// Reword a criterion; it keeps its state and evidence.
+    UpdateCriterion {
+        /// The criterion.
+        id: CriterionId,
+        /// What must be true.
+        text: String,
+    },
+    /// Take a criterion away; tasks that served it serve none. Refused for a met one.
+    RemoveCriterion {
+        /// The criterion.
+        id: CriterionId,
+    },
     /// Say a criterion is met, with evidence: it becomes claimed and waits for the user.
     /// Refused for one already met.
     ClaimCriterion {

@@ -69,6 +69,12 @@ pub enum AppCommand {
         /// The text.
         text: String,
     },
+    /// Read the settings the app can change. The core answers with [`AppEvent::SettingsLoaded`].
+    LoadSettings,
+    /// Change a setting in `config.toml`, keeping its comments and layout. It is the user's own
+    /// change, so nothing asks. Answered with [`AppEvent::SettingsLoaded`] or
+    /// [`AppEvent::CommandFailed`].
+    ChangeSetting(super::Setting),
     /// `:upgrade` (ADR 0014): build the next binary in the background. An "Upgrade ready" item
     /// appears in Needs you when it is done, an Error item when the build fails; a refusal comes
     /// back as [`AppEvent::CommandFailed`].

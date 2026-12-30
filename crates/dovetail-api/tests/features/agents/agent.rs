@@ -181,6 +181,10 @@ fn agent_commands_and_events_roundtrip() {
         Command::Agent(AgentCommand::CyclePermissionMode {
             agent: id("slice-a"),
         }),
+        Command::Agent(AgentCommand::SetPermissionMode {
+            agent: id("slice-a"),
+            mode: PermissionMode::Manual,
+        }),
         Command::Agent(AgentCommand::NewSlice {
             task: Some(TaskId(3)),
             name: "tree-view".into(),

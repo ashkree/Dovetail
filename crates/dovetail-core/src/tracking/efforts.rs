@@ -147,6 +147,42 @@ impl Core {
         self.effort_changed(result);
     }
 
+    /// The user rewords a criterion. The coordinator is told: it plans the work by them.
+    pub(crate) async fn update_criterion(&mut self, id: CriterionId, text: String) {
+        let result = self.db.update_criterion(id, text).await;
+        if let Some(effort) = self.effort_changed(result) {
+            self.criterion_activity(&effort, id, "reworded by you");
+            let text = criterion_text(&effort, id);
+            self.tell_coordinator(format!(
+                "the user reworded criterion {} of effort {}: \"{text}\"",
+                id.0, effort.name
+            ));
+        }
+    }
+
+    /// The user takes a criterion away.
+    pub(crate) async fn remove_criterion(&mut self, id: CriterionId) {
+        let mut all = self.tracking.efforts.values().flat_map(|e| &e.criteria);
+        let text = all.find(|c| c.id == id).map(|c| c.text.clone());
+        let (effort, tasks) = match self.db.remove_criterion(id).await {
+            Ok(removed) => removed,
+            Err(e) => return self.fail(e),
+        };
+        self.emit_tasks(tasks);
+        if let Some(effort) = self.effort_changed(Ok(effort)) {
+            let text = text.unwrap_or_default();
+            self.activity(
+                ActivityKind::Task,
+                None,
+                format!("effort {}: \"{text}\" removed by you", effort.name),
+            );
+            self.tell_coordinator(format!(
+                "the user removed criterion {} of effort {}: \"{text}\"",
+                id.0, effort.name
+            ));
+        }
+    }
+
     /// The user claims a criterion met, with evidence; it now waits for approval.
     pub(crate) async fn claim_criterion(&mut self, id: CriterionId, evidence: String) {
         let result = self

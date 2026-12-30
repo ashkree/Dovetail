@@ -161,7 +161,8 @@ impl Core {
     pub(crate) async fn handle_agent_command(&mut self, command: AgentCommand) {
         match command {
             AgentCommand::Interrupt { agent } => self.interrupt(&agent),
-            AgentCommand::CyclePermissionMode { agent } => self.cycle_mode(&agent),
+            AgentCommand::CyclePermissionMode { agent } => self.change_mode(&agent, None),
+            AgentCommand::SetPermissionMode { agent, mode } => self.change_mode(&agent, Some(mode)),
             AgentCommand::NewSideChat { question } => self.start_side_chat(question),
             AgentCommand::NewSlice {
                 task,

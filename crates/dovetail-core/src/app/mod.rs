@@ -35,6 +35,8 @@ impl Core {
             AppCommand::Copy { text } => self.copy_to_clipboard(text),
             AppCommand::OpenEditor { path } => self.open_editor(path),
             AppCommand::TerminalReleased => self.run_editor(),
+            AppCommand::LoadSettings => self.send_settings(),
+            AppCommand::ChangeSetting(setting) => self.change_setting(setting).await,
             AppCommand::StartUpgrade { local } => self.start_upgrade(local),
             AppCommand::OpenExternal { url } => self.open_external(url),
             AppCommand::Resync => {

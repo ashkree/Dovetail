@@ -45,7 +45,7 @@ use dovetail_api::{
 use dovetail_api::{
     activity::ActivityEvent,
     agent::{AgentCommand, AgentEvent},
-    app::{AppCommand, AppEvent},
+    app::{AppCommand, AppEvent, Setting, Settings},
     canvas::CanvasCommand,
     conversation::{ConversationCommand, ConversationEvent},
     decision::{DecisionCommand, DecisionEvent},
@@ -132,6 +132,7 @@ pub struct MockCore {
     opened: Vec<String>,
     /// Tangents' content, for [`TangentCommand::Load`] (ADR 0017).
     tangents: tangents::Tangents,
+    settings: Settings,
     quit: bool,
 }
 
@@ -161,6 +162,17 @@ impl MockCore {
             research: research::seeded(config.start_ms),
             tangents: tangents::seeded(config.start_ms).1,
             opened: Vec::new(),
+            settings: Settings {
+                file: "/home/you/.config/dovetail/config.toml".into(),
+                default_model: Some("opus".into()),
+                side_chat_model: Some("sonnet".into()),
+                home_model: None,
+                max_slices: 3,
+                max_efforts: 4,
+                coordinator_gb: 4,
+                slice_gb: 3,
+                accounts: vec!["personal".into(), "work".into()],
+            },
             quit: false,
         };
         core.after(3_000, |core| core.finish_setup(&agent_id("picker")));
@@ -343,6 +355,12 @@ impl MockCore {
             // The mock touches nothing outside itself: no clipboard, no editor and no native
             // claude. The answer still comes, so the UI takes its terminal back.
             Command::App(AppCommand::Copy { .. }) => {}
+            Command::App(AppCommand::LoadSettings) => {
+                self.emit(Event::App(AppEvent::SettingsLoaded(self.settings.clone())));
+            }
+            Command::App(AppCommand::ChangeSetting(setting)) => {
+                self.change_setting(setting);
+            }
             Command::App(AppCommand::OpenEditor { .. }) => {
                 self.fail("the mock core opens no editor".into())
             }
@@ -466,6 +484,9 @@ impl MockCore {
                         PermissionMode::Manual => PermissionMode::Auto,
                     }
                 });
+            }
+            Command::Agent(AgentCommand::SetPermissionMode { agent, mode }) => {
+                self.update_agent(&agent, |a| a.permission_mode = mode);
             }
             Command::Agent(AgentCommand::NewSlice {
                 task, name, brief, ..
@@ -851,6 +872,8 @@ impl MockCore {
             | Command::Effort(EffortCommand::Update { .. })
             | Command::Effort(EffortCommand::SetWhereWasI { .. })
             | Command::Effort(EffortCommand::AddCriterion { .. })
+            | Command::Effort(EffortCommand::UpdateCriterion { .. })
+            | Command::Effort(EffortCommand::RemoveCriterion { .. })
             | Command::Effort(EffortCommand::ClaimCriterion { .. })
             | Command::Effort(EffortCommand::ApproveCriterion { .. })
             | Command::Effort(EffortCommand::ReturnCriterion { .. })
@@ -1003,6 +1026,21 @@ impl MockCore {
     }
 
     // State helpers
+
+    fn change_setting(&mut self, setting: Setting) {
+        let settings = &mut self.settings;
+        match setting {
+            Setting::DefaultModel(model) => settings.default_model = model,
+            Setting::SideChatModel(model) => settings.side_chat_model = model,
+            Setting::HomeModel(model) => settings.home_model = model,
+            Setting::MaxSlices(n) => settings.max_slices = n,
+            Setting::MaxEfforts(n) => settings.max_efforts = n,
+            Setting::CoordinatorGb(n) => settings.coordinator_gb = n,
+            Setting::SliceGb(n) => settings.slice_gb = n,
+        }
+        let settings = self.settings.clone();
+        self.emit(Event::App(AppEvent::SettingsLoaded(settings)));
+    }
 
     fn emit(&mut self, event: Event) {
         let seq = self.state.seq + 1;

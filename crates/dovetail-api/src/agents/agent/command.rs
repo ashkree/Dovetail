@@ -1,6 +1,6 @@
 //! The `agent` feature's commands.
 
-use crate::agent::AgentId;
+use crate::agent::{AgentId, PermissionMode};
 use crate::effort::EffortId;
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,13 @@ pub enum AgentCommand {
     CyclePermissionMode {
         /// The session.
         agent: AgentId,
+    },
+    /// Put a session in a permission mode, whichever it is in now.
+    SetPermissionMode {
+        /// The session.
+        agent: AgentId,
+        /// The mode.
+        mode: PermissionMode,
     },
     /// Start a slice.
     NewSlice {

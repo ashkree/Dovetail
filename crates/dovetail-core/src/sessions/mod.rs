@@ -1111,9 +1111,13 @@ impl Core {
         }
     }
 
-    /// `<leader>sm`: the next mode, switched on the live process with no restart. A session not
+    /// Puts a session in `to`, or in its next mode (`<leader>sm`), switched on the live process with no restart. A session not
     /// running starts in it next time.
-    pub(crate) fn cycle_mode(&mut self, id: &AgentId) {
+    pub(crate) fn change_mode(
+        &mut self,
+        id: &AgentId,
+        to: Option<dovetail_api::agents::agent::PermissionMode>,
+    ) {
         let Some(row) = self.agents.rows.get(id) else {
             self.fail(format!("no agent {}", id.0));
             return;
@@ -1139,7 +1143,10 @@ impl Core {
             return;
         }
         let current = target_row.agent.permission_mode;
-        let next = state::next_mode(current);
+        let next = to.unwrap_or_else(|| state::next_mode(current));
+        if next == current {
+            return;
+        }
         if let Some(live) = self.sessions.live.get(&target)
             && let Err(e) = live.session.set_permission_mode(state::to_cli(next))
         {

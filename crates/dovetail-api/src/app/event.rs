@@ -2,7 +2,7 @@
 
 #[allow(unused_imports)]
 use super::AppCommand;
-use super::Paste;
+use super::{Paste, Settings};
 use crate::agents::agent::AgentId;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,9 @@ pub enum AppEvent {
         /// What the clipboard gave.
         paste: Paste,
     },
+    /// The settings, in answer to [`AppCommand::LoadSettings`] and [`AppCommand::ChangeSetting`].
+    /// Changes nothing in the snapshot.
+    SettingsLoaded(Settings),
     /// `:upgrade` started building the next binary (`true`) or the build finished, failed or was
     /// cancelled (`false`); the result arrives as a Needs-you item.
     UpgradeBuilding(bool),

@@ -11,12 +11,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use dovetail_api::Event;
 use dovetail_api::activity::{
     ActivityKind,
     inbox::{CONFIG_CHANGE_PERMISSION, InboxId, InboxKind, PermissionAnswer},
     status::{Warning, WarningId},
 };
 use dovetail_api::agents::agent::AgentId;
+use dovetail_api::app::{AppEvent, Setting, Settings};
 use dovetail_tools::{Role, SocketResponseBody, Suite, config::ProposeConfig};
 use serde_json::json;
 
@@ -56,6 +58,32 @@ struct HeldEdit {
     item: InboxId,
     /// The file's config when the item was raised.
     target: Config,
+}
+
+/// Why a change was not written to `config.toml`.
+#[derive(Debug, thiserror::Error)]
+enum WriteError {
+    /// The file cannot be read.
+    #[error(transparent)]
+    Read(#[from] ConfigError),
+    /// The change does not fit it.
+    #[error("the change could not be made: {0}")]
+    Edit(#[from] EditError),
+    /// What comes out is no config.
+    #[error("the result does not parse: {0}")]
+    Invalid(#[from] toml::de::Error),
+    /// Somebody else's edit waits for the user.
+    #[error(
+        "config.toml has edits to sensitive settings that are not applied (waiting in Needs you, \
+         or declined). Nothing was written; answer or revert those first, then try again."
+    )]
+    Held,
+    /// There is no folder for it.
+    #[error("{0} could not be created: {1}")]
+    Folder(String, std::io::Error),
+    /// The file cannot be written.
+    #[error("{0} could not be written: {1}")]
+    File(String, std::io::Error),
 }
 
 /// The warning for a `config.toml` that cannot be used; the running settings are kept.
@@ -188,6 +216,92 @@ impl Core {
         format!("config_propose: the user approved, but {why}")
     }
 
+    /// Sensitive settings the file has beyond the running ones wait for their own answer: writing
+    /// on top of them would apply them too.
+    fn may_write(&self, text: &str) -> Result<(), WriteError> {
+        match Config::parse(text) {
+            Ok(file) if file.sensitive_differs(&self.config) => Err(WriteError::Held),
+            _ => Ok(()),
+        }
+    }
+
+    /// Writes `prepared` and applies it. Returns what else to say about how it took effect.
+    async fn put_config(
+        &mut self,
+        prepared: &Prepared,
+        how: &str,
+    ) -> Result<Vec<String>, WriteError> {
+        let config = Config::parse(&prepared.text)?;
+        let file = self.config_file();
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| WriteError::Folder(dir.display().to_string(), e))?;
+        }
+        edit::write_atomic(&file, &prepared.text)
+            .map_err(|e| WriteError::File(file.display().to_string(), e))?;
+        let keys: Vec<&str> = prepared.changes.iter().map(|c| c.key.as_str()).collect();
+        self.activity(
+            ActivityKind::Permission,
+            None,
+            format!("config.toml: {} changed {how}", keys.join(", ")),
+        );
+        self.app.config_watch.baseline = prepared.text.clone();
+        self.app.config_watch.held = None;
+        self.app.config_watch.declined = None;
+        Ok(self.apply_config(config).await)
+    }
+
+    /// The settings the app can change, for whoever asked.
+    pub(crate) fn send_settings(&mut self) {
+        let config = &self.config;
+        let settings = Settings {
+            file: self.config_file().display().to_string(),
+            default_model: config.default_model.clone(),
+            side_chat_model: config.side_chat_model.clone(),
+            home_model: config.home.model.clone(),
+            max_slices: config.max_slices,
+            max_efforts: config.max_efforts,
+            coordinator_gb: config.memory.coordinator_gb,
+            slice_gb: config.memory.slice_gb,
+            accounts: config.profiles.keys().cloned().collect(),
+        };
+        self.emit(Event::App(AppEvent::SettingsLoaded(settings)));
+    }
+
+    /// The user's own change of a setting: written and applied at once.
+    pub(crate) async fn change_setting(&mut self, setting: Setting) {
+        match self.write_setting(setting).await {
+            Ok(()) => self.send_settings(),
+            Err(e) => self.fail(format!("The setting is unchanged: {e}")),
+        }
+    }
+
+    async fn write_setting(&mut self, setting: Setting) -> Result<(), WriteError> {
+        let (key, value) = match setting {
+            Setting::DefaultModel(model) => ("default_model", json!(model)),
+            Setting::SideChatModel(model) => ("side_chat_model", json!(model)),
+            Setting::HomeModel(model) => ("home.model", json!(model)),
+            Setting::MaxSlices(n) => ("max_slices", json!(n.max(1))),
+            Setting::MaxEfforts(n) => ("max_efforts", json!(n.max(1))),
+            Setting::CoordinatorGb(n) => ("memory.coordinator_gb", json!(n.max(1))),
+            Setting::SliceGb(n) => ("memory.slice_gb", json!(n.max(1))),
+        };
+        let text = self.config_text()?;
+        self.may_write(&text)?;
+        let change = dovetail_tools::config::ConfigChange {
+            key: key.into(),
+            value,
+        };
+        let prepared = match edit::prepare(&text, &[change]) {
+            Ok(prepared) => prepared,
+            // It is so already.
+            Err(EditError::NoChange | EditError::NotSet(_)) => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        self.put_config(&prepared, "by you").await?;
+        Ok(())
+    }
+
     /// Writes approved changes over the file as it is now, then reloads it. The answer for the
     /// proposer. The user approved `diff` and `cautions`: if the file changed so that they no
     /// longer hold, nothing is written and the user is asked again, under the same `title`.
@@ -225,18 +339,8 @@ impl Core {
                 return self.config_not_written(&format!("the change could not be made: {e}"));
             }
         };
-        let config = match Config::parse(&prepared.text) {
-            Ok(c) => c,
-            Err(e) => return self.config_not_written(&format!("the result does not parse: {e}")),
-        };
-        // Sensitive settings the file has beyond the running ones are not the user's answer to
-        // this proposal: writing on top of them would apply them too.
-        if Config::parse(&text).is_ok_and(|file| file.sensitive_differs(&self.config)) {
-            return self.config_not_written(
-                "config.toml has edits to sensitive settings that are not applied \
-                 (waiting in Needs you, or declined). Nothing was written; answer or revert \
-                 those first, then propose again.",
-            );
+        if let Err(e) = self.may_write(&text) {
+            return self.config_not_written(&e.to_string());
         }
         if prepared.diff != diff || prepared.cautions != cautions {
             // Asked again with the new diff, under the title the proposer gave.
@@ -246,34 +350,10 @@ impl Core {
                     again with the new diff."
                 .into();
         }
-        let file = self.config_file();
-        if let Some(dir) = file.parent()
-            && let Err(e) = std::fs::create_dir_all(dir)
-        {
-            return self
-                .config_not_written(&format!("{} could not be created: {e}", dir.display()));
-        }
-        if let Err(e) = edit::write_atomic(&file, &prepared.text) {
-            return self
-                .config_not_written(&format!("{} could not be written: {e}", file.display()));
-        }
-        self.activity(
-            ActivityKind::Permission,
-            None,
-            format!(
-                "config.toml: {} changed by an approved proposal",
-                prepared
-                    .changes
-                    .iter()
-                    .map(|c| c.key.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        );
-        self.app.config_watch.baseline = prepared.text.clone();
-        self.app.config_watch.held = None;
-        self.app.config_watch.declined = None;
-        let notes = self.apply_config(config).await;
+        let notes = match self.put_config(&prepared, "by an approved proposal").await {
+            Ok(notes) => notes,
+            Err(e) => return self.config_not_written(&e.to_string()),
+        };
         let mut text = "config_propose: the user approved; config.toml is written.".to_owned();
         for change in &prepared.changes {
             text.push_str(&format!(

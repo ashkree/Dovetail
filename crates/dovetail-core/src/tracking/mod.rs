@@ -174,6 +174,8 @@ impl Core {
                 self.set_where_was_i(id, where_was_i).await;
             }
             EffortCommand::AddCriterion { effort, text } => self.add_criterion(effort, text).await,
+            EffortCommand::UpdateCriterion { id, text } => self.update_criterion(id, text).await,
+            EffortCommand::RemoveCriterion { id } => self.remove_criterion(id).await,
             EffortCommand::ClaimCriterion { id, evidence } => {
                 self.claim_criterion(id, evidence).await;
             }

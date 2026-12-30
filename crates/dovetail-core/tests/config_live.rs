@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dovetail_api::Snapshot;
+use dovetail_api::app::{AppCommand, Setting};
 use dovetail_api::inbox::{CONFIG_CHANGE_PERMISSION, InboxCommand, InboxId, PermissionAnswer};
 use dovetail_api::{Command, inbox::InboxKind};
 use dovetail_core::config::Config;
@@ -128,6 +129,33 @@ fn an_approved_proposal_writes_the_file_with_its_comments_and_applies_live() {
         note.contains("claude: (unset) → \"/opt/claude\" (needs a Dovetail restart)"),
         "{note}"
     );
+    h.quit();
+}
+
+/// The user's own change is written without asking, and never carries along what waits for
+/// their answer.
+#[test]
+fn a_setting_changed_in_the_app_is_written_at_once_but_not_over_a_held_edit() {
+    let mut h = start_with_file(None);
+    let change = |setting| Command::App(AppCommand::ChangeSetting(setting));
+    h.send(change(Setting::MaxEfforts(6)));
+    h.wait_for("the new limit", |s| s.effort_limit == 6);
+    let written = std::fs::read_to_string(config_file(&h)).unwrap();
+    assert!(
+        written.starts_with("# Mine: keep this comment\n"),
+        "{written}"
+    );
+    assert!(written.contains("max_efforts = 6"), "{written}");
+    assert!(config_item(&h.snap).is_none());
+
+    let edited = format!("claude = \"/opt/claude\"\n{written}");
+    std::fs::write(config_file(&h), &edited).unwrap();
+    h.wait_for("the held edit", |s| held_item(s).is_some());
+    h.send(change(Setting::MaxEfforts(9)));
+    h.wait_until("the refusal", |h| {
+        h.failures.iter().any(|f| f.contains("not applied"))
+    });
+    assert_eq!(std::fs::read_to_string(config_file(&h)).unwrap(), edited);
     h.quit();
 }
 

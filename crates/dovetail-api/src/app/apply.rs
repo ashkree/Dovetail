@@ -11,6 +11,7 @@ pub(crate) fn apply(state: &mut Snapshot, event: AppEvent) {
         | AppEvent::TerminalLend
         | AppEvent::TerminalReturned { .. }
         | AppEvent::Pasted { .. }
+        | AppEvent::SettingsLoaded(_)
         | AppEvent::UpgradeRestarting => {}
     }
 }

@@ -51,6 +51,11 @@ fn effort_commands_and_events_roundtrip() {
             effort: EffortId(7),
             text: "Fees compared".into(),
         }),
+        Command::Effort(EffortCommand::UpdateCriterion {
+            id: CriterionId(3),
+            text: "Fees and refunds compared".into(),
+        }),
+        Command::Effort(EffortCommand::RemoveCriterion { id: CriterionId(3) }),
         Command::Effort(EffortCommand::ClaimCriterion {
             id: CriterionId(3),
             evidence: "finding 41".into(),

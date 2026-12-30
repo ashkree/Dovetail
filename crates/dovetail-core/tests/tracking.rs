@@ -749,6 +749,24 @@ fn an_agent_claims_a_criterion_and_only_the_user_approves_it() {
         effort_named(s, "providers").is_some_and(|e| !e.criteria.is_empty())
     });
     let criterion = effort_named(&h.snap, "providers").expect("effort").criteria[0].id;
+    // The user rewords one, and takes another away.
+    h.send(Command::Effort(EffortCommand::UpdateCriterion {
+        id: criterion,
+        text: "fees and refunds compared".into(),
+    }));
+    h.send(Command::Effort(EffortCommand::AddCriterion {
+        effort,
+        text: "a typo".into(),
+    }));
+    h.wait_for("the second one", |s| {
+        effort_named(s, "providers").is_some_and(|e| e.criteria.len() == 2)
+    });
+    let typo = effort_named(&h.snap, "providers").expect("effort").criteria[1].id;
+    h.send(Command::Effort(EffortCommand::RemoveCriterion { id: typo }));
+    h.wait_for("one left", |s| {
+        effort_named(s, "providers")
+            .is_some_and(|e| e.criteria.len() == 1 && e.criteria[0].text.contains("refunds"))
+    });
     let state_of = move |s: &Snapshot| effort_named(s, "providers").map(|e| e.criteria[0].state);
     let claim = |evidence: &str| {
         Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {

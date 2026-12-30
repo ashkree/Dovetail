@@ -200,7 +200,9 @@ fn audience(event: &Event, asker: Option<ScreenId>) -> To {
     let owner = To::One(ScreenId::OWNER);
     match event {
         Event::App(event) => match event {
-            AppEvent::CommandFailed { .. } | AppEvent::Pasted { .. } => answer,
+            AppEvent::CommandFailed { .. }
+            | AppEvent::Pasted { .. }
+            | AppEvent::SettingsLoaded(_) => answer,
             // Only the app that started the core has a terminal to lend.
             AppEvent::TerminalLend | AppEvent::TerminalReturned { .. } => owner,
             AppEvent::UpgradeBuilding(_) | AppEvent::UpgradeRestarting => To::All,
