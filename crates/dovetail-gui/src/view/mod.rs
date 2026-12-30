@@ -8,7 +8,7 @@ use dovetail_api::app::AppEvent;
 use dovetail_api::app::Paste;
 use dovetail_api::conversation::{Attachment, ConversationEvent, EntryKind};
 use dovetail_api::inbox::InboxId;
-use dovetail_api::project::{ProjectEvent, ProjectKind};
+use dovetail_api::project::{ProjectEvent, ProjectId, ProjectKind};
 use dovetail_api::{Command, Event, Snapshot};
 use serde::Serialize;
 
@@ -54,6 +54,8 @@ pub struct Shown {
     pub pictures: BTreeMap<AgentId, Pictures>,
     /// The file on the page, over whatever else is on it.
     pub file: Option<file::Looking>,
+    /// The name of a project that is being made, to go there once it is.
+    pub opens: Option<String>,
 }
 
 impl Shown {
@@ -64,6 +66,25 @@ impl Shown {
         wanted.extend(self.worker.as_mut().and_then(|w| w.wanted(snap)));
         wanted.extend(self.board.as_mut().and_then(board::Looking::wanted));
         wanted
+    }
+
+    /// The project to go to now that `event` came, before `snap` has taken it in: the one the
+    /// user agreed to add. Whatever went wrong instead ends the wait.
+    pub fn opens(&mut self, event: &Event, snap: &Snapshot) -> Option<ProjectId> {
+        match event {
+            Event::Project(ProjectEvent::Upserted(project))
+                if self.opens.as_ref() == Some(&project.name)
+                    && !snap.projects.iter().any(|p| p.id == project.id) =>
+            {
+                self.opens = None;
+                Some(project.id.clone())
+            }
+            Event::App(AppEvent::CommandFailed { .. }) => {
+                self.opens = None;
+                None
+            }
+            _ => None,
+        }
     }
 
     /// Takes what `event` answers, for what is on the page.
@@ -249,7 +270,7 @@ pub fn answer(event: &Event) -> Option<Answer> {
             let folder = path.as_deref().map(home::short);
             Some(Answer::Ask {
                 question: Question {
-                    title: format!("Add the project {name}?"),
+                    title: format!("Add the project {name} and open it?"),
                     text: match (folder, research) {
                         (Some(folder), false) => format!("It works on the code in {folder}."),
                         (Some(folder), true) => format!("For research only, in {folder}."),
@@ -257,12 +278,13 @@ pub fn answer(event: &Event) -> Option<Answer> {
                         (None, true) => "For research only, so it has no code.".into(),
                     },
                     message: None,
-                    yes: "Add it".into(),
+                    yes: "Add and open".into(),
                     no: "Not now".into(),
                     act: Act::CreateProject {
                         name: name.clone(),
                         research,
                         path,
+                        open: true,
                     },
                 },
             })

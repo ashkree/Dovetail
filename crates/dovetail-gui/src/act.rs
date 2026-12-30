@@ -231,6 +231,8 @@ pub enum Act {
         research: bool,
         /// Its folder, if it has one.
         path: Option<String>,
+        /// Open it as soon as it is there.
+        open: bool,
     },
 }
 
@@ -476,7 +478,9 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             name,
             research,
             path,
+            open,
         } => {
+            shown.opens = open.then(|| name.trim().to_owned());
             let path = path.map(Into::into);
             let (working_dir, repo) = if research { (path, None) } else { (None, path) };
             vec![Effect::Send(Command::Project(ProjectCommand::Create {
@@ -1208,6 +1212,7 @@ mod tests {
                 name: word(),
                 research: false,
                 path: None,
+                open: false,
             }),
             Act::CreateProject { .. } => None,
         };

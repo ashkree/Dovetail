@@ -459,6 +459,20 @@ mod tests {
             .unwrap();
         assert!(failed(&link).contains("not inside a git repository"));
 
+        // As a new project it is the project's own folder.
+        let notes = dir.path().join("notes");
+        std::fs::create_dir_all(&notes).unwrap();
+        link.commands
+            .send(Command::Project(ProjectCommand::Create {
+                name: "Notes".into(),
+                account: None,
+                working_dir: None,
+                repo: Some(notes.clone()),
+            }))
+            .unwrap();
+        let made = upserted(&link);
+        assert_eq!(made.working_dir, Some(notes.canonicalize().unwrap()));
+
         // A slice works in `web` (its project is not open): that repo stays.
         drop(Db::open(&paths, Some("shop-front")).unwrap());
         rusqlite::Connection::open(paths.state_db("shop-front"))
@@ -583,14 +597,14 @@ mod tests {
         assert!(failed(&link).contains("does not exist"));
         assert!(!missing_canon.exists());
 
-        // A fresh snapshot lists all three, with counts.
+        // A fresh snapshot lists all four, with counts.
         link.commands
             .send(Command::App(AppCommand::Resync))
             .unwrap();
         let ServerMsg::Snapshot(snapshot) = next(&link) else {
             panic!("a snapshot");
         };
-        assert_eq!(snapshot.projects.len(), 3);
+        assert_eq!(snapshot.projects.len(), 4);
         drop(link);
         assert_eq!(home.wait(), None);
     }

@@ -172,7 +172,7 @@ function addable(typed: string, onAdd: FinderProps["onAdd"]): Hit[] {
   const lead = <Icon name="fold" big />;
   return /^[~/.]/.test(text)
     ? [{ group: "Add a project", key: "folder", lead, title: `Add ${text}`, note: "The code in this folder", go: () => { onAdd(typed); void act({ do: "add_folder", path: text }); } }]
-    : [{ group: "Add a project", key: "name", lead, title: `Add ${text}, without code`, note: "For research. For code, type its folder: ~/ or /", go: () => { onAdd(typed); void act({ do: "create_project", name: text, research: true, path: null }); } }];
+    : [{ group: "Add a project", key: "name", lead, title: `Add ${text}, without code`, note: "For research. For code, type its folder: ~/ or /", go: () => { onAdd(typed); void act({ do: "create_project", name: text, research: true, path: null, open: false }); } }];
 }
 
 /** Goes anywhere, and does anything that needs no agent, by typing a few letters. It lies over everything. */

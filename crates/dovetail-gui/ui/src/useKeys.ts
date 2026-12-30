@@ -111,8 +111,9 @@ function onKeyDown(event: KeyboardEvent) {
   if (key === "Ctrl+c" && selected()) return;
   const two = Date.now() - first.at < SEQUENCE ? `${first.key}>${key}` : key;
   first = { key, at: Date.now() };
-  // A question that came by itself is asked beside the chat, whose keys go on working.
-  const asked = at === "chat" || at === "side" || at === "page" ? find("ask", key) : undefined;
+  // A question that came by itself is asked beside the chat, whose keys go on working. Esc is one
+  // of them, and no answer: Home says "Esc, then y" also to someone who is not typing.
+  const asked = key === "Escape" ? undefined : at === "chat" || at === "side" || at === "page" ? find("ask", key) : undefined;
   for (const does of [asked, find(at, two) ?? find(at, key)]) {
     const it = does && whoDoes(does);
     if (!it) continue;

@@ -104,10 +104,10 @@ export function App() {
           setTrip((trip) => trip && { ...trip, kept: true });
         }
         if (answer.kind === "ask") {
-          // The one about leaving is what the user is doing now. Asked again, it is the same question.
+          // The one about leaving is what the user is doing now. Asked again, any is the same question.
           const { question } = answer;
           if (leaves(question)) before.current ??= document.activeElement;
-          setQuestions((old) => (leaves(question) ? [question, ...old.filter((q) => !leaves(q))] : [...old, question]));
+          setQuestions((old) => (leaves(question) ? [question, ...old.filter((q) => !leaves(q))] : [...old.filter((q) => q.title !== question.title), question]));
         }
       }
     });
@@ -168,6 +168,21 @@ export function App() {
     wait();
     return () => clearTimeout(timer);
   }, [due]);
+  // A question above the message box takes y and n, so the keys leave the box, unless you write.
+  const asks = questions[0] && !leaves(questions[0]) ? questions[0].title : undefined;
+  useEffect(() => {
+    if (!asks) return;
+    let timer: number;
+    const wait = () => {
+      const box = document.activeElement;
+      if (place() !== "typing" || !(box instanceof HTMLTextAreaElement) || box.value) return;
+      const left = lastTyped() + PAUSE - Date.now();
+      if (left > 0) timer = window.setTimeout(wait, left);
+      else letGo();
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [asks]);
   useEffect(intoBox);
 
   useKeys();

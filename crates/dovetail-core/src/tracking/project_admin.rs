@@ -146,10 +146,19 @@ impl ProjectOp {
                 }
                 let account = account(wanted)?;
                 let working_dir = working_dir.map(|p| prepare_working_dir(&p)).transpose()?;
-                let repo = repo
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(|p| projects::repo_at(&expand_home(&p), None))
-                    .transpose()?;
+                let folder = repo.filter(|p| !p.as_os_str().is_empty());
+                let (working_dir, repo) = match folder.map(|p| expand_home(&p)) {
+                    None => (working_dir, None),
+                    Some(folder) => match projects::repo_at(&folder, None) {
+                        Ok(repo) => (working_dir, Some(repo)),
+                        // Without git it is the project's folder, as when it is added by path:
+                        // its repos may be inside it.
+                        Err(ProjectError::NotARepo(_)) if working_dir.is_none() => {
+                            (Some(prepare_working_dir(&folder)?), None)
+                        }
+                        Err(e) => return Err(e),
+                    },
+                };
                 db.create_project(projects::slug(&name), name, account, working_dir, repo)
             }
             ProjectOp::Rename { id, name } => {

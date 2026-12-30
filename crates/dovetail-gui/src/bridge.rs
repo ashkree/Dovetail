@@ -15,7 +15,7 @@ use dovetail_core::COORDINATOR;
 use serde::Serialize;
 use tauri::ipc::Channel;
 
-use crate::act::{self, Act, Effect, FirstMessage};
+use crate::act::{self, Act, Effect, FirstMessage, Way};
 use crate::connect::{Connect, STOP_WAIT};
 use crate::host::{FromCore, Host, HostView, Target};
 use crate::state::{Received, State};
@@ -370,9 +370,11 @@ impl Loop {
     }
 
     fn receive(&mut self, msg: ServerMsg) {
+        let mut added = None;
         let answer = match &msg {
             ServerMsg::Event { event, .. } => {
                 self.shown.take_in(event);
+                added = self.shown.opens(event, self.state.snap());
                 view::answer(event)
             }
             ServerMsg::Snapshot(_) => {
@@ -391,6 +393,11 @@ impl Loop {
             }
             Received::Ignored => {}
             Received::Resync => self.command(Command::App(AppCommand::Resync)),
+        }
+        // Home's agent may still be writing: the yes to adding it covers leaving that too.
+        if let Some(id) = added {
+            let to = Way::Project { id: id.0 };
+            self.handle(Input::Act(Act::LeaveAnyway { to }));
         }
     }
 
@@ -453,13 +460,13 @@ mod tests {
 
     use anyhow::{Result, bail};
     use dovetail_api::agent::AgentStatus;
+    use dovetail_api::app::AppEvent;
     use dovetail_api::conversation::{ConversationCommand, ConversationEvent, EntryId};
-    use dovetail_api::project::ProjectId;
+    use dovetail_api::project::{ProjectEvent, ProjectId, ProjectSummary};
     use dovetail_api::{CoreLink, Event, Snapshot};
     use ts_rs::{Config, TS};
 
     use super::*;
-    use crate::act::Way;
     use crate::connect::Connection;
     use crate::host::Runner;
 
@@ -590,6 +597,45 @@ mod tests {
         let garden = Target::Project(ProjectId("garden".into()));
         let sent = format!("{garden:?} {COORDINATOR}: plan the beds");
         assert_eq!(*fakes.prompts.lock().expect("prompts"), [sent]);
+    }
+
+    /// The yes to Home's "add it and open it" goes there, once, and only when it was made.
+    #[test]
+    fn a_project_that_home_adds_opens_as_soon_as_it_is_there() {
+        let (fakes, (inbox, items)) = (Arc::new(Fakes::default()), mpsc::channel());
+        let mut it = Loop::new(Host::new(Target::Home, fakes, inbox));
+        run(&mut it, &items, |it| it.state.is_ready());
+        let yes = || {
+            Input::Act(Act::CreateProject {
+                name: "Garden".into(),
+                research: false,
+                path: None,
+                open: true,
+            })
+        };
+        let garden = ProjectSummary {
+            id: ProjectId("garden".into()),
+            name: "Garden".into(),
+            ..ProjectSummary::default()
+        };
+        let made = Event::Project(ProjectEvent::Upserted(garden));
+        let tell = |it: &mut Loop, event: Event| {
+            let seq = it.state.snap().seq + 1;
+            it.receive(ServerMsg::Event { seq, event });
+        };
+
+        // It fails, and is made by somebody else later.
+        it.take_in(yes());
+        let message = "no such folder".into();
+        tell(&mut it, Event::App(AppEvent::CommandFailed { message }));
+        assert_eq!(it.shown.opens, None);
+
+        it.take_in(yes());
+        tell(&mut it, made);
+        let there = Target::Project(ProjectId("garden".into()));
+        assert_eq!(*it.host.target(), there);
+        drop(items);
+        it.host.close();
     }
 
     /// Closing cuts off whoever is working, so it needs a yes. But a page that has crashed cannot

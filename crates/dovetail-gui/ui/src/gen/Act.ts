@@ -200,4 +200,8 @@ research: boolean,
 /**
  * Its folder, if it has one.
  */
-path: string | null, };
+path: string | null, 
+/**
+ * Open it as soon as it is there.
+ */
+open: boolean, };

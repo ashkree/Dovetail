@@ -119,6 +119,13 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - `Ctrl+C` copies when text is selected, also in the message box, and stops the open chat's turn otherwise.
 - The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.
 
+## Home's questions
+
+- "Add it and open it": the yes adds the project and goes there once it exists (`Shown::opens`). A failure ends that wait.
+- A question above the message box takes the keys out of an empty box after a pause, so `y` answers it. With words in the box it says "Esc first".
+- `Esc` never answers such a question. Only the one about leaving, which covers the window, takes it for "no".
+- A folder without git becomes the project's own folder, as when it is added by path.
+
 ## Traps
 
 - **`dovetail-gui --mock` starts the real core as soon as you leave the sample project.** Set the four `DOVETAIL_*_DIR` to scratch folders first, and a stand-in for `claude`, as in [Platform's notes](platform.md).
