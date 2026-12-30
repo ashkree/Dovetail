@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Do, KEYS, type Place } from "./keys";
 
 /** What the screens do for each `Do`. `key` is the one that was pressed. */
@@ -9,16 +9,26 @@ const SEQUENCE = 1000;
 /** How far (px) j and k scroll when nothing to open is in sight. */
 const STEP = 120;
 
-const everybody = new Set<{ current: Does }>();
+type Part = RefObject<HTMLElement | null>;
 
-/** Says what this screen does for some keys, as long as it is there. */
-export function useDoes(does: Does) {
+const everybody = new Set<{ current: Does; part?: Part }>();
+
+/** Says what this screen does for some keys, as long as it is there. With `part`, only while the
+    keys are in there, and then before everybody else: two chats can be on the screen. */
+export function useDoes(does: Does, part?: Part) {
   const now = useRef(does);
   useLayoutEffect(() => void (now.current = does));
   useLayoutEffect(() => {
-    everybody.add(now);
-    return () => void everybody.delete(now);
+    const one = { get current() { return now.current; }, part };
+    everybody.add(one);
+    return () => void everybody.delete(one);
   }, []);
+}
+
+/** Who does it: the screen that came last. */
+function whoDoes(does: Do) {
+  const can = [...everybody].reverse().filter((one) => one.current[does]);
+  return can.find((one) => one.part?.current?.contains(document.activeElement)) ?? can.find((one) => !one.part);
 }
 
 const within = (part: string) => !!document.activeElement?.closest(part);
@@ -72,7 +82,7 @@ export function fieldGone() {
 }
 
 /** Held down, these do nothing more: one press, one answer. `open` presses what the keys are on. */
-const ONCE: Do[] = ["open", "allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss", "browser"];
+const ONCE: Do[] = ["open", "allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss", "browser", "nextTab"];
 
 /** Whether some text is selected, which Ctrl+C then copies. */
 function selected() {
@@ -104,7 +114,7 @@ function onKeyDown(event: KeyboardEvent) {
   // A question that came by itself is asked beside the chat, whose keys go on working.
   const asked = at === "chat" || at === "side" || at === "page" ? find("ask", key) : undefined;
   for (const does of [asked, find(at, two) ?? find(at, key)]) {
-    const it = does && [...everybody].reverse().find((e) => e.current[does]);
+    const it = does && whoDoes(does);
     if (!it) continue;
     event.preventDefault();
     if (event.repeat && ONCE.includes(does)) return;

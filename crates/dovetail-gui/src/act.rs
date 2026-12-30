@@ -11,13 +11,14 @@ use dovetail_api::inbox::{
 use dovetail_api::project::{ProjectCommand, ProjectId};
 use dovetail_api::research::{Evidence, ProposalKind};
 use dovetail_api::task::TaskId;
+use dovetail_api::worktree::WorktreeCommand;
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Opened, Question, Shown, file, page, report, round};
+use crate::view::{Answer, Opened, Question, Shown, file, page, report, round, worker};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,6 +119,18 @@ pub enum Act {
         #[cfg_attr(test, ts(type = "number"))]
         task: i64,
     },
+    /// Show a worker on the page: its job, its steps and its changes.
+    OpenWorker {
+        /// The worker.
+        agent: String,
+    },
+    /// Show the lines of a file that the worker on the page changed, or hide them.
+    ShowChange {
+        /// The file.
+        path: String,
+    },
+    /// Read the changes of the worker on the page again.
+    LookAgain,
     /// Read what a number in the report, or a row among its sources, stands for.
     ReadCite {
         /// The finding or source, as `F3` or `S12`.
@@ -276,6 +289,10 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
         Act::Say { agent, text } => vec![Effect::Send(prompt(AgentId(agent), text))],
         Act::OpenChat { agent } => {
             shown.chat = agent.map(AgentId);
+            // One chat never shows twice.
+            if shown.worker.as_ref().map(|w| &w.agent) == shown.chat.as_ref() {
+                shown.worker = None;
+            }
             Vec::new()
         }
         Act::OpenItem { item } => {
@@ -292,6 +309,10 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
                 Some(report) => report.away = true,
                 None => shown.report = None,
             }
+            Vec::new()
+        }
+        Act::ClosePage { .. } if shown.worker.is_some() => {
+            shown.worker = None;
             Vec::new()
         }
         Act::ClosePage { talking } => {
@@ -323,6 +344,20 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             decision,
         } => decide(&project, InboxId(item), decision, state.snap(), shown),
         Act::OpenReport { task } => open_report(TaskId(task), state.snap(), shown),
+        Act::OpenWorker { agent } => open_worker(AgentId(agent), state.snap(), shown),
+        Act::ShowChange { path } => {
+            if let Some(worker) = &mut shown.worker {
+                worker.toggle(path);
+            }
+            Vec::new()
+        }
+        Act::LookAgain => match &mut shown.worker {
+            Some(worker) => {
+                worker.ask_again();
+                vec![look()]
+            }
+            None => Vec::new(),
+        },
         Act::ReadCite { cite } => {
             let report = shown.report.as_mut().zip(Evidence::parse(&cite));
             let load = report.and_then(|(report, cite)| report.look(cite));
@@ -414,11 +449,34 @@ fn open_report(task: TaskId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         return gone("research");
     }
     (shown.page, shown.round, shown.aside, shown.file) = (None, None, None, None);
+    shown.worker = None;
     let report = shown.report.take().filter(|r| r.task == task);
     let mut report = report.unwrap_or_else(|| report::Reading::new(task));
     report.away = false;
     shown.report = Some(report);
     Vec::new()
+}
+
+/// Has the core look at the workers' branches and pull requests. What each changed is asked for
+/// by the loop, now and when this has found something.
+fn look() -> Effect {
+    Effect::Send(Command::Worktree(WorktreeCommand::Refresh))
+}
+
+/// Puts a worker on the page. The one that is there keeps what has been read of it.
+fn open_worker(agent: AgentId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    let same = shown.worker.take().filter(|w| w.agent == agent);
+    let Some(looking) = same.or_else(|| worker::Looking::new(agent, snap)) else {
+        return vec![Effect::Tell(Answer::Failed {
+            message: "That worker is closed.".into(),
+        })];
+    };
+    (shown.page, shown.round, shown.aside) = (None, None, None);
+    (shown.report, shown.file) = (None, None);
+    // Its chat is on its page now, and the coordinator's is back in its place.
+    shown.chat = shown.chat.take().filter(|chat| *chat != looking.agent);
+    shown.worker = Some(looking);
+    vec![look()]
 }
 
 fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
@@ -453,7 +511,7 @@ fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
     } else {
         return;
     }
-    (shown.report, shown.file) = (None, None);
+    (shown.report, shown.worker, shown.file) = (None, None, None);
     shown.page = Some(item);
     shown.at = Some(item);
     shown.seen.insert(item);
@@ -971,7 +1029,10 @@ mod tests {
             }),
             Act::Dismiss { .. } => Some(Act::Subject { item: 2, on: true }),
             Act::Subject { .. } => Some(Act::OpenReport { task: 1 }),
-            Act::OpenReport { .. } => Some(Act::ReadCite { cite: "S1".into() }),
+            Act::OpenReport { .. } => Some(Act::OpenWorker { agent: word() }),
+            Act::OpenWorker { .. } => Some(Act::ShowChange { path: "a".into() }),
+            Act::ShowChange { .. } => Some(Act::LookAgain),
+            Act::LookAgain => Some(Act::ReadCite { cite: "S1".into() }),
             Act::ReadCite { .. } => Some(Act::ReadWhole {
                 cite: Some("F1".into()),
             }),

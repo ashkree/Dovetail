@@ -1,5 +1,5 @@
 //! What is open beside the chat: a permission request, questions ([`super::round`]), a
-//! research task ([`super::report`]) or a file ([`super::file`]). Workers come later.
+//! research task ([`super::report`]), a worker ([`super::worker`]) or a file ([`super::file`]).
 //!
 //! The user judges a request by what it shows, so every field of its input is on the page, whole.
 //! Everything from outside goes to the page as text, never as HTML, with the characters nobody
@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::round::{self, Round};
-use super::{Shown, Tone, file, home, report, tone};
+use super::{Shown, Tone, file, home, report, tone, worker};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
@@ -55,6 +55,8 @@ pub enum Page {
     Round(Box<Round>),
     /// A research task.
     Report(Box<report::Report>),
+    /// A worker.
+    Worker(Box<worker::WorkerPage>),
     /// A file.
     File(Box<file::ViewedFile>),
 }
@@ -149,6 +151,9 @@ pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     }
     if let Some(reading) = shown.report.as_ref().filter(|r| !r.away) {
         return Page::Report(Box::new(report::view(snap, reading)));
+    }
+    if let Some(looking) = &shown.worker {
+        return Page::Worker(Box::new(worker::view(snap, looking)));
     }
     if let Some(item) = shown.page.and_then(|id| permission(snap, id)) {
         return Page::Request(Box::new(request(snap, item, host)));

@@ -10,4 +10,4 @@ import type { Side } from "./Side";
  * What Rust sends the page. After `subscribe` it gets every view once, then each one again
  * whenever it has changed.
  */
-export type ViewMsg = { "view": "host", "data": HostView } | { "view": "side", "data": Side } | { "view": "chat", "data": Chat } | { "view": "page", "data": Page } | { "view": "home", "data": Home } | { "view": "answer", "data": Answer };
+export type ViewMsg = { "view": "host", "data": HostView } | { "view": "side", "data": Side } | { "view": "chat", "data": Chat } | { "view": "beside", "data": Chat | null } | { "view": "page", "data": Page } | { "view": "home", "data": Home } | { "view": "answer", "data": Answer };

@@ -18,7 +18,7 @@
   .Page > .body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--s5) var(--s5) var(--s4); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .Page > .body > * + * { margin-top: var(--s4); }
   .Page > .body > .who + * { margin-top: var(--s1); }
-  .Page .who { color: var(--waits); font-weight: 600; font-size: var(--t2); }
+  .Page > :is(.body, footer) > .who { color: var(--waits); font-weight: 600; font-size: var(--t2); }
   .Page .Heading { overflow-wrap: anywhere; }
   .Page .caution { color: var(--waits); font-weight: 600; }
   .Page .why { color: var(--quiet); overflow-wrap: anywhere; white-space: pre-wrap; }

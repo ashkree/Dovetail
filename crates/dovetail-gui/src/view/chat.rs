@@ -158,6 +158,13 @@ pub enum Who {
     Note,
 }
 
+/// The chat on the page of the worker that is open there, at `now`; `None` once it is closed.
+pub fn beside(state: &State, shown: &Shown, now: Instant) -> Option<Chat> {
+    let id = &shown.worker.as_ref()?.agent;
+    let there = state.snap().agents.iter().any(|a| a.id == *id);
+    there.then(|| chat_of(id.clone(), state, shown, now))
+}
+
 /// The open chat in `state`, at `now`.
 pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
     let snap = state.snap();
@@ -175,6 +182,11 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
             .find(|a| a.kind == AgentKind::Coordinator);
         coordinator.map_or(home, |a| a.id.clone())
     });
+    chat_of(id, state, shown, now)
+}
+
+fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
+    let snap = state.snap();
     let agent = snap.agents.iter().find(|a| a.id == id);
     let tail = snap.conversations.get(&id);
     let mine = tail.and_then(|t| t.entries.iter().rfind(|e| from(e) == Who::Me));

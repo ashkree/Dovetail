@@ -20,6 +20,7 @@ pub mod page;
 pub mod report;
 pub mod round;
 pub mod side;
+pub mod worker;
 
 /// What the user has open. Only this window knows it, and [`crate::act::perform`] changes it.
 #[derive(Debug, Clone, Default)]
@@ -42,6 +43,8 @@ pub struct Shown {
     pub dropped: BTreeSet<InboxId>,
     /// The research task on the page, or what the message box is about while it made way.
     pub report: Option<report::Reading>,
+    /// The worker on the page.
+    pub worker: Option<worker::Looking>,
     /// The file on the page, over whatever else is on it.
     pub file: Option<file::Looking>,
 }
@@ -50,13 +53,18 @@ impl Shown {
     /// What the page has to ask the core for now that the snapshot says this.
     pub fn wanted(&mut self, snap: &Snapshot) -> Vec<Command> {
         let report = self.report.as_mut();
-        report.map(|r| r.wanted(snap)).unwrap_or_default()
+        let mut wanted = report.map(|r| r.wanted(snap)).unwrap_or_default();
+        wanted.extend(self.worker.as_mut().and_then(|w| w.wanted(snap)));
+        wanted
     }
 
     /// Takes what `event` answers, for what is on the page.
     pub fn take_in(&mut self, event: &Event) {
         if let Some(report) = &mut self.report {
             report.take_in(event);
+        }
+        if let Some(worker) = &mut self.worker {
+            worker.take_in(event);
         }
         if let Some(file) = &mut self.file {
             file.take_in(event);
@@ -68,6 +76,9 @@ impl Shown {
     pub fn ask_again(&mut self) -> Option<Command> {
         if let Some(report) = &mut self.report {
             report.ask_again();
+        }
+        if let Some(worker) = &mut self.worker {
+            worker.ask_again();
         }
         self.file.as_ref().and_then(file::Looking::ask_again)
     }

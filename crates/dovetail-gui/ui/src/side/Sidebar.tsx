@@ -12,8 +12,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
-import { openItem, openReport } from "../page/open";
-import { letGo } from "../useKeys";
+import { openItem, openReport, openWorker } from "../page/open";
 import "./Sidebar.css";
 
 type SidebarProps = {
@@ -21,6 +20,8 @@ type SidebarProps = {
   host: HostView;
   /** Whose chat is open. */
   chat?: string;
+  /** The worker on the page. */
+  worker?: string;
   /** The request on the page. */
   shown?: number;
   /** The research task on the page. */
@@ -35,12 +36,6 @@ const FEW = 6;
 /** Where the words start: the progress is as wide as they are. */
 const STRIP = 250;
 
-/** The keys go along to the chat. */
-const openChat = (agent: string | null) => {
-  letGo();
-  void act({ do: "open_chat", agent });
-};
-
 /** Who runs the core, when that is worth knowing. A window that runs its own says nothing. */
 function connection(host: HostView): ReactNode {
   if (host.state === "connecting") return "Connecting";
@@ -51,8 +46,8 @@ function connection(host: HostView): ReactNode {
 /** How a worker's state shows on its picture. */
 export const PICTURE: Record<Worker["state"], AreaState | undefined> = { run: "run", need: "need", bad: "bad", idle: undefined };
 
-/** A running worker. Pressing the one that is open goes back to the coordinator. One that waits
-    shows what for first, and its chat when that is on the page. */
+/** A running worker. Pressing it shows its page. One that waits shows what for first, and its
+    page when that is there already. */
 const WorkerRow = ({ worker, open, shown }: { worker: Worker; open: boolean; shown?: number }) => (
   <SideRow
     area={worker}
@@ -63,7 +58,7 @@ const WorkerRow = ({ worker, open, shown }: { worker: Worker; open: boolean; sho
     under={worker.steps.length > 0 && <ProgressStrip tone={worker.tone} steps={worker.steps} width={STRIP} />}
     waits={worker.state === "need"}
     open={open}
-    onPress={() => (worker.asks === null || worker.asks === shown ? openChat(open ? null : worker.id) : openItem(worker.asks))}
+    onPress={() => (worker.asks === null || worker.asks === shown ? openWorker(worker.id) : openItem(worker.asks))}
   />
 );
 
@@ -105,13 +100,13 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, shown, reading, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, worker, shown, reading, onFind }: SidebarProps) {
   const name = side.project ?? "Dovetail";
   return (
     <Frame label="Work" host={host} title={name} lead={<Box>{name.charAt(0).toUpperCase()}</Box>} onPress={() => void act({ do: "open_home" })} onFind={onFind}>
       <SideSection title="Building now" short="Now">
         {side.workers.length + side.started.length === 0 && <p>Nothing. Say it in the chat.</p>}
-        {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={w.id === chat} shown={shown} />)}
+        {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={worker ? w.id === worker : w.id === chat} shown={shown} />)}
         {side.started.map((t) => (
           <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} />
         ))}

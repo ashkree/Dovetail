@@ -32,7 +32,9 @@ export function useMore() {
   const [more, setMore] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const look = () => {
-    const el = body.current!;
+    const el = body.current;
+    // The observers may still have something to say when the page has gone.
+    if (!el) return;
     setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
   };
   useEffect(() => {

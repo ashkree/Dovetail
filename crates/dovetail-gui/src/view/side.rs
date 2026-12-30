@@ -245,7 +245,8 @@ fn title(snap: &Snapshot, id: TaskId) -> Option<String> {
     Some(task.title.clone())
 }
 
-fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
+/// The row of `agent`; `None` once it is closed.
+pub fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
     let said = agent.status_line.trim();
     let or_said = |text: &str| if said.is_empty() { text } else { said }.to_owned();
     let (state, now) = match agent.status {
@@ -270,12 +271,7 @@ fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
         .todos
         .iter()
         .filter(|t| t.created_by.as_ref() == Some(&agent.id));
-    let steps = todos.map(|t| match (t.status, state) {
-        (TodoStatus::Completed, _) => Step::Done,
-        (TodoStatus::InProgress, WorkerState::Run) => Step::Run,
-        (TodoStatus::InProgress, WorkerState::Need) => Step::Held,
-        (TodoStatus::InProgress | TodoStatus::Pending, _) => Step::Next,
-    });
+    let steps = todos.map(|t| step(t.status, Some(state)));
     Some(Worker {
         id: agent.id.0.clone(),
         name: agent.name.clone(),
@@ -286,6 +282,16 @@ fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
         steps: steps.collect(),
         asks: page::asks(snap, &agent.id),
     })
+}
+
+/// How a to-do item of a worker in `state` shows. Nothing moves unless its worker does.
+pub fn step(status: TodoStatus, state: Option<WorkerState>) -> Step {
+    match (status, state) {
+        (TodoStatus::Completed, _) => Step::Done,
+        (TodoStatus::InProgress, Some(WorkerState::Run)) => Step::Run,
+        (TodoStatus::InProgress, Some(WorkerState::Need)) => Step::Held,
+        (TodoStatus::InProgress | TodoStatus::Pending, _) => Step::Next,
+    }
 }
 
 /// What `agent` waits for, in one line.

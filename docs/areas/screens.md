@@ -16,6 +16,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Step 2, requests and Stop: done** (task #89). A permission request is answered on the page beside the chat, and Stop or `Ctrl+C` ends a turn. Tried in the window on a virtual display, against a real core with a stand-in for `claude`, and on the sample project. Not tried: the user's own screen, a window joined to a terminal (where the upgrade's yes is off), a Mac, memory with the page open.
 - **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen (also while its answer was being typed), held keys and a double press, the login line coming and going, and windows of 700 and 640 px. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
 - **Step 3, research and file pages: done** (GUI step 3, task #75). Tried in the window on a virtual display with a stand-in for `claude` and research seeded into a scratch project: a running and a written task, sources by keyboard and mouse, a missing source, the Sources tab, a finding opened whole, a message about the report, an idea dropped and a decision accepted, files inside and outside the project, the finder, and a window 700 px wide. Not tried: the user's own screen, a real research run, opening a web page in the browser, day mode, a window joined to a terminal, a Mac, memory with a long report open.
+- **Step 3b, a worker's page: done** (task #72). Its work, its chat and its changes, in three tabs. Tried in Chromium on the sample project at 1750, 1500 and 700 px: opening by mouse, the tabs, a message to the worker while the coordinator's box stays as it is, Stop, a worker that waits for an answer. Not tried: the window itself, a real core, a long diff, day mode, a Mac, memory.
 - **Parts left for later steps:** `AreaTag`, `ProgressRing`, and colours in code.
 
 ## How the look is kept in one place
@@ -40,7 +41,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 ## The page
 
-- `view/page.rs` says what the page shows. `Page` has a kind for each thing it shows: a request, a round (`view/round.rs`: one question, or the open ones of a round), a research task (`view/report.rs`) and a file (`view/file.rs`). `Shown` keeps what is on it. A file lies over everything, and closing it brings back what was under it.
+- `view/page.rs` says what the page shows. `Page` has a kind for each thing it shows: a request, a round (`view/round.rs`: one question, or the open ones of a round), a research task (`view/report.rs`), a worker (`view/worker.rs`) and a file (`view/file.rs`). `Shown` keeps what is on it. A file lies over everything, and closing it brings back what was under it.
 - A request is worded from the shape of its input, not the tool's name, so a new tool still reads well. **Every field of the input is on the page:** what the wording does not use is listed below it. Text goes over as text, with the characters nobody can see written as `⟨U+…⟩` (`format::visible`). The page writes no HTML.
 - **Opens by itself:** only what the coordinator asks, or Home's agent on Home: a request that holds its turn first, then a question. Rust names it (`Closed.due`); `App.tsx` waits until nothing has been typed for 2 s, and for a question also while the message box holds text, which would become words about it. One that was closed does not come back by itself.
 - Permission items that Dovetail raises itself (settings, a task done, an effort, a worker to start or remove, a lock, an upgrade) hold no turn. **Nothing turns orange for them**, so only `n` finds them. A question turns nothing orange in the sidebar either; `n` opens it on the page and goes to the asker's chat. A round is one stop, and each question asked alone is its own.
@@ -60,6 +61,14 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - A file page holds at most 1,000 lines; a report or a full text is cut at 200 KB.
 - A full stop can wrap to the next line after a file link or a number. The engine allows a break there, and a word joiner does not stop it.
 
+## A worker's page
+
+- **Its chat is a tab on its page, and the coordinator's stays where it is.** It is a view of its own (`ViewMsg::Beside`), so that words arriving do not send the changes along again. One chat never shows twice: opening a worker's page takes its chat out of the open place, and `OpenChat` for it closes the page. The open place still shows a worker's chat when you talk about its question.
+- **Two message boxes can be on the screen.** `useDoes(does, part)` holds only while the keys are in `part`, and then goes first. Without it `Enter` in one box would send the other's text. `Ctrl+C` on a worker's page stops that worker, never the coordinator.
+- **The changes are asked for** when the page opens and whenever the core has looked at the worktree again (`WorktreeInfo::checked_ms`), one question at a time. Opening the page and "Read them again" also send `WorktreeCommand::Refresh`: the core gathers commits and pull requests only when asked.
+- Files open by themselves up to 200 lines together, until you open or close one. Only open files take their lines to the page.
+- A worker that is closed while its page is open keeps the page, without a chat.
+
 ## Questions
 
 - A number picks. A question asked alone is answered at once. In a round the picks stay in Rust (`Shown.picks`) until every question has one, then go as **one** message (`AnswerRound`); `y` takes the recommended answer for the rest and sends. The page opens a round on its first question without a pick.
@@ -76,7 +85,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - A started task that has no worker stays under "Building now", so it does not disappear.
 - The core does not record when a task was finished, so "newest first" goes by the task's number.
 - Below 800 px, and below 1680 px while the page is open, the sidebar shows only its pictures, and section names get shorter. `App.tsx` sets the class `rail`. Below 800 px the page lies over the chat.
-- A worker that waits with a request opens the request when pressed, and its chat when pressed again.
+- A worker that waits with a request opens the request when pressed, and its page when pressed again.
 - Without a connection its lights stand still, and "Thinking" goes away.
 
 ## Going somewhere else

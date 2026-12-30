@@ -1,4 +1,4 @@
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, type RefObject, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Chat } from "../gen/Chat";
 import type { Row } from "../gen/Row";
@@ -18,16 +18,19 @@ export type LogHandle = {
 type LogProps = {
   chat: Chat;
   onEnd(atEnd: boolean): void;
+  /** The page it is on; without one it is the open chat. */
+  part?: RefObject<HTMLElement | null>;
   ref: Ref<LogHandle>;
 };
 
 /** The messages, on one line. */
-export function Log({ chat, onEnd, ref }: LogProps) {
+export function Log({ chat, onEnd, part, ref }: LogProps) {
   const box = useRef<HTMLDivElement>(null);
   const { shown, atEnd, look, toEnd, toStart } = useRows(chat, box);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   useImperativeHandle(ref, () => ({ toEnd }), [toEnd]);
-  useDoes({ top: toStart, bottom: () => toEnd("end") });
+  const end = () => toEnd("end");
+  useDoes(part ? { first: toStart, last: end } : { top: toStart, bottom: end }, part);
 
   const reported = useRef(true);
   if (reported.current !== atEnd) {

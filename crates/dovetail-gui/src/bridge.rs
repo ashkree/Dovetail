@@ -37,6 +37,8 @@ pub enum ViewMsg {
     Side(side::Side),
     /// The open chat, without its messages: those come from `chat_slice`.
     Chat(chat::Chat),
+    /// The chat of the worker on the page, which stands beside the open one.
+    Beside(Option<chat::Chat>),
     /// What is open beside the chat.
     Page(page::Page),
     /// Home.
@@ -188,6 +190,7 @@ struct Sent {
     host: Option<HostView>,
     side: Option<side::Side>,
     chat: Option<chat::Chat>,
+    beside: Option<Option<chat::Chat>>,
     page: Option<page::Page>,
     home: Option<home::Home>,
 }
@@ -415,6 +418,8 @@ impl Loop {
             news.extend(
                 changed(&mut sent.chat, chat::chat(state, shown, self.seen)).map(ViewMsg::Chat),
             );
+            let beside = chat::beside(state, shown, self.seen);
+            news.extend(changed(&mut sent.beside, beside).map(ViewMsg::Beside));
             let page = page::page(state, shown, self.host.view());
             news.extend(changed(&mut sent.page, page).map(ViewMsg::Page));
         }

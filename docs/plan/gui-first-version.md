@@ -223,7 +223,7 @@ Each step ends with something the user can open.
 | Job | Area | State |
 |---|---|---|
 | 3a. A worker's changes since its branch began | Core | **Done** (`dff836f`, `83c8a3e`) |
-| 3b. A worker's page: work, chat, changes | Screens | Task #72 |
+| 3b. A worker's page: work, chat, changes | Screens | **Done** (task #72). Not tried in the window or against a real core yet |
 | 3c. Research tasks and reports with their sources, files named in the chat | Screens, a little Core | **Done** 2026-12-30 (task #75). The user has not tried it |
 
 **Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.

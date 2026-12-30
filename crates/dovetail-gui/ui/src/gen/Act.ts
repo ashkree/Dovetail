@@ -98,7 +98,15 @@ decision: Decision, } | { "do": "open_report",
 /**
  * The task.
  */
-task: number, } | { "do": "read_cite", 
+task: number, } | { "do": "open_worker", 
+/**
+ * The worker.
+ */
+agent: string, } | { "do": "show_change", 
+/**
+ * The file.
+ */
+path: string, } | { "do": "look_again" } | { "do": "read_cite", 
 /**
  * The finding or source, as `F3` or `S12`.
  */

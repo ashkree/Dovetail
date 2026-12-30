@@ -13,7 +13,8 @@ export type Do =
   | "yes" | "no"
   | "waiting" | "allow" | "always" | "deny" | "why" | "unwhy" | "interrupt"
   | "answer" | "explain" | "ideas" | "dismiss"
-  | "nextCite" | "prevCite" | "browser";
+  | "nextCite" | "prevCite" | "browser"
+  | "nextTab";
 
 /** Outside a text field. */
 const READING: Place[] = ["chat", "side", "page"];
@@ -49,6 +50,8 @@ export const KEYS: { in: Place[]; keys: string; does: Do }[] = [
   { in: READING, keys: "]", does: "nextCite" },
   { in: READING, keys: "[", does: "prevCite" },
   { in: READING, keys: "o", does: "browser" },
+  // on a worker's page: its work, its chat, its changes
+  { in: READING, keys: "t", does: "nextTab" },
   // in the field for why not, and in the one for your own answer
   { in: ["reason"], keys: "Enter", does: "deny" },
   { in: ["own"], keys: "Enter", does: "answer" },

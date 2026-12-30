@@ -3,6 +3,7 @@ import type { Report } from "./Report";
 import type { Request } from "./Request";
 import type { Round } from "./Round";
 import type { ViewedFile } from "./ViewedFile";
+import type { WorkerPage } from "./WorkerPage";
 
 /**
  * What is open beside the chat.
@@ -15,4 +16,4 @@ due: number | null,
 /**
  * `due` is a question: what is in the message box would become words about it.
  */
-due_question: boolean, } | { "kind": "request" } & Request | { "kind": "round" } & Round | { "kind": "report" } & Report | { "kind": "file" } & ViewedFile;
+due_question: boolean, } | { "kind": "request" } & Request | { "kind": "round" } & Round | { "kind": "report" } & Report | { "kind": "worker" } & WorkerPage | { "kind": "file" } & ViewedFile;

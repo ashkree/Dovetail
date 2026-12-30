@@ -22,6 +22,7 @@ import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
 import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
+import { WorkerPage } from "./page/Worker";
 import { Frame, Sidebar } from "./side/Sidebar";
 import { lastTyped, letGo, move, page, pageEnd, PAUSE, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
@@ -54,6 +55,8 @@ export function App() {
   const [side, setSide] = useState<Side>();
   const [chat, setChat] = useState<Chat>();
   const [home, setHome] = useState<Home>();
+  /** The chat of the worker on the page. */
+  const [talk, setTalk] = useState<Chat | null>(null);
   const [beside, setBeside] = useState<Page>();
   const [news, setNews] = useState<News>();
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -73,6 +76,7 @@ export function App() {
         setChat(msg.data);
         setTrip(undefined);
       }
+      if (msg.view === "beside") setTalk(msg.data);
       if (msg.view === "home") setHome(msg.data);
       if (msg.view === "page") {
         // The page was closed: what was asked for before has nothing to take the keys to.
@@ -88,6 +92,7 @@ export function App() {
           setTrip(answer);
           setSide(undefined);
           setChat(undefined);
+          setTalk(null);
           setBeside(undefined);
           setNews(undefined);
           setQuestions([]);
@@ -195,7 +200,7 @@ export function App() {
     <div className="App">
       <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
         {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
-        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} onFind={() => find("find")} />}
+        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} onFind={() => find("find")} />}
         {!showing && (
           <Frame
             label={name}
@@ -232,6 +237,7 @@ export function App() {
         </div>
         {open?.kind === "report" ? <ReportPage key={`${open.project}/${open.task}`} report={open} />
           : open?.kind === "file" ? <FilePage file={open} />
+          : open?.kind === "worker" ? <WorkerPage key={`${chat!.project}/${open.id}`} worker={open} chat={talk} project={chat!.project} host={host} news={covers ? news : undefined} onNewsSeen={() => setNews(undefined)} />
           : open && <PagePane shown={open} />}
       </div>
       {leaves(question) && <Ask first question={question!} onAnswer={answer} />}

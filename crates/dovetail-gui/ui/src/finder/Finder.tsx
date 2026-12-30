@@ -6,7 +6,7 @@ import { AreaPicture } from "../parts/AreaPicture";
 import { FinderField } from "../parts/FinderField";
 import { FinderRow } from "../parts/FinderRow";
 import { Icon } from "../parts/Icon";
-import { openReport } from "../page/open";
+import { openReport, openWorker } from "../page/open";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
 import "./Finder.css";
@@ -43,7 +43,7 @@ function places({ home, open, onMode }: FinderProps): Hit[] {
       note: w.job ?? undefined,
       byNote: true,
       waits: w.state === "need",
-      go: openChat(w.id),
+      go: () => openWorker(w.id),
     })),
     ...(open?.side.research ?? []).map((r): Hit => ({
       group: "Research",

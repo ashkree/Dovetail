@@ -1,0 +1,34 @@
+@layer screens {
+  .WorkerPage > .name { flex: none; display: flex; align-items: center; gap: var(--s3); padding: var(--s4) var(--s5) 0; }
+  .WorkerPage > .body { padding-top: var(--s4); }
+  /* Its chat is as wide as the open one, at most: its lines stay easy to read. */
+  .WorkerPage > :is(.Log, .Writer) { width: 100%; max-width: var(--lane); }
+  .WorkerPage > .Writer { width: auto; }
+  .WorkerPage .quiet, .WorkerPage .note { color: var(--quiet); }
+  .WorkerPage .job { font-weight: 600; overflow-wrap: anywhere; }
+  .WorkerPage .job + p { margin-top: var(--s1); }
+  .WorkerPage .asks, .WorkerPage .asks .TextLink { color: var(--waits); font-weight: 600; }
+  .WorkerPage .bad { color: var(--problem); }
+  .WorkerPage section > * + * { margin-top: var(--s2); }
+  .WorkerPage .ProgressStrip { display: block; max-width: 100%; }
+  .WorkerPage td code { font: var(--t2) / 1.6 var(--mono); }
+
+  /* One line between two files, not two. */
+  .WorkerPage .files .CodeBlock + .CodeBlock { border-top: 0; }
+  .WorkerPage .CodeBlock header { gap: var(--s3); border-bottom: 0; }
+  .WorkerPage .CodeBlock .Fold { min-width: 0; text-align: left; }
+  /* Many files are open at once: the arrow says so, and the corners stay for where the keys are. */
+  .WorkerPage .CodeBlock .Fold:not(:focus-visible, :active)::after { opacity: 0; }
+  .WorkerPage .CodeBlock .Fold .name { color: var(--text); }
+  .WorkerPage .CodeBlock .what { margin-left: var(--s2); color: var(--quiet); font-size: var(--t2); }
+  .WorkerPage .counts { flex: none; display: flex; gap: var(--s2); font: var(--t2) / 1.4 var(--mono); font-variant-numeric: tabular-nums; }
+  .WorkerPage .counts .add { color: var(--done); }
+  .WorkerPage .counts .del { color: var(--problem); }
+  .WorkerPage .CodeBlock pre { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+  .WorkerPage .CodeBlock .line { display: flex; }
+  .WorkerPage .line > :is(i, b) { flex: none; font: inherit; user-select: none; }
+  .WorkerPage .line > i { width: var(--wide); margin-right: var(--s2); text-align: right; color: var(--quiet); }
+  .WorkerPage .line > b { width: 2ch; }
+  .WorkerPage .line > span { min-width: 0; }
+  .WorkerPage .CodeBlock .note { padding: 0 0 var(--s2) var(--s5); font-size: var(--t2); }
+}

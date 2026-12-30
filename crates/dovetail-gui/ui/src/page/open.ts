@@ -37,6 +37,14 @@ export function openReport(task: number) {
   void act({ do: "open_report", task });
 }
 
+/** Shows a worker on the page, and puts the keys on it. */
+export function openWorker(agent: string) {
+  const there = document.querySelector<HTMLElement>(`.Page[data-worker="${CSS.escape(agent)}"]`);
+  if (there) return there.focus();
+  asked = Date.now();
+  void act({ do: "open_worker", agent });
+}
+
 /** Shows a file that `agent` named, and puts the keys on the page. */
 export function openFile(agent: string, path: string, from: number | null = null, to: number | null = null) {
   asked = Date.now();

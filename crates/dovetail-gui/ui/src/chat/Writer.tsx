@@ -26,17 +26,21 @@ type WriterProps = {
   chat: Chat;
   host: HostView;
   news?: News;
-  onNewsSeen(): void;
+  onNewsSeen?(): void;
   ask?: ReactNode;
   /** The keys start in the box. */
   startsTyping: boolean;
   log: RefObject<LogHandle | null>;
   atEnd: boolean;
+  /** The page it is on; without one it is the open chat's. */
+  part?: RefObject<HTMLElement | null>;
 };
 
 /** Keys that work only while something waits, or while there is a turn to stop. */
 const WAITS: typeof HINTS.chat = [["n", "next that waits"]];
 const STOPS: typeof HINTS.chat = [["Ctrl+C", "stop"]];
+/** On a worker's page. */
+const WORKER: typeof HINTS.chat = [["j k", "move"], ["l", "open"], ["t", "next tab"], ["i", "type to it"], ["h", "close"]];
 /** On a written report. */
 const REPORT: typeof HINTS.chat = [["j k", "move"], ["] [", "sources"], ["l", "open"], ["o", "browser"], ["h", "close"]];
 
@@ -53,7 +57,7 @@ export const addDraft = ({ project, agent, text }: { project: string; agent: str
 const LOST = 5000;
 
 /** Where you write. The text stays in the box until it shows up in the chat: whatever goes wrong, it is still there. */
-export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, atEnd }: WriterProps) {
+export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, atEnd, part }: WriterProps) {
   const place = `${chat.project}/${chat.agent}`;
   const [text, setText] = useState(drafts.get(place) ?? "");
   const [title, setTitle] = useState("");
@@ -98,17 +102,18 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   };
   const turn = host.state === "connected" ? chat.now : null;
   const halt = () => void act({ do: "stop", agent: chat.agent });
-  useDoes({ send, type: () => box.current!.focus(), stop: letGo, interrupt: turn ? halt : undefined });
+  useDoes({ send, type: () => box.current!.focus(), stop: () => (part ? part.current!.focus() : letGo()), interrupt: turn ? halt : undefined }, part);
 
   const { about, report, login, questions } = chat;
-  const keys = at === "page" && report && !report.away ? REPORT : HINTS[at];
+  const keys = at === "page" && report && !report.away ? REPORT : at === "page" && document.querySelector(".WorkerPage") ? WORKER : HINTS[at];
   return (
     <div className="Writer" data-agent={chat.agent}>
       {ask}
-      {host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
-      {host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
-      {news && <Notice key={news.text} state={news.state} title={news.title ?? title} text={news.text} onClose={onNewsSeen} />}
-      {login && <Problem title={login.title} text={login.text} />}
+      {/* what holds for the whole window is said once, by the open chat */}
+      {!part && host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
+      {!part && host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
+      {news && <Notice key={news.text} state={news.state} title={news.title ?? title} text={news.text} onClose={() => onNewsSeen?.()} />}
+      {!part && login && <Problem title={login.title} text={login.text} />}
       <Working
         now={turn}
         onOpen={chat.asks === null ? undefined : () => openItem(chat.asks!)}
@@ -132,7 +137,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
         } : undefined}
       />
       <div className="under">
-        <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />
+        {!part && <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />}
         {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
       </div>
     </div>
