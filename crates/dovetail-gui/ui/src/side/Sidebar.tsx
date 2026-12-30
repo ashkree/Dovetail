@@ -12,7 +12,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
-import { openItem, openReport, openWorker } from "../page/open";
+import { openBoard, openItem, openReport, openWorker } from "../page/open";
 import "./Sidebar.css";
 
 type SidebarProps = {
@@ -26,6 +26,8 @@ type SidebarProps = {
   shown?: number;
   /** The research task on the page. */
   reading?: number;
+  /** The task on the page. */
+  task?: number;
   onFind(): void;
 };
 
@@ -100,7 +102,8 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, worker, shown, reading, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, worker, shown, reading, task, onFind }: SidebarProps) {
+  const openTask = (id: number) => () => openBoard({ is: "task", task: id });
   const name = side.project ?? "Dovetail";
   return (
     <Frame label="Work" host={host} title={name} lead={<Box>{name.charAt(0).toUpperCase()}</Box>} onPress={() => void act({ do: "open_home" })} onFind={onFind}>
@@ -108,9 +111,14 @@ export function Sidebar({ side, host, chat, worker, shown, reading, onFind }: Si
         {side.workers.length + side.started.length === 0 && <p>Nothing. Say it in the chat.</p>}
         {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={worker ? w.id === worker : w.id === chat} shown={shown} />)}
         {side.started.map((t) => (
-          <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} />
+          <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} open={t.id === task} onPress={openTask(t.id)} />
         ))}
       </SideSection>
+      {side.claims > 0 && (
+        <SideSection title="Goals" short="Goals">
+          <SideRow lead={<Mark state="need" />} title={side.claims === 1 ? "Something is said to be met" : `${side.claims} things are said to be met`} note={PROPOSED} waits onPress={() => openBoard({ is: "goals" })} />
+        </SideSection>
+      )}
       {side.research.length > 0 && (
         <SideSection title="Research" short="Study">
           {side.research.map((r) => (
@@ -128,12 +136,12 @@ export function Sidebar({ side, host, chat, worker, shown, reading, onFind }: Si
       )}
       {side.queue.length > 0 && (
         <SideSection title="Queue" short="Queue" note="starts by itself, in order">
-          {side.queue.map((q, i) => <SideRow key={q.name} lead={<Box quiet number>{i + 1}</Box>} title={q.job ?? q.name} note={q.job && q.name} />)}
+          {side.queue.map((q, i) => <SideRow key={q.name} lead={<Box quiet number>{i + 1}</Box>} title={q.job ?? q.name} note={q.job && q.name} open={q.task !== null && q.task === task} onPress={q.task === null ? undefined : openTask(q.task)} />)}
         </SideSection>
       )}
       {side.planned.length > 0 && (
         <SideSection title="Being planned" short="Plans" note="not started">
-          <Few all={side.planned} row={(t) => <SideRow key={t.id} lead={<Mark state="plan" />} title={t.title} />} />
+          <Few all={side.planned} row={(t) => <SideRow key={t.id} lead={<Mark state="plan" />} title={t.title} open={t.id === task} onPress={openTask(t.id)} />} />
         </SideSection>
       )}
       {side.finished.length > 0 && (
@@ -147,8 +155,8 @@ export function Sidebar({ side, host, chat, worker, shown, reading, onFind }: Si
                 title={t.title}
                 note={t.waits ? PROPOSED : undefined}
                 waits={t.waits}
-                open={t.report ? t.id === reading : undefined}
-                onPress={t.report || t.waits ? () => openReport(t.id) : undefined}
+                open={t.id === (t.report ? reading : task)}
+                onPress={t.report || t.waits ? () => openReport(t.id) : openTask(t.id)}
               />
             )}
           />

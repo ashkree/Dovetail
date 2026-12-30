@@ -13,8 +13,10 @@ src/
   logging.rs   the window's log, dovetail-gui.log.<date> in the state folder
   state.rs     the Snapshot, kept current with dovetail_api::apply
   bridge.rs    the page's four calls, and the loop that handles them and the core's messages
-  view/        what each part of the screen needs: side, chat, page, home
+  view/        what each part of the screen needs: side, chat, page, board, home
   act.rs       everything the user can do, and what each does
+  direct.rs    the part of it that needs no agent: tasks, goals, models, settings
+  colour.rs    comments and words of the language in a piece of code
   format.rs    messages to HTML
   serve.rs     the bridge over HTTP, to work on the page in a browser (debug builds)
 ui/            the page: React and TypeScript, built by Vite into ui/dist

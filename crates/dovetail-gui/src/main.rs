@@ -2,7 +2,9 @@
 
 mod act;
 mod bridge;
+mod colour;
 mod connect;
+mod direct;
 mod format;
 mod host;
 mod launch;

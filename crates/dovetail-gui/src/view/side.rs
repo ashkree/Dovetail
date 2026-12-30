@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, page, report, tone};
+use super::{Shown, Tone, board, doing, page, report, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -26,6 +26,8 @@ pub struct Side {
     pub started: Vec<Started>,
     /// The questions being researched.
     pub research: Vec<Study>,
+    /// How many things about the goals wait for the user's yes.
+    pub claims: u32,
     /// Workers waiting for a free place, the next one first.
     pub queue: Vec<Queued>,
     /// Tasks not started yet, in the order the user gave them.
@@ -92,6 +94,7 @@ pub enum Step {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Started {
     /// The task's number.
+    #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
     /// Its title.
     pub title: String,
@@ -124,6 +127,9 @@ pub struct Queued {
     pub name: String,
     /// Its job, when it has a task.
     pub job: Option<String>,
+    /// The task's number.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub task: Option<i64>,
 }
 
 /// A task.
@@ -131,6 +137,7 @@ pub struct Queued {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct TaskRow {
     /// Its number.
+    #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
     /// Its title.
     pub title: String,
@@ -211,12 +218,14 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                 })
             })
             .collect(),
+        claims: board::claims(snap).try_into().unwrap_or(u32::MAX),
         queue: snap
             .slice_queue
             .iter()
             .map(|q| Queued {
                 name: q.name.clone(),
                 job: q.task.and_then(|id| title(snap, id)),
+                task: q.task.map(|id| id.0),
             })
             .collect(),
         planned: planned

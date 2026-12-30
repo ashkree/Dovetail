@@ -3,7 +3,8 @@ import { Ask } from "./ask/Ask";
 import { act, subscribe } from "./bridge";
 import { ChatPane } from "./chat/ChatPane";
 import { addDraft, type News } from "./chat/Writer";
-import { Finder, type FinderMode } from "./finder/Finder";
+import { Finder } from "./finder/Finder";
+import { type FinderMode, OpenFinder } from "./finder/modes";
 import type { Chat } from "./gen/Chat";
 import type { Home } from "./gen/Home";
 import type { HostView } from "./gen/HostView";
@@ -19,6 +20,7 @@ import { Icon } from "./parts/Icon";
 import { Loading } from "./parts/Loading";
 import { Problem } from "./parts/Problem";
 import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
+import { GoalsPage, SettingsPage, TaskPage, UsagePage } from "./page/Board";
 import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
@@ -128,7 +130,8 @@ export function App() {
   const find = (mode: FinderMode) => {
     // Nothing to find before the first core has said what there is.
     if (!home) return;
-    before.current = document.activeElement;
+    // From one step of it to the next, the keys go back to where they were at first.
+    if (!finder) before.current = document.activeElement;
     setFinder(mode);
   };
   /** Gives the keys back to where they were, once what lay over the window is gone. */
@@ -197,65 +200,74 @@ export function App() {
   const over = !!finder || leaves(question);
   const name = trip?.name ?? "Dovetail";
   return (
-    <div className="App">
-      <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
-        {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
-        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} onFind={() => find("find")} />}
-        {!showing && (
-          <Frame
-            label={name}
-            host={host}
-            title={name}
-            lead={trip?.to.way === "project" ? <Box>{name.charAt(0).toUpperCase()}</Box> : <Icon name="home" big />}
-            onPress={trip?.to.way === "project" ? () => void act({ do: "open_home" }) : undefined}
-            onFind={() => find("find")}
+    <OpenFinder value={find}>
+      <div className="App">
+        <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
+          {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
+          {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} task={open?.kind === "task" ? open.id : undefined} onFind={() => find("find")} />}
+          {!showing && (
+            <Frame
+              label={name}
+              host={host}
+              title={name}
+              lead={trip?.to.way === "project" ? <Box>{name.charAt(0).toUpperCase()}</Box> : <Icon name="home" big />}
+              onPress={trip?.to.way === "project" ? () => void act({ do: "open_home" }) : undefined}
+              onFind={() => find("find")}
+            />
+          )}
+          <div className="center" inert={!!open && covers}>
+            {showing ? (
+              <ChatPane
+                key={`${chat.project}/${chat.agent}`}
+                chat={chat}
+                host={host}
+                news={news}
+                onNewsSeen={() => setNews(undefined)}
+                ask={question && !leaves(question) && <Ask key={question.title} question={question} onAnswer={answer} />}
+              >
+                {home.waits.length > 0 && <Waits waits={home.waits} />}
+              </ChatPane>
+            ) : host.state === "failed" ? (
+              <div className="alone" data-moves data-scrolls ref={toWayOut}>
+                <Problem title={trip ? `${trip.name} did not open` : "It did not open"} text={host.message}>
+                  {trip?.kept && <p>Your message was not sent. It waits in the message box there.</p>}
+                  {trip && <Button main onPress={() => void act({ do: "leave_anyway", to: trip.to })}>Try again</Button>}
+                  {trip?.to.way !== "home" && <Button main={!trip} onPress={() => void act({ do: "open_home" })}>Go Home</Button>}
+                </Problem>
+              </div>
+            ) : (
+              <Loading text={trip ? `Opening ${trip.name}` : "Opening"} />
+            )}
+          </div>
+          {open?.kind === "report" ? <ReportPage key={`${open.project}/${open.task}`} report={open} />
+            : open?.kind === "file" ? <FilePage file={open} />
+            : open?.kind === "worker" ? <WorkerPage key={`${chat!.project}/${open.id}`} worker={open} chat={talk} project={chat!.project} host={host} news={covers ? news : undefined} onNewsSeen={() => setNews(undefined)} />
+            : open?.kind === "task" ? <TaskPage key={open.id} task={open} project={chat!.project} />
+            : open?.kind === "goals" ? <GoalsPage goals={open} project={chat!.project} />
+            : open?.kind === "usage" ? <UsagePage usage={open} />
+            : open?.kind === "settings" ? <SettingsPage settings={open} project={chat!.project} />
+            : open && <PagePane shown={open} />}
+        </div>
+        {leaves(question) && <Ask first question={question!} onAnswer={answer} />}
+        {finder && home && !leaves(question) && (
+          <Finder
+            key={typeof finder === "object" ? finder.name : finder}
+            mode={finder}
+            home={home}
+            open={showing && !home.open ? { id: chat.project, side } : undefined}
+            chat={showing ? chat : undefined}
+            talk={talk}
+            page={open}
+            typed={typed}
+            onMode={setFinder}
+            onAdd={setTyped}
+            onClose={(went) => {
+              setFinder(undefined);
+              if (!went) back();
+            }}
           />
         )}
-        <div className="center" inert={!!open && covers}>
-          {showing ? (
-            <ChatPane
-              key={`${chat.project}/${chat.agent}`}
-              chat={chat}
-              host={host}
-              news={news}
-              onNewsSeen={() => setNews(undefined)}
-              ask={question && !leaves(question) && <Ask key={question.title} question={question} onAnswer={answer} />}
-            >
-              {home.waits.length > 0 && <Waits waits={home.waits} />}
-            </ChatPane>
-          ) : host.state === "failed" ? (
-            <div className="alone" data-moves data-scrolls ref={toWayOut}>
-              <Problem title={trip ? `${trip.name} did not open` : "It did not open"} text={host.message}>
-                {trip?.kept && <p>Your message was not sent. It waits in the message box there.</p>}
-                {trip && <Button main onPress={() => void act({ do: "leave_anyway", to: trip.to })}>Try again</Button>}
-                {trip?.to.way !== "home" && <Button main={!trip} onPress={() => void act({ do: "open_home" })}>Go Home</Button>}
-              </Problem>
-            </div>
-          ) : (
-            <Loading text={trip ? `Opening ${trip.name}` : "Opening"} />
-          )}
-        </div>
-        {open?.kind === "report" ? <ReportPage key={`${open.project}/${open.task}`} report={open} />
-          : open?.kind === "file" ? <FilePage file={open} />
-          : open?.kind === "worker" ? <WorkerPage key={`${chat!.project}/${open.id}`} worker={open} chat={talk} project={chat!.project} host={host} news={covers ? news : undefined} onNewsSeen={() => setNews(undefined)} />
-          : open && <PagePane shown={open} />}
       </div>
-      {leaves(question) && <Ask first question={question!} onAnswer={answer} />}
-      {finder && home && !leaves(question) && (
-        <Finder
-          key={finder}
-          mode={finder}
-          home={home}
-          open={showing && !home.open ? { id: chat.project, side } : undefined}
-          typed={typed}
-          onMode={setFinder}
-          onAdd={setTyped}
-          onClose={(went) => {
-            setFinder(undefined);
-            if (!went) back();
-          }}
-        />
-      )}
-    </div>
+    </OpenFinder>
   );
 }

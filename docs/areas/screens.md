@@ -5,7 +5,7 @@ Everything the user sees, presses and reads in the GUI. Last updated 2026-12-30.
 ## What it looks after
 
 - `crates/dovetail-gui/ui/src/`, except `main.tsx`: colours and sizes (`tokens.css`), night and day (`light.ts`), the parts (`parts/`), the screens (`chat/`, `side/`, `home/`, `finder/`, `ask/`) and the keys (`keys.ts`, `useKeys.ts`).
-- `crates/dovetail-gui/src/`: `view/`, `format.rs` and `act.rs`.
+- `crates/dovetail-gui/src/`: `view/`, `format.rs`, `colour.rs`, `act.rs` and `direct.rs`.
 
 Platform owns the rest of the crate, the fonts and the Vite setup. The exact split is in the plan, "Who edits what".
 
@@ -17,7 +17,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen (also while its answer was being typed), held keys and a double press, the login line coming and going, and windows of 700 and 640 px. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
 - **Step 3, research and file pages: done** (GUI step 3, task #75). Tried in the window on a virtual display with a stand-in for `claude` and research seeded into a scratch project: a running and a written task, sources by keyboard and mouse, a missing source, the Sources tab, a finding opened whole, a message about the report, an idea dropped and a decision accepted, files inside and outside the project, the finder, and a window 700 px wide. Not tried: the user's own screen, a real research run, opening a web page in the browser, day mode, a window joined to a terminal, a Mac, memory with a long report open.
 - **Step 3b, a worker's page: done** (task #72). Its work, its chat and its changes, in three tabs. Tried in Chromium on the sample project at 1750, 1500 and 700 px: opening by mouse, the tabs, a message to the worker while the coordinator's box stays as it is, Stop, a worker that waits for an answer. Not tried: the window itself, a real core, a long diff, day mode, a Mac, memory.
-- **Parts left for later steps:** `AreaTag`, `ProgressRing`, and colours in code.
+- **Step 4, everything direct: done.** The finder's actions, the line under the message box, the pages for a task, the goals, the usage limits and the settings, colours in code, pasted pictures. Tried in Chromium on the sample project at 1750, 1300 and 700 px, by keyboard. Not tried: the window itself, a real core, a picture on a real clipboard, day mode, a Mac, memory.
+- **Parts left for later steps:** `AreaTag` and `ProgressRing`.
 
 ## How the look is kept in one place
 
@@ -68,6 +69,19 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **The changes are asked for** when the page opens and whenever the core has looked at the worktree again (`WorktreeInfo::checked_ms`), one question at a time. Opening the page and "Read them again" also send `WorktreeCommand::Refresh`: the core gathers commits and pull requests only when asked.
 - Files open by themselves up to 200 lines together, until you open or close one. Only open files take their lines to the page.
 - A worker that is closed while its page is open keeps the page, without a chat.
+
+## What is done directly
+
+- **`direct.rs` has all of it**, as `Act::Direct` with the project's id: every project counts its tasks and criteria from one, so one for another project is refused. What cannot be taken back asks first (`sure`), with the question the page already has for leaving.
+- **A list of choices is made in Rust** (`view/board.rs`, `Offer`): its words, whether it is so now, and the act behind it. The finder shows any such list, and the page never puts a model's name or a setting together itself.
+- **The finder has steps** (`finder/modes.ts`): `Pick` is a list, `Write` is something to type. A page opens one with `use(OpenFinder)`. So no page has a text field for these. What is on the page comes first in the finder, under its name.
+- After something that just happens, the keys go back to where they were. After a question or a new page they do not.
+- `Shown.board` is the task, the goals, the usage or the settings on the page. Usage and settings are not in the snapshot: they are asked for when the page opens.
+- **Settings are a closed list** in the core (`app::Setting`). Which program runs, which account is billed and what sessions may do is not in it; the page names the file for the rest.
+- `n` goes to the goals when nothing else waits and a criterion is said to be met.
+- A worker started here is named after its task's title and gets "Do this task." as its brief: the core adds the task and its notes. With several repos, the task's page offers one start for each.
+- **A picture**: a paste without text asks the core for the clipboard. It stays beside the box until its message has arrived in the chat.
+- **Code has two colours**, comments and the language's own words, as in the style guide. `colour.rs` finds them with `syntect`. TypeScript takes JavaScript's grammar; TOML has none. Long pieces stay plain, because a message is made anew with every word that arrives.
 
 ## Questions
 

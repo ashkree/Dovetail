@@ -291,7 +291,7 @@ impl Loop {
         let snap = self.state.snap();
         let there = snap.project.as_ref().is_some_and(|p| p.id == first.project);
         let coordinator = AgentId(COORDINATOR.into());
-        let prompt = act::prompt(coordinator, first.text.clone());
+        let prompt = act::prompt(coordinator, first.text.clone(), Vec::new());
         if failed || !there || !self.host.send(prompt) {
             self.tell(ViewMsg::Answer(Answer::Draft {
                 project: first.project.0,

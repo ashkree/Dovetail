@@ -53,8 +53,10 @@ export function FilePage({ file }: { file: ViewedFile }) {
           <>
             {file.from > 1 && <TextLink onPress={() => show(Math.max(1, file.from - 500))}>Show the lines before</TextLink>}
             <ol style={{ counterReset: `line ${file.from - 1}`, ["--wide" as string]: `${String(file.total).length}ch` }}>
-              {file.lines.map((text, i) => (
-                <li key={file.from + i} className={file.from + i >= first && file.from + i <= last ? "hl" : undefined}>{text}</li>
+              {file.lines.map((pieces, i) => (
+                <li key={file.from + i} className={file.from + i >= first && file.from + i <= last ? "hl" : undefined}>
+                  <span>{pieces.map((p, i) => (p.colour ? <span key={i} className={p.colour}>{p.text}</span> : p.text))}</span>
+                </li>
               ))}
             </ol>
             {file.lines.length === 0 && <p className="place">The file is empty.</p>}

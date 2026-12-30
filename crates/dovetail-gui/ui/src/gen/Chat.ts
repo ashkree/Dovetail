@@ -3,6 +3,7 @@ import type { About } from "./About";
 import type { AboutReport } from "./AboutReport";
 import type { Login } from "./Login";
 import type { Now } from "./Now";
+import type { Runs } from "./Runs";
 import type { Tone } from "./Tone";
 import type { Unseen } from "./Unseen";
 
@@ -66,4 +67,12 @@ login: Login | null,
 /**
  * Something, here or elsewhere in the project, waits for an answer.
  */
-waiting: boolean, };
+waiting: boolean, 
+/**
+ * Its model, effort and permission mode, and what they can be.
+ */
+runs: Runs | null, 
+/**
+ * The pictures that go with the next message, each in a few words.
+ */
+pictures: Array<string>, };

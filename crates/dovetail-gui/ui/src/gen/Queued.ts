@@ -11,4 +11,8 @@ name: string,
 /**
  * Its job, when it has a task.
  */
-job: string | null, };
+job: string | null, 
+/**
+ * The task's number.
+ */
+task: number | null, };

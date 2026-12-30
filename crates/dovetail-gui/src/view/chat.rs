@@ -8,11 +8,13 @@ use std::time::Instant;
 
 use dovetail_api::Snapshot;
 use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, HOME_AGENT};
-use dovetail_api::conversation::{ConversationEntry, ConversationTail, EntryKind};
+use dovetail_api::conversation::{
+    Attachment, ConversationEntry, ConversationTail, EntryKind, ImageType,
+};
 use dovetail_api::inbox::{InboxItem, InboxKind};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, page, report, round, tone};
+use super::{Shown, Tone, board, doing, page, report, round, tone};
 use crate::format;
 use crate::state::State;
 
@@ -53,6 +55,10 @@ pub struct Chat {
     pub login: Option<Login>,
     /// Something, here or elsewhere in the project, waits for an answer.
     pub waiting: bool,
+    /// Its model, effort and permission mode, and what they can be.
+    pub runs: Option<board::Runs>,
+    /// The pictures that go with the next message, each in a few words.
+    pub pictures: Vec<String>,
 }
 
 /// Questions that wait, to open them.
@@ -233,6 +239,7 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
                 away: r.away,
             }
         });
+    let pictures = shown.pictures.get(&id).into_iter().flat_map(|p| &p.there);
     Chat {
         questions,
         about,
@@ -249,9 +256,22 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
         last_mine: mine.map(|e| e.id.0.to_string()),
         older: tail.is_some_and(|t| t.has_more),
         asks: page::asks(snap, &id),
-        waiting: !page::waiting(snap).is_empty(),
+        waiting: !page::waiting(snap).is_empty() || board::claims(snap) > 0,
+        runs: agent.and_then(|a| board::runs(snap, a)),
+        pictures: pictures.map(picture).collect(),
         agent: id.0,
     }
+}
+
+/// "PNG, 240 KB".
+fn picture(picture: &Attachment) -> String {
+    let kind = match picture.media_type {
+        ImageType::Png => "PNG",
+        ImageType::Jpeg => "JPEG",
+        ImageType::Gif => "GIF",
+        ImageType::Webp => "WebP",
+    };
+    format!("{kind}, {} KB", picture.size.div_ceil(1024))
 }
 
 /// The core's warning, its first sentence as the heading and the rest as what to do. It is

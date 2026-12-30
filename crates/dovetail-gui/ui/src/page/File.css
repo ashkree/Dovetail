@@ -4,6 +4,9 @@
   .File ol { list-style: none; margin-inline: 0; padding: var(--s3) 0; border-block: 1px solid var(--line); font: var(--t2) / 1.6 var(--mono); }
   .File li { counter-increment: line; display: flex; gap: var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; }
   .File li::before { content: counter(line); flex: none; min-width: var(--wide); text-align: right; color: var(--quiet); user-select: none; }
+  .File li > span { min-width: 0; }
+  .File .c { color: var(--quiet); }
+  .File .t { color: var(--code); }
   /* The lines that were named. */
   .File li.hl { background: var(--over); box-shadow: inset 2px 0 var(--text); }
 }

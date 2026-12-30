@@ -226,6 +226,14 @@ Each step ends with something the user can open.
 | 3b. A worker's page: work, chat, changes | Screens | **Done** (task #72). Not tried in the window or against a real core yet |
 | 3c. Research tasks and reports with their sources, files named in the chat | Screens, a little Core | **Done** 2026-12-30 (task #75). The user has not tried it |
 
+**Step 4, job by job:**
+
+| Job | Area | State |
+|---|---|---|
+| 4a. A permission mode set directly, criteria reworded and removed, settings changed without the AI | Core | **Done** |
+| 4b. The finder with every action, the line under the message box, a task, the goals, usage, settings | Screens | **Done**. Not tried in the window or against a real core yet |
+| 4c. Code colours, pasted pictures | Screens | **Done**. A real clipboard is not tried yet |
+
 **Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.

@@ -27,6 +27,10 @@ started: Array<Started>,
  */
 research: Array<Study>, 
 /**
+ * How many things about the goals wait for the user's yes.
+ */
+claims: number, 
+/**
  * Workers waiting for a free place, the next one first.
  */
 queue: Array<Queued>, 

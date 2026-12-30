@@ -7,7 +7,7 @@ export type TaskRow = {
 /**
  * Its number.
  */
-id: bigint, 
+id: number, 
 /**
  * Its title.
  */

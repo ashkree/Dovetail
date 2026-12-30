@@ -19,6 +19,7 @@ clap.workspace = true
 pulldown-cmark = { workspace = true, features = ["html"] }
 serde.workspace = true
 serde_json.workspace = true
+syntect.workspace = true
 tauri.workspace = true
 toml.workspace = true
 tracing.workspace = true

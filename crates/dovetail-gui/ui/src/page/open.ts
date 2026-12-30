@@ -1,4 +1,5 @@
 import { act } from "../bridge";
+import type { Board } from "../gen/Board";
 
 /** When the user asked for what comes next on the page, so that the keys go there with it. */
 let asked = 0;
@@ -43,6 +44,17 @@ export function openWorker(agent: string) {
   if (there) return there.focus();
   asked = Date.now();
   void act({ do: "open_worker", agent });
+}
+
+/** What a board's page is known by. */
+export const boardKey = (board: Board) => (board.is === "task" ? `task ${board.task}` : board.is);
+
+/** Shows a task, the goals, the usage limits or the settings on the page, and puts the keys on it. */
+export function openBoard(board: Board) {
+  const there = document.querySelector<HTMLElement>(`.Page[data-board="${boardKey(board)}"]`);
+  if (there) return there.focus();
+  asked = Date.now();
+  void act({ do: "open_board", board });
 }
 
 /** Shows a file that `agent` named, and puts the keys on the page. */

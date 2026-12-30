@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Now } from "../gen/Now";
+import { Kbd } from "../parts/Kbd";
 import { Mark } from "../parts/Mark";
 import { TextLink } from "../parts/TextLink";
 
@@ -49,7 +50,7 @@ export function Working({ now, onOpen, questions, onStop }: WorkingProps) {
       </p>
       {since !== null && <Since key={since} since={since} />}
       {now && unseen}
-      {now && <span className="stop"><TextLink onPress={onStop}>Stop</TextLink></span>}
+      {now && <span className="stop"><TextLink onPress={onStop}>Stop <Kbd>Ctrl+C</Kbd></TextLink></span>}
     </div>
   );
 }

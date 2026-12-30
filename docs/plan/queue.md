@@ -4,7 +4,7 @@ The user designs the next build while the current one runs. Until Dovetail does 
 
 | State | Effort | Areas | Where it stands |
 |---|---|---|---|
-| **Building** | [The GUI's first version](gui-first-version.md) | Core, Platform, Screens | Step 1 of 5 is built and the user is trying it. Step 2 is next. Led by Dovetail's coordinator since 2026-12-28 |
+| **Building** | [The GUI's first version](gui-first-version.md) | Core, Platform, Screens | Steps 1 to 4 of 5 are built. The user has tried step 1. Step 5, daily use, is next. Led by Dovetail's coordinator since 2026-12-28 |
 | **To try** | [Logging and usage](logging-and-usage.md) | Core | Built. Needs a few days of use on an updated Dovetail, then `dovetail usage` |
 | **To try** | [Dovetail's own skills](dovetail-skills.md) | Core | Built. Needs a real pull request, Home changing a setting, and real work for the plan, review and research skills |
 

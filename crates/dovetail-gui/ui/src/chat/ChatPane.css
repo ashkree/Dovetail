@@ -38,11 +38,12 @@
   /* The box stands under the words, not under the line. */
   .Writer { margin: 0 22px 0 calc(var(--s4) + 32px); padding-bottom: 14px; container: writer / inline-size; }
   .Writer .Problem { border-bottom: 0; }
-  .Writer .under { display: flex; justify-content: space-between; align-items: center; min-height: var(--small); margin-top: var(--s1); }
+  .Writer .under { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: var(--small); margin-top: var(--s1); }
   /* In a narrow chat the key hints wrap: two lines are kept, so the box never moves for it. */
-  @container writer (max-width: 570px) {
+  @container writer (max-width: 660px) {
     .Writer .under { align-items: flex-start; padding-top: var(--s1); min-height: calc(2 * var(--box2) + var(--s2) + var(--s1)); }
   }
+  .Writer .runs { flex: none; margin-left: auto; color: var(--quiet); font-size: var(--t2); }
   /* The working line. Its height is always taken, so nothing moves when it comes or goes. */
   .Writer .now { display: flex; align-items: center; gap: var(--s2); height: var(--small); color: var(--quiet); }
   .Writer .now p { display: flex; align-items: center; gap: var(--s2); min-width: 0; }

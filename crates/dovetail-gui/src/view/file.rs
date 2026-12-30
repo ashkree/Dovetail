@@ -8,6 +8,7 @@ use dovetail_api::{Command, Event};
 use serde::Serialize;
 
 use super::home;
+use crate::colour::{self, Kind};
 use crate::format::visible;
 
 /// The most lines the page holds at once.
@@ -16,6 +17,9 @@ const WINDOW: usize = 1000;
 const ABOVE: u32 = 100;
 /// The most characters of one line.
 const LINE: usize = 2000;
+
+/// A longer file (bytes) has no colours: they are looked for in all of it, once.
+const COLOURED: usize = 60_000;
 
 /// The file on the page.
 #[derive(Debug, Clone)]
@@ -31,7 +35,7 @@ pub struct Looking {
     /// Where the name leads.
     found: Option<String>,
     /// Its lines, or why they are not shown; `None` until the core has answered.
-    content: Option<Result<Vec<String>, FileError>>,
+    content: Option<Result<Vec<Vec<Piece>>, FileError>>,
 }
 
 /// The page of a file.
@@ -47,7 +51,7 @@ pub struct ViewedFile {
     /// The number of the first line in `lines`.
     pub from: u32,
     /// Some of its lines.
-    pub lines: Vec<String>,
+    pub lines: Vec<Vec<Piece>>,
     /// How many it has.
     pub total: u32,
     /// The first and last line meant.
@@ -56,6 +60,16 @@ pub struct ViewedFile {
     pub loading: bool,
     /// Why it is not shown.
     pub refused: Option<String>,
+}
+
+/// A part of a line in one colour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Piece {
+    /// The class of its colour in `CodeBlock.css`; `None` for ordinary text.
+    pub colour: Option<&'static str>,
+    /// The text.
+    pub text: String,
 }
 
 impl Looking {
@@ -111,11 +125,41 @@ impl Looking {
         }
         self.found = found.as_ref().map(|p| p.display().to_string());
         self.content = Some(match file {
-            Ok(text) => Ok(text.lines().map(shown).collect()),
+            Ok(text) => Ok(lines(path, text)),
             Err(error) => Err(error.clone()),
         });
         self.show_from(self.from);
     }
+}
+
+/// The lines of `text`, a file named `path`, in their colours.
+fn lines(path: &str, text: &str) -> Vec<Vec<Piece>> {
+    let ending = path.rsplit(['/', '.']).next().unwrap_or_default();
+    let text: Vec<_> = text.lines().map(shown).collect();
+    let mut lines: Vec<Vec<Piece>> = Vec::with_capacity(text.len());
+    let mut line = Vec::new();
+    for (kind, part) in colour::pieces(ending, &text.join("\n"), COLOURED) {
+        let colour = match kind {
+            Kind::Plain => None,
+            Kind::Comment => Some("c"),
+            Kind::Word => Some("t"),
+        };
+        for (i, text) in part.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !text.is_empty() {
+                line.push(Piece {
+                    colour,
+                    text: text.to_owned(),
+                });
+            }
+        }
+    }
+    if !text.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// One line as the page shows it.
@@ -199,7 +243,7 @@ mod tests {
         let page = view(&looking);
         assert_eq!((page.from, page.total), (1900, 5000));
         assert_eq!(
-            (page.lines.len(), page.lines[0].as_str()),
+            (page.lines.len(), page.lines[0][0].text.as_str()),
             (WINDOW, "line 1900")
         );
     }

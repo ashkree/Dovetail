@@ -202,6 +202,7 @@ Workspace changes at M1: add `exclude = ["spikes"]` to the root `Cargo.toml`, si
 | `arboard` 3 | platform, macOS only | `image-data` (`default-features = false`) | The macOS clipboard, text and images: `pbpaste` cannot read images (ADR 0037, P3) |
 | `clap` 4 | binary, gui | `std`, `derive`, `help`, `usage`, `error-context` (`default-features = false`) | CLI argument parsing for `dovetail` and its subcommands, and for `dovetail-gui`; replaces hand-rolled parsing (D42). `dovetail mcp` is dispatched before `clap` parses so MCP startup stays fast and never writes to stdout |
 | `tauri` 2, `tauri-build` 2 | gui | default | The window around the page (ADR 0039): the system's own web engine, so none is shipped. On Linux it needs WebKitGTK 4.1 |
+| `syntect` 5 | gui | `default-syntaxes`, `regex-fancy` (`default-features = false`) | Finds the comments and the words of the language in a piece of code, for the two code colours. Its grammars come with it, and are read the first time there is code to show. Pure Rust: without `regex-fancy` it would need the C library `onig` |
 | `ts-rs` 12 | gui, dev only | default | Writes the page's types from the Rust ones, and a test fails when they lag behind (`docs/plan/gui-first-version.md`) |
 | npm: `react`, `react-dom` 19 | gui's page | n/a | The page (ADR 0039) |
 | npm, build only: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom` | gui's page | n/a | Build and type-check the page; none of it is in the app |

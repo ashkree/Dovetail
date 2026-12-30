@@ -6,6 +6,8 @@
 use dovetail_api::research::Evidence;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, TextMergeStream, html};
 
+use crate::colour::{self, Kind};
+
 /// Markdown, as agents write it. A message that is still arriving may stop anywhere.
 pub fn markdown(text: &str) -> String {
     render(text, None)
@@ -35,7 +37,7 @@ fn render(text: &str, mut cited: Option<&mut Vec<Evidence>>) -> String {
     // Links do not nest, so one value says what the open one is.
     let mut link = Link::None;
     // In a block of code nothing is pressed.
-    let mut code = false;
+    let mut code: Option<String> = None;
     html::push_html(
         &mut out,
         // Merged, so that `[F3]` arrives whole.
@@ -67,11 +69,14 @@ fn render(text: &str, mut cited: Option<&mut Vec<Evidence>>) -> String {
                 // The page loads nothing from the web: a picture shows as its description.
                 Event::Start(Tag::Image { .. }) | Event::End(TagEnd::Image) => return None,
                 Event::Start(Tag::CodeBlock(kind)) => {
-                    code = true;
+                    code = Some(match &kind {
+                        CodeBlockKind::Fenced(name) => name.to_string(),
+                        CodeBlockKind::Indented => String::new(),
+                    });
                     Event::Html(code_start(&kind).into())
                 }
                 Event::End(TagEnd::CodeBlock) => {
-                    code = false;
+                    code = None;
                     Event::Html("</code></pre></div>".into())
                 }
                 // Without its alignments, which would become `style` attributes.
@@ -82,7 +87,11 @@ fn render(text: &str, mut cited: Option<&mut Vec<Evidence>>) -> String {
                     }
                     None => Event::Code(name),
                 },
-                Event::Text(words) if link == Link::None && !code => {
+                Event::Text(words) if code.is_some() => {
+                    let language = code.as_deref().unwrap_or_default();
+                    Event::Html(coloured(language, &words).into())
+                }
+                Event::Text(words) if link == Link::None => {
                     Event::Html(pressable(&words, cited.as_deref_mut()).into())
                 }
                 other => other,
@@ -243,6 +252,24 @@ pub fn code(name: &str, text: &str) -> String {
     format!("{start}{}</code></pre></div>", plain(text))
 }
 
+/// A longer piece of code (bytes) in a message has no colours: a message is made anew with every
+/// word that arrives.
+const COLOURED: usize = 20_000;
+
+/// `text` in `language` as HTML, with its comments and the language's own words marked for the
+/// code colours.
+fn coloured(language: &str, text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (kind, part) in colour::pieces(language, text, COLOURED) {
+        match kind {
+            Kind::Plain => out.push_str(&plain(part)),
+            Kind::Comment => out.push_str(&format!("<span class=\"c\">{}</span>", plain(part))),
+            Kind::Word => out.push_str(&format!("<span class=\"t\">{}</span>", plain(part))),
+        }
+    }
+    out
+}
+
 /// `text` as HTML that shows it exactly as written.
 pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -324,6 +351,8 @@ mod tests {
             "src/\"onclick=\"alert(1).rs `a/b\"onfocus=\"x.rs` [f](a/b.rs\"onclick=1)",
             "[F1\"><img src=x>] [F1, <b>] [S99999999999999999999] a/<img>.rs:1",
             "[the [S1] file](docs/plan.md:3) `[S2] <script>/x.rs`",
+            "```rust\n// <b>\nlet x = \"<script>\"; /* </code></pre>\n<img src=x>\n```",
+            "```html\n<!-- <b> --><script>if (1) {}</script>\n```",
         ];
         for text in nasty {
             for html in [
@@ -385,9 +414,11 @@ mod tests {
     fn only_our_tags(html: &str, from: &str) {
         const BARE: &str = "p br hr h1 h2 h3 h4 h5 h6 ul ol li blockquote pre code em strong del \
                             thead tbody tr th td header";
-        const EXACT: [&str; 4] = [
+        const EXACT: [&str; 6] = [
             "div class=\"CodeBlock\"",
             "span class=\"name\"",
+            "span class=\"c\"",
+            "span class=\"t\"",
             "button type=\"button\" class=\"Pressable Corners Tab\" data-do=\"copy\"",
             "table class=\"Table\"",
         ];

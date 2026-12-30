@@ -14,11 +14,13 @@ use dovetail_api::inbox::{
     RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
     START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
 };
+use dovetail_api::task::TaskId;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::board::Board;
 use super::round::{self, Round};
-use super::{Shown, Tone, file, home, report, tone, worker};
+use super::{Shown, Tone, board, file, home, report, tone, worker};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
@@ -57,6 +59,14 @@ pub enum Page {
     Report(Box<report::Report>),
     /// A worker.
     Worker(Box<worker::WorkerPage>),
+    /// A task.
+    Task(Box<board::TaskPage>),
+    /// The goals.
+    Goals(Box<board::Goals>),
+    /// The usage limits.
+    Usage(Box<board::Usage>),
+    /// The settings.
+    Settings(Box<board::SettingsPage>),
     /// A file.
     File(Box<file::ViewedFile>),
 }
@@ -154,6 +164,17 @@ pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     }
     if let Some(looking) = &shown.worker {
         return Page::Worker(Box::new(worker::view(snap, looking)));
+    }
+    if let Some(looking) = &shown.board {
+        let page = match looking.board {
+            Board::Task { task } => board::task(snap, TaskId(task)).map(|t| Page::Task(t.into())),
+            Board::Goals => Some(Page::Goals(board::goals(snap).into())),
+            Board::Usage => Some(Page::Usage(board::usage(looking).into())),
+            Board::Settings => Some(Page::Settings(board::settings(snap, looking).into())),
+        };
+        if let Some(page) = page {
+            return page;
+        }
     }
     if let Some(item) = shown.page.and_then(|id| permission(snap, id)) {
         return Page::Request(Box::new(request(snap, item, host)));

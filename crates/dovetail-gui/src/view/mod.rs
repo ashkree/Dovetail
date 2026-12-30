@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use dovetail_api::agent::{Agent, AgentId, AgentKind};
 use dovetail_api::app::AppEvent;
+use dovetail_api::app::Paste;
+use dovetail_api::conversation::{Attachment, ConversationEvent, EntryKind};
 use dovetail_api::inbox::InboxId;
 use dovetail_api::project::{ProjectEvent, ProjectKind};
 use dovetail_api::{Command, Event, Snapshot};
@@ -13,6 +15,7 @@ use serde::Serialize;
 use crate::act::{Act, Way};
 use crate::format;
 
+pub mod board;
 pub mod chat;
 pub mod file;
 pub mod home;
@@ -45,6 +48,10 @@ pub struct Shown {
     pub report: Option<report::Reading>,
     /// The worker on the page.
     pub worker: Option<worker::Looking>,
+    /// The task, the goals, the usage limits or the settings on the page.
+    pub board: Option<board::Looking>,
+    /// The pictures beside each message box.
+    pub pictures: BTreeMap<AgentId, Pictures>,
     /// The file on the page, over whatever else is on it.
     pub file: Option<file::Looking>,
 }
@@ -55,6 +62,7 @@ impl Shown {
         let report = self.report.as_mut();
         let mut wanted = report.map(|r| r.wanted(snap)).unwrap_or_default();
         wanted.extend(self.worker.as_mut().and_then(|w| w.wanted(snap)));
+        wanted.extend(self.board.as_mut().and_then(board::Looking::wanted));
         wanted
     }
 
@@ -66,8 +74,49 @@ impl Shown {
         if let Some(worker) = &mut self.worker {
             worker.take_in(event);
         }
+        if let Some(board) = &mut self.board {
+            board.take_in(event);
+        }
         if let Some(file) = &mut self.file {
             file.take_in(event);
+        }
+        match event {
+            Event::App(AppEvent::Pasted {
+                agent,
+                paste: Paste::Image(picture),
+            }) => {
+                let pictures = self.pictures.entry(agent.clone()).or_default();
+                pictures.there.push(picture.clone());
+            }
+            // The message has arrived, so its pictures leave the box with its words.
+            Event::Conversation(ConversationEvent::Appended { agent, entry })
+                if entry.kind == EntryKind::User =>
+            {
+                if let Some(pictures) = self.pictures.get_mut(agent) {
+                    let sent = std::mem::take(&mut pictures.sent);
+                    pictures.there.retain(|p| !sent.contains(p));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The pictures beside `agent`'s message box, for the message that is being sent.
+    pub fn send_pictures(&mut self, agent: &AgentId) -> Vec<Attachment> {
+        let Some(pictures) = self.pictures.get_mut(agent) else {
+            return Vec::new();
+        };
+        pictures.sent = pictures.there.clone();
+        pictures.sent.clone()
+    }
+
+    /// Takes away the picture in place `at` beside `agent`'s message box.
+    pub fn drop_picture(&mut self, agent: &AgentId, at: u32) {
+        let pictures = self.pictures.get_mut(agent);
+        if let (Some(pictures), Ok(at)) = (pictures, usize::try_from(at))
+            && at < pictures.there.len()
+        {
+            pictures.there.remove(at);
         }
     }
 
@@ -80,8 +129,20 @@ impl Shown {
         if let Some(worker) = &mut self.worker {
             worker.ask_again();
         }
+        if let Some(board) = &mut self.board {
+            board.ask_again();
+        }
         self.file.as_ref().and_then(file::Looking::ask_again)
     }
+}
+
+/// Pictures that go with the next message.
+#[derive(Debug, Clone, Default)]
+pub struct Pictures {
+    /// The ones beside the box.
+    pub there: Vec<Attachment>,
+    /// The ones of a message that is on its way: they stay until it has arrived.
+    sent: Vec<Attachment>,
 }
 
 /// Questions as they came to the page, so that one that goes away is said to be gone.
@@ -159,6 +220,16 @@ pub fn answer(event: &Event) -> Option<Answer> {
         Event::App(AppEvent::CommandFailed { message }) => Some(Answer::Failed {
             message: in_plain_words(message),
         }),
+        // Words are pasted by the page itself.
+        Event::App(AppEvent::Pasted { paste, .. }) => match paste {
+            Paste::Image(_) => None,
+            Paste::Text(_) => Some(Answer::Failed {
+                message: "There is no picture to paste.".into(),
+            }),
+            Paste::Refused(why) => Some(Answer::Failed {
+                message: in_plain_words(why),
+            }),
+        },
         Event::Project(ProjectEvent::ConfirmOpen { id, name, prompt }) => Some(Answer::Ask {
             question: Question {
                 title: format!("Open {name} and send this?"),

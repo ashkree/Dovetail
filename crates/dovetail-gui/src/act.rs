@@ -4,7 +4,7 @@
 
 use dovetail_api::agent::{Agent, AgentCommand, AgentId, AgentKind, AgentStatus};
 use dovetail_api::app::AppCommand;
-use dovetail_api::conversation::ConversationCommand;
+use dovetail_api::conversation::{Attachment, ConversationCommand};
 use dovetail_api::inbox::{
     InboxCommand, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
 };
@@ -15,10 +15,11 @@ use dovetail_api::worktree::WorktreeCommand;
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
 
+use crate::direct::{self, Direct};
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Opened, Question, Shown, file, page, report, round, worker};
+use crate::view::{Answer, Opened, Question, Shown, board, file, page, report, round, worker};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +160,30 @@ pub enum Act {
         /// The first of them, counted from one.
         line: u32,
     },
+    /// Show a task, the goals, the usage limits or the settings on the page.
+    OpenBoard {
+        /// Which.
+        board: board::Board,
+    },
+    /// Do something that needs no agent.
+    Direct {
+        /// The id of the project it is for.
+        project: String,
+        /// What.
+        what: Direct,
+    },
+    /// Put the picture that was copied beside the message box.
+    Paste {
+        /// Whose message box.
+        agent: String,
+    },
+    /// Take a picture off the message box.
+    DropPicture {
+        /// Whose message box.
+        agent: String,
+        /// Its place, counted from zero.
+        at: u32,
+    },
     /// Go to the next thing that waits for an answer.
     Next,
     /// Stop an agent's turn.
@@ -286,7 +311,11 @@ pub struct FirstMessage {
 /// the core.
 pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> Vec<Effect> {
     match act {
-        Act::Say { agent, text } => vec![Effect::Send(prompt(AgentId(agent), text))],
+        Act::Say { agent, text } => {
+            let agent = AgentId(agent);
+            let pictures = shown.send_pictures(&agent);
+            vec![Effect::Send(prompt(agent, text, pictures))]
+        }
         Act::OpenChat { agent } => {
             shown.chat = agent.map(AgentId);
             // One chat never shows twice.
@@ -313,6 +342,10 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
         }
         Act::ClosePage { .. } if shown.worker.is_some() => {
             shown.worker = None;
+            Vec::new()
+        }
+        Act::ClosePage { .. } if shown.board.is_some() => {
+            shown.board = None;
             Vec::new()
         }
         Act::ClosePage { talking } => {
@@ -393,6 +426,20 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             }
             Vec::new()
         }
+        Act::OpenBoard { board } => board::open(board, state.snap(), shown),
+        Act::Direct { project, what } => {
+            if !here(&project, state.snap()) {
+                return gone("project");
+            }
+            direct::perform(what, state.snap(), shown)
+        }
+        Act::Paste { agent } => vec![Effect::Send(Command::App(AppCommand::Paste {
+            agent: AgentId(agent),
+        }))],
+        Act::DropPicture { agent, at } => {
+            shown.drop_picture(&AgentId(agent), at);
+            Vec::new()
+        }
         Act::Next => next(state.snap(), shown),
         Act::Stop { agent } => stop(AgentId(agent), state.snap()),
         Act::LoadOlder { agent } => {
@@ -449,7 +496,7 @@ fn open_report(task: TaskId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         return gone("research");
     }
     (shown.page, shown.round, shown.aside, shown.file) = (None, None, None, None);
-    shown.worker = None;
+    (shown.worker, shown.board) = (None, None);
     let report = shown.report.take().filter(|r| r.task == task);
     let mut report = report.unwrap_or_else(|| report::Reading::new(task));
     report.away = false;
@@ -472,7 +519,7 @@ fn open_worker(agent: AgentId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect
         })];
     };
     (shown.page, shown.round, shown.aside) = (None, None, None);
-    (shown.report, shown.file) = (None, None);
+    (shown.report, shown.file, shown.board) = (None, None, None);
     // Its chat is on its page now, and the coordinator's is back in its place.
     shown.chat = shown.chat.take().filter(|chat| *chat != looking.agent);
     shown.worker = Some(looking);
@@ -512,6 +559,7 @@ fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
         return;
     }
     (shown.report, shown.worker, shown.file) = (None, None, None);
+    shown.board = None;
     shown.page = Some(item);
     shown.at = Some(item);
     shown.seen.insert(item);
@@ -741,10 +789,11 @@ fn talk(
     }
     shown.chat = Some(question.agent.clone());
     shown.dropped.remove(&item);
+    let attachments = shown.send_pictures(&question.agent);
     vec![Effect::Send(Command::Inbox(InboxCommand::TalkAbout {
         item,
         text,
-        attachments: Vec::new(),
+        attachments,
     }))]
 }
 
@@ -770,6 +819,9 @@ fn next(snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
         // On Home, what waits in the projects is on the screen.
         if snap.started_at_home && !snap.cross_project_needs_you.is_empty() {
             return Vec::new();
+        }
+        if board::claims(snap) > 0 {
+            return board::open(board::Board::Goals, snap, shown);
         }
         return vec![Effect::Tell(Answer::Note {
             title: "Nothing waits for you".into(),
@@ -798,11 +850,11 @@ fn stop(agent: AgentId, snap: &Snapshot) -> Vec<Effect> {
 }
 
 /// `text` as the user's message to `agent`.
-pub fn prompt(agent: AgentId, text: String) -> Command {
+pub fn prompt(agent: AgentId, text: String, attachments: Vec<Attachment>) -> Command {
     Command::Conversation(ConversationCommand::Prompt {
         agent,
         text,
-        attachments: Vec::new(),
+        attachments,
         effort: None,
     })
 }
@@ -912,8 +964,13 @@ fn capital(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dovetail_api::ServerMsg;
+    use dovetail_api::agent::PermissionMode;
+    use dovetail_api::app::Setting;
+    use dovetail_api::app::{AppEvent, Paste};
+    use dovetail_api::conversation::{ConversationEvent, EntryKind, ImageType};
     use dovetail_api::inbox::{OptionMark, QuestionOption};
+    use dovetail_api::model::DriverKind;
+    use dovetail_api::{Event, ServerMsg};
 
     /// The sample project with a request (1), a question (2) and a round (3 and 4).
     fn asking() -> Snapshot {
@@ -988,6 +1045,74 @@ mod tests {
             .collect()
     }
 
+    /// The one after `after`, or the first.
+    fn every_direct(after: Option<&Direct>) -> Option<Direct> {
+        let word = || String::from("x");
+        Some(match after {
+            None => Direct::NewTask { title: word() },
+            Some(Direct::NewTask { .. }) => Direct::RenameTask {
+                task: 1,
+                title: word(),
+            },
+            Some(Direct::RenameTask { .. }) => Direct::MoveTask { task: 1, up: true },
+            Some(Direct::MoveTask { .. }) => Direct::FinishTask {
+                task: 1,
+                done: true,
+            },
+            Some(Direct::FinishTask { .. }) => Direct::StartWorker {
+                task: 1,
+                repo: Some(word()),
+            },
+            Some(Direct::StartWorker { .. }) => Direct::CloseWorker {
+                agent: word(),
+                sure: true,
+            },
+            Some(Direct::CloseWorker { .. }) => Direct::AddCriterion {
+                goal: 1,
+                text: word(),
+            },
+            Some(Direct::AddCriterion { .. }) => Direct::EditCriterion {
+                criterion: 1,
+                text: word(),
+            },
+            Some(Direct::EditCriterion { .. }) => Direct::RemoveCriterion {
+                criterion: 1,
+                sure: true,
+            },
+            Some(Direct::RemoveCriterion { .. }) => Direct::ApproveCriterion { criterion: 1 },
+            Some(Direct::ApproveCriterion { .. }) => Direct::ReturnCriterion {
+                criterion: 1,
+                why: Some(word()),
+            },
+            Some(Direct::ReturnCriterion { .. }) => Direct::Model {
+                agent: word(),
+                model: word(),
+                effort: None,
+            },
+            Some(Direct::Model { .. }) => Direct::OtherProgram {
+                agent: word(),
+                driver: DriverKind::Agy,
+                model: word(),
+                sure: true,
+            },
+            Some(Direct::OtherProgram { .. }) => Direct::May {
+                agent: word(),
+                mode: PermissionMode::Manual,
+            },
+            Some(Direct::May { .. }) => Direct::Handoff { agent: word() },
+            Some(Direct::Handoff { .. }) => Direct::FreshStart {
+                agent: word(),
+                sure: true,
+            },
+            Some(Direct::FreshStart { .. }) => Direct::AddRepo { path: word() },
+            Some(Direct::AddRepo { .. }) => Direct::Account { name: None },
+            Some(Direct::Account { .. }) => Direct::Set {
+                setting: Setting::MaxSlices(2),
+            },
+            Some(Direct::Set { .. }) => return None,
+        })
+    }
+
     /// One of each. A new act does not compile until it is in here. Each is for something that
     /// is there in [`asking`], so that what it would send is sent.
     fn every_act(snap: &Snapshot) -> Vec<Act> {
@@ -999,6 +1124,10 @@ mod tests {
         let working = working.expect("an agent at work").id.0.clone();
         let word = || String::from("x");
         let here = || project.to_owned();
+        let direct = |what: Option<Direct>| Act::Direct {
+            project: here(),
+            what: what.expect("one more"),
+        };
         let after = |act: &Act| match act {
             Act::Say { .. } => Some(Act::OpenChat { agent: None }),
             Act::OpenChat { .. } => Some(Act::LoadOlder { agent: word() }),
@@ -1045,7 +1174,19 @@ mod tests {
             }),
             Act::OpenFile { .. } => Some(Act::FileFrom { line: 1 }),
             Act::FileFrom { .. } => Some(Act::Next),
-            Act::Next => Some(Act::Stop {
+            Act::Next => Some(Act::OpenBoard {
+                board: board::Board::Goals,
+            }),
+            Act::OpenBoard { .. } => Some(Act::Paste { agent: word() }),
+            Act::Paste { .. } => Some(Act::DropPicture {
+                agent: word(),
+                at: 0,
+            }),
+            Act::DropPicture { .. } => Some(direct(every_direct(None))),
+            Act::Direct { what, .. } if every_direct(Some(what)).is_some() => {
+                Some(direct(every_direct(Some(what))))
+            }
+            Act::Direct { .. } => Some(Act::Stop {
                 agent: working.clone(),
             }),
             Act::Stop { .. } => Some(Act::OpenLink {
@@ -1116,10 +1257,50 @@ mod tests {
                     | Act::Agree { .. }
                     | Act::Dismiss { .. }
                     | Act::Stop { .. }
+                    | Act::Direct { .. }
             ) {
                 assert!(!sent(&effects).is_empty(), "{act:?}");
             }
         }
+    }
+
+    /// A picture goes with one message, and is still there when that message was not taken.
+    #[test]
+    fn a_picture_goes_with_the_next_message_and_leaves_once_that_has_arrived() {
+        let state = state_of(asking());
+        let agent = AgentId(dovetail_core::COORDINATOR.into());
+        let picture = Attachment {
+            path: "/tmp/1.png".into(),
+            media_type: ImageType::Png,
+            size: 1,
+        };
+        let mut shown = Shown::default();
+        shown.take_in(&Event::App(AppEvent::Pasted {
+            agent: agent.clone(),
+            paste: Paste::Image(picture.clone()),
+        }));
+        let say = || Act::Say {
+            agent: agent.0.clone(),
+            text: "look".into(),
+        };
+        let with = prompt(agent.clone(), "look".into(), vec![picture]);
+        assert_eq!(
+            sent(&done(say(), &state, &mut shown)),
+            std::slice::from_ref(&with)
+        );
+        // Sent again, as nothing came of the first.
+        assert_eq!(sent(&done(say(), &state, &mut shown)), [with]);
+
+        let tails = &state.snap().conversations;
+        let entries = tails[&agent].entries.iter();
+        let mut mine = entries.clone().next().expect("an entry").clone();
+        mine.kind = EntryKind::User;
+        shown.take_in(&Event::Conversation(ConversationEvent::Appended {
+            agent: agent.clone(),
+            entry: mine,
+        }));
+        let without = prompt(agent.clone(), "look".into(), Vec::new());
+        assert_eq!(sent(&done(say(), &state, &mut shown)), [without]);
     }
 
     #[test]

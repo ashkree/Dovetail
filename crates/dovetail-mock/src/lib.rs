@@ -50,15 +50,15 @@ use dovetail_api::{
     conversation::{ConversationCommand, ConversationEvent},
     decision::{DecisionCommand, DecisionEvent},
     design::DesignCommand,
-    effort::EffortCommand,
+    effort::{Criterion, CriterionId, CriterionState, Effort, EffortCommand, EffortEvent},
     inbox::{InboxCommand, InboxEvent},
     journal::{JournalCommand, JournalEvent},
     library::{LibraryCommand, LibraryEvent},
     mcp::{McpCommand, McpEvent},
-    model::ModelCommand,
+    model::{DriverKind, ModelCommand},
     project::{ProjectCommand, ProjectEvent},
     research::{ResearchCommand, ResearchEvent},
-    status::{StatusCommand, StatusEvent},
+    status::{DriverUsage, LimitWindow, StatusCommand, StatusEvent, UsageGroup},
     tangent::{TangentCommand, TangentEvent},
     task::{TaskCommand, TaskEvent},
     worktree::{ChangesError, WorktreeCommand, WorktreeEvent},
@@ -871,17 +871,66 @@ impl MockCore {
             | Command::Effort(EffortCommand::Rename { .. })
             | Command::Effort(EffortCommand::Update { .. })
             | Command::Effort(EffortCommand::SetWhereWasI { .. })
-            | Command::Effort(EffortCommand::AddCriterion { .. })
-            | Command::Effort(EffortCommand::UpdateCriterion { .. })
-            | Command::Effort(EffortCommand::RemoveCriterion { .. })
             | Command::Effort(EffortCommand::ClaimCriterion { .. })
-            | Command::Effort(EffortCommand::ApproveCriterion { .. })
-            | Command::Effort(EffortCommand::ReturnCriterion { .. })
             | Command::Task(TaskCommand::Move { .. })
             | Command::Research(ResearchCommand::FileUnfiled { .. })
-            | Command::Model(ModelCommand::SwitchDriver { .. })
-            | Command::Status(StatusCommand::LoadUsage) => {
+            | Command::Model(ModelCommand::SwitchDriver { .. }) => {
                 self.fail("not available in the mock".into())
+            }
+            Command::Effort(EffortCommand::AddCriterion { effort, text }) => {
+                let last = self.state.efforts.iter().flat_map(|e| &e.criteria);
+                let id = CriterionId(last.map(|c| c.id.0).max().unwrap_or(0) + 1);
+                self.change_criteria(
+                    |e| e.id == effort,
+                    |criteria| {
+                        criteria.push(Criterion {
+                            id,
+                            effort,
+                            text,
+                            state: CriterionState::Open,
+                            evidence: None,
+                            claim_title: None,
+                            claimed_ms: None,
+                        });
+                    },
+                );
+            }
+            Command::Effort(EffortCommand::UpdateCriterion { id, text }) => {
+                self.change_criterion(id, |c| c.text = text);
+            }
+            Command::Effort(EffortCommand::RemoveCriterion { id }) => {
+                self.change_criteria(
+                    |e| e.criteria.iter().any(|c| c.id == id),
+                    |criteria| criteria.retain(|c| c.id != id),
+                );
+            }
+            Command::Effort(EffortCommand::ApproveCriterion { id }) => {
+                self.change_criterion(id, |c| c.state = CriterionState::Met);
+            }
+            Command::Effort(EffortCommand::ReturnCriterion { id, .. }) => {
+                self.change_criterion(id, |c| {
+                    (c.state, c.evidence) = (CriterionState::Open, None);
+                });
+            }
+            Command::Status(StatusCommand::LoadUsage) => {
+                let limit = |name: &str, used_fraction, hours: i64| LimitWindow {
+                    name: name.into(),
+                    used_fraction,
+                    resets_at_ms: Some(self.state.now_ms + hours * 3_600_000),
+                };
+                let claude = DriverUsage {
+                    driver: DriverKind::Claude,
+                    plan: Some("max".into()),
+                    groups: vec![UsageGroup {
+                        name: "Claude".into(),
+                        models: String::new(),
+                        windows: vec![limit("5-hour", 0.42, 3), limit("Weekly", 0.18, 90)],
+                    }],
+                    note: None,
+                    failed: false,
+                };
+                let agy = DriverUsage::failed(DriverKind::Agy, "agy is not installed");
+                self.emit(Event::Status(StatusEvent::UsageLoaded(vec![claude, agy])));
             }
             Command::App(AppCommand::OpenExternal { url }) => {
                 if url.starts_with("http://") || url.starts_with("https://") {
@@ -1026,6 +1075,29 @@ impl MockCore {
     }
 
     // State helpers
+
+    fn change_criterion(&mut self, id: CriterionId, change: impl FnOnce(&mut Criterion)) {
+        self.change_criteria(
+            |e| e.criteria.iter().any(|c| c.id == id),
+            |criteria| {
+                if let Some(criterion) = criteria.iter_mut().find(|c| c.id == id) {
+                    change(criterion);
+                }
+            },
+        );
+    }
+
+    fn change_criteria(
+        &mut self,
+        of: impl Fn(&Effort) -> bool,
+        change: impl FnOnce(&mut Vec<Criterion>),
+    ) {
+        let Some(mut effort) = self.state.efforts.iter().find(|e| of(e)).cloned() else {
+            return self.fail("no such criterion".into());
+        };
+        change(&mut effort.criteria);
+        self.emit(Event::Effort(EffortEvent::Upserted(effort)));
+    }
 
     fn change_setting(&mut self, setting: Setting) {
         let settings = &mut self.settings;

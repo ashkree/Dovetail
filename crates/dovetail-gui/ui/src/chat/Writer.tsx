@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
 import type { Chat } from "../gen/Chat";
 import type { HostView } from "../gen/HostView";
@@ -8,6 +8,7 @@ import { MessageBox } from "../parts/MessageBox";
 import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
+import { howItRuns, OpenFinder } from "../finder/modes";
 import { HINTS } from "../keys";
 import { openItem, openReport } from "../page/open";
 import { letGo, useDoes, usePlace } from "../useKeys";
@@ -36,9 +37,8 @@ type WriterProps = {
   part?: RefObject<HTMLElement | null>;
 };
 
-/** Keys that work only while something waits, or while there is a turn to stop. */
+/** A key that works only while something waits. */
 const WAITS: typeof HINTS.chat = [["n", "next that waits"]];
-const STOPS: typeof HINTS.chat = [["Ctrl+C", "stop"]];
 /** On a worker's page. */
 const WORKER: typeof HINTS.chat = [["j k", "move"], ["l", "open"], ["t", "next tab"], ["i", "type to it"], ["h", "close"]];
 /** On a written report. */
@@ -63,6 +63,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   const [title, setTitle] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const at = usePlace();
+  const find = use(OpenFinder);
   const sending = useRef<{ text: string; before: string | null; at: number }>(null);
   const write = (text: string) => {
     drafts.set(place, text);
@@ -92,7 +93,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
 
   const send = () => {
     const last = sending.current;
-    if (!text.trim() || (last && Date.now() - last.at < LOST)) return;
+    if ((!text.trim() && !chat.pictures.length) || (last && Date.now() - last.at < LOST)) return;
     sending.current = { text, before: chat.last_mine, at: Date.now() };
     const said = text.trim();
     void act(chat.about
@@ -104,7 +105,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   const halt = () => void act({ do: "stop", agent: chat.agent });
   useDoes({ send, type: () => box.current!.focus(), stop: () => (part ? part.current!.focus() : letGo()), interrupt: turn ? halt : undefined }, part);
 
-  const { about, report, login, questions } = chat;
+  const { about, report, login, questions, pictures, runs } = chat;
   const keys = at === "page" && report && !report.away ? REPORT : at === "page" && document.querySelector(".WorkerPage") ? WORKER : HINTS[at];
   return (
     <div className="Writer" data-agent={chat.agent}>
@@ -126,6 +127,9 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
         placeholder={chat.agent === "home" ? "Tell me what you want to do" : `Message ${chat.tone ? chat.name : "the coordinator"}`}
         onChange={write}
         onSend={send}
+        pictures={pictures}
+        onPaste={() => void act({ do: "paste", agent: chat.agent })}
+        onDropPicture={(at) => void act({ do: "drop_picture", agent: chat.agent, at })}
         about={about ? {
           what: about.what,
           onDrop: () => void act({ do: "subject", item: about.item, on: false }),
@@ -137,8 +141,9 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
         } : undefined}
       />
       <div className="under">
-        {!part && <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />}
+        {!part && <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : [])]} />}
         {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
+        {runs && <span className="runs"><TextLink onPress={() => find(howItRuns(chat))}>{runs.line}</TextLink></span>}
       </div>
     </div>
   );

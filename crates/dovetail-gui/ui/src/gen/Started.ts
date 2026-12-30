@@ -7,7 +7,7 @@ export type Started = {
 /**
  * The task's number.
  */
-id: bigint, 
+id: number, 
 /**
  * Its title.
  */

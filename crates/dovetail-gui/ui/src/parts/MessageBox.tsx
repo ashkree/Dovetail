@@ -8,6 +8,11 @@ import "./MessageBox.css";
 
 export type MessageBoxProps = FieldProps<HTMLTextAreaElement> & {
   onSend(): void;
+  /** The pictures that go along, each in a few words. */
+  pictures?: string[];
+  onDropPicture?(at: number): void;
+  /** Something was pasted that is no text. */
+  onPaste?(): void;
   /** What the message is about, when it is about something that is open. */
   about?: {
     what: string;
@@ -18,7 +23,7 @@ export type MessageBoxProps = FieldProps<HTMLTextAreaElement> & {
 };
 
 /** Where you write to the coordinator. It grows with the text; the send button fills up once there is something to send. */
-export const MessageBox = ({ value, placeholder, onChange, onSend, about, ref }: MessageBoxProps) => {
+export const MessageBox = ({ value, placeholder, onChange, onSend, about, pictures = [], onDropPicture, onPaste, ref }: MessageBoxProps) => {
   const box = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => box.current!);
   useLayoutEffect(() => {
@@ -35,9 +40,19 @@ export const MessageBox = ({ value, placeholder, onChange, onSend, about, ref }:
           <IconButton icon="x" label="Not about this" onPress={about.onDrop} />
         </div>
       )}
+      {pictures.map((what, i) => (
+        <div key={i} className="About">
+          <span>With a <b>picture</b> ({what})</span>
+          <IconButton icon="x" label="Without this picture" onPress={() => onDropPicture?.(i)} />
+        </div>
+      ))}
       <Field look="MessageBox">
-        <textarea ref={box} rows={1} aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-        <Button look="send" label="Send" main={value.trim() !== ""} onPress={onSend}><Icon name="up" big /></Button>
+        <textarea ref={box} rows={1} aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} onPaste={(e) => {
+          if (e.clipboardData.getData("text/plain")) return;
+          e.preventDefault();
+          onPaste?.();
+        }} />
+        <Button look="send" label="Send" main={value.trim() !== "" || pictures.length > 0} onPress={onSend}><Icon name="up" big /></Button>
       </Field>
     </>
   );
