@@ -1,6 +1,6 @@
 # A pipeline you can edit
 
-**Status: draft, written 2026-12-30 for the user to mark up. Nothing here is approved, and nothing is built.** It changes locked decisions ([below](#what-this-changes)), so building it needs the user's go and an ADR.
+**Status: parked by the user on 2026-12-30, until the GUI's first version is built. A draft: nothing here is approved or built, and the questions at the end are open.** It changes locked decisions ([below](#what-this-changes)), so building it needs the user's go and an ADR.
 
 **Goal:** the way work moves from idea to "I use it" is a short file the user owns. It fits small, medium and large work, and Dovetail makes sure no step is skipped.
 

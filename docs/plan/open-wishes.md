@@ -40,4 +40,6 @@ All but the terminal and the phone are in [the plan](gui-first-version.md).
 
 ## Parked
 
+**A pipeline the user can edit**, for small, medium and large work ([draft](pipeline.md)): parked on 2026-12-30 until the GUI's first version is built.
+
 Windows, Gemini on the Mac, effort tags in the chat (task #72, likely replaced by areas), and the [five GUI ideas](gui-ideas-parked.md).
