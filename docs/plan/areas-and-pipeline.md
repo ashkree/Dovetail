@@ -105,10 +105,7 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 **Not in it:** Go on the page, "To try", several jobs at once. Work with no open choices is small (build, land); everything else goes through review. The coordinator still agrees plans in the chat with `plan-with-me`.
 
-**First:**
-
-- **A spike**: does a chat resume in another folder every time (`carry::carry_session`)? Moved repos use it today, not every job. The part with real sessions needs the user's yes, because it costs a little.
-- **ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
+**First, ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
 
 **Storage.** One migration, `state/0028_areas.sql` (the number is taken when it lands):
 
@@ -159,7 +156,7 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 **After a crash or restart**, a running job is shown as stopped, with its branch and copy kept, and goes on at the next message, as slices do.
 
-**Reused:** `worktree::create` before launch (the way `agy` slices start today), `carry::carry_session`, the slice queue's restart handling, `coordination_report`.
+**Reused:** `worktree::create` before launch (the way `agy` slices start today), the slice queue's restart handling, `coordination_report`.
 
 **Dovetail's own areas** start from the pages in [`docs/areas/`](../areas/): Core, Platform, Screens.
 
@@ -184,6 +181,8 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
 
 ## Milestone 3: several at once
+
+**First, a spike**: does a chat resume in another folder every time (`carry::carry_session`)? Only here can an area move to another copy in the middle of a build. Moved repos use it today, not every job. The part with real sessions needs the user's yes, because it costs a little.
 
 **Large builds:** several jobs, in one or more areas. Jobs that wait for each other follow the tasks' order. When the last one has landed, the core starts a reviewer for the whole build. Where try comes before landing, the jobs land on the build's own branch, and the build lands as one pull request.
 
@@ -290,7 +289,7 @@ All with the fake driver. One check with real Claude Code sessions on a scratch 
 
 - **An older `dovetail` cannot open the data after milestone 1,** and again after 2. Copy `~/.local/share/dovetail` before installing. Installing needs the user's yes.
 - **Reused copies carry leftovers.** Ignored files from one job stay for the next. That is the point for build output, and a trap for generated files.
-- **Resuming in another folder** is used for moved repos today, not between every job. It is the first thing milestone 1 tries, as a small spike.
+- **Resuming in another folder** is used for moved repos today, not between every job. It is the first thing milestone 3 tries, as a small spike.
 - **Two places change the window.** The coordinator on the home computer leads the GUI and also works on `main`. Every milestone but the last touches the same files, so only one of the two works on the window at a time.
 - **Areas may not pay off.** The evidence is one day and two areas. The usage record counts second jobs per area and fresh starts; if second jobs stay rare, ADR 0038 was wrong.
 - **Landing early cannot be prevented**, because an area has a shell. Dovetail notices a push before the review and reports it.
