@@ -26,6 +26,8 @@
 | **Medium** | A build with one job | shape, build, review, land, try |
 | **Large** | A build with several jobs, often in several areas | ideate, shape, build, review, land, a review of the whole, try |
 
+- **One job unless both halves are really big.** One area does the whole feature, also when it touches another area's paths. A job is split only when each half is large and the plan says how they connect (ADR 0038 point 3).
+- **The plan shows its weight before the go**, in one line: "3 jobs in 2 areas, 4 reviews". Work sent back or found by a review can add to it.
 - **Build, review and land run for each job.** The other stages run once per build.
 - **Review comes before landing.** The area keeps its copy and its chat until the work has landed, so it fixes findings itself. The reviewer is a fresh session that Dovetail starts, in the area's copy, unable to change files. The area's session is off meanwhile, so a review needs no extra place.
 - **A build with several jobs is reviewed once more as a whole**, by a fresh reviewer with the plan and all its commits: do the pieces fit, and is anything missing? What it finds becomes a job. This is the same `review` stage, run again by Dovetail, so the file needs no extra stage.
@@ -38,9 +40,24 @@
 | Then | Review of the whole, try, "good" | Review of the whole, try, "good", and the build lands as one pull request |
 | "Change this" | A new job on what has landed | A new job on the build's branch, before anyone else sees it |
 
-- **A build waiting to be tried holds no code copy.** Its work is on its branch. Opening it to try borrows a copy.
+- **Trying is one press, without installing.** A project's recipe names a `try` command. "Try it" runs it in a borrowed code copy, on scratch data, and gives the copy back when it is closed. Without a command, the line only says what to open.
+- **A build waiting to be tried holds no code copy.** Its work is on `main` or on its branch.
+- **"Change this" is one job in the same build**: build, review, land, and back to "To try". No new plan, and no second review of the whole. If the change is really new work, the coordinator says so and plans it as a build of its own.
 - **Sent back twice**, the job stops and the coordinator decides.
 - **The pipeline draft's step 4, "warm workers", is areas**, whole and not shrunk.
+
+## An example
+
+Filtering chats by tag, in Dovetail itself, which lands on `main`. One area can hold it all, so it is **medium**:
+
+| Stage | What happens | What the user does |
+|---|---|---|
+| Shape | The coordinator reads the code and asks what is open: one tag or several, which key | Answers |
+| Go | A one-page plan: "1 job in Screens, 1 review" | Reads it, presses Go |
+| Build, review, land | Screens builds it, saving the tags in the core too. A fresh reviewer finds that old messages have no tags. Screens fixes that in the same chat and lands. Core is told what changed | Nothing |
+| Try | One line: "Filter chats by tag: press the key, pick a tag" | Presses "Try it", then "Good" or "Change this" |
+
+As three jobs in two areas, the same feature took at least five reviews and four landings when it was walked through with the user on 2026-12-30. Large is for work like the GUI's first version.
 
 ## Keywords
 
@@ -156,7 +173,9 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 ## Step 4: to try
 
 - A build goes to "To try" after the review of the whole, before or after landing as [the project lands its work](#how-they-fit). Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
-- **"Good"** finishes the build and its tasks. **"Change this"** starts a job with the user's words, in the area that did the work.
+- **"Good"** finishes the build and its tasks. **"Change this"** starts one job with the user's words, in the area that did the work, and the build comes back here after its review.
+- **"Try it"** runs the recipe's `try` command (`try = "..."`, also per repo) in a borrowed copy, with `{worktree}` and the recipe's `[env]` as setup commands have today. It is next to `preview`, which serves a web page. If no copy is free, it says which job it waits for.
+- For Dovetail, `scripts/dev.sh` already runs the TUI on scratch data. The window needs the same.
 - At `to_try_limit` (5), new medium and large builds wait, with "start anyway". Small work goes through.
 - A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
 
@@ -236,6 +255,8 @@ Looked at on 2026-12-30. **Read** means the project's own repo or docs; **summar
 - A new build starts an area's chat fresh; a second job in the same build does not.
 - "Try" takes its place from the landing method, and a place set by hand wins.
 - With "try" before landing, nothing reaches the default branch without "good".
+- "Change this" adds one job and one review, and never a second review of the whole.
+- A "try" command never touches the user's real data in Dovetail's own recipe, and its copy comes back when it ends or crashes.
 - Notes survive a restart and a fresh chat, and a job cannot end without them.
 - The seventh area is refused; a merge keeps both areas' notes.
 - No job of a build starts without its go, no stage is skipped, and work under way keeps the stages it started with.
