@@ -26,7 +26,9 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 ## A worker's changes
 
 - `WorktreeCommand::LoadChanges` answers the asker with `WorktreeEvent::ChangesLoaded` (`code/worktree_changes.rs`). Not in the snapshot: a screen asks again to refresh. The limits are constants beside the types (`dovetail-api`, `code/worktree/diff.rs`).
-- "Since the branch began" is the merge base of the worktree's `HEAD` and the branch checked out in the main checkout, with no fetch. If that branch is behind `origin` and the worker rebased onto `origin`, the newer commits show as the worker's. After the branch is merged into it, only uncommitted work shows.
+- "Since the branch began" is the merge base of the worktree's `HEAD` with both the branch checked out in the main checkout and its `origin` ref, with no fetch. Origin alone would show local `main`'s unpushed commits as the worker's; local alone, what a rebased worker took from origin. Once either holds the branch, only uncommitted work shows. `SyncState::ahead` counts the same way.
+- The file list and the patch are two git runs over files a worker may be editing, so each patch section's header is checked against the listed paths; on a mismatch the whole diff is read once more, then fails.
+- At most 2,000 untracked files are read (`git add` is quadratic: 25,000 took 11 s). The rest count in `files_omitted`, and their lines are not in `added`.
 - Untracked files are marked intent-to-add in a throwaway copy of the index in the runtime folder. The copy keeps the index's modification time, or git could miss a change. It writes nothing of the worker's; git may add the empty blob to the object store.
 - Diffs run with no external diff, textconv, hooks or file system monitor. Clean filters in the repo's config still run, as they do for `git status`.
 

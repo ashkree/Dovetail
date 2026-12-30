@@ -66,6 +66,9 @@ pub enum InfoError {
         /// Trimmed stderr.
         stderr: String,
     },
+    /// The files changed between git's runs, so their lines could not be matched to them.
+    #[error("the files kept changing while they were being read")]
+    Changed,
     /// The worktree directory is gone.
     #[error("no worktree at {}", .0.display())]
     NoWorktree(PathBuf),
@@ -381,6 +384,16 @@ impl Context {
         Base { name, origin_known }
     }
 
+    /// The full name of `origin/<base>`, if the repo has that ref (as of the last fetch).
+    pub(crate) async fn origin_ref(&self, base: &str) -> Result<Option<String>, InfoError> {
+        if base == "HEAD" {
+            return Ok(None);
+        }
+        let origin = format!("refs/remotes/origin/{base}");
+        let args = ["rev-parse", "--verify", "--quiet", &origin];
+        Ok(git_check(&self.repo, &args).await?.then_some(origin))
+    }
+
     /// Everything the view shows for `target`, compared with `base`. `gh` is asked only on a
     /// [`Refresh::Full`].
     pub(crate) async fn gather(
@@ -432,18 +445,20 @@ impl Context {
         let (known, base) = (base.origin_known, base.name.as_str());
         let range = format!("{base}...{branch}");
         let out = git(&self.repo, &["rev-list", "--left-right", "--count", &range]).await?;
-        let (behind, ahead) = parse_left_right(&out)?;
-        let origin = format!("refs/remotes/origin/{base}");
-        let behind_origin = if known
-            && base != "HEAD"
-            && git_check(&self.repo, &["rev-parse", "--verify", "--quiet", &origin]).await?
-        {
-            let range = format!("{branch}..{origin}");
-            Some(parse_count(
-                &git(&self.repo, &["rev-list", "--count", &range]).await?,
-            )?)
-        } else {
-            None
+        let (behind, mut ahead) = parse_left_right(&out)?;
+        let origin = self.origin_ref(base).await?;
+        if let Some(origin) = &origin {
+            // What origin has is not the branch's own, even if the local base lacks it.
+            let args = ["rev-list", "--count", branch, "--not", base, origin];
+            ahead = parse_count(&git(&self.repo, &args).await?)?;
+        }
+        let behind_origin = match origin {
+            Some(origin) if known => {
+                let range = format!("{branch}..{origin}");
+                let args = ["rev-list", "--count", &range];
+                Some(parse_count(&git(&self.repo, &args).await?)?)
+            }
+            _ => None,
         };
         Ok(SyncState {
             ahead,
@@ -528,6 +543,21 @@ impl Core {
         self.gather_worktrees(std::slice::from_ref(agent), Refresh::Turn);
     }
 
+    /// `agent`'s worktree and the main checkout of its repo; `None` when it has no worktree.
+    pub(crate) fn worktree_target(&self, agent: &AgentId) -> Option<(PathBuf, Target)> {
+        let row = self.agents.rows.get(agent)?;
+        let worktree = row.agent.worktree.as_ref()?;
+        let repo = self.repo_of(agent)?;
+        let target = Target {
+            agent: agent.clone(),
+            name: row.agent.name.clone(),
+            key: self.worktree_key(&row.agent),
+            path: worktree.path.clone(),
+            branch: worktree.branch.clone(),
+        };
+        Some((repo.path, target))
+    }
+
     /// Looks at `agents`' worktrees in the background; each result arrives as
     /// [`Input::WorktreeGathered`].
     fn gather_worktrees(&mut self, agents: &[AgentId], refresh: Refresh) {
@@ -541,17 +571,9 @@ impl Core {
             if r.agent.kind != AgentKind::Slice {
                 continue;
             }
-            let (Some(wt), Some(repo)) = (r.agent.worktree.as_ref(), self.repo_of(&r.agent.id))
-            else {
-                continue;
-            };
-            by_repo.entry(repo.path).or_default().push(Target {
-                agent: r.agent.id.clone(),
-                name: r.agent.name.clone(),
-                key: self.worktree_key(&r.agent),
-                path: wt.path.clone(),
-                branch: wt.branch.clone(),
-            });
+            if let Some((repo, target)) = self.worktree_target(&r.agent.id) {
+                by_repo.entry(repo).or_default().push(target);
+            }
         }
         if by_repo.is_empty() {
             return;
@@ -896,7 +918,7 @@ pub(crate) mod tests {
     }
 
     /// Someone else pushes a commit to `origin/main`.
-    fn push_elsewhere(s: &Scratch) {
+    pub(crate) fn push_elsewhere(s: &Scratch) {
         let other = s._dir.path().join("other");
         let origin = s._dir.path().join("origin.git");
         run_git(

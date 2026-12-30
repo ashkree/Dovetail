@@ -48,7 +48,7 @@ pub struct WorktreeInfo {
 /// Where a branch stands against its base.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncState {
-    /// Commits on the branch that the base lacks.
+    /// Commits on the branch that neither the base nor `origin/<base>` has.
     pub ahead: u32,
     /// Commits on the base that the branch lacks.
     pub behind: u32,

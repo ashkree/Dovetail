@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// Most files listed; the rest are only counted ([`WorktreeDiff::files_omitted`]).
 pub const MAX_CHANGED_FILES: usize = 500;
+/// Most untracked files read; git takes quadratically longer with more. The rest are only
+/// counted ([`WorktreeDiff::files_omitted`]).
+pub const MAX_UNTRACKED_FILES: usize = 2000;
 /// Most lines sent for one file, context lines included.
 pub const MAX_FILE_LINES: usize = 1000;
 /// Most lines sent for all files together.
@@ -25,13 +28,15 @@ pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeDiff {
     /// The branch compared with ([`super::WorktreeInfo::base`]); the changes are those since
-    /// the merge base with it.
+    /// the merge base with it and with its `origin` branch.
     pub base: String,
     /// The changed files, in git's order, at most [`MAX_CHANGED_FILES`].
     pub files: Vec<FileChange>,
-    /// How many more files changed than are listed.
+    /// How many more files changed than are listed. Untracked files past
+    /// [`MAX_UNTRACKED_FILES`] are only counted here.
     pub files_omitted: u32,
-    /// Lines added in all changed files, listed or not. Binary and too large files count none.
+    /// Lines added in all changed files, listed or not, without the untracked files past the
+    /// limit. Binary and too large files count none.
     pub added: u32,
     /// Lines removed, counted as `added` is.
     pub removed: u32,
@@ -94,7 +99,8 @@ pub enum FileContent {
         /// Lines were left out after these, by [`MAX_FILE_LINES`] or a total limit.
         cut: bool,
     },
-    /// Not text. A deleted file of [`MAX_FILE_BYTES`] or more reads as this too.
+    /// Not text. A file that was [`MAX_FILE_BYTES`] or more and is now smaller or gone reads
+    /// as this too.
     Binary,
     /// [`MAX_FILE_BYTES`] or more.
     TooLarge,
