@@ -5,7 +5,6 @@
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
 - **This page** says how they fit together and get built. Where it differs from the draft, this page wins.
-
 - **Changed 2026-12-30**, after [a comparison with other workflows](#compared-with-other-workflows): the user took all three changes.
 
 **Goal:** work moves from idea to "I use it" through stages the user can edit, and each job goes to an area that already knows that part of the program.
@@ -30,9 +29,9 @@
 - **Build, review and land run for each job.** The other stages run once per build.
 - **Review comes before landing.** The area keeps its copy and its chat until the work has landed, so it fixes findings itself. The reviewer is a fresh session that Dovetail starts, in the area's copy, unable to change files. The area's session is off meanwhile, so a review needs no extra place.
 - **A build with several jobs is reviewed once more as a whole**, by a fresh reviewer with the plan and all its commits: do the pieces fit, and is anything missing? What it finds becomes a job. This is the same `review` stage, run again by Dovetail, so the file needs no extra stage.
-- **"Try" comes before or after landing**, by its place in the file:
+- **"Try" follows how the project lands its work** (the user, 2026-12-30): after landing with `land-on-main`, before it with `open-pull-request`. A project that has not chosen how work lands tries it first, on its branch. The user can still place it by hand in the project's own pipeline file:
 
-| | Try after landing (the default) | Try before landing |
+| | Try after landing | Try before landing |
 |---|---|---|
 | Fits | Your own projects, landing on `main` | Work with pull requests |
 | Each job lands | On the default branch | On the build's own branch |
@@ -62,7 +61,7 @@
 3. The user gives one go on a plan, and hears again only for the reasons in ADR 0038 point 5, or when there is something to try.
 4. The window shows the areas that have something to do, "2 more, off", and each area's work, chat, changes and notes.
 5. The user changes a stage's prompt, or drops a stage, in a file, and the next work follows it. Dovetail never skips a stage that is there.
-6. Finished builds wait under "To try" until the user says "good". Where the file says so, they land only after that.
+6. Finished builds wait under "To try" until the user says "good". In a project that uses pull requests, they land only after that.
 7. A build with several jobs is reviewed as a whole before the user is asked to try it.
 8. An idea can be worked out in a chat that does not see the code, and sent to the coordinator.
 9. Everything Dovetail runs stays under one memory limit (Linux).
@@ -156,7 +155,7 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 
 ## Step 4: to try
 
-- A build goes to "To try" after the review of the whole, before or after landing as the file says. Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
+- A build goes to "To try" after the review of the whole, before or after landing as [the project lands its work](#how-they-fit). Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
 - **"Good"** finishes the build and its tasks. **"Change this"** starts a job with the user's words, in the area that did the work.
 - At `to_try_limit` (5), new medium and large builds wait, with "start anyway". Small work goes through.
 - A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
@@ -207,6 +206,7 @@ The go on this plan also approves these, unless the user says otherwise:
 | Small work and "good" | It finishes by itself once landed, and stays listed under Finished |
 | Too much to try | New builds wait, with "start anyway" |
 | Idea pages not sent on | No agent reads them |
+| Where "try" comes | Settled: it follows the project's landing method |
 | Names of the stages | ideate, shape, build, review, land, try |
 | The TUI | Shows areas in its worker list and gets nothing else. The go, "To try" and ideate are in the window only |
 | Order | Before the GUI's step 5 |
@@ -234,6 +234,7 @@ Looked at on 2026-12-30. **Read** means the project's own repo or docs; **summar
 - A copy with uncommitted or unsaved work is never handed on.
 - A job goes on with its branch in a different copy, and the chat resumes there.
 - A new build starts an area's chat fresh; a second job in the same build does not.
+- "Try" takes its place from the landing method, and a place set by hand wins.
 - With "try" before landing, nothing reaches the default branch without "good".
 - Notes survive a restart and a fresh chat, and a job cannot end without them.
 - The seventh area is refused; a merge keeps both areas' notes.
