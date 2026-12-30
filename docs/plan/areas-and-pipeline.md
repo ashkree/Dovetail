@@ -1,10 +1,12 @@
 # Areas and the pipeline, in one build
 
-**Status: waits for the user's go. Nothing here is built.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: the concept is being reviewed with the user. Nothing is built, and building needs their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
 - **This page** says how they fit together and get built. Where it differs from the draft, this page wins.
+
+- **Changed 2026-12-30**, after [a comparison with other workflows](#compared-with-other-workflows): the user took all three changes.
 
 **Goal:** work moves from idea to "I use it" through stages the user can edit, and each job goes to an area that already knows that part of the program.
 
@@ -23,10 +25,21 @@
 |---|---|---|
 | **Small** | One job, no plan: the request is the go | build, land |
 | **Medium** | A build with one job | shape, build, review, land, try |
-| **Large** | A build with several jobs, often in several areas | ideate, shape, build, review, land, try |
+| **Large** | A build with several jobs, often in several areas | ideate, shape, build, review, land, a review of the whole, try |
 
-- **Which stages run per job** follows from the file: everything from the first to the last stage done by a worker or reviewer. What comes before and after runs once per build.
+- **Build, review and land run for each job.** The other stages run once per build.
 - **Review comes before landing.** The area keeps its copy and its chat until the work has landed, so it fixes findings itself. The reviewer is a fresh session that Dovetail starts, in the area's copy, unable to change files. The area's session is off meanwhile, so a review needs no extra place.
+- **A build with several jobs is reviewed once more as a whole**, by a fresh reviewer with the plan and all its commits: do the pieces fit, and is anything missing? What it finds becomes a job. This is the same `review` stage, run again by Dovetail, so the file needs no extra stage.
+- **"Try" comes before or after landing**, by its place in the file:
+
+| | Try after landing (the default) | Try before landing |
+|---|---|---|
+| Fits | Your own projects, landing on `main` | Work with pull requests |
+| Each job lands | On the default branch | On the build's own branch |
+| Then | Review of the whole, try, "good" | Review of the whole, try, "good", and the build lands as one pull request |
+| "Change this" | A new job on what has landed | A new job on the build's branch, before anyone else sees it |
+
+- **A build waiting to be tried holds no code copy.** Its work is on its branch. Opening it to try borrows a copy.
 - **Sent back twice**, the job stops and the coordinator decides.
 - **The pipeline draft's step 4, "warm workers", is areas**, whole and not shrunk.
 
@@ -44,14 +57,15 @@
 
 ## Done when
 
-1. An area gets a second job, days later and after a restart, and starts it with its notes.
+1. An area gets a job in a new build, days later and after a restart, and starts it with its notes. A second job in the same build goes on in the same chat.
 2. With one code copy, two areas take turns, and an area that waits for an answer does not hold up the other. No work is lost.
 3. The user gives one go on a plan, and hears again only for the reasons in ADR 0038 point 5, or when there is something to try.
 4. The window shows the areas that have something to do, "2 more, off", and each area's work, chat, changes and notes.
 5. The user changes a stage's prompt, or drops a stage, in a file, and the next work follows it. Dovetail never skips a stage that is there.
-6. Finished builds wait under "To try" until the user says "good".
-7. An idea can be worked out in a chat that does not see the code, and sent to the coordinator.
-8. Everything Dovetail runs stays under one memory limit (Linux).
+6. Finished builds wait under "To try" until the user says "good". Where the file says so, they land only after that.
+7. A build with several jobs is reviewed as a whole before the user is asked to try it.
+8. An idea can be worked out in a chat that does not see the code, and sent to the coordinator.
+9. Everything Dovetail runs stays under one memory limit (Linux).
 
 ## Steps
 
@@ -71,7 +85,7 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 
 ## Step 1: areas and their jobs
 
-**First, ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
+**First, ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
 
 **Storage.** One migration, `state/0028_areas.sql` (the number is taken when it lands):
 
@@ -98,7 +112,7 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 
 1. It waits for a place (`max_areas_on`) and a copy.
 2. The copy is prepared, on a blocking task: a new branch `dovetail/<area>-<job>` from the up-to-date default branch, links, the recipe's setup.
-3. The session starts in the copy. It resumes the area's chat, or starts fresh with the notes and the paths. The first message is the brief.
+3. The session starts in the copy. It goes on in the area's chat from this build, or starts fresh with the notes and the paths. The first message is the brief.
 4. The area builds, commits to its branch and finishes the stage.
 5. The core switches the area off and starts the reviewer in the same copy, with the plan and the commits, not the area's opinion of them. On `back`, the area goes on in its own chat with the findings.
 6. The area lands the work with its landing skill and writes its notes.
@@ -111,7 +125,7 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 - When the answer comes, the job waits for a copy and goes on with its branch.
 - In a folder without git, one area writes at a time.
 
-**A fresh chat, only between jobs**, when the last one was over 50% full, or the area was off for more than 7 days, or the saved chat is gone. Both numbers are constants, to be tuned in use.
+**An area's chat lasts for one build.** Later jobs and fixes in the same build go on in it; the next build starts a fresh one with the area's notes. So notes are what an area is made of, and the chat only saves rereading within a build. A small job outside a build gets a fresh chat. If a chat is too full for another job, the area starts fresh between jobs, never during one.
 
 **What exists and is reused:** `worktree::create` before launch (the way `agy` slices start today), `carry::carry_session` (Claude Code resumes a chat only from its own folder, and an area may get another copy next time), the slice queue's restart handling, `coordination_report`.
 
@@ -142,10 +156,10 @@ The stages are in the code from step 1, with a fixed list, so step 3 only has to
 
 ## Step 4: to try
 
-- A build whose jobs have all landed goes to "To try" in the sidebar: what to open, what to look for, and "not installed yet" where that is so.
+- A build goes to "To try" after the review of the whole, before or after landing as the file says. Its line in the sidebar says what to open, what to look for, and "not installed yet" where that is so.
 - **"Good"** finishes the build and its tasks. **"Change this"** starts a job with the user's words, in the area that did the work.
 - At `to_try_limit` (5), new medium and large builds wait, with "start anyway". Small work goes through.
-- A merged pull request means landed. "Good" means done.
+- A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
 
 ## Step 5: ideate
 
@@ -197,11 +211,30 @@ The go on this plan also approves these, unless the user says otherwise:
 | The TUI | Shows areas in its worker list and gets nothing else. The go, "To try" and ideate are in the window only |
 | Order | Before the GUI's step 5 |
 
+## Compared with other workflows
+
+Looked at on 2026-12-30. **Read** means the project's own repo or docs; **summary** means search results only, because the site could not be opened.
+
+| Workflow | Same | Different | Seen |
+|---|---|---|---|
+| [Claude Projects](https://code.claude.com/docs/en/claude-projects) | One coordinator, workers, shared memory | No enforced stages, no go, no "to try". Mostly in the cloud. Suggests a fresh thread for new work | Read, in part |
+| [Symphony](https://github.com/openai/symphony) | States and prompt in a file the user owns | A person approves before landing. Rejected work starts over on a fresh branch | Read |
+| [Superpowers](https://github.com/obra/superpowers) | Questions, an approved plan, a fresh reviewer, the same worker fixes | A fresh worker per task, and a review of the whole branch at the end | Read |
+| [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | Ideate, plan, build, review, write down what was learned | Ideation reads the repo first | Read |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Light, with a plan reviewed before code | No coordinator. Exploring starts from the code | Read |
+| [Cognition](https://cognition.com/blog/multi-agents-working) | A reviewer that shares no context with the builder | One writer at a time | Summary |
+
+- **What it changed:** a chat per build, the review of the whole, and where "try" stands.
+- **Where Dovetail stands alone:** ideas away from the code, and areas as stored records. The first is how the user already works. The second has the least evidence.
+- No study was found that tests a whole workflow like this one.
+
 ## What is tested
 
 - Two areas never hold the same copy, also after a crash.
 - A copy with uncommitted or unsaved work is never handed on.
 - A job goes on with its branch in a different copy, and the chat resumes there.
+- A new build starts an area's chat fresh; a second job in the same build does not.
+- With "try" before landing, nothing reaches the default branch without "good".
 - Notes survive a restart and a fresh chat, and a job cannot end without them.
 - The seventh area is refused; a merge keeps both areas' notes.
 - No job of a build starts without its go, no stage is skipped, and work under way keeps the stages it started with.
