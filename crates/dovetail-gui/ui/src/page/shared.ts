@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
-import { keysGone } from "../useKeys";
+import { keysGone, scrollToEnd } from "../useKeys";
 import { stayOnPage, takeKeys } from "./open";
 
 /** What is asked takes no answer for this long (ms), so a second press never answers one unread. */
@@ -48,6 +48,6 @@ export function useMore() {
       made.disconnect();
     };
   }, []);
-  const toEnd = () => body.current!.scrollTo({ top: body.current!.scrollHeight });
+  const toEnd = () => scrollToEnd(body.current!, -1);
   return { body, more, look, toEnd };
 }

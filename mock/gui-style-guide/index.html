@@ -63,6 +63,7 @@ h1,h2,h3,h4,p,ol,ul,dl,dd,figure{margin:0;padding:0}ol,ul{list-style:none}
 /* ===== Parts: things you press ===== */
 .Button{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:var(--one);padding:var(--s1) var(--s4);border:1px solid var(--edge);border-radius:var(--round);font-weight:500;--out:-5px}.Button.main{background:var(--fill)!important;border-color:var(--fill);color:var(--on-fill);font-weight:600}.Button.main:is(.is-over,:hover):not(.is-off){background:var(--text)!important;border-color:var(--text)}.Button.is-off,.Button.main.is-off{background:none!important;border-color:var(--line)}.Button.send{width:var(--one);padding:0}
 .IconButton{display:inline-grid;place-items:center;width:var(--small);height:var(--small);color:var(--quiet);flex:none}.IconButton.is-selected{color:var(--text)}
+.ToEnd{display:flex;justify-content:center}.ToEnd .IconButton{border:1px solid var(--edge);border-radius:50%;background:var(--side);color:var(--text)}
 .Tab{display:inline-flex;align-items:center;min-height:var(--small);padding:0 var(--s3);color:var(--quiet);font-weight:500}.Tab:is(.is-open,.is-selected){color:var(--text)}
 .Tabs{display:flex;align-items:center;gap:var(--s1);min-height:52px;border-bottom:1px solid var(--line)}.Tabs .IconButton{margin-left:auto}
 .TextLink{display:inline-flex;align-items:center;gap:var(--s1);vertical-align:baseline;--out:-3px -5px;--arm:6px}
@@ -199,6 +200,7 @@ const ICONS={
  find:['<circle cx="11" cy="11" r="7"/><path d="m20.500 20.500-4.500-4.500"/>','Find','Opens the finder'],
  up:['<path d="M12 19V5M6 11l6-6 6 6"/>','Send','Only on the message box'],
  raise:['<path d="M6 19.500h12M12 15.500V4.500M7.500 9 12 4.500 16.500 9"/>','Move up in the queue','New. It was the send arrow, so one drawing meant two things','new'],
+ down:['<path d="M12 5v14M6 13l6 6 6-6"/>','To the end','Only on the arrow that floats over what goes on below','new'],
  next:['<path d="m9 6 6 6-6 6"/>','Unfold','Turns down when it is open'],
  back:['<path d="m15 6-6 6 6 6"/>','Back','On a phone only'],
  x:['<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>','Close','Always with h, the key that does the same'],
@@ -224,6 +226,7 @@ const Field=(name,inner,o={})=>`<div class="Field ${name}${st(o)}" data-part="${
 /* from Pressable */
 const Button=(t,{key,main,...o}={})=>Pressable('Button'+(main?' main':''),t+(key?Kbd(key):''),o);
 const IconButton=(n,label,o={})=>Pressable('IconButton',Icon(n,true),{...o,label});
+const ToEnd=()=>`<div class="ToEnd" data-part="ToEnd">${IconButton('down','Go to the end')}</div>`;
 const Tab=(t,o={})=>Pressable('Tab',t,o);
 const Tabs=(l,on,close='')=>`<div class="Tabs" data-part="Tabs">${l.map((t,i)=>Tab(t,{open:i===on,does:'tab:'+i})).join('')}${close}</div>`;
 const FileLink=(t,o={})=>Pressable('TextLink FileLink',t,o);
@@ -306,6 +309,7 @@ const T={
  Table:[3,'',[],'D23','Things side by side.','type TableProps = { head: string[]; rows: string[][] }'],
  SourceNote:[3,'',[],'D8','What a source says, and where it is.','type SourceNoteProps = { title: string; at: string; text: string }'],
  SideSection:[3,'',['Heading','Line','SideRow'],'D24','A part of the sidebar, with its name.','type SideSectionProps = { title: string; note?: string; children: ReactNode }'],
+ ToEnd:[3,'',['IconButton'],'D32','The round arrow over the bottom of what goes on below. A press goes to the end.','type ToEndProps = { onPress(): void }'],
  Tabs:[3,'',['Tab','IconButton','Line'],'D6','The views of a page, and the way out.','type TabsProps = { tabs: string[]; shown: number; onShow(i: number): void; onClose(): void }'],
  ActionBar:[3,'',['Button','Line'],'D25','The decision at the end of a page.','type ActionBarProps = { question: string; children: ReactNode }'],
  KeyHints:[3,'',['Kbd'],'D26','The keys that work right now.','type KeyHintsProps = { keys: [key: string, does: string][] }'],
@@ -314,8 +318,8 @@ const T={
  Problem:[3,'',['Mark','Button'],'D30','Something went wrong, and the way out.','type ProblemProps = { title: string; text: string; children: ReactNode }'],
  Loading:[3,'',['Mark','Line'],'D31','Not here yet.','type LoadingProps = { text: string }'],
  Sidebar:[4,'',['SideSection','SideRow','AreaPicture','ProgressRing','ProgressStrip','Notice'],'F1','What is building, what comes next, what is finished.','type SidebarProps = { side: SideView }'],
- Chat:[4,'',['Thread','MessageBox','KeyHints'],'F1','You and the coordinator, on one line.','type ChatProps = { chat: ChatView }'],
- Page:[4,'',['Tabs','Heading','Steps','Question','ActionBar','SourceNumber','SourceNote','Empty','Problem','Loading'],'F1','What is open beside the chat: a question, a plan, a build, a report, a file.','type PageProps = { page: PageView }'],
+ Chat:[4,'',['Thread','ToEnd','MessageBox','KeyHints'],'F1','You and the coordinator, on one line.','type ChatProps = { chat: ChatView }'],
+ Page:[4,'',['Tabs','Heading','Steps','Question','ActionBar','ToEnd','SourceNumber','SourceNote','Empty','Problem','Loading'],'F1','What is open beside the chat: a question, a plan, a build, a report, a file.','type PageProps = { page: PageView }'],
  Finder:[4,'',['FinderField','FinderRow'],'D17','Everything, by typing.','type FinderProps = { results: FinderRowProps[] }'],
  Home:[4,'',['Heading','SideRow','MessageBox'],'F1','All projects, and what you want to do.','type HomeProps = { projects: ProjectView[] }']};
 const COLS=[['Base','Know nothing about Dovetail'],['Shared','How pressing and typing work'],['Parts','One thing each'],['Groups','Parts that belong together'],['Screens','What you look at']];
@@ -342,7 +346,7 @@ const moves=`<div class="show cols3">${s('Being worked on: the light keeps runni
 const A=()=>[spec('A1','Colours','Each colour means one thing. The number at the end is the contrast on the sidebar: 4.5 is the least a text needs, 7 is comfortable.',colours(),{w:'full',was:'<b>Was:</b> three greys for text, two of them hard to tell apart, and four for lines and outlines. Code used two of the area colours and the orange of “waits for you”. It now has one blue of its own.<br><b>Areas had</b> three colours with fixed names. Now there are six, and no name belongs to a colour: the coordinator names the areas to fit the work, and each new one takes the next free colour and keeps it.'}),
  spec('A2','Text','Three typefaces: one for reading, one for headings, one for code and keys.',type,{was:'<b>Was:</b> 17 sizes, the smallest 11.3 px.'}),
  spec('A3','Space and heights','Six steps of space. Three heights, plus links inside a sentence. A row with progress in it grows.',space,{was:'<b>Was:</b> 16 heights.'}),
- spec('A4','Lines and corners','No cards: a line divides. One roundness for every outline. Only dots are round.',lines,{is:'Line',was:'<b>Was:</b> five different roundings, 4 to 10 px, and corners of three lengths.'}),
+ spec('A4','Lines and corners','No cards: a line divides. One roundness for every outline. Only dots and the arrow to the end (D32) are round.',lines,{is:'Line',was:'<b>Was:</b> five different roundings, 4 to 10 px, and corners of three lengths.'}),
  spec('A5','Depth and grain','The pattern sits at the top of the sidebar, the page and the finder. The grain is under everything.',paper),
  spec('A6','Movement','What works moves. What waits for you stands still. Everything else moves once, briefly.',moves,{w:'full'})].join('');
 
@@ -407,7 +411,8 @@ const D=()=>`<h3>Small pieces</h3>${[
  spec('D28','Notice','Something happened by itself. At the foot of the sidebar for 8 seconds; the line above it runs out. It waits while the mouse is over it, and stays in the finder.',show(Notice('Garden planner is added','It is in your projects, number 2'))+`<div>${Button('Show it again',{does:'renote'})}</div>`,{is:'Notice',isNew:1}),
  spec('D29','Empty','Nothing here yet, and what to do about it.',show(Empty('No notes yet','Database writes down what it learned when a build is finished.')),{is:'Empty',isNew:1}),
  spec('D30','Problem','What went wrong in plain words, and the way out.',show(Problem('You are logged out of Claude Code','Nothing is lost. The build goes on once you are back.',Button('Log in',{main:1})+Button('Show what it said'))),{is:'Problem',isNew:1}),
- spec('D31','Loading','Only when it takes longer than half a second.',show(Loading('Reading the changes')),{is:'Loading',isNew:1})].join('')}`;
+ spec('D31','Loading','Only when it takes longer than half a second.',show(Loading('Reading the changes')),{is:'Loading',isNew:1}),
+ spec('D32','ToEnd','Floats over the chat, or over a page, while there is more below. It takes no room of its own, and it goes at the end. The key G does the same.',show(ToEnd(),'chat'),{is:'ToEnd',isNew:1})].join('')}`;
 
 /* ================= E: family tree ================= */
 const E=()=>`<div id="tree" class="stage" data-kind="tree"><svg id="wires" aria-hidden="true"></svg>${COLS.map(([t,d],i)=>`<div data-col="${i}"><h3>${t}<small>${d}</small></h3>${Object.keys(T).filter(n=>T[n][0]===i).map(n=>Pressable('Node'+(T[T[n][1]]?.[0]===i||i===2&&T[n][1]==='TextLink'?' in':''),n,{does:'node:'+n})).join('')}</div>`).join('')}</div><div id="about" aria-live="polite"></div>`;
