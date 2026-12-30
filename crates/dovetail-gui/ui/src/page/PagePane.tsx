@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { act } from "../bridge";
 import type { Decision } from "../gen/Decision";
 import type { Page as Shown } from "../gen/Page";
@@ -9,23 +9,16 @@ import { CodeBlock } from "../parts/CodeBlock";
 import { Heading } from "../parts/Heading";
 import { OwnAnswer } from "../parts/OwnAnswer";
 import { Tabs } from "../parts/Tabs";
-import { keysGone, useDoes, usePlace } from "../useKeys";
-import { takeKeys } from "./open";
+import { useDoes, usePlace } from "../useKeys";
 import { Questions } from "./Questions";
-import { UNREAD, useMore } from "./shared";
+import { close, copy, UNREAD, useKeysOn, useMore } from "./shared";
 import "./PagePane.css";
-
-const close = () => void act({ do: "close_page", talking: false });
-const copy = (text: string) => void act({ do: "copy", text });
 
 /** The page beside the chat: a permission request, or questions. */
 export function PagePane({ shown }: { shown: Extract<Shown, { kind: "request" | "round" }> }) {
   const page = useRef<HTMLElement>(null);
   const item = shown.item;
-  useEffect(() => {
-    if (takeKeys()) page.current!.focus();
-  }, [item]);
-  useLayoutEffect(() => keysGone, []);
+  useKeysOn(page, item);
 
   const questions = shown.kind === "round" ? shown.questions : [];
   const tab = shown.kind === "request" ? "Request" : questions.length > 1 ? "Questions" : "Question";

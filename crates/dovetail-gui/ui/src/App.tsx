@@ -19,7 +19,9 @@ import { Icon } from "./parts/Icon";
 import { Loading } from "./parts/Loading";
 import { Problem } from "./parts/Problem";
 import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
+import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
+import { ReportPage } from "./page/Report";
 import { Frame, Sidebar } from "./side/Sidebar";
 import { lastTyped, letGo, move, page, pageEnd, PAUSE, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
@@ -193,7 +195,7 @@ export function App() {
     <div className="App">
       <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
         {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
-        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} shown={open?.kind === "request" ? open.item : undefined} onFind={() => find("find")} />}
+        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} onFind={() => find("find")} />}
         {!showing && (
           <Frame
             label={name}
@@ -228,7 +230,9 @@ export function App() {
             <Loading text={trip ? `Opening ${trip.name}` : "Opening"} />
           )}
         </div>
-        {open && <PagePane shown={open} />}
+        {open?.kind === "report" ? <ReportPage key={`${open.project}/${open.task}`} report={open} />
+          : open?.kind === "file" ? <FilePage file={open} />
+          : open && <PagePane shown={open} />}
       </div>
       {leaves(question) && <Ask first question={question!} onAnswer={answer} />}
       {finder && home && !leaves(question) && (

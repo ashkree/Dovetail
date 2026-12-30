@@ -15,7 +15,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
 - **Step 2, requests and Stop: done** (task #89). A permission request is answered on the page beside the chat, and Stop or `Ctrl+C` ends a turn. Tried in the window on a virtual display, against a real core with a stand-in for `claude`, and on the sample project. Not tried: the user's own screen, a window joined to a terminal (where the upgrade's yes is off), a Mac, memory with the page open.
 - **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen (also while its answer was being typed), held keys and a double press, the login line coming and going, and windows of 700 and 640 px. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
-- **Parts left for later steps:** `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
+- **Step 3, research and file pages: done** (GUI step 3, task #75). Tried in the window on a virtual display with a stand-in for `claude` and research seeded into a scratch project: a running and a written task, sources by keyboard and mouse, a missing source, the Sources tab, a finding opened whole, a message about the report, an idea dropped and a decision accepted, files inside and outside the project, the finder, and a window 700 px wide. Not tried: the user's own screen, a real research run, opening a web page in the browser, day mode, a window joined to a terminal, a Mac, memory with a long report open.
+- **Parts left for later steps:** `AreaTag`, `ProgressRing`, and colours in code.
 
 ## How the look is kept in one place
 
@@ -37,15 +38,27 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - The core does not say when an answer is complete. "Writing" means words arrived in the last 1.5 s (`state.rs`), and the loop in `bridge.rs` looks again when that runs out.
 - The clock starts when the window first sees the agent working, as in the terminal app. It starts again after "Waiting for you".
 
-## The page: requests and questions
+## The page
 
-- `view/page.rs` says what the page shows. `Page` has three kinds: closed, request, and round (`view/round.rs`: one question, or the open ones of a round). Workers and reports become more kinds. `Shown` keeps which item is on it.
+- `view/page.rs` says what the page shows. `Page` has a kind for each thing it shows: a request, a round (`view/round.rs`: one question, or the open ones of a round), a research task (`view/report.rs`) and a file (`view/file.rs`). `Shown` keeps what is on it. A file lies over everything, and closing it brings back what was under it.
 - A request is worded from the shape of its input, not the tool's name, so a new tool still reads well. **Every field of the input is on the page:** what the wording does not use is listed below it. Text goes over as text, with the characters nobody can see written as `⟨U+…⟩` (`format::visible`). The page writes no HTML.
 - **Opens by itself:** only what the coordinator asks, or Home's agent on Home: a request that holds its turn first, then a question. Rust names it (`Closed.due`); `App.tsx` waits until nothing has been typed for 2 s, and for a question also while the message box holds text, which would become words about it. One that was closed does not come back by itself.
 - Permission items that Dovetail raises itself (settings, a task done, an effort, a worker to start or remove, a lock, an upgrade) hold no turn. **Nothing turns orange for them**, so only `n` finds them. A question turns nothing orange in the sidebar either; `n` opens it on the page and goes to the asker's chat. A round is one stop, and each question asked alone is its own.
 - Answers are ignored for 0.5 s after a request shows, and a held key does not repeat them: a key pressed for one request must not answer the next.
 - "Always allow" lists the rules the core offers, in its words, and they last as long as the session.
 - While the keys are in the box, `y`, `d`, `x` and the numbers type. The page says "Esc first".
+
+## Research and files on the page
+
+- **What the snapshot does not keep, the view asks for** (`Shown::wanted`, called by `bridge.rs`): the report and the list of findings, and again when they change. `Shown::take_in` drops an answer for anything that is no longer on the page.
+- A report reaches the page as HTML from `format::report`, which turns `[F3]` and `[S2]` into numbered buttons. `parts/Words.tsx` is the one place HTML goes into the page; a test refuses it anywhere else.
+- **The open source is put into the report's own words** (`underSentence` in `page/Report.tsx`): after the sentence, or after a whole table. It is a portal into an element that React does not know, so it is taken out again before the words change.
+- The page remembers each report's tab, scroll and open source, so a file opened over it does not lose your place.
+- **A report's choice is only what the core stores**: an idea or a decision (`InboxKind::Proposal`), answered as in the terminal app. There are no options to pick between, and no "Find out". The core expires these at a restart.
+- "About the report" puts one line in front of your words that names the report, and sends them as `Act::Say`. Nothing is added that you cannot see in the chat.
+- **File names in words are buttons** (`format::file_ref`): in a sentence a name needs a folder and an ending, or an ending and a line. In code marks a known ending is enough.
+- A file page holds at most 1,000 lines; a report or a full text is cut at 200 KB.
+- A full stop can wrap to the next line after a file link or a number. The engine allows a break there, and a word joiner does not stop it.
 
 ## Questions
 
@@ -78,7 +91,7 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - Home starts anew each time you come to it, with what was said before one step away. While its agent works or waits for you it shows the chat instead, and keeps showing it. Otherwise its question and what waits would never show again after the first message.
 - Each key is one line in `keys.ts`, for the places where it holds. A screen says what a key does with `useDoes`; the screen that came last wins.
 - **One press does one thing.** A key that answers, sends or presses is in `ONCE` (`useKeys.ts`), and `Pressable` ignores a held `Enter`. A new one goes there too.
-- **The keys never jump out of typing.** One question and a round are one React tree, so a field being typed in is not made anew. When a field with the keys goes away, call `fieldGone()`: keys are then not commands until typing has paused. The page takes the keys only when asked within the last second, and not from a field with something written in it (`page/open.ts`).
+- **The keys never jump out of typing.** One question and a round are one React tree, so a field being typed in is not made anew. When a field with the keys goes away, call `fieldGone()`: keys are then not commands until typing has paused. The page takes the keys only when asked within the last second, and not from a field with something written in it (`page/open.ts`). A page that goes while it has the keys hands them to the one that takes its place (`stayOnPage`).
 - `j` and `k` go to the next thing to open while it is in sight, and scroll the text otherwise.
 - `Ctrl+C` copies when text is selected, also in the message box, and stops the open chat's turn otherwise.
 - The finder looks at names, and for workers also at their job. Not at folders: "home" would find everything under `/home`.

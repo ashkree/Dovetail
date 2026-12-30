@@ -32,6 +32,11 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - Untracked files are marked intent-to-add in a throwaway copy of the index in the runtime folder. The copy keeps the index's modification time, or git could miss a change. It writes nothing of the worker's; git may add the empty blob to the object store.
 - Diffs run with no external diff, textconv, hooks or file system monitor. Clean filters in the repo's config still run, as they do for `git status`.
 
+## Files a screen shows
+
+- `WorktreeCommand::LoadFile` answers the asker with `WorktreeEvent::FileLoaded` (`code/files.rs`), off the core loop.
+- **The name comes from an agent, so it is not trusted.** A relative name is tried in that agent's folder, then in each repo. Links and `..` are resolved first, and only then is the file checked against the project's repos, its worktrees, the coordinator's folder and the research folder. Only a regular file is opened, at most `MAX_VIEWED_BYTES` of it, and it must be text.
+
 ## Traps
 
 **Starting programs**

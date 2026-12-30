@@ -151,6 +151,11 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
     screen.send(Command::Worktree(WorktreeCommand::LoadChanges {
         agent: AgentId("nobody".into()),
     }));
+    screen.send(Command::Worktree(WorktreeCommand::LoadFile {
+        agent: AgentId(COORDINATOR.into()),
+        path: "nothing.rs".into(),
+    }));
+    let file = |e: &Event| matches!(e, Event::Worktree(WorktreeEvent::FileLoaded { .. }));
     let changes = |e: &Event| {
         matches!(
             e,
@@ -169,6 +174,7 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
     let page = |e: &Event| matches!(e, Event::Conversation(ConversationEvent::Page { .. }));
     screen.wait_for("the paths", |s| s.events.iter().any(listed));
     screen.wait_for("the changes", |s| s.events.iter().any(changes));
+    screen.wait_for("the file", |s| s.events.iter().any(file));
     assert!(screen.events.iter().any(page));
     assert_eq!(screen.failures().len(), 1);
 
@@ -188,7 +194,8 @@ fn a_joined_screen_gets_the_whole_state_and_only_its_own_answers() {
         screen.wait_for("a refusal", |s| s.failures().len() > before);
     }
     h.drain(Duration::from_millis(200));
-    assert!(!h.events.iter().any(|e| listed(e) || page(e) || changes(e)));
+    let answers = |e| listed(e) || page(e) || changes(e) || file(e);
+    assert!(!h.events.iter().any(answers));
     assert_eq!((h.failures.len(), h.lent, h.returned.len()), (0, 0, 0));
 
     // `Quit` only leaves, and so does closing the window.

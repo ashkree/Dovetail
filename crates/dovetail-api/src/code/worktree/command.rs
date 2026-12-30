@@ -24,4 +24,13 @@ pub enum WorktreeCommand {
         /// An agent with a worktree.
         agent: AgentId,
     },
+    /// Read one file of the project as text, for a screen's page. The core answers the asking
+    /// screen with [`super::WorktreeEvent::FileLoaded`]. Read-only. Only regular files inside
+    /// the project's repos, worktrees, working directory and research folder are read.
+    LoadFile {
+        /// Who named it: a relative name starts at that agent's folder, then at each repo.
+        agent: AgentId,
+        /// The name as written: absolute, `~/...` or relative.
+        path: String,
+    },
 }

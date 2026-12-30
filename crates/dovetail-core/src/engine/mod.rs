@@ -33,7 +33,7 @@ use dovetail_api::agents::{
     conversation::{ConversationEvent, ConversationTail},
 };
 use dovetail_api::app::{AppCommand, AppEvent, Paste};
-use dovetail_api::code::worktree::{ChangesError, WorktreeDiff, WorktreeEvent};
+use dovetail_api::code::worktree::{ChangesError, FileError, WorktreeDiff, WorktreeEvent};
 use dovetail_api::snapshot::CONVERSATION_TAIL;
 use dovetail_api::tracking::{
     effort::EffortId,
@@ -393,6 +393,14 @@ pub(crate) enum Input {
         asker: Option<ScreenId>,
         agent: AgentId,
         changes: Result<WorktreeDiff, ChangesError>,
+    },
+    /// A file was read for the screen that asked.
+    FileLoaded {
+        asker: Option<ScreenId>,
+        agent: AgentId,
+        path: String,
+        found: Option<PathBuf>,
+        file: Result<String, FileError>,
     },
     /// A clipboard read for an agent's chat bar finished.
     Pasted {
@@ -788,6 +796,21 @@ impl Core {
                     changes,
                 } => {
                     let loaded = WorktreeEvent::ChangesLoaded { agent, changes };
+                    self.emit_for(asker, Event::Worktree(loaded));
+                }
+                Input::FileLoaded {
+                    asker,
+                    agent,
+                    path,
+                    found,
+                    file,
+                } => {
+                    let loaded = WorktreeEvent::FileLoaded {
+                        agent,
+                        path,
+                        found,
+                        file,
+                    };
                     self.emit_for(asker, Event::Worktree(loaded));
                 }
                 Input::Pasted {

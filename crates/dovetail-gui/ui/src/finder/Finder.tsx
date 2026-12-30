@@ -6,6 +6,7 @@ import { AreaPicture } from "../parts/AreaPicture";
 import { FinderField } from "../parts/FinderField";
 import { FinderRow } from "../parts/FinderRow";
 import { Icon } from "../parts/Icon";
+import { openReport } from "../page/open";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
 import "./Finder.css";
@@ -43,6 +44,22 @@ function places({ home, open, onMode }: FinderProps): Hit[] {
       byNote: true,
       waits: w.state === "need",
       go: openChat(w.id),
+    })),
+    ...(open?.side.research ?? []).map((r): Hit => ({
+      group: "Research",
+      key: `research ${r.id}`,
+      lead: <Icon name="book" big />,
+      title: r.title,
+      waits: r.waits,
+      go: () => openReport(r.id),
+    })),
+    ...(open?.side.finished ?? []).filter((t) => t.report).map((t): Hit => ({
+      group: "Reports",
+      key: `report ${t.id}`,
+      lead: <Icon name="book" big />,
+      title: t.title,
+      waits: t.waits,
+      go: () => openReport(t.id),
     })),
     ...others.map((p): Hit => ({
       group: "Projects",
@@ -108,7 +125,7 @@ export function Finder(props: FinderProps) {
   return (
     <div className="over" onMouseDown={(e) => e.target === e.currentTarget && onClose(false)}>
       <div className="Finder Depth" role="dialog" aria-label={name}>
-        <FinderField ref={field} value={text} placeholder={mode === "add" ? "The folder of your project, such as ~/code/garden" : "Find a worker or a project"} onChange={write} />
+        <FinderField ref={field} value={text} placeholder={mode === "add" ? "The folder of your project, such as ~/code/garden" : "Find a worker, a report or a project"} onChange={write} />
         <div className="rows" ref={rows}>
           {hits.map((hit, i) => (
             <div key={hit.key}>

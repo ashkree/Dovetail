@@ -247,7 +247,7 @@ fn audience(event: &Event, asker: Option<ScreenId>) -> To {
             TangentEvent::Upserted(_) | TangentEvent::Removed(_) => To::All,
         },
         Event::Worktree(event) => match event {
-            WorktreeEvent::ChangesLoaded { .. } => answer,
+            WorktreeEvent::ChangesLoaded { .. } | WorktreeEvent::FileLoaded { .. } => answer,
             WorktreeEvent::Upserted(_) => To::All,
         },
         // Every one of these answers a command.

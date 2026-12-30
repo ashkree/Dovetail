@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import type { Area } from "./area";
 import { Icon } from "./Icon";
-// what format.rs writes into the words
-import "./Tab.css";
-import "./FileLink.css";
-import "./CodeBlock.css";
-import "./Table.css";
+import { Words } from "./Words";
 import "./Message.css";
 
 export type MessageProps = {
@@ -22,6 +18,6 @@ export const Message = ({ from, html, children }: MessageProps) => (
   <div className={from === "me" ? "Message mine" : "Message"}>
     {from !== "me" && from.name && <div className="who">{from.picture && <Icon name={from.picture} />}{from.name}</div>}
     {children}
-    {html && <div className="words" dangerouslySetInnerHTML={{ __html: html }} />}
+    {html && <Words html={html} />}
   </div>
 );

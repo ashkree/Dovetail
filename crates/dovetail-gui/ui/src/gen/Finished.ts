@@ -7,7 +7,7 @@ export type Finished = {
 /**
  * The task's number.
  */
-id: bigint, 
+id: number, 
 /**
  * Its title.
  */
@@ -15,4 +15,8 @@ title: string,
 /**
  * There is a report to read.
  */
-report: boolean, };
+report: boolean, 
+/**
+ * Something about it waits for the user's yes.
+ */
+waits: boolean, };

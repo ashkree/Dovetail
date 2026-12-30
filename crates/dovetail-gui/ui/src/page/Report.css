@@ -1,0 +1,11 @@
+@layer screens {
+  .Report .lead { color: var(--quiet); }
+  .Report section + section { margin-top: var(--s5); }
+  .Report .of { color: var(--quiet); font-size: var(--t2); }
+  .Report > footer.proposal { border-top: 1px solid var(--line); padding-top: var(--s3); }
+  .Report .proposal > p { overflow-wrap: anywhere; }
+  .Report .proposal > .why { max-height: 20vh; overflow-y: auto; }
+  /* Beside the chat, the message box is in sight; over it, this leads there. */
+  .Report > footer.narrow { display: none; }
+  @container (max-width: 800px) { .Report > footer.narrow { display: block; } }
+}

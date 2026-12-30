@@ -3,7 +3,8 @@
 use crate::common::{AgentStatus, Case, agent, id, roundtrip, run, worktree_infos};
 use dovetail_api::agent::AgentEvent;
 use dovetail_api::worktree::{
-    Changes, ChangesError, PrLookup, WorktreeCommand, WorktreeEvent, WorktreeInfo, WorktreeSetup,
+    Changes, ChangesError, FileError, PrLookup, WorktreeCommand, WorktreeEvent, WorktreeInfo,
+    WorktreeSetup,
 };
 use dovetail_api::{Command, Event, ServerMsg, Snapshot};
 
@@ -12,10 +13,16 @@ pub fn cases() -> Vec<Case> {
         agent: id("slice-a"),
         changes: Err(ChangesError::NoWorktree),
     };
+    let file = WorktreeEvent::FileLoaded {
+        agent: id("slice-a"),
+        path: "src/lib.rs".into(),
+        found: None,
+        file: Err(FileError::Missing),
+    };
     let events = worktree_infos()
         .into_iter()
         .map(WorktreeEvent::Upserted)
-        .chain([loaded])
+        .chain([loaded, file])
         .enumerate()
         .map(|(i, e)| (i as u64 + 1, Event::Worktree(e)))
         .collect();
@@ -39,6 +46,10 @@ fn worktree_commands_and_events_roundtrip() {
         Command::Worktree(WorktreeCommand::Refresh),
         Command::Worktree(WorktreeCommand::LoadChanges {
             agent: id("slice-a"),
+        }),
+        Command::Worktree(WorktreeCommand::LoadFile {
+            agent: id("slice-a"),
+            path: "src/lib.rs".into(),
         }),
     ] {
         roundtrip(&command);

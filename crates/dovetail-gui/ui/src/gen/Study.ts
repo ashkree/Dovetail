@@ -7,7 +7,7 @@ export type Study = {
 /**
  * Its task's number.
  */
-id: bigint, 
+id: number, 
 /**
  * The question.
  */
@@ -19,4 +19,8 @@ findings: number,
 /**
  * It is being worked on, rather than waiting for its turn.
  */
-running: boolean, };
+running: boolean, 
+/**
+ * Something about it waits for the user's yes.
+ */
+waits: boolean, };

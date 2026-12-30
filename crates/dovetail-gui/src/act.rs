@@ -9,13 +9,15 @@ use dovetail_api::inbox::{
     InboxCommand, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
 };
 use dovetail_api::project::{ProjectCommand, ProjectId};
+use dovetail_api::research::{Evidence, ProposalKind};
+use dovetail_api::task::TaskId;
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Opened, Question, Shown, page, round};
+use crate::view::{Answer, Opened, Question, Shown, file, page, report, round};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +111,40 @@ pub enum Act {
         item: u64,
         /// The answer.
         decision: Decision,
+    },
+    /// Show a research task on the page: its report, or how far it is.
+    OpenReport {
+        /// The task.
+        #[cfg_attr(test, ts(type = "number"))]
+        task: i64,
+    },
+    /// Read what a number in the report, or a row among its sources, stands for.
+    ReadCite {
+        /// The finding or source, as `F3` or `S12`.
+        cite: String,
+    },
+    /// Open all of a finding or a source on the report's page.
+    ReadWhole {
+        /// Which; `None` goes back to the report.
+        cite: Option<String>,
+    },
+    /// Take the report off the message box.
+    DropAbout,
+    /// Show a file that somebody named, as read-only text.
+    OpenFile {
+        /// Who named it: a relative name starts in their folder.
+        agent: String,
+        /// The name, as written.
+        path: String,
+        /// The first line meant.
+        from: Option<u32>,
+        /// The last line meant.
+        to: Option<u32>,
+    },
+    /// Show other lines of the file on the page.
+    FileFrom {
+        /// The first of them, counted from one.
+        line: u32,
     },
     /// Go to the next thing that waits for an answer.
     Next,
@@ -246,6 +282,18 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             open(InboxId(item), state.snap(), shown);
             Vec::new()
         }
+        // A file lies over what was on the page, which comes back.
+        Act::ClosePage { .. } if shown.file.is_some() => {
+            shown.file = None;
+            Vec::new()
+        }
+        Act::ClosePage { talking } if shown.report.as_ref().is_some_and(|r| !r.away) => {
+            match shown.report.as_mut().filter(|_| talking) {
+                Some(report) => report.away = true,
+                None => shown.report = None,
+            }
+            Vec::new()
+        }
         Act::ClosePage { talking } => {
             let on_page = round::current(state.snap(), shown);
             shown.aside = on_page.map(|q| q.id).filter(|_| talking);
@@ -274,6 +322,42 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             item,
             decision,
         } => decide(&project, InboxId(item), decision, state.snap(), shown),
+        Act::OpenReport { task } => open_report(TaskId(task), state.snap(), shown),
+        Act::ReadCite { cite } => {
+            let report = shown.report.as_mut().zip(Evidence::parse(&cite));
+            let load = report.and_then(|(report, cite)| report.look(cite));
+            load.map(Effect::Send).into_iter().collect()
+        }
+        Act::ReadWhole { cite } => {
+            let cite = cite.as_deref().and_then(Evidence::parse);
+            let load = shown.report.as_mut().and_then(|report| report.whole(cite));
+            load.map(Effect::Send).into_iter().collect()
+        }
+        Act::DropAbout => {
+            if let Some(report) = &mut shown.report {
+                report.about = false;
+            }
+            // Away, it was only there to be talked about.
+            shown.report = shown.report.take().filter(|r| !r.away);
+            Vec::new()
+        }
+        Act::OpenFile {
+            agent,
+            path,
+            from,
+            to,
+        } => {
+            let lines = from.map(|from| (from, to.unwrap_or(from).max(from)));
+            let (looking, load) = file::Looking::new(AgentId(agent), path, lines);
+            shown.file = Some(looking);
+            vec![Effect::Send(load)]
+        }
+        Act::FileFrom { line } => {
+            if let Some(looking) = &mut shown.file {
+                looking.show_from(line);
+            }
+            Vec::new()
+        }
         Act::Next => next(state.snap(), shown),
         Act::Stop { agent } => stop(AgentId(agent), state.snap()),
         Act::LoadOlder { agent } => {
@@ -323,7 +407,32 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
     }
 }
 
+/// Puts a research task on the page. The one that is there, or made way for the chat, keeps
+/// what has been read of it.
+fn open_report(task: TaskId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    if !snap.tasks.iter().any(|t| t.id == task) {
+        return gone("research");
+    }
+    (shown.page, shown.round, shown.aside, shown.file) = (None, None, None, None);
+    let report = shown.report.take().filter(|r| r.task == task);
+    let mut report = report.unwrap_or_else(|| report::Reading::new(task));
+    report.away = false;
+    shown.report = Some(report);
+    Vec::new()
+}
+
 fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
+    // A proposal is about a research task, and is answered on its page.
+    let proposed = snap.inbox.iter().find_map(|i| match &i.kind {
+        InboxKind::Proposal { task, .. } if i.id == item => Some(*task),
+        _ => None,
+    });
+    if let Some(task) = proposed {
+        // A task that is gone puts nothing on the page; `n` still moves on.
+        open_report(task, snap, shown);
+        shown.at = Some(item);
+        return;
+    }
     if page::permission(snap, item).is_some() {
         shown.round = None;
     } else if let Some(question) = round::question(snap, item) {
@@ -344,6 +453,7 @@ fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
     } else {
         return;
     }
+    (shown.report, shown.file) = (None, None);
     shown.page = Some(item);
     shown.at = Some(item);
     shown.seen.insert(item);
@@ -370,6 +480,9 @@ fn decide(
     snap: &Snapshot,
     shown: &mut Shown,
 ) -> Vec<Effect> {
+    if let Some(kind) = proposal(snap, item).filter(|_| here(project, snap)) {
+        return answer_proposal(item, kind, decision);
+    }
     let found = page::permission(snap, item).filter(|_| here(project, snap));
     let Some(found) = found else {
         return gone("request");
@@ -395,6 +508,28 @@ fn decide(
     if let Some(next) = page::next_from(snap, &found.agent, item) {
         open(next, snap, shown);
     }
+    vec![Effect::Send(Command::Inbox(
+        InboxCommand::AnswerPermission { item, answer },
+    ))]
+}
+
+/// Whether the proposal `item` still waits, and for what.
+fn proposal(snap: &Snapshot, item: InboxId) -> Option<ProposalKind> {
+    snap.inbox.iter().find_map(|i| match &i.kind {
+        InboxKind::Proposal { kind, .. } if i.id == item => Some(*kind),
+        _ => None,
+    })
+}
+
+/// The yes or no to a proposed idea or decision, as the terminal app's `y`, `A` and `d`. An
+/// idea can also be accepted as the next round of research.
+fn answer_proposal(item: InboxId, kind: ProposalKind, decision: Decision) -> Vec<Effect> {
+    let answer = match decision {
+        Decision::Allow => PermissionAnswer::Allow,
+        Decision::Always if kind == ProposalKind::Idea => PermissionAnswer::AllowAlways,
+        Decision::Always => return Vec::new(),
+        Decision::Deny { .. } => PermissionAnswer::Deny { message: None },
+    };
     vec![Effect::Send(Command::Inbox(
         InboxCommand::AnswerPermission { item, answer },
     ))]
@@ -835,7 +970,20 @@ mod tests {
                 item: 2,
             }),
             Act::Dismiss { .. } => Some(Act::Subject { item: 2, on: true }),
-            Act::Subject { .. } => Some(Act::Next),
+            Act::Subject { .. } => Some(Act::OpenReport { task: 1 }),
+            Act::OpenReport { .. } => Some(Act::ReadCite { cite: "S1".into() }),
+            Act::ReadCite { .. } => Some(Act::ReadWhole {
+                cite: Some("F1".into()),
+            }),
+            Act::ReadWhole { .. } => Some(Act::DropAbout),
+            Act::DropAbout => Some(Act::OpenFile {
+                agent: word(),
+                path: word(),
+                from: Some(1),
+                to: None,
+            }),
+            Act::OpenFile { .. } => Some(Act::FileFrom { line: 1 }),
+            Act::FileFrom { .. } => Some(Act::Next),
             Act::Next => Some(Act::Stop {
                 agent: working.clone(),
             }),

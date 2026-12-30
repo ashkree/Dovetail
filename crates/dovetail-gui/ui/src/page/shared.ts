@@ -1,7 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { act } from "../bridge";
+import { keysGone } from "../useKeys";
+import { stayOnPage, takeKeys } from "./open";
 
 /** What is asked takes no answer for this long (ms), so a second press never answers one unread. */
 export const UNREAD = 500;
+
+/** Whether the page lies over the chat, so talking has to make way for it. */
+export const covers = () => matchMedia("(max-width: 800px)").matches;
+
+export const close = () => void act({ do: "close_page", talking: false });
+export const copy = (text: string) => void act({ do: "copy", text });
+
+/** Takes the keys to the page when they were asked for, each time `of` changes, and says when
+    the page goes. */
+export function useKeysOn(page: RefObject<HTMLElement | null>, of: unknown) {
+  useEffect(() => {
+    if (takeKeys()) page.current!.focus();
+  }, [of]);
+  useLayoutEffect(() => {
+    const shown = page.current!;
+    return () => {
+      if (shown.contains(document.activeElement)) stayOnPage();
+      keysGone();
+    };
+  }, []);
+}
 
 /** Whether the page's body, which gets `body` and `look`, has more below. */
 export function useMore() {

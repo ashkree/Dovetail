@@ -9,7 +9,7 @@ import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
 import { HINTS } from "../keys";
-import { openItem } from "../page/open";
+import { openItem, openReport } from "../page/open";
 import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
 import { Working } from "./Working";
@@ -37,6 +37,8 @@ type WriterProps = {
 /** Keys that work only while something waits, or while there is a turn to stop. */
 const WAITS: typeof HINTS.chat = [["n", "next that waits"]];
 const STOPS: typeof HINTS.chat = [["Ctrl+C", "stop"]];
+/** On a written report. */
+const REPORT: typeof HINTS.chat = [["j k", "move"], ["] [", "sources"], ["l", "open"], ["o", "browser"], ["h", "close"]];
 
 /** What is typed in each chat and not sent, so that going to another one and back loses nothing. */
 const drafts = new Map<string, string>();
@@ -91,13 +93,15 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
     const said = text.trim();
     void act(chat.about
       ? { do: "talk_about", project: chat.project, item: chat.about.item, text: said }
-      : { do: "say", agent: chat.agent, text: said });
+      // Words about a report name it in the message itself, where you read them.
+      : { do: "say", agent: chat.agent, text: (chat.report?.lead ?? "") + said });
   };
   const turn = host.state === "connected" ? chat.now : null;
   const halt = () => void act({ do: "stop", agent: chat.agent });
   useDoes({ send, type: () => box.current!.focus(), stop: letGo, interrupt: turn ? halt : undefined });
 
-  const { about, login, questions } = chat;
+  const { about, report, login, questions } = chat;
+  const keys = at === "page" && report && !report.away ? REPORT : HINTS[at];
   return (
     <div className="Writer" data-agent={chat.agent}>
       {ask}
@@ -121,10 +125,14 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
           what: about.what,
           onDrop: () => void act({ do: "subject", item: about.item, on: false }),
           onOpen: about.away ? () => openItem(about.item) : undefined,
+        } : report ? {
+          what: "the report",
+          onDrop: () => void act({ do: "drop_about" }),
+          onOpen: report.away ? () => openReport(report.task) : undefined,
         } : undefined}
       />
       <div className="under">
-        <KeyHints keys={[...HINTS[at], ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />
+        <KeyHints keys={[...keys, ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />
         {!atEnd && <TextLink onPress={() => log.current?.toEnd("end")}>More below</TextLink>}
       </div>
     </div>

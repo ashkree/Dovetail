@@ -1,5 +1,5 @@
-//! What is open beside the chat: a permission request, or questions ([`super::round`]). Workers
-//! and reports come later.
+//! What is open beside the chat: a permission request, questions ([`super::round`]), a
+//! research task ([`super::report`]) or a file ([`super::file`]). Workers come later.
 //!
 //! The user judges a request by what it shows, so every field of its input is on the page, whole.
 //! Everything from outside goes to the page as text, never as HTML, with the characters nobody
@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::round::{self, Round};
-use super::{Shown, Tone, home, tone};
+use super::{Shown, Tone, file, home, report, tone};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
@@ -53,6 +53,10 @@ pub enum Page {
     Request(Box<Request>),
     /// Questions.
     Round(Box<Round>),
+    /// A research task.
+    Report(Box<report::Report>),
+    /// A file.
+    File(Box<file::ViewedFile>),
 }
 
 /// A permission request, ready to show.
@@ -140,6 +144,12 @@ pub struct Fact {
 /// The page that `shown` names.
 pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     let snap = state.snap();
+    if let Some(looking) = &shown.file {
+        return Page::File(Box::new(file::view(looking)));
+    }
+    if let Some(reading) = shown.report.as_ref().filter(|r| !r.away) {
+        return Page::Report(Box::new(report::view(snap, reading)));
+    }
     if let Some(item) = shown.page.and_then(|id| permission(snap, id)) {
         return Page::Request(Box::new(request(snap, item, host)));
     }
@@ -197,7 +207,9 @@ pub fn waiting(snap: &Snapshot) -> Vec<&InboxItem> {
         .filter(|i| {
             matches!(
                 i.kind,
-                InboxKind::Permission { .. } | InboxKind::Question { .. }
+                InboxKind::Permission { .. }
+                    | InboxKind::Question { .. }
+                    | InboxKind::Proposal { .. }
             )
         })
         .collect();
@@ -857,12 +869,12 @@ mod tests {
         }
 
         // Nothing on the page, nor in the parts it is made of, is ever inserted as HTML. The one
-        // exception is a message of the chat, which `format.rs` writes.
+        // exception is the part that takes the words `format.rs` wrote.
         let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/src");
         for folder in ["page", "parts"] {
             for entry in std::fs::read_dir(source.join(folder)).expect(folder) {
                 let path = entry.expect("entry").path();
-                if path.ends_with("parts/Message.tsx") {
+                if path.ends_with("parts/Words.tsx") {
                     continue;
                 }
                 let text = std::fs::read_to_string(&path).expect("a text file");

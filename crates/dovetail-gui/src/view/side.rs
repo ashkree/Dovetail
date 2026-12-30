@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, page, tone};
+use super::{Shown, Tone, doing, page, report, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -104,6 +104,7 @@ pub struct Started {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Study {
     /// Its task's number.
+    #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
     /// The question.
     pub title: String,
@@ -111,6 +112,8 @@ pub struct Study {
     pub findings: u32,
     /// It is being worked on, rather than waiting for its turn.
     pub running: bool,
+    /// Something about it waits for the user's yes.
+    pub waits: bool,
 }
 
 /// A worker waiting for a free place.
@@ -138,11 +141,14 @@ pub struct TaskRow {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Finished {
     /// The task's number.
+    #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
     /// Its title.
     pub title: String,
     /// There is a report to read.
     pub report: bool,
+    /// Something about it waits for the user's yes.
+    pub waits: bool,
 }
 
 /// The sidebar for `state`.
@@ -166,6 +172,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     let free = || snap.tasks.iter().filter(|t| !taken.contains(&t.id));
 
     let has_report = |t: &Task| studied(t).is_some_and(|r| r.report_ms.is_some());
+    let waits = |t: &Task| report::proposals(snap, t.id).next().is_some();
     let is_finished = |t: &Task| {
         t.status == TaskStatus::Done || (t.status != TaskStatus::Archived && has_report(t))
     };
@@ -200,6 +207,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                     title: t.title.clone(),
                     findings: research.findings,
                     running: research.open_round().is_some(),
+                    waits: waits(t),
                 })
             })
             .collect(),
@@ -226,6 +234,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                 id: t.id.0,
                 title: t.title.clone(),
                 report: has_report(t),
+                waits: waits(t),
             })
             .collect(),
     }

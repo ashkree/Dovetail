@@ -12,7 +12,8 @@ export type Do =
   | "next" | "prev" | "pick" | "close"
   | "yes" | "no"
   | "waiting" | "allow" | "always" | "deny" | "why" | "unwhy" | "interrupt"
-  | "answer" | "explain" | "ideas" | "dismiss";
+  | "answer" | "explain" | "ideas" | "dismiss"
+  | "nextCite" | "prevCite" | "browser";
 
 /** Outside a text field. */
 const READING: Place[] = ["chat", "side", "page"];
@@ -44,6 +45,10 @@ export const KEYS: { in: Place[]; keys: string; does: Do }[] = [
   { in: READING, keys: "m", does: "ideas" },
   // twice: the first press asks
   { in: READING, keys: "x", does: "dismiss" },
+  // from number to number in a report, and the open source to the browser
+  { in: READING, keys: "]", does: "nextCite" },
+  { in: READING, keys: "[", does: "prevCite" },
+  { in: READING, keys: "o", does: "browser" },
   // in the field for why not, and in the one for your own answer
   { in: ["reason"], keys: "Enter", does: "deny" },
   { in: ["own"], keys: "Enter", does: "answer" },

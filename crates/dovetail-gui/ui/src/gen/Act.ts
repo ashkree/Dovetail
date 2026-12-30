@@ -94,7 +94,39 @@ item: number,
 /**
  * The answer.
  */
-decision: Decision, } | { "do": "next" } | { "do": "stop", 
+decision: Decision, } | { "do": "open_report", 
+/**
+ * The task.
+ */
+task: number, } | { "do": "read_cite", 
+/**
+ * The finding or source, as `F3` or `S12`.
+ */
+cite: string, } | { "do": "read_whole", 
+/**
+ * Which; `None` goes back to the report.
+ */
+cite: string | null, } | { "do": "drop_about" } | { "do": "open_file", 
+/**
+ * Who named it: a relative name starts in their folder.
+ */
+agent: string, 
+/**
+ * The name, as written.
+ */
+path: string, 
+/**
+ * The first line meant.
+ */
+from: number | null, 
+/**
+ * The last line meant.
+ */
+to: number | null, } | { "do": "file_from", 
+/**
+ * The first of them, counted from one.
+ */
+line: number, } | { "do": "next" } | { "do": "stop", 
 /**
  * The agent.
  */

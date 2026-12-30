@@ -72,7 +72,7 @@ export function fieldGone() {
 }
 
 /** Held down, these do nothing more: one press, one answer. `open` presses what the keys are on. */
-const ONCE: Do[] = ["open", "allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss"];
+const ONCE: Do[] = ["open", "allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss", "browser"];
 
 /** Whether some text is selected, which Ctrl+C then copies. */
 function selected() {

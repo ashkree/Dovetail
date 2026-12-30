@@ -13,13 +13,10 @@ import { Question } from "../parts/Question";
 import { Steps } from "../parts/Steps";
 import { fieldGone, keysGone, useDoes, usePlace } from "../useKeys";
 import { openItem, toBox } from "./open";
-import { UNREAD, useMore } from "./shared";
+import { covers, UNREAD, useMore } from "./shared";
 
 /** What is typed as your own answer and not sent, so that closing the page loses nothing. */
 const owns = new Map<string, string>();
-
-/** Whether the page lies over the chat, so talking has to make way for it. */
-const covers = () => matchMedia("(max-width: 800px)").matches;
 
 type Page = { page: RefObject<HTMLElement | null> };
 

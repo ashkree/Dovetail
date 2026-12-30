@@ -1,8 +1,8 @@
-import { type MouseEvent, type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { act } from "../bridge";
 import type { Chat } from "../gen/Chat";
 import type { Row } from "../gen/Row";
+import { pressWords } from "../page/open";
 import type { Area } from "../parts/area";
 import { Fold } from "../parts/Fold";
 import { Message } from "../parts/Message";
@@ -20,17 +20,6 @@ type LogProps = {
   onEnd(atEnd: boolean): void;
   ref: Ref<LogHandle>;
 };
-
-/** A link opens in the browser, and Copy copies: format.rs writes both into the words. */
-function press(event: MouseEvent) {
-  const pressed = (event.target as Element).closest<HTMLElement>("a[href], [data-do=copy]");
-  if (!pressed) return;
-  event.preventDefault();
-  if (pressed instanceof HTMLAnchorElement) return void act({ do: "open_link", url: pressed.href });
-  void act({ do: "copy", text: pressed.closest(".CodeBlock")!.querySelector("code")!.textContent });
-  pressed.textContent = "Copied";
-  setTimeout(() => (pressed.textContent = "Copy"), 1500);
-}
 
 /** The messages, on one line. */
 export function Log({ chat, onEnd, ref }: LogProps) {
@@ -76,7 +65,7 @@ export function Log({ chat, onEnd, ref }: LogProps) {
   const rows = shown?.rows.map(item) ?? [];
 
   return (
-    <div className="Log" data-moves data-scrolls ref={box} onScroll={look} onClick={press} onAuxClick={press} tabIndex={0} role="log" aria-label={`Chat with ${chat.name}`}>
+    <div className="Log" data-moves data-scrolls ref={box} onScroll={look} onClick={(e) => pressWords(e.nativeEvent, chat.agent)} onAuxClick={(e) => pressWords(e.nativeEvent, chat.agent)} tabIndex={0} role="log" aria-label={`Chat with ${chat.name}`}>
       <Thread items={rows} above={shown?.above || shown?.chat.older} below={shown?.below} />
     </div>
   );

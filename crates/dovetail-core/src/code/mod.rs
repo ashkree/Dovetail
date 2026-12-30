@@ -1,6 +1,7 @@
 //! Code domain: git worktree lifecycle, read-only worktree status inspection, and the one-off
 //! worktree migration into `.worktrees/` (ADR 0034).
 
+mod files;
 pub mod fingerprint;
 pub mod migrate;
 pub mod worktree;
@@ -29,6 +30,7 @@ impl Core {
             }
             WorktreeCommand::Refresh => self.refresh_worktrees(),
             WorktreeCommand::LoadChanges { agent } => self.load_changes(agent),
+            WorktreeCommand::LoadFile { agent, path } => self.load_file(agent, path),
         }
     }
 }

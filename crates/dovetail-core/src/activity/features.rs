@@ -180,6 +180,7 @@ fn command_name(command: &Command) -> Option<&'static str> {
             WorktreeCommand::Remove { .. } => "worktree.remove",
             WorktreeCommand::Refresh => "worktree.view",
             WorktreeCommand::LoadChanges { .. } => "worktree.changes",
+            WorktreeCommand::LoadFile { .. } => "worktree.file",
         },
         Command::Project(c) => match c {
             ProjectCommand::Open { .. } => "project.open",

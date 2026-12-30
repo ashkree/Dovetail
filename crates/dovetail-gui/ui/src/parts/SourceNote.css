@@ -1,0 +1,8 @@
+@layer groups {
+  .SourceNote { display: block; border-left: 1px solid var(--edge); padding-left: var(--s4); margin: var(--s3) 0; text-align: left; font: var(--t3) / 1.55 var(--read); white-space: normal; }
+  .SourceNote b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .SourceNote small { display: block; color: var(--quiet); font-size: var(--t2); overflow-wrap: anywhere; }
+  .SourceNote p { margin: var(--s1) 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .SourceNote p.kind { color: var(--quiet); font-size: var(--t2); white-space: normal; }
+  .SourceNote .ways { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+}

@@ -12,7 +12,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
-import { openItem } from "../page/open";
+import { openItem, openReport } from "../page/open";
 import { letGo } from "../useKeys";
 import "./Sidebar.css";
 
@@ -23,8 +23,12 @@ type SidebarProps = {
   chat?: string;
   /** The request on the page. */
   shown?: number;
+  /** The research task on the page. */
+  reading?: number;
   onFind(): void;
 };
+
+const PROPOSED = "Waits for your yes";
 
 /** Rows of a long section before "Show more". */
 const FEW = 6;
@@ -101,7 +105,7 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, shown, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, shown, reading, onFind }: SidebarProps) {
   const name = side.project ?? "Dovetail";
   return (
     <Frame label="Work" host={host} title={name} lead={<Box>{name.charAt(0).toUpperCase()}</Box>} onPress={() => void act({ do: "open_home" })} onFind={onFind}>
@@ -119,7 +123,10 @@ export function Sidebar({ side, host, chat, shown, onFind }: SidebarProps) {
               key={r.id}
               lead={<AreaPicture area={{ name: r.title, tone: "grey", picture: "book" }} state={r.running ? "run" : "plan"} />}
               title={r.title}
-              note={r.running ? `${r.findings || "No"} finding${r.findings === 1 ? "" : "s"} so far` : "Waits for its turn"}
+              note={r.waits ? PROPOSED : r.running ? `${r.findings || "No"} finding${r.findings === 1 ? "" : "s"} so far` : "Waits for its turn"}
+              waits={r.waits}
+              open={r.id === reading}
+              onPress={() => openReport(r.id)}
             />
           ))}
         </SideSection>
@@ -138,7 +145,17 @@ export function Sidebar({ side, host, chat, shown, onFind }: SidebarProps) {
         <SideSection title="Finished" short="Done">
           <Few
             all={side.finished}
-            row={(t) => <SideRow key={t.id} lead={t.report ? <span className="report"><Icon name="book" big /></span> : <Mark state="done" />} title={t.title} />}
+            row={(t) => (
+              <SideRow
+                key={t.id}
+                lead={t.report ? <span className="report"><Icon name="book" big /></span> : <Mark state="done" />}
+                title={t.title}
+                note={t.waits ? PROPOSED : undefined}
+                waits={t.waits}
+                open={t.report ? t.id === reading : undefined}
+                onPress={t.report || t.waits ? () => openReport(t.id) : undefined}
+              />
+            )}
           />
         </SideSection>
       )}

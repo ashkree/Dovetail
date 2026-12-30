@@ -1,0 +1,5 @@
+@layer parts {
+  /* The number of a source in a report. format.rs writes it into the report's words. */
+  .SourceNumber { justify-content: center; min-width: var(--box2); height: var(--box2); padding: 0 5px; margin: 0 2px; border: 1px solid var(--edge); border-radius: var(--round); font: 500 var(--t1) / 1 var(--mono); --out: -4px; }
+  .SourceNumber.is-open { border-color: var(--text); }
+}

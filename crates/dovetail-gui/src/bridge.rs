@@ -243,6 +243,7 @@ impl Loop {
                 }
                 self.take_in(item);
             }
+            self.ask_for_content();
             self.publish();
         }
         drop(items);
@@ -355,9 +356,28 @@ impl Loop {
         }
     }
 
+    /// Asks the core for what is on the page and is not in the snapshot: a report's text.
+    fn ask_for_content(&mut self) {
+        if !self.state.is_ready() || !matches!(self.host.view(), HostView::Connected { .. }) {
+            return;
+        }
+        for command in self.shown.wanted(self.state.snap()) {
+            self.command(command);
+        }
+    }
+
     fn receive(&mut self, msg: ServerMsg) {
         let answer = match &msg {
-            ServerMsg::Event { event, .. } => view::answer(event),
+            ServerMsg::Event { event, .. } => {
+                self.shown.take_in(event);
+                view::answer(event)
+            }
+            ServerMsg::Snapshot(_) => {
+                if let Some(command) = self.shown.ask_again() {
+                    self.command(command);
+                }
+                None
+            }
             _ => None,
         };
         match self.state.receive(msg) {

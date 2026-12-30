@@ -218,6 +218,14 @@ Each step ends with something the user can open.
 | 2b. Permission requests on the page, and Stop | Screens | **Done** (`bb89b37`) |
 | 2c. Questions on the page: rounds, talking, dismissing, the login line, `n` | Screens | **Done** 2026-12-30 (task #70). The user has not tried it |
 
+**Step 3, job by job:**
+
+| Job | Area | State |
+|---|---|---|
+| 3a. A worker's changes since its branch began | Core | **Done** (`dff836f`, `83c8a3e`) |
+| 3b. A worker's page: work, chat, changes | Screens | Task #72 |
+| 3c. Research tasks and reports with their sources, files named in the chat | Screens, a little Core | **Done** 2026-12-30 (task #75). The user has not tried it |
+
 **Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.

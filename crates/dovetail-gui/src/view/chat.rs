@@ -12,7 +12,7 @@ use dovetail_api::conversation::{ConversationEntry, ConversationTail, EntryKind}
 use dovetail_api::inbox::{InboxItem, InboxKind};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, page, round, tone};
+use super::{Shown, Tone, doing, page, report, round, tone};
 use crate::format;
 use crate::state::State;
 
@@ -47,6 +47,8 @@ pub struct Chat {
     pub questions: Option<Unseen>,
     /// The question that what is written here is about.
     pub about: Option<About>,
+    /// The report that what is written here is about.
+    pub report: Option<AboutReport>,
     /// Claude Code is not logged in, so no agent here can answer.
     pub login: Option<Login>,
     /// Something, here or elsewhere in the project, waits for an answer.
@@ -74,6 +76,20 @@ pub struct About {
     pub item: u64,
     /// The question in a few words.
     pub what: String,
+    /// It is not on the page: the page made way for the chat.
+    pub away: bool,
+}
+
+/// The report the message box is about. The words go to the coordinator as any others do,
+/// with [`AboutReport::lead`] before them, where the user reads it in the chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AboutReport {
+    /// The research task, for `Act`.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub task: i64,
+    /// The line that names it, to send with the words.
+    pub lead: String,
     /// It is not on the page: the page made way for the chat.
     pub away: bool,
 }
@@ -189,9 +205,26 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
         item: round::unanswered(snap, &shown.picks, first).id.0,
         count: unseen.len().try_into().unwrap_or(u32::MAX),
     });
+    // The words go to whoever's chat is open, so only the coordinator's is about a report.
+    let talks = agent.is_some_and(|a| a.kind == AgentKind::Coordinator);
+    let report = shown
+        .report
+        .as_ref()
+        .filter(|r| talks && r.about && shown.file.is_none())
+        .filter(|r| report::summary(snap, r.task).is_some_and(|s| s.report_ms.is_some()))
+        .map(|r| {
+            let title = report::title(snap, r.task);
+            let short: String = title.chars().take(80).collect();
+            AboutReport {
+                task: r.task.0,
+                lead: format!("About the report “{short}” (task #{}):\n", r.task.0),
+                away: r.away,
+            }
+        });
     Chat {
         questions,
         about,
+        report,
         login: login(snap),
         project: snap
             .project

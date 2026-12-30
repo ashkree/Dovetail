@@ -4,10 +4,12 @@ mod apply;
 mod command;
 mod diff;
 mod event;
+mod file;
 pub(crate) use apply::apply;
 pub use command::WorktreeCommand;
 pub use diff::*;
 pub use event::WorktreeEvent;
+pub use file::{FileError, MAX_VIEWED_BYTES};
 
 use crate::agent::AgentId;
 use serde::{Deserialize, Serialize};

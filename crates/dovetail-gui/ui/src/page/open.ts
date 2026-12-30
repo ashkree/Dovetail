@@ -14,6 +14,11 @@ export const takeKeys = () => {
   return wanted && !writing;
 };
 
+/** The keys were on a page that is going: the one that takes its place gets them. */
+export function stayOnPage() {
+  asked = Date.now();
+}
+
 const onPage = (item?: number) => document.querySelector<HTMLElement>(item === undefined ? ".Page" : `.Page[data-item="${item}"]`);
 
 /** Shows a request or a question on the page, and puts the keys on it. */
@@ -22,6 +27,39 @@ export function openItem(item: number) {
   if (there) return there.focus();
   asked = Date.now();
   void act({ do: "open_item", item });
+}
+
+/** Shows a research task on the page, and puts the keys on it. */
+export function openReport(task: number) {
+  const there = document.querySelector<HTMLElement>(`.Page[data-task="${task}"]`);
+  if (there) return there.focus();
+  asked = Date.now();
+  void act({ do: "open_report", task });
+}
+
+/** Shows a file that `agent` named, and puts the keys on the page. */
+export function openFile(agent: string, path: string, from: number | null = null, to: number | null = null) {
+  asked = Date.now();
+  void act({ do: "open_file", agent, path, from, to });
+}
+
+/** What was pressed in words that `format.rs` wrote: a file, a web link or Copy. Says whether
+    it was one of these. `agent`: who wrote them. */
+export function pressWords(event: MouseEvent, agent: string) {
+  const pressed = (event.target as Element).closest<HTMLElement>("a[href], [data-file], [data-do=copy]");
+  if (!pressed) return false;
+  event.preventDefault();
+  if (event.button !== 0 && !(pressed instanceof HTMLAnchorElement)) return true;
+  if (pressed instanceof HTMLAnchorElement) void act({ do: "open_link", url: pressed.href });
+  else if (pressed.dataset.file !== undefined) {
+    const { file, from, to } = pressed.dataset;
+    openFile(agent, file!, from ? Number(from) : null, to ? Number(to) : null);
+  } else {
+    void act({ do: "copy", text: pressed.closest(".CodeBlock")!.querySelector("code")!.textContent });
+    pressed.textContent = "Copied";
+    setTimeout(() => (pressed.textContent = "Copy"), 1500);
+  }
+  return true;
 }
 
 /** `n`: to the page if something is on it and the keys are not, else to the next thing that waits. */

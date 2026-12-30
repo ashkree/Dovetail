@@ -785,6 +785,14 @@ impl MockCore {
                     changes,
                 }));
             }
+            Command::Worktree(WorktreeCommand::LoadFile { agent, path }) => {
+                self.emit(Event::Worktree(WorktreeEvent::FileLoaded {
+                    agent,
+                    found: Some(std::path::Path::new("/sample").join(&path)),
+                    path,
+                    file: Ok("// A sample file.\nfn main() {}\n".into()),
+                }));
+            }
             Command::App(AppCommand::Resync) => self
                 .ready
                 .push_back(ServerMsg::Snapshot(self.state.trimmed())),
