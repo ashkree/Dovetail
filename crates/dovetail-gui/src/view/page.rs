@@ -1,4 +1,5 @@
-//! What is open beside the chat: a permission request. Questions, workers and reports come later.
+//! What is open beside the chat: a permission request, or questions ([`super::round`]). Workers
+//! and reports come later.
 //!
 //! The user judges a request by what it shows, so every field of its input is on the page, whole.
 //! Everything from outside goes to the page as text, never as HTML, with the characters nobody
@@ -16,6 +17,7 @@ use dovetail_api::inbox::{
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::round::{self, Round};
 use super::{Shown, Tone, home, tone};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
@@ -41,12 +43,16 @@ const OWN: [&str; 8] = [
 pub enum Page {
     /// Nothing.
     Closed {
-        /// A request that opens by itself, once the user is not typing.
+        /// A request or a question that opens by itself, once the user is not typing.
         #[cfg_attr(test, ts(type = "number | null"))]
         due: Option<u64>,
+        /// `due` is a question: what is in the message box would become words about it.
+        due_question: bool,
     },
     /// A permission request.
     Request(Box<Request>),
+    /// Questions.
+    Round(Box<Round>),
 }
 
 /// A permission request, ready to show.
@@ -134,11 +140,16 @@ pub struct Fact {
 /// The page that `shown` names.
 pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     let snap = state.snap();
-    match shown.page.and_then(|id| permission(snap, id)) {
-        Some(item) => Page::Request(Box::new(request(snap, item, host))),
-        None => Page::Closed {
-            due: due(snap, shown),
-        },
+    if let Some(item) = shown.page.and_then(|id| permission(snap, id)) {
+        return Page::Request(Box::new(request(snap, item, host)));
+    }
+    if let (Some(_), Some(opened)) = (shown.page, &shown.round) {
+        return Page::Round(Box::new(round::round(snap, shown, opened)));
+    }
+    let due = due(snap, shown);
+    Page::Closed {
+        due: due.map(|i| i.id.0),
+        due_question: due.is_some_and(|i| matches!(i.kind, InboxKind::Question { .. })),
     }
 }
 
@@ -159,25 +170,26 @@ pub fn asks(snap: &Snapshot, agent: &AgentId) -> Option<u64> {
     items.map(|i| i.id.0).min()
 }
 
-/// The request of the one the user talks to that has not been on the page yet: the coordinator's,
-/// and on Home the greeter's. Everybody else's waits until the user opens it.
-fn due(snap: &Snapshot, shown: &Shown) -> Option<u64> {
+/// What the one the user talks to (the coordinator, and on Home the greeter) asks and has not
+/// been on the page yet: a request it cannot go on without first, then a question. Everybody
+/// else's waits until the user opens it.
+fn due<'a>(snap: &'a Snapshot, shown: &Shown) -> Option<&'a InboxItem> {
     let talks = if snap.started_at_home {
         AgentKind::Home
     } else {
         AgentKind::Coordinator
     };
     let agent = snap.agents.iter().find(|a| a.kind == talks)?;
-    let items = snap
-        .inbox
-        .iter()
-        .filter(|i| i.agent == agent.id && holds(i));
-    let new = items.filter(|i| !shown.seen.contains(&i.id));
-    new.map(|i| i.id.0).min()
+    let new = snap.inbox.iter().filter(|i| {
+        i.agent == agent.id
+            && !shown.seen.contains(&i.id)
+            && (holds(i) || matches!(i.kind, InboxKind::Question { .. }))
+    });
+    new.min_by_key(|i| (!holds(i), i.id))
 }
 
-/// Everything that waits for an answer, in the order it arrived: what `n` goes through. One
-/// agent's questions are one stop, its first: they are all in the same chat.
+/// Everything that waits for an answer, in the order it arrived: what `n` goes through. A round
+/// of questions is one stop, its first: they are on the page together.
 pub fn waiting(snap: &Snapshot) -> Vec<&InboxItem> {
     let mut items: Vec<_> = snap
         .inbox
@@ -190,8 +202,8 @@ pub fn waiting(snap: &Snapshot) -> Vec<&InboxItem> {
         })
         .collect();
     items.sort_by_key(|i| i.id);
-    let mut asked = BTreeSet::new();
-    items.retain(|i| !matches!(i.kind, InboxKind::Question { .. }) || asked.insert(&i.agent));
+    let mut rounds = BTreeSet::new();
+    items.retain(|i| i.round.is_none_or(|r| rounds.insert((&i.agent, r))));
     items
 }
 
@@ -885,6 +897,7 @@ mod tests {
             (2, "Bash", json!({"command": "ls"})),
         ]);
         let mut shown = Shown::default();
+        let due = |snap: &Snapshot, shown: &Shown| super::due(snap, shown).map(|i| i.id.0);
         assert_eq!(due(&snap, &shown), Some(2));
         shown.seen.insert(InboxId(2));
         assert_eq!(due(&snap, &shown), None);

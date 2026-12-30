@@ -27,6 +27,7 @@ const within = (part: string) => !!document.activeElement?.closest(part);
 export function place(): Place {
   if (document.querySelector(".over .Ask")) return "ask";
   if (document.querySelector(".Finder")) return "finder";
+  if (within(".Question input")) return "own";
   if (within(".Page input")) return "reason";
   if (within("textarea, input")) return "typing";
   if (within(".Page")) return "page";
@@ -62,7 +63,7 @@ let typed = 0;
 export const lastTyped = () => typed;
 
 /** Held down, these do nothing more: one press, one answer. */
-const ONCE: Do[] = ["allow", "always", "deny", "interrupt"];
+const ONCE: Do[] = ["allow", "always", "deny", "interrupt", "number", "answer", "explain", "ideas", "dismiss"];
 
 /** Whether some text is selected, which Ctrl+C then copies. */
 function selected() {
@@ -76,7 +77,7 @@ function selected() {
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing || event.metaKey || event.altKey || event.key === "Shift") return;
   const at = place();
-  if (at === "typing" || at === "reason") typed = Date.now();
+  if (at === "typing" || at === "reason" || at === "own") typed = Date.now();
   const plain = event.key === " " ? "Space" : event.key;
   // Shift+Enter writes a new line; for letters, Shift is in the letter.
   const key = (event.ctrlKey ? "Ctrl+" : "") + (event.shiftKey && plain.length > 1 ? "Shift+" : "") + plain;

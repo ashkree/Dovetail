@@ -6,11 +6,13 @@
 
 use std::time::Instant;
 
+use dovetail_api::Snapshot;
 use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, HOME_AGENT};
 use dovetail_api::conversation::{ConversationEntry, ConversationTail, EntryKind};
+use dovetail_api::inbox::{InboxItem, InboxKind};
 use serde::Serialize;
 
-use super::{Shown, Tone, doing, page, tone};
+use super::{Shown, Tone, doing, page, round, tone};
 use crate::format;
 use crate::state::State;
 
@@ -41,8 +43,49 @@ pub struct Chat {
     /// The request this agent cannot go on without, for `Act`.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub asks: Option<u64>,
+    /// Questions of this agent that wait and are not on the page.
+    pub questions: Option<Unseen>,
+    /// The question that what is written here is about.
+    pub about: Option<About>,
+    /// Claude Code is not logged in, so no agent here can answer.
+    pub login: Option<Login>,
     /// Something, here or elsewhere in the project, waits for an answer.
     pub waiting: bool,
+}
+
+/// Questions that wait, to open them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Unseen {
+    /// The first of them, for `Act`.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub item: u64,
+    /// How many there are.
+    pub count: u32,
+}
+
+/// The question the message box is about: what is sent from it reaches the agent as words on
+/// that question, which stays open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct About {
+    /// The question, for `Act`.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub item: u64,
+    /// The question in a few words.
+    pub what: String,
+    /// It is not on the page: the page made way for the chat.
+    pub away: bool,
+}
+
+/// What to do about a missing login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Login {
+    /// What is wrong.
+    pub title: String,
+    /// What to do.
+    pub text: String,
 }
 
 /// Whether the agent is at work, or waits for the user.
@@ -124,7 +167,32 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
         None | Some(AgentKind::Home) => "Dovetail".into(),
         Some(_) => agent.map_or_else(String::new, |a| a.name.clone()),
     };
+    let asked = |item: &&InboxItem| item.agent == id;
+    let on_page = round::current(snap, shown);
+    let about = on_page
+        .or_else(|| shown.aside.and_then(|item| round::question(snap, item)))
+        .filter(asked)
+        .filter(|q| !shown.dropped.contains(&q.id))
+        .map(|q| About {
+            item: q.id.0,
+            what: format::visible(q.gist()),
+            away: on_page.is_none(),
+        });
+    let unseen: Vec<_> = page::waiting(snap)
+        .into_iter()
+        .filter(asked)
+        .filter(|i| matches!(i.kind, InboxKind::Question { .. }))
+        .flat_map(|i| round::together(snap, i))
+        .collect();
+    let shows_them = on_page.filter(asked).is_some() || about.as_ref().is_some_and(|a| a.away);
+    let questions = unseen.first().filter(|_| !shows_them).map(|first| Unseen {
+        item: round::unanswered(snap, &shown.picks, first).id.0,
+        count: unseen.len().try_into().unwrap_or(u32::MAX),
+    });
     Chat {
+        questions,
+        about,
+        login: login(snap),
         project: snap
             .project
             .as_ref()
@@ -139,6 +207,16 @@ pub fn chat(state: &State, shown: &Shown, now: Instant) -> Chat {
         waiting: !page::waiting(snap).is_empty(),
         agent: id.0,
     }
+}
+
+/// The core's warning, its first sentence as the heading and the rest as what to do.
+fn login(snap: &Snapshot) -> Option<Login> {
+    let warning = snap.warnings.iter().find(|w| w.is_login())?;
+    let (title, text) = warning.text.split_once(". ").unwrap_or((&warning.text, ""));
+    Some(Login {
+        title: title.into(),
+        text: text.into(),
+    })
 }
 
 fn at_work(state: &State, agent: &Agent, now: Instant) -> Option<Now> {

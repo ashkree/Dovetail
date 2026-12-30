@@ -1,0 +1,6 @@
+@layer parts {
+  .OptionRow .title { overflow-wrap: anywhere; }
+  .OptionRow small { color: var(--quiet); font-size: var(--t2); font-weight: 400; margin-left: var(--s2); white-space: nowrap; }
+  .OptionRow .note { overflow-wrap: anywhere; }
+  .OptionRow.is-selected .Box { border-color: var(--text); }
+}

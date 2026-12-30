@@ -26,7 +26,7 @@ export function Projects({ home, host, added, onFind, onAdd }: ProjectsProps) {
   const news = useRef<HTMLDivElement>(null);
   useDoes({
     add: onAdd,
-    project: (key) => {
+    number: (key) => {
       const row = home.projects[Number(key) - 1];
       if (row) open(row.id);
     },

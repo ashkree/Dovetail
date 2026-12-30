@@ -1,7 +1,7 @@
 //! What each part of the screen needs, made from the [`State`](crate::state::State). Each view is
 //! made again after every change and sent when it differs, so keep them small and quick to make.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dovetail_api::agent::{Agent, AgentId, AgentKind};
 use dovetail_api::app::AppEvent;
@@ -16,19 +16,37 @@ use crate::format;
 pub mod chat;
 pub mod home;
 pub mod page;
+pub mod round;
 pub mod side;
 
 /// What the user has open. Only this window knows it, and [`crate::act::perform`] changes it.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Shown {
     /// The open chat; `None` for the coordinator's.
     pub chat: Option<AgentId>,
-    /// The request on the page.
+    /// The request or question on the page.
     pub page: Option<InboxId>,
-    /// The requests that have been on the page: none of them opens by itself again.
+    /// The questions that came to the page with the one on it; `None` for a request.
+    pub round: Option<Opened>,
+    /// The requests and questions that have been on the page: none of them opens by itself again.
     pub seen: BTreeSet<InboxId>,
     /// What `n` went to last.
     pub at: Option<InboxId>,
+    /// The answers picked for questions that still wait. They stay when the page closes.
+    pub picks: BTreeMap<InboxId, String>,
+    /// The question the message box stays about while the page has made way for the chat.
+    pub aside: Option<InboxId>,
+    /// The questions the user took off the message box.
+    pub dropped: BTreeSet<InboxId>,
+}
+
+/// Questions as they came to the page, so that one that goes away is said to be gone.
+#[derive(Debug, Clone)]
+pub struct Opened {
+    /// Who asked them.
+    pub agent: AgentId,
+    /// The questions, in the order they were asked.
+    pub items: Vec<InboxId>,
 }
 
 /// What came of something the user just did, for events the snapshot does not keep.

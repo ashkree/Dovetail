@@ -1,0 +1,10 @@
+@layer groups {
+  .Question .Heading { overflow-wrap: anywhere; white-space: pre-wrap; }
+  .Question .why { color: var(--quiet); margin-top: var(--s1); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .Question .Options { margin-top: var(--s3); border-block: 1px solid var(--edge); padding-block: var(--s1); }
+  .Question .Options > * + * { border-top: 1px solid var(--line); }
+  .Question .dismiss { margin-top: var(--s2); }
+  .Question .dismiss .Tab { gap: var(--s2); padding-inline: var(--s2); }
+  /* Orange waits for you: here for the second press. */
+  .Question .dismiss.asking .Tab { color: var(--waits); font-weight: 600; }
+}

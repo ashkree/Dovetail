@@ -12,7 +12,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
-import { openRequest } from "../page/open";
+import { openItem } from "../page/open";
 import { letGo } from "../useKeys";
 import "./Sidebar.css";
 
@@ -59,7 +59,7 @@ const WorkerRow = ({ worker, open, shown }: { worker: Worker; open: boolean; sho
     under={worker.steps.length > 0 && <ProgressStrip tone={worker.tone} steps={worker.steps} width={STRIP} />}
     waits={worker.state === "need"}
     open={open}
-    onPress={() => (worker.asks === null || worker.asks === shown ? openChat(open ? null : worker.id) : openRequest(worker.asks))}
+    onPress={() => (worker.asks === null || worker.asks === shown ? openChat(open ? null : worker.id) : openItem(worker.asks))}
   />
 );
 

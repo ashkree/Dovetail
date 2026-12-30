@@ -1,0 +1,6 @@
+@layer groups {
+  .AskMore { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin-top: var(--s2); }
+  .AskMore > span { color: var(--quiet); margin-right: var(--s3); }
+  .AskMore .Tab { color: var(--text); gap: var(--s2); padding-inline: var(--s2); }
+  .AskMore .Tab + .Tab { border-left: 1px solid var(--line); }
+}

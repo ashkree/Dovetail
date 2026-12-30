@@ -9,7 +9,7 @@ import { Notice } from "../parts/Notice";
 import { Problem } from "../parts/Problem";
 import { TextLink } from "../parts/TextLink";
 import { HINTS } from "../keys";
-import { openRequest } from "../page/open";
+import { openItem } from "../page/open";
 import { letGo, useDoes, usePlace } from "../useKeys";
 import type { LogHandle } from "./Log";
 import { Working } from "./Working";
@@ -88,25 +88,40 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
     const last = sending.current;
     if (!text.trim() || (last && Date.now() - last.at < LOST)) return;
     sending.current = { text, before: chat.last_mine, at: Date.now() };
-    void act({ do: "say", agent: chat.agent, text: text.trim() });
+    const said = text.trim();
+    void act(chat.about
+      ? { do: "talk_about", project: chat.project, item: chat.about.item, text: said }
+      : { do: "say", agent: chat.agent, text: said });
   };
   const turn = host.state === "connected" ? chat.now : null;
   const halt = () => void act({ do: "stop", agent: chat.agent });
   useDoes({ send, type: () => box.current!.focus(), stop: letGo, interrupt: turn ? halt : undefined });
 
+  const { about, login, questions } = chat;
   return (
-    <div className="Writer">
+    <div className="Writer" data-agent={chat.agent}>
       {ask}
       {host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
       {host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
       {news && <Notice key={news.text} state={news.state} title={news.title ?? title} text={news.text} onClose={onNewsSeen} />}
-      <Working now={turn} onOpen={chat.asks === null ? undefined : () => openRequest(chat.asks!)} onStop={halt} />
+      {login && <Problem title={login.title} text={login.text} />}
+      <Working
+        now={turn}
+        onOpen={chat.asks === null ? undefined : () => openItem(chat.asks!)}
+        questions={questions ? { count: questions.count, onOpen: () => openItem(questions.item) } : undefined}
+        onStop={halt}
+      />
       <MessageBox
         ref={box}
         value={text}
         placeholder={chat.agent === "home" ? "Tell me what you want to do" : `Message ${chat.tone ? chat.name : "the coordinator"}`}
         onChange={write}
         onSend={send}
+        about={about ? {
+          what: about.what,
+          onDrop: () => void act({ do: "subject", item: about.item, on: false }),
+          onOpen: about.away ? () => openItem(about.item) : undefined,
+        } : undefined}
       />
       <div className="under">
         <KeyHints keys={[...HINTS[at], ...(chat.waiting && (at === "chat" || at === "side") ? WAITS : []), ...(turn && at !== "finder" && at !== "ask" ? STOPS : [])]} />

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
 import type { Decision } from "../gen/Decision";
+import type { Page as Shown } from "../gen/Page";
 import type { Request } from "../gen/Request";
 import { ActionBar } from "../parts/ActionBar";
 import { Button } from "../parts/Button";
@@ -10,48 +11,43 @@ import { OwnAnswer } from "../parts/OwnAnswer";
 import { Tabs } from "../parts/Tabs";
 import { keysGone, useDoes, usePlace } from "../useKeys";
 import { takeKeys } from "./open";
+import { Questions } from "./Questions";
+import { UNREAD, useMore } from "./shared";
 import "./PagePane.css";
 
-/** A request takes no answer for this long (ms), so a second press never answers one unread. */
-const UNREAD = 500;
-
-const close = () => void act({ do: "close_page" });
+const close = () => void act({ do: "close_page", talking: false });
 const copy = (text: string) => void act({ do: "copy", text });
 
-/** The page beside the chat: a permission request. */
-export function PagePane({ request }: { request: Request }) {
+/** The page beside the chat: a permission request, or questions. */
+export function PagePane({ shown }: { shown: Extract<Shown, { kind: "request" | "round" }> }) {
   const page = useRef<HTMLElement>(null);
+  const item = shown.item;
   useEffect(() => {
     if (takeKeys()) page.current!.focus();
-  }, [request.item]);
+  }, [item]);
   useLayoutEffect(() => keysGone, []);
 
+  const questions = shown.kind === "round" ? shown.questions : [];
+  const tab = shown.kind === "request" ? "Request" : questions.length > 1 ? "Questions" : "Question";
+  const name = shown.kind === "request" ? shown.title : (questions.find((q) => q.item === item)?.title ?? tab);
+
   return (
-    <aside className="Page Depth" ref={page} tabIndex={-1} aria-label={request.title} data-item={request.item}>
-      <Tabs tabs={["Request"]} shown={0} onShow={() => {}} onClose={close} />
-      <Asked key={request.item} request={request} page={page} />
+    <aside className="Page Depth" ref={page} tabIndex={-1} aria-label={name} data-item={item ?? undefined}>
+      <Tabs tabs={[tab]} shown={0} onShow={() => {}} onClose={close} />
+      {shown.kind === "request"
+        ? <Asked key={shown.item} request={shown} page={page} />
+        : <Questions round={shown} page={page} />}
     </aside>
   );
 }
 
 /** One request and its answers. Made anew for each, so nothing typed for one goes to the next. */
-function Asked({ request, page }: { request: Request; page: React.RefObject<HTMLElement | null> }) {
+function Asked({ request, page }: { request: Request; page: RefObject<HTMLElement | null> }) {
   const [why, setWhy] = useState("");
   const [shownAt] = useState(Date.now);
-  const [more, setMore] = useState(false);
-  const body = useRef<HTMLDivElement>(null);
+  const { body, more, look } = useMore();
   const reason = useRef<HTMLInputElement>(null);
   const typing = usePlace() === "typing";
-
-  const look = () => {
-    const el = body.current!;
-    setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
-  };
-  useEffect(() => {
-    const seen = new ResizeObserver(look);
-    seen.observe(body.current!);
-    return () => seen.disconnect();
-  }, []);
 
   const answer = (decision: Decision) => {
     if (Date.now() - shownAt < UNREAD) return;

@@ -1,6 +1,6 @@
 # The first real version of the GUI
 
-**Status: being built.** Written 2026-12-27, approved 2026-12-28: "Start building the first gui version. If possible make it so that i can get the GUI with the TUI already running." Progress is in [Steps](#steps).
+**Status: being built. Steps 1 and 2 are on `main`.** Written 2026-12-27, approved 2026-12-28: "Start building the first gui version. If possible make it so that i can get the GUI with the TUI already running." Progress is in [Steps](#steps).
 
 **Goal:** a Dovetail window the user can work in every day, with the [picked design](gui-design-round-2.md), on the Dovetail that exists today.
 
@@ -104,7 +104,7 @@ How you can tell: **if the AI is involved, you see it as your message in the cha
 - **An answer you pick goes straight to whoever asked.** The coordinator does not read it first and pass it on.
 - **A worker is an AI, so starting one uses it.** The press itself does not: no session has to understand what you meant.
 - **The finder (`Space`) lists every direct action by name**, so each has a key, a mouse press and a name.
-- **The code enforces it.** All presses and keys become one list of actions, `Act`. Only `Act::Say` can send a prompt, and a test goes through the whole list to prove it.
+- **The code enforces it.** All presses and keys become one list of actions, `Act`. Only what you write or ask in your own name can send a prompt (`Act::Say`, and `Act::TalkAbout` for talking about a question), and a test goes through the whole list to prove it.
 
 Most of these already exist as commands in the core. New: editing or removing a criterion, and changing settings without the AI proposing it.
 
@@ -210,6 +210,14 @@ Each step ends with something the user can open.
 | 1d. The real core in the window: join, start, switch project, take over when the TUI closes; install | Platform | 1a, 1b | **Done** 2026-12-28 |
 | 1e. Review against this plan, memory measured, installed on the home computer, then the user tries it | Coordinator | all | Reviewed, measured and tried beside a real TUI 2026-12-28. The user is trying it |
 
+**Step 2, job by job:**
+
+| Job | Area | State |
+|---|---|---|
+| 2a. Options and rounds on a question, talking about one, options added and questions taken back by the agent, the login warning | Core | **Done** (`9c87a70`, `df851a7`) |
+| 2b. Permission requests on the page, and Stop | Screens | **Done** (`bb89b37`) |
+| 2c. Questions on the page: rounds, talking, dismissing, the login line, `n` | Screens | **Done** 2026-12-30 (task #70). The user has not tried it |
+
 **Installed on the home computer** on 2026-12-28, as the user asked. Their yes covered that one time. The Mac and the work computer were not included.
 
 - **Between steps 1 and 2 the user tries it** on their own screens. That is also the check on a real screen that ADR 0039 asks for: scrolling with the graphics driver off, on Linux and on the Mac.
@@ -219,11 +227,11 @@ Each step ends with something the user can open.
 
 ## Handover to Dovetail's coordinator
 
-On 2026-12-28 the user moved the lead of this plan from a session in the Claude desktop app to Dovetail's own coordinator. That session starts nothing more on the window. All its work is on `main`, and what its Core, Platform and Screens sessions knew is in [`docs/areas/`](../areas/).
+On 2026-12-28 the user moved the lead of this plan from a session in the Claude desktop app to Dovetail's own coordinator. Dovetail's coordinator on the home computer leads it since 2026-12-30. The desktop session starts nothing more on the window. All its work is on `main`, and what its Core, Platform and Screens sessions knew is in [`docs/areas/`](../areas/).
 
 **Where it stands**
 
-- Step 1 is on `main`. Step 2 is next, and nothing of it has started. Its core part is under [Questions you can talk about](#questions-you-can-talk-about). Until it is built, the user needs the TUI to answer a blocked agent.
+- Steps 1 and 2 are on `main`. A blocked agent can be answered in the window: requests, questions and rounds. What was tried is in [the Screens notes](../areas/screens.md#where-it-is).
 - The user is trying step 1. Still to hear from them: does scrolling feel smooth without the graphics driver (`graphics_driver = true` under `[window]` in `config.toml` turns it on), and is it right that Home starts fresh each time?
 - The installed build is `20e17a8`. Newer on `main`: notes to agents stay out of the chat, a failure after the user's yes is shown to them, a crashed window can be closed, `dovetail upgrade` refuses early, and the steady working line.
 - **Installing the newer one needs the user's yes.** Both programs are replaced together, with Dovetail closed. Copy `~/.local/share/dovetail` first: migration 0027 changes the saved chats, and an older `dovetail` cannot open them afterwards.
@@ -251,7 +259,7 @@ On 2026-12-28 the user moved the lead of this plan from a session in the Claude 
 Only what would hurt:
 
 - **Text from outside stays text.** HTML in a message is shown as written, and unsafe links are dropped.
-- **Only `Act::Say` sends a prompt**, over the whole list.
+- **Only `Act::Say` and `Act::TalkAbout` send a prompt**, over the whole list.
 - **Questions**: a round sends one message; talking about a question leaves it open; an added option can be picked.
 - **Opening another project** stops the first one's sessions and starts the second, without leftovers.
 - **Joining**: the state is complete and in order, leaving ends no session, a screen that hangs does not hold up the core, and a different build is refused.

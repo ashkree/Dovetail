@@ -47,8 +47,8 @@
   /* What waits for you is orange, pressed or not. */
   .Writer .now :is(.TextLink, .waits):not(.stop *) { color: var(--waits); font-weight: 600; }
   .Writer .now .stop { flex: none; margin-left: auto; padding-right: var(--s1); }
-  /* Home's fresh screen has nobody at work. */
-  .ChatPane.fresh .now { display: none; }
+  /* Home's fresh screen has nobody at work, but may have a question out of sight. */
+  .ChatPane.fresh .now:not(.asks) { display: none; }
   /* The line's height is the room between a waiting question and the box. */
   .ChatPane:not(.fresh) > .Writer > .Ask { padding-bottom: var(--s2); }
   .Writer .connecting { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) 0; color: var(--quiet); }

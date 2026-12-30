@@ -2,16 +2,17 @@
 // `useKeys.ts` finds the key that was pressed in here; the screens say what each thing does.
 
 /** Where the keys are. Each has its own keys: a letter you type is not a command. */
-export type Place = "chat" | "side" | "page" | "typing" | "reason" | "finder" | "ask";
+export type Place = "chat" | "side" | "page" | "typing" | "reason" | "own" | "finder" | "ask";
 
 /** What a key does. */
 export type Do =
   | "down" | "up" | "pageDown" | "pageUp" | "top" | "bottom" | "first" | "last"
   | "open" | "back" | "out" | "type" | "stop" | "send"
-  | "side" | "find" | "add" | "project"
+  | "side" | "find" | "add" | "number"
   | "next" | "prev" | "pick" | "close"
   | "yes" | "no"
-  | "waiting" | "allow" | "always" | "deny" | "why" | "unwhy" | "interrupt";
+  | "waiting" | "allow" | "always" | "deny" | "why" | "unwhy" | "interrupt"
+  | "answer" | "explain" | "ideas" | "dismiss";
 
 /** Outside a text field. */
 const READING: Place[] = ["chat", "side", "page"];
@@ -32,20 +33,27 @@ export const KEYS: { in: Place[]; keys: string; does: Do }[] = [
   { in: READING, keys: "i Ctrl+j", does: "type" },
   { in: READING, keys: "b", does: "side" },
   { in: READING, keys: "Space", does: "find" },
-  // what waits for you, and the answer to the request on the page
+  // what waits for you, and the answer to what is on the page: `y` also agrees with a round
   { in: READING, keys: "n", does: "waiting" },
   { in: READING, keys: "y", does: "allow" },
   { in: READING, keys: "A", does: "always" },
   { in: READING, keys: "d", does: "deny" },
   { in: READING, keys: "D", does: "why" },
-  // in the field for why not
+  // talking about the question on the page
+  { in: READING, keys: "e", does: "explain" },
+  { in: READING, keys: "m", does: "ideas" },
+  // twice: the first press asks
+  { in: READING, keys: "x", does: "dismiss" },
+  // in the field for why not, and in the one for your own answer
   { in: ["reason"], keys: "Enter", does: "deny" },
-  { in: ["reason"], keys: "Escape Ctrl+k", does: "unwhy" },
+  { in: ["own"], keys: "Enter", does: "answer" },
+  { in: ["reason", "own"], keys: "Escape Ctrl+k", does: "unwhy" },
   // with text selected it copies, as everywhere
-  { in: [...READING, "typing", "reason"], keys: "Ctrl+c", does: "interrupt" },
+  { in: [...READING, "typing", "reason", "own"], keys: "Ctrl+c", does: "interrupt" },
   // on Home
   { in: READING, keys: "a", does: "add" },
-  { in: READING, keys: "1 2 3 4 5 6 7 8 9", does: "project" },
+  // a project on Home, an answer on a question's page
+  { in: READING, keys: "1 2 3 4 5 6 7 8 9", does: "number" },
 
   { in: ["typing"], keys: "Enter", does: "send" },
   { in: ["typing"], keys: "Escape Ctrl+k", does: "stop" },
@@ -66,6 +74,7 @@ export const HINTS: Record<Place, [keys: string, does: string][]> = {
   page: [["j k", "move"], ["n", "next that waits"], ["h", "close"]],
   typing: [["Enter", "send"], ["Shift+Enter", "new line"], ["Esc", "stop typing"]],
   reason: [["Enter", "deny with this"], ["Esc", "back to the request"]],
+  own: [["Enter", "answer with this"], ["Esc", "back to the question"]],
   finder: [],
   ask: [],
 };

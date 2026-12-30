@@ -26,21 +26,29 @@ type WorkingProps = {
   now: Now | null;
   /** Shows what it waits for, when that is a request. */
   onOpen?(): void;
+  /** Questions that are not on the page, and the way to them. */
+  questions?: { count: number; onOpen(): void };
   onStop(): void;
 };
 
-/** The line above the message box: whether the agent works, or waits for you. Empty while it is idle. */
-export function Working({ now, onOpen, onStop }: WorkingProps) {
+/** The line above the message box: whether the agent works, or waits for you. Empty while it is
+    idle and has asked nothing that is out of sight. */
+export function Working({ now, onOpen, questions, onStop }: WorkingProps) {
   const since = now?.since_ms ?? null;
+  const unseen = questions && (
+    <TextLink onPress={questions.onOpen}>{questions.count === 1 ? "1 question for you" : `${questions.count} questions for you`}</TextLink>
+  );
   return (
-    <div className="now">
+    <div className={questions ? "now asks" : "now"}>
       {/* always there: a screen reader only reads out changes to what it already knows */}
       <p role="status">
         {now && <><Mark state={since === null ? "need" : "run"} />{since === null && onOpen
           ? <TextLink onPress={onOpen}>{now.what}</TextLink>
           : <span className={since === null ? "what waits" : "what"}>{now.what}</span>}</>}
+        {!now && unseen && <><Mark state="need" />{unseen}</>}
       </p>
       {since !== null && <Since key={since} since={since} />}
+      {now && unseen}
       {now && <span className="stop"><TextLink onPress={onStop}>Stop</TextLink></span>}
     </div>
   );

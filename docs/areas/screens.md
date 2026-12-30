@@ -1,6 +1,6 @@
 # Screens
 
-Everything the user sees, presses and reads in the GUI. Last updated 2026-12-28. What is being built: [the first version](../plan/gui-first-version.md).
+Everything the user sees, presses and reads in the GUI. Last updated 2026-12-30. What is being built: [the first version](../plan/gui-first-version.md).
 
 ## What it looks after
 
@@ -14,7 +14,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 - **Job 1c, part 1: done.** `tokens.css`, `light.ts` and the parts that the chat, the sidebar, Home and the simple finder need.
 - **Part 2: done.** The chat, the sidebar, Home, the question before leaving, the keys and the finder. Tried in a browser against real cores on scratch folders, and briefly in WebKitGTK. Not tried: the real window, a Mac, memory.
 - **Step 2, requests and Stop: done** (task #89). A permission request is answered on the page beside the chat, and Stop or `Ctrl+C` ends a turn. Tried in the window on a virtual display, against a real core with a stand-in for `claude`, and on the sample project. Not tried: the user's own screen, a window joined to a terminal (where the upgrade's yes is off), a Mac, memory with the page open.
-- **Parts left for later steps:** `StepRow`, `Steps`, `OptionRow`, `Question`, `AskMore`, `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
+- **Step 2, questions and the login line: done** (GUI step 2, task #70). Questions and rounds are answered and dismissed on the page, talked about in the chat, and a missing login shows above the message box. Tried in the window on a virtual display with a stand-in for `claude`: one question, a round closed and opened again, "Explain it", "More ideas", your own words with options added by them, dismissing by key and by mouse, a question taken away from a second screen, the login line coming and going, and a 700 px window. Not tried: the user's own screen, a real Claude Code, day mode, a worker or Home's greeter asking, a Mac, memory.
+- **Parts left for later steps:** `SourceNumber`, `SourceNote`, `AreaTag`, `ProgressRing`, and `FileLink` as a React part (its look is there).
 
 ## How the look is kept in one place
 
@@ -32,19 +33,29 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 ## The working line
 
-- One line above the message box (`chat/Working.tsx`), there for the whole turn and always the same height, so nothing moves. Rust says what it shows (`Chat.now`); only the elapsed time ticks in the page.
+- One line above the message box (`chat/Working.tsx`), there for the whole turn and always the same height, so nothing moves. It also says "N questions for you" while the open chat's agent has questions that are not on the page, at work or not. Rust says what it shows (`Chat.now`); only the elapsed time ticks in the page.
 - The core does not say when an answer is complete. "Writing" means words arrived in the last 1.5 s (`state.rs`), and the loop in `bridge.rs` looks again when that runs out.
 - The clock starts when the window first sees the agent working, as in the terminal app. It starts again after "Waiting for you".
 
-## The page and its requests
+## The page: requests and questions
 
-- `view/page.rs` says what the page shows. `Page` has two kinds, closed and request; questions, workers and reports become more kinds. `Shown` keeps which item is on it.
+- `view/page.rs` says what the page shows. `Page` has three kinds: closed, request, and round (`view/round.rs`: one question, or the open ones of a round). Workers and reports become more kinds. `Shown` keeps which item is on it.
 - A request is worded from the shape of its input, not the tool's name, so a new tool still reads well. **Every field of the input is on the page:** what the wording does not use is listed below it. Text goes over as text, with the characters nobody can see written as `⟨U+…⟩` (`format::visible`). The page writes no HTML.
-- **Opens by itself:** only a request that holds the turn of the coordinator, or of Home's agent on Home. Rust names it (`Closed.due`); `App.tsx` waits until nothing has been typed for 2 s. One that was closed does not come back by itself.
-- Permission items that Dovetail raises itself (settings, a task done, an effort, a worker to start or remove, a lock, an upgrade) hold no turn. **Nothing turns orange for them**, so only `n` finds them. A plain question turns nothing orange either, and `n` opens its chat. One agent's questions are one stop.
+- **Opens by itself:** only what the coordinator asks, or Home's agent on Home: a request that holds its turn first, then a question. Rust names it (`Closed.due`); `App.tsx` waits until nothing has been typed for 2 s, and for a question also while the message box holds text, which would become words about it. One that was closed does not come back by itself.
+- Permission items that Dovetail raises itself (settings, a task done, an effort, a worker to start or remove, a lock, an upgrade) hold no turn. **Nothing turns orange for them**, so only `n` finds them. A question turns nothing orange in the sidebar either; `n` opens it on the page and goes to the asker's chat. A round is one stop, and each question asked alone is its own.
 - Answers are ignored for 0.5 s after a request shows, and a held key does not repeat them: a key pressed for one request must not answer the next.
 - "Always allow" lists the rules the core offers, in its words, and they last as long as the session.
-- While the keys are in the box, `y` and `d` type letters. The page says "Esc first".
+- While the keys are in the box, `y`, `d`, `x` and the numbers type. The page says "Esc first".
+
+## Questions
+
+- A number picks. A question asked alone is answered at once. In a round the picks stay in Rust (`Shown.picks`) until every question has one, then go as **one** message (`AnswerRound`); `y` takes the recommended answer for the rest and sends. The page opens a round on its first question without a pick.
+- The last number is your own words. Text not sent is kept in the page for as long as the window lives.
+- **Talking** ("Explain it" `e`, "More ideas" `m`, "Talk about it" `i`): the message box says "About …", and `Writer.tsx` then sends `TalkAbout` instead of `Say`. The question stays open and the picks stay. The page only makes way where it covers the chat (below 800 px), and "Open it" leads back.
+- **Dismiss** (`x`, or the button): the first press asks, the second takes away the one question shown. Anything else takes the asking back, and a held key does not repeat.
+- `Shown.round` remembers which questions came to the page. One answered elsewhere or taken back is said to be gone, and an act for it sends nothing.
+- A new question or a new option takes no answer for 0.5 s, like a request.
+- The login line is the core's warning (`Warning::is_login`), shown in every chat of the project, and goes when the core takes the warning back.
 
 ## What the sidebar shows
 
@@ -74,6 +85,8 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - **`dovetail-gui --mock` starts the real core as soon as you leave the sample project.** Set the four `DOVETAIL_*_DIR` to scratch folders first, and a stand-in for `claude`, as in [Platform's notes](platform.md).
 - **Home's core has a coordinator too.** Ask `started_at_home`, not who is there.
+- **Trying it on a virtual display:** `Trial` in `scripts/measure-gui.py` starts the window; `xdotool` presses. To change something from outside, as a terminal would, connect to `run/<project>.sock`, send `{"id": 1, "body": {"kind": "attach", "build": …}}` with the build from `dovetail --version`, then bare `Command` lines.
+- **In a narrow window the key hints wrap to two lines** once the message box loses the keys, so the box moves up a line. A scripted press has to aim where it is then.
 - **A focused element that is removed sends no `focusout`**, so the hints keep naming its keys. Call `keysGone()` (`useKeys.ts`) when such a screen goes.
 - **An effect must not return what `scrollIntoView` returns.** Newer engines give a promise, and React then breaks the page. Write `void` before it.
 
@@ -90,4 +103,4 @@ Platform owns the rest of the crate, the fonts and the Vite setup. The exact spl
 
 - [ADR 0039](../adr/0039-gui-main-client.md), and the user's picks in [the design](../plan/gui-design-round-2.md) and [the style guide](../plan/gui-style-guide.md). Where those two differ, the style guide wins.
 - Selected is four corners and no fill. Filled is the main thing to press, one at most. Orange waits for the user, green is finished. What works moves, what waits stands still.
-- Only `Act::Say` sends a prompt, and `Act::OpenWithMessage` after the user saw the text and said yes.
+- Only what the user writes or asks in their own name is sent as their message: `Act::Say`, `Act::TalkAbout` ("Explain it" and "More ideas" are it too), and `Act::OpenWithMessage` after the user saw the text and said yes. An answer, a dismissal and an allow are direct: the core tells whoever asked. A test in `act.rs` goes through every act.

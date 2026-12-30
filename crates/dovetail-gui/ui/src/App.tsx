@@ -18,7 +18,7 @@ import { Button } from "./parts/Button";
 import { Icon } from "./parts/Icon";
 import { Loading } from "./parts/Loading";
 import { Problem } from "./parts/Problem";
-import { goNext, openByItself, takeKeys } from "./page/open";
+import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
 import { PagePane } from "./page/PagePane";
 import { Frame, Sidebar } from "./side/Sidebar";
 import { lastTyped, letGo, move, page, pageEnd, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
@@ -30,7 +30,7 @@ const leaves = (question?: Question) => question?.act.do === "leave_anyway";
 /** Nothing else can be done here, so the keys start on the way out. */
 const toWayOut = (alone: HTMLElement | null) => alone?.querySelector<HTMLElement>(".Pressable")?.focus();
 
-/** A request opens by itself once nothing has been typed for this long (ms). */
+/** A request or a question opens by itself once nothing has been typed for this long (ms). */
 const PAUSE = 2000;
 
 /** Whether the window is as `query` says. */
@@ -121,7 +121,7 @@ export function App() {
     setNews({ state: "done", title: `${project.name} is added`, text: `It is in your projects, number ${at + 1}.` });
   }, [home]);
 
-  const open = (mode: FinderMode) => {
+  const find = (mode: FinderMode) => {
     // Nothing to find before the first core has said what there is.
     if (!home) return;
     before.current = document.activeElement;
@@ -142,22 +142,26 @@ export function App() {
 
   // What is open stays readable when its core ends.
   const showing = chat && side && home;
-  const request = showing && beside?.kind === "request" ? beside : undefined;
+  const open = showing && beside && beside.kind !== "closed" ? beside : undefined;
   const due = showing && beside?.kind === "closed" ? beside.due : null;
+  const dueQuestion = beside?.kind === "closed" && beside.due_question;
   const covers = useWindow("(max-width: 800px)");
   const tight = useWindow("(max-width: 1679px)");
-  const rail = covers || (!!request && tight);
+  const rail = covers || (!!open && tight);
   useEffect(() => {
     if (due === null) return;
     let timer: number;
     const wait = () => {
+      // A message that is begun would become words about the question: that counts as typing.
+      const begun = dueQuestion && document.querySelector<HTMLTextAreaElement>(".Writer textarea")?.value;
       const left = lastTyped() + PAUSE - Date.now();
-      if (left > 0) timer = window.setTimeout(wait, left);
+      if (left > 0 || begun) timer = window.setTimeout(wait, left > 0 ? left : PAUSE);
       else openByItself(due, covers);
     };
     wait();
     return () => clearTimeout(timer);
   }, [due]);
+  useEffect(intoBox);
 
   useKeys();
   useDoes({
@@ -169,17 +173,17 @@ export function App() {
     first: () => (place() === "page" ? pageEnd(0) : sideEnd(0)),
     last: () => (place() === "page" ? pageEnd(-1) : sideEnd(-1)),
     open: press,
-    find: () => open("find"),
+    find: () => find("find"),
     side: () => (place() === "side" ? letGo() : toSide()),
     back: () => {
       if (place() === "side") letGo();
-      else if (request) void act({ do: "close_page" });
+      else if (open) void act({ do: "close_page", talking: false });
       else if (chat?.tone) void act({ do: "open_chat", agent: null });
       else toSide();
     },
     out: () => {
       const free = place() === "chat" && document.activeElement === document.body;
-      if (request && (free || place() === "page")) void act({ do: "close_page" });
+      if (open && (free || place() === "page")) void act({ do: "close_page", talking: false });
       else if (free && chat?.tone) void act({ do: "open_chat", agent: null });
       letGo();
     },
@@ -190,9 +194,9 @@ export function App() {
   const name = trip?.name ?? "Dovetail";
   return (
     <div className="App">
-      <div className={`window${request ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
-        {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => open("find")} onAdd={() => open("add")} />}
-        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} shown={request?.item} onFind={() => open("find")} />}
+      <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
+        {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
+        {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} shown={open?.kind === "request" ? open.item : undefined} onFind={() => find("find")} />}
         {!showing && (
           <Frame
             label={name}
@@ -200,10 +204,10 @@ export function App() {
             title={name}
             lead={trip?.to.way === "project" ? <Box>{name.charAt(0).toUpperCase()}</Box> : <Icon name="home" big />}
             onPress={trip?.to.way === "project" ? () => void act({ do: "open_home" }) : undefined}
-            onFind={() => open("find")}
+            onFind={() => find("find")}
           />
         )}
-        <div className="center" inert={!!request && covers}>
+        <div className="center" inert={!!open && covers}>
           {showing ? (
             <ChatPane
               key={`${chat.project}/${chat.agent}`}
@@ -227,7 +231,7 @@ export function App() {
             <Loading text={trip ? `Opening ${trip.name}` : "Opening"} />
           )}
         </div>
-        {request && <PagePane request={request} />}
+        {open && <PagePane shown={open} />}
       </div>
       {leaves(question) && <Ask first question={question!} onAnswer={answer} />}
       {finder && home && !leaves(question) && (

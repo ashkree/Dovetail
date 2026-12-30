@@ -1,10 +1,13 @@
 //! Everything the user can do in the page, as one list, and what each one does. Every key and
-//! press becomes an [`Act`], and only [`Act::Say`] sends an agent a prompt.
+//! press becomes an [`Act`]. Only the user's own messages reach an agent as messages:
+//! [`Act::Say`], and [`Act::TalkAbout`] for words on an open question. Answering is direct.
 
 use dovetail_api::agent::{Agent, AgentCommand, AgentId, AgentKind, AgentStatus};
 use dovetail_api::app::AppCommand;
 use dovetail_api::conversation::ConversationCommand;
-use dovetail_api::inbox::{InboxCommand, InboxId, InboxKind, PermissionAnswer};
+use dovetail_api::inbox::{
+    InboxCommand, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
+};
 use dovetail_api::project::{ProjectCommand, ProjectId};
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
@@ -12,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Question, Shown, page};
+use crate::view::{Answer, Opened, Question, Shown, page, round};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,14 +44,62 @@ pub enum Act {
         /// The address.
         url: String,
     },
-    /// Show a permission request on the page.
-    OpenRequest {
+    /// Show a permission request or a question on the page.
+    OpenItem {
         /// The inbox item.
         #[cfg_attr(test, ts(type = "number"))]
         item: u64,
     },
     /// Close the page.
-    ClosePage,
+    ClosePage {
+        /// It makes way for the chat, where its question is being talked about.
+        talking: bool,
+    },
+    /// Pick the answer to a question. The pick that leaves none of a round open sends them all.
+    Pick {
+        /// The id of the project it was asked in.
+        project: String,
+        /// The question.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+        /// The answer.
+        pick: Pick,
+    },
+    /// Send what is picked, taking the recommended answer for the rest of the round.
+    Agree {
+        /// The id of the project it was asked in.
+        project: String,
+        /// A question of the round.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+    },
+    /// Say something about a question, which stays open. Like [`Act::Say`], this is a message
+    /// of the user's.
+    TalkAbout {
+        /// The id of the project it was asked in.
+        project: String,
+        /// The question.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+        /// What the user wrote, or what the button they pressed says.
+        text: String,
+    },
+    /// Take one question away without an answer. The page asks before it sends this.
+    Dismiss {
+        /// The id of the project it was asked in.
+        project: String,
+        /// The question.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+    },
+    /// Put the message box on a question, or take it off.
+    Subject {
+        /// The question.
+        #[cfg_attr(test, ts(type = "number"))]
+        item: u64,
+        /// Whether what is written is about it.
+        on: bool,
+    },
     /// Answer a permission request.
     Decide {
         /// The id of the project it was asked in.
@@ -125,6 +176,23 @@ pub enum Decision {
     },
 }
 
+/// The answer picked for a question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum Pick {
+    /// One of its options.
+    Option {
+        /// Its number, counted from one.
+        number: u32,
+    },
+    /// The user's own words.
+    Own {
+        /// The words.
+        text: String,
+    },
+}
+
 /// A way out of what this window has open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -174,12 +242,31 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             shown.chat = agent.map(AgentId);
             Vec::new()
         }
-        Act::OpenRequest { item } => {
+        Act::OpenItem { item } => {
             open(InboxId(item), state.snap(), shown);
             Vec::new()
         }
-        Act::ClosePage => {
+        Act::ClosePage { talking } => {
+            let on_page = round::current(state.snap(), shown);
+            shown.aside = on_page.map(|q| q.id).filter(|_| talking);
             shown.page = None;
+            shown.round = None;
+            Vec::new()
+        }
+        Act::Pick {
+            project,
+            item,
+            pick: picked,
+        } => pick(&project, InboxId(item), picked, state.snap(), shown),
+        Act::Agree { project, item } => agree(&project, InboxId(item), state.snap(), shown),
+        Act::TalkAbout {
+            project,
+            item,
+            text,
+        } => talk(&project, InboxId(item), &text, state.snap(), shown),
+        Act::Dismiss { project, item } => dismiss(&project, InboxId(item), state.snap(), shown),
+        Act::Subject { item, on } => {
+            subject(InboxId(item), on, state.snap(), shown);
             Vec::new()
         }
         Act::Decide {
@@ -238,10 +325,40 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
 
 fn open(item: InboxId, snap: &Snapshot, shown: &mut Shown) {
     if page::permission(snap, item).is_some() {
-        shown.page = Some(item);
-        shown.at = Some(item);
-        shown.seen.insert(item);
+        shown.round = None;
+    } else if let Some(question) = round::question(snap, item) {
+        let ids: Vec<_> = round::together(snap, question)
+            .iter()
+            .map(|q| q.id)
+            .collect();
+        shown.seen.extend(&ids);
+        // Another of the same round keeps what is known about the ones that are gone.
+        let same = |o: &Opened| o.items.contains(&item);
+        if !shown.round.as_ref().is_some_and(same) {
+            shown.round = Some(Opened {
+                agent: question.agent.clone(),
+                items: ids,
+            });
+        }
+        shown.aside = None;
+    } else {
+        return;
     }
+    shown.page = Some(item);
+    shown.at = Some(item);
+    shown.seen.insert(item);
+}
+
+/// What is said for an answer to something that is gone, or that was asked in another project.
+fn gone(what: &str) -> Vec<Effect> {
+    vec![Effect::Tell(Answer::Failed {
+        message: format!("That {what} is gone: it was answered or withdrawn."),
+    })]
+}
+
+/// Whether `project` is the open one: every project counts its items from one.
+fn here(project: &str, snap: &Snapshot) -> bool {
+    snap.project.as_ref().map_or("", |p| p.id.0.as_str()) == project
 }
 
 /// Answers `item`, and shows the next request of the same agent. One that is gone, or that was
@@ -253,11 +370,9 @@ fn decide(
     snap: &Snapshot,
     shown: &mut Shown,
 ) -> Vec<Effect> {
-    let here = snap.project.as_ref().map_or("", |p| p.id.0.as_str());
-    let Some(found) = page::permission(snap, item).filter(|_| here == project) else {
-        return vec![Effect::Tell(Answer::Failed {
-            message: "That request is gone: it was answered or withdrawn.".into(),
-        })];
+    let found = page::permission(snap, item).filter(|_| here(project, snap));
+    let Some(found) = found else {
+        return gone("request");
     };
     let answer = match decision {
         Decision::Allow => PermissionAnswer::Allow,
@@ -285,42 +400,197 @@ fn decide(
     ))]
 }
 
-/// Goes to what waits after what `n` went to last: a request opens on the page, a question's chat
-/// opens.
-fn next(snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
-    let note = |title: &str, text: String, waits| {
-        vec![Effect::Tell(Answer::Note {
-            title: title.into(),
-            text,
-            waits,
-        })]
+/// Picks an answer. In a round, the page goes to the next question without one; when there is
+/// none, all are sent as one message.
+fn pick(
+    project: &str,
+    item: InboxId,
+    pick: Pick,
+    snap: &Snapshot,
+    shown: &mut Shown,
+) -> Vec<Effect> {
+    let found = round::question(snap, item).filter(|_| here(project, snap));
+    let Some(question) = found else {
+        return gone("question");
     };
+    let answer = match pick {
+        Pick::Option { number } => {
+            let place = usize::try_from(number).ok().and_then(|n| n.checked_sub(1));
+            place
+                .and_then(|n| question.options.get(n))
+                .map(|o| o.label.clone())
+        }
+        Pick::Own { text } => Some(text.trim().to_owned()).filter(|t| !t.is_empty()),
+    };
+    let Some(answer) = answer else {
+        return Vec::new();
+    };
+    shown.picks.insert(item, answer);
+    let together = round::together(snap, question);
+    // The next one without an answer, from this one on and then from the first.
+    let after = together.iter().filter(|q| q.id > item);
+    let next = after
+        .chain(&together)
+        .find(|q| !shown.picks.contains_key(&q.id));
+    match next {
+        Some(next) => {
+            open(next.id, snap, shown);
+            Vec::new()
+        }
+        None => send(&together, snap, shown),
+    }
+}
+
+/// Takes the recommended answer for every question of the round without a pick, and sends. When
+/// one of them recommends none, nothing happens: the page offers no button for it then.
+fn agree(project: &str, item: InboxId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    let found = round::question(snap, item).filter(|_| here(project, snap));
+    let Some(question) = found else {
+        return gone("question");
+    };
+    let together = round::together(snap, question);
+    let mut rest = Vec::new();
+    for q in together.iter().filter(|q| !shown.picks.contains_key(&q.id)) {
+        let Some(option) = round::recommended(q) else {
+            return Vec::new();
+        };
+        rest.push((q.id, option.label.clone()));
+    }
+    shown.picks.extend(rest);
+    send(&together, snap, shown)
+}
+
+/// Sends the picked answers to `questions`, one message for all, and closes the page or shows
+/// what else the same agent asks. The picks stay: if the core will not take them, nothing has to
+/// be picked again.
+fn send(questions: &[&InboxItem], snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    let answers: Vec<_> = questions
+        .iter()
+        .filter_map(|q| {
+            Some(QuestionAnswer {
+                item: q.id,
+                text: shown.picks.get(&q.id)?.clone(),
+            })
+        })
+        .collect();
+    let Some(first) = questions.first() else {
+        return Vec::new();
+    };
+    let command = match (first.round, answers.as_slice()) {
+        (None, [one]) => InboxCommand::AnswerQuestion {
+            item: one.item,
+            text: one.text.clone(),
+        },
+        _ => InboxCommand::AnswerRound { answers },
+    };
+    onward(questions, snap, shown);
+    vec![Effect::Send(Command::Inbox(command))]
+}
+
+/// Leaves the questions that are `done` with: closes the page, or shows what else their agent
+/// asks. They are still in `snap`, as the core has not heard of it yet.
+fn onward(done: &[&InboxItem], snap: &Snapshot, shown: &mut Shown) {
+    shown.page = None;
+    shown.round = None;
+    let left = |i: &&InboxItem| {
+        matches!(i.kind, InboxKind::Question { .. })
+            && done.iter().all(|q| {
+                q.agent == i.agent && q.id != i.id && (q.round.is_none() || q.round != i.round)
+            })
+    };
+    if let Some(next) = page::waiting(snap).into_iter().find(left) {
+        open(next.id, snap, shown);
+    }
+}
+
+/// Takes one question away. The others of its round stay, with what is picked for them, and the
+/// page goes to the next of them.
+fn dismiss(project: &str, item: InboxId, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
+    let found = round::question(snap, item).filter(|_| here(project, snap));
+    let Some(question) = found else {
+        return gone("question");
+    };
+    shown.picks.remove(&item);
+    // Gone by the user's own hand, so the page does not report it.
+    if let Some(opened) = &mut shown.round {
+        opened.items.retain(|id| *id != item);
+    }
+    let mut others = round::together(snap, question);
+    others.retain(|q| q.id != item);
+    let unpicked = |q: &&&InboxItem| !shown.picks.contains_key(&q.id);
+    let from_here = || {
+        let after = others.iter().filter(|q| q.id > item);
+        after.chain(&others)
+    };
+    let next = from_here().find(unpicked).or_else(|| from_here().next());
+    match next.map(|q| q.id) {
+        Some(next) => open(next, snap, shown),
+        None => onward(&[question], snap, shown),
+    }
+    vec![Effect::Send(Command::Inbox(InboxCommand::Dismiss { item }))]
+}
+
+/// Sends `text` as the user's words about a question, and shows the chat of who asked it.
+fn talk(
+    project: &str,
+    item: InboxId,
+    text: &str,
+    snap: &Snapshot,
+    shown: &mut Shown,
+) -> Vec<Effect> {
+    let found = round::question(snap, item).filter(|_| here(project, snap));
+    let Some(question) = found else {
+        return gone("question");
+    };
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Vec::new();
+    }
+    shown.chat = Some(question.agent.clone());
+    shown.dropped.remove(&item);
+    vec![Effect::Send(Command::Inbox(InboxCommand::TalkAbout {
+        item,
+        text,
+        attachments: Vec::new(),
+    }))]
+}
+
+/// Puts the message box on a question, in the chat of who asked it, or takes it off.
+fn subject(item: InboxId, on: bool, snap: &Snapshot, shown: &mut Shown) {
+    if !on {
+        shown.dropped.insert(item);
+        shown.aside = shown.aside.filter(|aside| *aside != item);
+        return;
+    }
+    if let Some(question) = round::question(snap, item) {
+        shown.chat = Some(question.agent.clone());
+        shown.dropped.remove(&item);
+    }
+}
+
+/// Goes to what waits after what `n` went to last, and opens it on the page. A question also
+/// brings the chat of who asked it, where it can be talked about.
+fn next(snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
     let waiting = page::waiting(snap);
-    let after = |i: &&&dovetail_api::inbox::InboxItem| shown.at.is_none_or(|at| i.id > at);
+    let after = |i: &&&InboxItem| shown.at.is_none_or(|at| i.id > at);
     let Some(item) = waiting.iter().find(after).or(waiting.first()).copied() else {
         // On Home, what waits in the projects is on the screen.
         if snap.started_at_home && !snap.cross_project_needs_you.is_empty() {
             return Vec::new();
         }
-        return note(
-            "Nothing waits for you",
-            "No request and no question is open.".into(),
-            false,
-        );
+        return vec![Effect::Tell(Answer::Note {
+            title: "Nothing waits for you".into(),
+            text: "No request and no question is open.".into(),
+            waits: false,
+        })];
     };
-    if page::permission(snap, item.id).is_some() {
+    if matches!(item.kind, InboxKind::Question { .. }) {
+        shown.chat = Some(item.agent.clone());
+        open(round::unanswered(snap, &shown.picks, item).id, snap, shown);
+    } else {
         open(item.id, snap, shown);
-        return Vec::new();
     }
-    shown.at = Some(item.id);
-    shown.page = None;
-    shown.chat = Some(item.agent.clone());
-    let who = page::name(snap, &item.agent);
-    note(
-        &format!("{who} asked you a question"),
-        "It is in the chat. Answer it by writing there.".into(),
-        true,
-    )
+    Vec::new()
 }
 
 /// Stops `agent`'s turn, if it is in one.
@@ -449,21 +719,113 @@ fn capital(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dovetail_api::ServerMsg;
+    use dovetail_api::inbox::{OptionMark, QuestionOption};
 
-    /// One of each. A new act does not compile until it is in here.
-    fn every_act() -> Vec<Act> {
+    /// The sample project with a request (1), a question (2) and a round (3 and 4).
+    fn asking() -> Snapshot {
+        let mock = dovetail_mock::MockCore::new(dovetail_mock::MockConfig::default());
+        let mut snap = mock.state().clone();
+        let agent = snap
+            .agents
+            .iter()
+            .find(|a| a.kind == AgentKind::Coordinator)
+            .expect("a coordinator")
+            .id
+            .clone();
+        let item = |id, round: Option<u64>, kind| InboxItem {
+            id: InboxId(id),
+            agent: agent.clone(),
+            at_ms: 0,
+            kind,
+            title: None,
+            options: Vec::new(),
+            round: round.map(InboxId),
+        };
+        let question = |id, round| {
+            let kind = InboxKind::Question {
+                text: format!("Question {id}?"),
+            };
+            let mut item = item(id, round, kind);
+            item.options = ["A", "B"]
+                .map(|label| QuestionOption {
+                    label: label.into(),
+                    why: String::new(),
+                    mark: None,
+                })
+                .into();
+            item
+        };
+        let request = InboxKind::Permission {
+            tool: "Bash".into(),
+            input: serde_json::json!({"command": "ls"}),
+            reason: None,
+            suggestions: Vec::new(),
+        };
+        snap.inbox = vec![
+            item(1, None, request),
+            question(2, None),
+            question(3, Some(3)),
+            question(4, Some(3)),
+        ];
+        snap
+    }
+
+    fn state_of(snap: Snapshot) -> State {
+        let mut state = State::default();
+        state.receive(ServerMsg::Snapshot(snap));
+        state
+    }
+
+    fn done(act: Act, state: &State, shown: &mut Shown) -> Vec<Effect> {
+        perform(act, state, &HostView::Connecting, shown)
+    }
+
+    fn sent(effects: &[Effect]) -> Vec<Command> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Send(command) => Some(command.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// One of each. A new act does not compile until it is in here. Each is for something that
+    /// is there in [`asking`], so that what it would send is sent.
+    fn every_act(project: &str) -> Vec<Act> {
         let word = || String::from("x");
+        let here = || project.to_owned();
         let after = |act: &Act| match act {
             Act::Say { .. } => Some(Act::OpenChat { agent: None }),
             Act::OpenChat { .. } => Some(Act::LoadOlder { agent: word() }),
-            Act::LoadOlder { .. } => Some(Act::OpenRequest { item: 1 }),
-            Act::OpenRequest { .. } => Some(Act::ClosePage),
-            Act::ClosePage => Some(Act::Decide {
-                project: word(),
+            Act::LoadOlder { .. } => Some(Act::OpenItem { item: 1 }),
+            Act::OpenItem { .. } => Some(Act::ClosePage { talking: true }),
+            Act::ClosePage { .. } => Some(Act::Decide {
+                project: here(),
                 item: 1,
                 decision: Decision::Deny { why: Some(word()) },
             }),
-            Act::Decide { .. } => Some(Act::Next),
+            Act::Decide { .. } => Some(Act::Pick {
+                project: here(),
+                item: 2,
+                pick: Pick::Own { text: word() },
+            }),
+            Act::Pick { .. } => Some(Act::Agree {
+                project: here(),
+                item: 3,
+            }),
+            Act::Agree { .. } => Some(Act::TalkAbout {
+                project: here(),
+                item: 2,
+                text: word(),
+            }),
+            Act::TalkAbout { .. } => Some(Act::Dismiss {
+                project: here(),
+                item: 2,
+            }),
+            Act::Dismiss { .. } => Some(Act::Subject { item: 2, on: true }),
+            Act::Subject { .. } => Some(Act::Next),
             Act::Next => Some(Act::Stop { agent: word() }),
             Act::Stop { .. } => Some(Act::OpenLink {
                 url: "https://example.com".into(),
@@ -494,25 +856,25 @@ mod tests {
         std::iter::successors(Some(first), after).collect()
     }
 
-    /// Prompts cost money and change what the AI does. The user must see each one as their own
-    /// message, so nothing else they press may send one. The exception is `OpenWithMessage`: the
-    /// message that Home's agent wrote, after the user saw it and said yes. What may become of
-    /// it is tested in `bridge.rs`.
+    /// Messages cost money and change what the AI does. The user must see each one as their own
+    /// message, so nothing but writing to an agent may send one: in the chat, or about a
+    /// question ("Explain it" and "More ideas" are that too). Answering is direct. The
+    /// exception is `OpenWithMessage`: the message that Home's agent wrote, after the user saw
+    /// it and said yes. What may become of it is tested in `bridge.rs`.
     #[test]
-    fn only_say_and_a_confirmed_first_message_send_a_prompt() {
-        for act in every_act() {
-            let effects = perform(
-                act.clone(),
-                &State::default(),
-                &HostView::Connecting,
-                &mut Shown::default(),
-            );
+    fn only_what_the_user_writes_is_sent_to_an_agent_as_a_message() {
+        let snap = asking();
+        let project = snap.project.as_ref().expect("a project").id.0.clone();
+        let state = state_of(snap);
+        for act in every_act(&project) {
+            let effects = done(act.clone(), &state, &mut Shown::default());
             let has = |is: fn(&Effect) -> bool| effects.iter().any(is);
-            let prompts = has(|effect| {
+            let message = has(|effect| {
                 matches!(
                     effect,
                     Effect::Send(
                         Command::Conversation(ConversationCommand::Prompt { .. })
+                            | Command::Inbox(InboxCommand::TalkAbout { .. })
                             | Command::Project(ProjectCommand::Open {
                                 prompt: Some(_),
                                 ..
@@ -521,10 +883,151 @@ mod tests {
                 )
             });
             let first = has(|effect| matches!(effect, Effect::SendFirst(_)));
-            assert_eq!(prompts, matches!(act, Act::Say { .. }), "{act:?}");
+            let writes = matches!(act, Act::Say { .. } | Act::TalkAbout { .. });
+            assert_eq!(message, writes, "{act:?}");
             let confirmed = matches!(act, Act::OpenWithMessage { .. });
             assert_eq!(first, confirmed, "{act:?}");
+            // An answer is sent as an answer, or the checks above would have said nothing.
+            if matches!(
+                act,
+                Act::Decide { .. } | Act::Pick { .. } | Act::Agree { .. } | Act::Dismiss { .. }
+            ) {
+                assert!(!sent(&effects).is_empty(), "{act:?}");
+            }
         }
+    }
+
+    #[test]
+    fn a_round_is_sent_as_one_message_after_talking_and_with_an_added_option() {
+        let mut snap = asking();
+        let project = snap.project.as_ref().expect("a project").id.0.clone();
+        let state = state_of(snap.clone());
+        let mut shown = Shown::default();
+        let pick = |item, number| Act::Pick {
+            project: project.clone(),
+            item,
+            pick: Pick::Option { number },
+        };
+        // `n` puts the question on the page, in the chat where it can be talked about.
+        shown.at = Some(InboxId(2));
+        assert!(done(Act::Next, &state, &mut shown).is_empty());
+        assert_eq!(shown.page, Some(InboxId(3)));
+        assert_eq!(shown.chat, Some(snap.inbox[2].agent.clone()));
+
+        assert!(done(pick(3, 1), &state, &mut shown).is_empty());
+        assert_eq!(shown.page, Some(InboxId(4)));
+
+        // Talking sends the words and nothing else: the question stays, and so does the pick.
+        let talk = Act::TalkAbout {
+            project: project.clone(),
+            item: 4,
+            text: " Both? ".into(),
+        };
+        let words = Command::Inbox(InboxCommand::TalkAbout {
+            item: InboxId(4),
+            text: "Both?".into(),
+            attachments: Vec::new(),
+        });
+        assert_eq!(sent(&done(talk, &state, &mut shown)), [words]);
+        assert_eq!(shown.page, Some(InboxId(4)));
+        assert_eq!(shown.picks.len(), 1);
+
+        // Closed and opened again, the pick is there, and `n` lands on what is left.
+        done(Act::ClosePage { talking: false }, &state, &mut shown);
+        shown.at = Some(InboxId(2));
+        done(Act::Next, &state, &mut shown);
+        assert_eq!(shown.page, Some(InboxId(4)));
+        assert_eq!(shown.picks[&InboxId(3)], "A");
+
+        snap.inbox[3].options.push(QuestionOption {
+            label: "Both".into(),
+            why: "from the chat".into(),
+            mark: Some(OptionMark::Yours),
+        });
+        let state = state_of(snap);
+        let effects = done(pick(4, 3), &state, &mut shown);
+        let answer = |item, text: &str| QuestionAnswer {
+            item: InboxId(item),
+            text: text.into(),
+        };
+        let one = Command::Inbox(InboxCommand::AnswerRound {
+            answers: vec![answer(3, "A"), answer(4, "Both")],
+        });
+        assert_eq!(sent(&effects), [one]);
+    }
+
+    /// A question that was taken back, or answered in the terminal app, gets no answer and no
+    /// words from here, and the page says so.
+    #[test]
+    fn a_question_that_is_gone_gets_no_answer() {
+        let mut snap = asking();
+        let project = snap.project.as_ref().expect("a project").id.0.clone();
+        let mut shown = Shown::default();
+        let pick = |item| Act::Pick {
+            project: project.clone(),
+            item,
+            pick: Pick::Option { number: 2 },
+        };
+        let state = state_of(snap.clone());
+        done(Act::OpenItem { item: 3 }, &state, &mut shown);
+        done(pick(3), &state, &mut shown);
+
+        // Dismissing takes the one shown and no other, and is nothing to report.
+        let mut kept = shown.clone();
+        let dismiss = Act::Dismiss {
+            project: project.clone(),
+            item: 4,
+        };
+        let one = Command::Inbox(InboxCommand::Dismiss { item: InboxId(4) });
+        assert_eq!(sent(&done(dismiss, &state, &mut kept)), [one]);
+        assert_eq!(kept.page, Some(InboxId(3)));
+        assert_eq!(kept.picks[&InboxId(3)], "B");
+        assert_eq!(kept.round.expect("a round").items, [InboxId(3)]);
+
+        snap.inbox.retain(|i| i.id != InboxId(4));
+        let state = state_of(snap.clone());
+
+        let talk = Act::TalkAbout {
+            project: project.clone(),
+            item: 4,
+            text: "x".into(),
+        };
+        for act in [pick(4), talk] {
+            let effects = done(act, &state, &mut shown);
+            assert!(matches!(effects[..], [Effect::Tell(Answer::Failed { .. })]));
+        }
+        let elsewhere = Act::Pick {
+            project: "elsewhere".into(),
+            item: 3,
+            pick: Pick::Option { number: 1 },
+        };
+        assert!(sent(&done(elsewhere, &state, &mut shown)).is_empty());
+
+        let shows =
+            |state: &State, shown: &Shown| match page::page(state, shown, &HostView::Connecting) {
+                page::Page::Round(round) => *round,
+                other => panic!("{other:?}"),
+            };
+        let round = shows(&state, &shown);
+        assert!(round.gone.is_some());
+        assert_eq!(round.item, Some(3));
+        assert_eq!(round.send.as_deref(), Some("Send the answer"));
+        let agree = Act::Agree {
+            project: project.clone(),
+            item: 3,
+        };
+        let left = Command::Inbox(InboxCommand::AnswerRound {
+            answers: vec![QuestionAnswer {
+                item: InboxId(3),
+                text: "B".into(),
+            }],
+        });
+        assert_eq!(sent(&done(agree, &state, &mut shown.clone())), [left]);
+
+        snap.inbox.clear();
+        let round = shows(&state_of(snap), &shown);
+        assert!(round.gone.is_some() && round.questions.is_empty());
+        assert_eq!(round.item, None);
     }
 
     /// An answer lands on the request the user read, or on nothing: not on the next one, not on
@@ -553,15 +1056,6 @@ mod tests {
         let mut shown = Shown::default();
         let answer = |snap: &Snapshot, shown: &mut Shown, project: &str, id, decision| {
             decide(project, InboxId(id), decision, snap, shown)
-        };
-        let sent = |effects: &[Effect]| {
-            effects
-                .iter()
-                .filter_map(|e| match e {
-                    Effect::Send(command) => Some(command.clone()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
         };
         let command = |id, answer| {
             Command::Inbox(InboxCommand::AnswerPermission {
