@@ -7,6 +7,7 @@ use dovetail_api::agent::{Agent, AgentId, AgentKind};
 use dovetail_api::app::AppEvent;
 use dovetail_api::app::Paste;
 use dovetail_api::conversation::{Attachment, ConversationEvent, EntryKind};
+use dovetail_api::idea::IdeaEvent;
 use dovetail_api::inbox::InboxId;
 use dovetail_api::project::{ProjectEvent, ProjectKind};
 use dovetail_api::{Command, Event, Snapshot};
@@ -21,6 +22,7 @@ pub mod build;
 pub mod chat;
 pub mod file;
 pub mod home;
+pub mod idea;
 pub mod page;
 pub mod report;
 pub mod round;
@@ -56,6 +58,10 @@ pub struct Shown {
     pub pictures: BTreeMap<AgentId, Pictures>,
     /// The file on the page, over whatever else is on it.
     pub file: Option<file::Looking>,
+    /// The page of the idea whose chat is open is closed.
+    pub idea_away: bool,
+    /// An idea the user started, until it is there.
+    pub starting: Option<idea::Starting>,
 }
 
 impl Shown {
@@ -83,6 +89,8 @@ impl Shown {
             file.take_in(event);
         }
         match event {
+            Event::Idea(IdeaEvent::Upserted(idea)) => self.idea_came(Some(idea.id)),
+            Event::App(AppEvent::CommandFailed { .. }) => self.idea_came(None),
             Event::App(AppEvent::Pasted {
                 agent,
                 paste: Paste::Image(picture),

@@ -9,10 +9,10 @@ import { AreaPicture } from "../parts/AreaPicture";
 import { FinderField } from "../parts/FinderField";
 import { FinderRow } from "../parts/FinderRow";
 import { Icon } from "../parts/Icon";
-import { openBoard, openReport, openWorker } from "../page/open";
+import { openBoard, openIdea, openReport, openWorker } from "../page/open";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
-import { addCriterion, addRepo, changeBuild, closeWorker, doNow, type FinderMode, howItRuns, justHappens, newTask, renameTask, returnCriterion, setTo, startWorker } from "./modes";
+import { addCriterion, addRepo, changeBuild, closeWorker, doNow, type FinderMode, howItRuns, isAside, justHappens, newIdea, newTask, renameTask, returnCriterion, setTo, startWorker } from "./modes";
 import "./Finder.css";
 
 type FinderProps = {
@@ -63,6 +63,7 @@ function doing({ open, chat, talk, page, onMode }: FinderProps): { here: Hit[]; 
     here.push(...offered(page.offers));
     if (page.changes) here.push(hit("This work", "Change this", () => onMode(changeBuild(project, page.id)), { stays: true }));
   }
+  if (open && page?.kind === "idea") here.push(...offered(page.offers));
   if (open && page?.kind === "worker" && page.at_work) {
     const group = page.name;
     if (talk?.now) here.push(hit(group, "Stop it", stop(talk)));
@@ -87,14 +88,15 @@ function doing({ open, chat, talk, page, onMode }: FinderProps): { here: Hit[]; 
   const any: Hit[] = [];
   if (open) {
     any.push(on("New task", () => newTask(project)));
+    any.push(on("Work out an idea", () => newIdea(project), { also: "new ideate brainstorm" }));
     any.push(on("Start a worker on a task", () => startWorker(project, open.side)));
     if (open.side.workers.length > 0) any.push(on("Close a worker", () => closeWorker(project, open.side)));
   }
   if (chat) {
-    const name = chat.tone ? chat.name : chat.agent === "home" ? "Dovetail" : "the coordinator";
+    const name = chat.tone ? chat.name : chat.agent === "home" ? "Dovetail" : chat.idea ? "this chat" : "the coordinator";
     if (chat.now) any.push(hit("Do", `Stop ${name}`, stop(chat)));
     if (chat.runs) any.push(on("Model, effort and permissions", () => howItRuns(chat), { note: chat.runs.line }));
-    if (!chat.tone) {
+    if (!isAside(chat)) {
       any.push(hit("Do", "Handoff", () => doNow(project, { is: "handoff", agent: chat.agent }), { note: "Go on in a new session that is told where this one was" }));
       any.push(hit("Do", "Fresh start", () => doNow(project, { is: "fresh_start", agent: chat.agent, sure: false }), { note: "Go on in a new session that knows nothing of this chat" }));
     }
@@ -141,6 +143,14 @@ function places(props: FinderProps): Hit[] {
       title: r.title,
       waits: r.waits,
       go: () => openReport(r.id),
+    })),
+    ...(open?.side.ideas ?? []).map((i): Hit => ({
+      group: "Ideas",
+      key: `idea ${i.id}`,
+      lead: <Icon name="bulb" big />,
+      title: i.title,
+      waits: i.state === "need",
+      go: () => openIdea(i.id),
     })),
     ...any,
     ...(open ? [

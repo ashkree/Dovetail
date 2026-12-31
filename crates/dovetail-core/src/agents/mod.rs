@@ -6,6 +6,7 @@ pub(crate) mod area;
 pub(crate) mod attachments;
 pub(crate) mod completion;
 pub(crate) mod effort_lead;
+pub(crate) mod ideas;
 pub(crate) mod journal;
 pub(crate) mod report;
 pub(crate) mod shell;
@@ -68,6 +69,8 @@ pub(crate) struct AgentState {
     pub(crate) queue: VecDeque<QueuedSlice>,
     /// The project's areas and their jobs (ADR 0038, `area`).
     pub(crate) areas: area::Areas,
+    /// The project's ideas (ADR 0040, `ideas`).
+    pub(crate) ideas: ideas::Ideas,
     /// `project_archive_slice` / `tasks_archive` calls waiting for their slices' outcomes (task #9).
     pub(crate) archive_calls: Vec<slice::ArchiveCall>,
     /// Slices whose archive call returned `waiting_for_user`: the coordinator is told how the
@@ -116,6 +119,7 @@ impl Default for AgentState {
             flush_at: None,
             queue: VecDeque::new(),
             areas: Default::default(),
+            ideas: Default::default(),
             archive_calls: Vec::new(),
             archive_told: HashSet::new(),
             closed_slices: HashMap::new(),

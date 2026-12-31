@@ -41,7 +41,7 @@ export function Log({ chat, onEnd, part, ref }: LogProps) {
     queueMicrotask(() => onEnd(atEnd));
   }
 
-  const them: Area = { name: chat.name, tone: chat.tone ?? "grey", picture: chat.tone ? undefined : "compass" };
+  const them: Area = { name: chat.name, tone: chat.tone ?? "grey", picture: chat.tone ? undefined : chat.idea ? "bulb" : "compass" };
   const fold = (id: number) => {
     flushSync(() => setOpen((old) => new Set(old.has(id) ? [...old].filter((o) => o !== id) : [...old, id])));
     look();

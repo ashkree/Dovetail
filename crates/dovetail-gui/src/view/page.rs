@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 
 use super::board::Board;
 use super::round::{self, Round};
-use super::{Shown, Tone, area, board, build, file, home, report, tone, worker};
+use super::{Shown, Tone, area, board, build, file, home, idea, report, tone, worker};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
@@ -73,6 +73,8 @@ pub enum Page {
     Usage(Box<board::Usage>),
     /// The settings.
     Settings(Box<board::SettingsPage>),
+    /// An idea, beside its chat.
+    Idea(Box<idea::IdeaPage>),
     /// A file.
     File(Box<file::ViewedFile>),
 }
@@ -195,6 +197,9 @@ pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     if let (Some(_), Some(opened)) = (shown.page, &shown.round) {
         return Page::Round(Box::new(round::round(snap, shown, opened)));
     }
+    if let Some(idea) = idea::on_page(snap, shown) {
+        return Page::Idea(Box::new(idea::view(snap, idea)));
+    }
     let due = due(snap, shown);
     Page::Closed {
         due: due.map(|i| i.id.0),
@@ -285,7 +290,10 @@ pub fn name(snap: &Snapshot, agent: &AgentId) -> String {
     match snap.agents.iter().find(|a| a.id == *agent) {
         Some(a) if a.kind == AgentKind::Coordinator => "The coordinator".into(),
         Some(a) if a.kind == AgentKind::Home => "Dovetail".into(),
-        Some(a) => a.name.clone(),
+        Some(a) => match idea::of(snap, agent) {
+            Some(idea) => format!("The chat about “{}”", visible(&idea.title)),
+            None => a.name.clone(),
+        },
         None => agent.0.clone(),
     }
 }

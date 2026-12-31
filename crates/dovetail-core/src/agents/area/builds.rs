@@ -853,7 +853,7 @@ impl Core {
         self.build_activity(id, "its build is finished");
         let name = self.effort_name(id);
         self.tell_coordinator(format!(
-            "the build of effort {name} is finished, and {} done.{}{}",
+            "the build of effort {name} is finished, and {} done.{}{}{}",
             match &tasks
                 .iter()
                 .map(|t| format!("#{}", t.0))
@@ -867,6 +867,7 @@ impl Core {
             } else {
                 ""
             },
+            self.product_reminder(),
             self.next_build()
         ));
         Ok(())

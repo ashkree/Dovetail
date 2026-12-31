@@ -1,13 +1,13 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
 import { keysGone, scrollToEnd } from "../useKeys";
-import { stayOnPage, takeKeys } from "./open";
+import { COVERS, stayOnPage, takeKeys } from "./open";
 
 /** What is asked takes no answer for this long (ms), so a second press never answers one unread. */
 export const UNREAD = 500;
 
 /** Whether the page lies over the chat, so talking has to make way for it. */
-export const covers = () => matchMedia("(max-width: 800px)").matches;
+export const covers = () => matchMedia(COVERS).matches;
 
 export const close = () => void act({ do: "close_page", talking: false });
 export const copy = (text: string) => void act({ do: "copy", text });

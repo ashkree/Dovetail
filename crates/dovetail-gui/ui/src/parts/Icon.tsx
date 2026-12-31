@@ -18,6 +18,8 @@ const DRAWINGS = {
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></>,
   /** Research. A question being looked into, and its report */
   book: <><path d="M12 7C10 5.5 7 5 3.5 5v13.5C7 18.5 10 19 12 20.5c2-1.5 5-2 8.5-2V5C17 5 14 5.5 12 7zM12 7v13"/></>,
+  /** Idea. Being worked out in a chat of its own */
+  bulb: <><path d="M9 17.5h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.5.5-.5 1.5-.5 3H9c0-1.5 0-2.5-.5-3z"/></>,
   /** Project. In the finder */
   fold: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>,
   /** All projects. The first screen */

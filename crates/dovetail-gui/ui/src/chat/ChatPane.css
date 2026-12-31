@@ -9,7 +9,7 @@
   .ChatPane.fresh > .Heading { flex: none; margin: 0 22px var(--s4) calc(var(--s4) + 32px); }
   .ChatPane.fresh > .Writer { flex: none; }
 
-  .ChatPane > header { flex: none; display: flex; align-items: center; min-height: var(--one); margin: 0 22px 0 calc(var(--s4) + 32px); border-bottom: 1px solid var(--line); color: var(--quiet); }
+  .ChatPane > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: var(--one); margin: 0 22px 0 calc(var(--s4) + 32px); border-bottom: 1px solid var(--line); color: var(--quiet); }
 
   .Log {
     position: relative;

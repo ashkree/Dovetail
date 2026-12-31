@@ -154,7 +154,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
       <MessageBox
         ref={box}
         value={text}
-        placeholder={chat.agent === "home" ? "Tell me what you want to do" : `Message ${chat.tone ? chat.name : "the coordinator"}`}
+        placeholder={chat.agent === "home" ? "Tell me what you want to do" : chat.idea ? "Talk about this idea" : `Message ${chat.tone ? chat.name : "the coordinator"}`}
         onChange={write}
         onSend={send}
         pictures={pictures}

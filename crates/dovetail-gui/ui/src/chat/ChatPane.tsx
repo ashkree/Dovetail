@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { act } from "../bridge";
+import { isAside } from "../finder/modes";
 import type { Chat } from "../gen/Chat";
 import type { HostView } from "../gen/HostView";
 import { Heading } from "../parts/Heading";
@@ -32,9 +33,11 @@ export function ChatPane({ chat, host, children, ...rest }: ChatPaneProps) {
   const fresh = chat.agent === "home" && chat.last_mine === before && !chat.now && !earlier;
   return (
     <main className={`ChatPane${fresh ? " fresh" : ""}`} data-moves={fresh || undefined} data-scrolls={fresh || undefined}>
-      {/* only workers have a colour */}
-      {chat.tone && (
-        <header><TextLink onPress={() => void act({ do: "open_chat", agent: null })}><Icon name="back" />Back to the coordinator</TextLink></header>
+      {isAside(chat) && (
+        <header>
+          <TextLink onPress={() => void act({ do: "open_chat", agent: null })}><Icon name="back" />Back to the coordinator</TextLink>
+          {chat.idea?.away && <TextLink onPress={() => void act({ do: "open_idea", idea: chat.idea!.id, page: true })}>Show its page</TextLink>}
+        </header>
       )}
       {fresh ? <Heading level={1}>What are we working on?</Heading> : <Log chat={chat} onEnd={setAtEnd} ref={log} />}
       <Writer chat={chat} host={host} log={log} atEnd={atEnd || fresh} startsTyping={fresh} {...rest} />

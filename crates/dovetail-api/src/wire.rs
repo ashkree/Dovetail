@@ -13,6 +13,7 @@ use crate::decision::{DecisionCommand, DecisionEvent};
 use crate::design::{DesignCommand, DesignEvent};
 use crate::effort::{EffortCommand, EffortEvent};
 use crate::feed::ActivityEvent;
+use crate::idea::{IdeaCommand, IdeaEvent};
 use crate::inbox::{InboxCommand, InboxEvent};
 use crate::journal::{JournalCommand, JournalEvent};
 use crate::library::{LibraryCommand, LibraryEvent};
@@ -84,6 +85,8 @@ pub enum Command {
     Agent(AgentCommand),
     /// A command about areas and their jobs.
     Area(AreaCommand),
+    /// A command about ideas.
+    Idea(IdeaCommand),
     /// A command about conversations and the chat bar.
     Conversation(ConversationCommand),
     /// A command about Needs you.
@@ -133,6 +136,8 @@ pub enum Event {
     Agent(AgentEvent),
     /// An event about areas and their jobs.
     Area(AreaEvent),
+    /// An event about ideas.
+    Idea(IdeaEvent),
     /// An event about Needs you.
     Inbox(InboxEvent),
     /// An event about worktrees.

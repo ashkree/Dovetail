@@ -5,6 +5,7 @@ use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, Permiss
 use dovetail_api::app::{AppCommand, Setting};
 use dovetail_api::area::{AreaCommand, AreaId, JobId, JobSize};
 use dovetail_api::effort::{BuildId, CriterionId, EffortCommand, EffortId};
+use dovetail_api::idea::{IdeaCommand, IdeaId};
 use dovetail_api::journal::JournalCommand;
 use dovetail_api::model::{DriverKind, ModelCommand, ReasoningEffort};
 use dovetail_api::project::ProjectCommand;
@@ -14,7 +15,8 @@ use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::act::{Act, Effect};
-use crate::view::{Answer, Question, Shown, board};
+use crate::format::visible;
+use crate::view::{Answer, Question, Shown, board, home, idea};
 
 /// What a worker is told when its task says everything.
 const BRIEF: &str = "Do this task.";
@@ -137,6 +139,27 @@ pub enum Direct {
     },
     /// Stop what runs to be tried.
     StopTrying,
+    /// Start working out an idea.
+    StartIdea {
+        /// The first words about it.
+        text: String,
+        /// Its page opens beside the chat.
+        page: bool,
+    },
+    /// Send an idea's page to the coordinator.
+    SendIdea {
+        /// The idea.
+        #[cfg_attr(test, ts(type = "number"))]
+        idea: i64,
+    },
+    /// Close an idea.
+    CloseIdea {
+        /// The idea.
+        #[cfg_attr(test, ts(type = "number"))]
+        idea: i64,
+        /// See [`Direct`].
+        sure: bool,
+    },
     /// Look whether the open pull requests are merged.
     LookForMerge,
     /// Write down one more thing that must be true for a goal.
@@ -328,6 +351,14 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
             build: BuildId(build),
         })),
         Direct::StopTrying => Some(Command::Effort(EffortCommand::StopTrying)),
+        Direct::StartIdea { text: said, page } => text(said).map(|text| {
+            shown.starting = Some(idea::Starting::new(snap, page));
+            Command::Idea(IdeaCommand::Start { text })
+        }),
+        Direct::SendIdea { idea } => Some(Command::Idea(IdeaCommand::Send { idea: IdeaId(idea) })),
+        Direct::CloseIdea { idea, .. } => {
+            Some(Command::Idea(IdeaCommand::Close { idea: IdeaId(idea) }))
+        }
         Direct::LookForMerge => Some(Command::Worktree(WorktreeCommand::Refresh)),
         Direct::AddCriterion { goal, text: said } => text(said).map(|text| {
             Command::Effort(EffortCommand::AddCriterion {
@@ -459,6 +490,27 @@ fn question(what: &Direct, snap: &Snapshot) -> Option<Question> {
                 sure: true,
             },
         )),
+        Direct::CloseIdea { idea, sure: false } => {
+            let idea = snap.ideas.iter().find(|i| i.id.0 == *idea)?;
+            let title = visible(&idea.title);
+            let text = match (idea.page.trim().is_empty(), idea.sent_ms, idea.changed) {
+                (true, ..) => "Its chat ends, and nothing of it is written down.".to_owned(),
+                (_, Some(_), false) => format!(
+                    "Its chat ends. The coordinator has its page, which stays in {}.",
+                    home::short(&idea.file.display().to_string())
+                ),
+                _ => format!(
+                    "Its chat ends, and the coordinator does not get its page as it is now. The page \
+                     stays in {}.",
+                    home::short(&idea.file.display().to_string())
+                ),
+            };
+            let sure = Direct::CloseIdea {
+                idea: idea.id.0,
+                sure: true,
+            };
+            Some(ask(format!("Close “{title}”?"), &text, "Close it", sure))
+        }
         Direct::CloseArea { area, sure: false } => {
             let name = &snap.areas.iter().find(|a| a.id.0 == *area)?.name;
             Some(ask(

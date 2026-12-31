@@ -125,6 +125,18 @@ _Avoid_: phase, step
 A fresh session that checks a job's work in the same code copy, and cannot change files. New for every review.
 _Avoid_: checker, review slice
 
+**Idea** (ADR 0040):
+Something the user thinks through in a chat of its own, which sees the project's notes and not its code. It is open until the user closes it, also after it was sent.
+_Avoid_: draft, proposal, side chat
+
+**Idea page**:
+The one page an idea's chat writes, `.dovetail/ideas/<name>.md`, with each point marked decided, suggested or unknown. The coordinator reads it once the user has sent it.
+_Avoid_: plan (that is the coordinator's), spec
+
+**Product page**:
+`.dovetail/product.md`, one page on what the product does, without code. The coordinator keeps it, for chats that do not see the code.
+_Avoid_: README, docs
+
 **Code copy**:
 A worktree that belongs to the repo rather than to a session, `<repo>/.worktrees/copy-1`, `copy-2` and so on. It stays between jobs with its build output; each job works in one on a new branch. An area that waits for an answer gives its copy to another job that needs one.
 _Avoid_: pool, slot

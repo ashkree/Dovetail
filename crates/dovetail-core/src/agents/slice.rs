@@ -680,6 +680,7 @@ impl Core {
             Some(
                 AgentKind::Slice
                     | AgentKind::SideChat
+                    | AgentKind::Ideate
                     | AgentKind::Ask
                     | AgentKind::Tangent
                     | AgentKind::EffortLead
@@ -978,6 +979,7 @@ impl Core {
             .collect();
         let what = match row.agent.kind {
             AgentKind::SideChat => "side chat",
+            AgentKind::Ideate => "idea",
             AgentKind::Ask => "ask session",
             AgentKind::Area => "area",
             AgentKind::Reviewer => "reviewer",
@@ -994,6 +996,9 @@ impl Core {
         self.persist("a closed agent", self.db.close_agent(agent.clone()));
         self.agents.commands.remove(agent);
         self.emit(Event::Agent(AgentEvent::Removed(agent.clone())));
+        if row.agent.kind == AgentKind::Ideate {
+            self.idea_closed(agent);
+        }
         self.activity(
             ActivityKind::Lifecycle,
             None,

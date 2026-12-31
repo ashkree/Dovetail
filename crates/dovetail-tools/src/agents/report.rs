@@ -52,6 +52,7 @@ impl ReportTool {
                         | Role::EffortLead
                         | Role::Reviewer
                         | Role::SideChat
+                        | Role::Ideate
                         | Role::Ask
                         | Role::Home,
                         None,

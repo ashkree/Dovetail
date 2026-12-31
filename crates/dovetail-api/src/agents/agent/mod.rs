@@ -135,6 +135,9 @@ pub enum AgentKind {
     /// A read-only session the user opens for a question or research: no worktree, no task
     /// (ADR 0011).
     SideChat,
+    /// The chat of an idea (ADR 0040): it sees the project's notes, not its code, and writes only
+    /// the idea's page. Its idea is the one its id names ([`crate::idea::agent_idea`]).
+    Ideate,
     /// Reading mode's Ask (ADR 0018): a read-only session about one research task's report,
     /// in its research folder; [`Agent::task`] is the task. Shown only in the Ask column.
     Ask,

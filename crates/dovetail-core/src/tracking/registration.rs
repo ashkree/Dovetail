@@ -254,6 +254,7 @@ impl ProjectState {
                 paths.project_dir(dovetail_api::agents::tangent::TANGENTS_PROJECT)
             }
             (AgentKind::Home, _) => paths.home_dir(),
+            (AgentKind::Ideate, _) => paths.ideate_dir(self.key()),
             _ => self.coordinator_folder(paths),
         }
     }

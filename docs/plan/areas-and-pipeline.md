@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestones 1 to 4 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4"), and 5 is approved ("Go for it"). Milestone 6 waits for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestones 1 to 5 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4", then "Go for it"). Milestone 6 waits for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -275,12 +275,30 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 | Part | Where |
 |---|---|
 | The kind, and an idea with its name, page and whether it was sent | `AgentKind::Ideate` and `idea.rs` in `dovetail-api`; a migration for the ideas |
-| Start, send, close | `agents/ideas.rs` in the core, like `side_chat.rs` |
+| Start, send, close | `agents/ideas/` in the core, with its rules for the notes and the code in `rules.rs` |
 | The launch rules above, `Role::Ideate`, only the tool to ask the user | `sessions/launch/`, `dovetail-tools` |
 | What it is told | `config/stages/ideate.md`, which the user can edit like the other stages |
 | What the coordinator does with a page | `config/stages/shape.md`: decided stays, suggested may change, unknown is looked up or asked |
 | Read pages only once sent | The coordinator's prompt and message. Its session can open any file of the project, so this rests on the prompt |
 | The window | A list of ideas, the chat, the page beside it, "Send to coordinator" |
+
+**The user's answers (2026-12-31):**
+
+- **The window:** a list called Ideas in the sidebar. Opening one puts its chat in the middle, where the coordinator's chat is, and its page on the right. An idea is started from the finder, by typing what it is about.
+- **After sending** an idea stays, marked as sent. The user can go on and send the changed page again. They close it themselves, and the page file is always kept.
+- **What the product does** is one page without code, `.dovetail/product.md`. The coordinator writes it when the first idea starts, and updates it when work lands.
+
+**Settled while building:**
+
+- The page's file is named after the first words of the idea. A name is never used twice, so a new idea cannot write over an old page.
+- Dovetail compares the page with what was sent, so "Changed since you sent it" is a fact and not a guess.
+- A project without a folder of its own keeps its ideas and the product page in Dovetail's folder for the project.
+- An idea's chat never moves to a terminal and has no other permission mode: a yes there would open the code to it. Its model can be changed.
+- What is in the project's folder outside its repos counts as notes, and is open to read.
+- The lock on the code is a set of permission rules, made anew at each start of the chat. A file that is added to the top of a repo afterwards is closed by `dontAsk` alone until then.
+- `ideate` in the pipeline file takes another `prompt`, and is refused in a size: any size can start from an idea.
+- Merging two projects closes the ideas of the one that goes. Their pages stay where they are.
+- The coordinator is reminded of the product page only once there is one, and is asked for it at the first idea.
 
 ## Milestone 6: tidy up
 

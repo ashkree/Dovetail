@@ -1,6 +1,9 @@
 import { act } from "../bridge";
 import type { Board } from "../gen/Board";
 
+/** The window is so small that the page lies over the chat. */
+export const COVERS = "(max-width: 800px)";
+
 /** When the user asked for what comes next on the page, so that the keys go there with it. */
 let asked = 0;
 /** What is asked for comes at once, or not at all: `n` may find nothing further. */
@@ -103,6 +106,21 @@ let box: string | null = null;
 export function toBox(agent: string) {
   box = agent;
   intoBox();
+}
+
+/** Puts the keys in the message box of the idea that is being started, once its chat is there. */
+let toStart = false;
+export const toNewIdea = () => void (toStart = true);
+/** An idea's chat opened. */
+export function ideaOpened(agent: string) {
+  if (toStart) toBox(agent);
+  toStart = false;
+}
+
+/** Shows an idea: its chat, with the keys in its message box, and its page. */
+export function openIdea(idea: number, agent = `idea-${idea}`) {
+  toBox(agent);
+  void act({ do: "open_idea", idea, page: !matchMedia(COVERS).matches });
 }
 
 /** Called after every change of the screen, until the keys have arrived. */

@@ -149,6 +149,12 @@ impl Paths {
         folder.join("pipeline.last-good.toml")
     }
 
+    /// Where the chats of a project's ideas start: a folder outside every repo, so that Claude
+    /// Code finds no `CLAUDE.md` of one.
+    pub fn ideate_dir(&self, project: &str) -> PathBuf {
+        self.project_dir(project).join("ideate")
+    }
+
     /// An installed role prompt, e.g. `coordinator` or `slice`.
     pub fn role_prompt(&self, role: &str) -> PathBuf {
         self.config.join("roles").join(format!("{role}.md"))

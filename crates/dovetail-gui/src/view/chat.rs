@@ -15,7 +15,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::status::Warning;
 use serde::Serialize;
 
-use super::{Shown, Tone, board, doing, page, report, round, tone};
+use super::{Shown, Tone, board, doing, idea, page, report, round, tone};
 use crate::format;
 use crate::state::State;
 
@@ -57,6 +57,8 @@ pub struct Chat {
     pub trouble: Option<Trouble>,
     /// Something, here or elsewhere in the project, waits for an answer.
     pub waiting: bool,
+    /// The idea it is the chat of.
+    pub idea: Option<idea::AboutIdea>,
     /// Its model, effort and permission mode, and what they can be.
     pub runs: Option<board::Runs>,
     /// The pictures that go with the next message.
@@ -214,6 +216,7 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
     let name = match agent.map(|a| a.kind) {
         Some(AgentKind::Coordinator) => "Coordinator".into(),
         None | Some(AgentKind::Home) => "Dovetail".into(),
+        Some(AgentKind::Ideate) => "Idea".into(),
         Some(_) => agent.map_or_else(String::new, |a| a.name.clone()),
     };
     let asked = |item: &&InboxItem| item.agent == id;
@@ -269,6 +272,7 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
         revision: state.chat_revision(&id),
         now: agent.and_then(|a| at_work(state, a, now)),
         last_mine: mine.map(|e| e.id.0.to_string()),
+        idea: idea::about(snap, shown, &id),
         older: tail.is_some_and(|t| t.has_more),
         asks: page::asks(snap, &id),
         waiting: !page::waiting(snap).is_empty() || board::claims(snap) > 0,

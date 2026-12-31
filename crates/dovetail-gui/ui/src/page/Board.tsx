@@ -5,6 +5,7 @@ import type { BuildPage as Build } from "../gen/BuildPage";
 import type { Criterion } from "../gen/Criterion";
 import type { Fact } from "../gen/Fact";
 import type { Goals } from "../gen/Goals";
+import type { IdeaPage as Idea } from "../gen/IdeaPage";
 import type { SettingsPage as Settings } from "../gen/SettingsPage";
 import type { Stand } from "../gen/Stand";
 import type { TaskPage as Task } from "../gen/TaskPage";
@@ -128,6 +129,28 @@ export function BuildPage({ build, project }: { build: Build; project: string })
     </Sheet>
   );
 }
+
+/** What an idea's chat has written down. Only the user sends it on. */
+export const IdeaPage = ({ idea }: { idea: Idea }) => (
+  <Sheet
+    board={`idea ${idea.id}`}
+    tab="Idea"
+    name={idea.title}
+    footer={(
+      <ActionBar question="">
+        {idea.offers.map((o, i) => <Button key={o.title} main={i === 0 && idea.main} onPress={() => void act(o.act)}>{o.title}</Button>)}
+      </ActionBar>
+    )}
+  >
+    <Heading level={2}>{idea.title}</Heading>
+    <p className="quiet">{idea.state}</p>
+    {idea.page
+      ? <div onClick={(e) => pressWords(e.nativeEvent, idea.agent)}><Words html={idea.page} /></div>
+      : <p>The chat writes down here what you two settle, as you talk.</p>}
+    {idea.cut && <p className="quiet">The rest is in the file.</p>}
+    {idea.page && <p className="quiet">In {idea.file}</p>}
+  </Sheet>
+);
 
 const MARK: Record<Stand, State> = { open: "plan", claimed: "need", met: "done" };
 

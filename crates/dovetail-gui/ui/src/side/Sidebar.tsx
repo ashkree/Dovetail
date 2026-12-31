@@ -13,7 +13,7 @@ import { ProgressStrip } from "../parts/ProgressStrip";
 import { SideRow } from "../parts/SideRow";
 import { SideSection } from "../parts/SideSection";
 import { TextLink } from "../parts/TextLink";
-import { openBoard, openItem, openReport, openWorker } from "../page/open";
+import { openBoard, openIdea, openItem, openReport, openWorker } from "../page/open";
 import "./Sidebar.css";
 
 type SidebarProps = {
@@ -176,6 +176,22 @@ export function Sidebar({ side, host, chat, worker, shown, reading, task, trial,
               {q.build !== null && i > 0 && <IconButton icon="raise" label="Move up in the queue" onPress={() => onRaise(q.build!)} />}
             </div>
           ))}
+        </SideSection>
+      )}
+      {side.ideas.length > 0 && (
+        <SideSection title="Ideas" short="Ideas" note="no work yet">
+          <Few all={side.ideas} row={(i) => (
+            <SideRow
+              key={i.id}
+              lead={<AreaPicture area={{ name: i.title, tone: "grey", picture: "bulb" }} state={PICTURE[i.state]} />}
+              title={i.title}
+              right={i.now || undefined}
+              note={i.note}
+              waits={i.state === "need"}
+              open={chat === `idea-${i.id}`}
+              onPress={() => openIdea(i.id)}
+            />
+          )} />
         </SideSection>
       )}
       {side.planned.length > 0 && (

@@ -1,5 +1,7 @@
 import { createContext } from "react";
 import { act } from "../bridge";
+import { toNewIdea } from "../page/open";
+import { covers } from "../page/shared";
 import type { Act } from "../gen/Act";
 import type { Chat } from "../gen/Chat";
 import type { Direct } from "../gen/Direct";
@@ -31,6 +33,8 @@ export type FinderMode = "find" | "add" | Pick | Write;
 export const OpenFinder = createContext<(mode: FinderMode) => void>(() => {});
 
 export const direct = (project: string, what: Direct): Act => ({ do: "direct", project, what });
+/** Whether `chat` is somebody else's than the one you usually talk to. */
+export const isAside = (chat?: Chat) => !!chat && (chat.tone !== null || chat.idea !== null);
 /** Whether `act` just happens: it opens nothing, and nothing is asked first. */
 export const justHappens = (act: Act) => act.do === "direct" && !("sure" in act.what && !act.what.sure);
 export const doNow = (project: string, what: Direct) => void act(direct(project, what));
@@ -42,6 +46,16 @@ const write = (name: string, placeholder: string, empty: string, title: (text: s
 export const newTask = (project: string) => write(
   "New task", "What is to be done", "Type it in one line and press Enter. Nobody starts on it before you or the coordinator says so.",
   (title) => `Write down “${title}”`, (title) => direct(project, { is: "new_task", title }),
+);
+
+/** Starts a chat about an idea, which opens. */
+export const newIdea = (project: string) => write(
+  "Work out an idea", "What is it about?", "Say it in a few words and press Enter. A chat opens that does not see the code and writes down what you two settle. Nobody else reads it before you send it.",
+  (text) => `Talk about “${text}”`,
+  (text) => {
+    toNewIdea();
+    return direct(project, { is: "start_idea", text, page: !covers() });
+  },
 );
 
 export const renameTask = (project: string, task: number, title: string) => write(
@@ -103,7 +117,7 @@ export const closeWorker = (project: string, side: Side): Pick => ({
 
 /** The model, the effort and the permission mode of whoever's chat it is. */
 export const howItRuns = (chat: Chat): Pick => ({
-  name: `How ${chat.tone ? chat.name : "it"} runs`,
+  name: `How ${chat.tone ? chat.name : chat.idea ? "this chat" : "it"} runs`,
   placeholder: `${chat.name}: another model, effort or permission`,
   offers: chat.runs?.offers ?? [],
 });

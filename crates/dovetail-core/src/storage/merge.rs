@@ -462,6 +462,20 @@ const RULES: &[TableRule] = &[
             ("at_ms", Keep),
         ],
     },
+    // An open idea is closed at the merge, with its chat. Its page stays where it is.
+    TableRule {
+        table: "ideas",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("title", Keep),
+            ("file", Keep),
+            ("sent", Keep),
+            ("sent_ms", Keep),
+            ("created_ms", Keep),
+            ("closed_ms", With(closed_now)),
+        ],
+    },
     TableRule {
         table: "slice_queue",
         rows: Rows::Exclude(

@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, area, board, build, doing, page, report, tone};
+use super::{Shown, Tone, area, board, build, doing, idea, page, report, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -34,6 +34,8 @@ pub struct Side {
     pub research: Vec<Study>,
     /// How many things about the goals wait for the user's yes.
     pub claims: u32,
+    /// The ideas being worked out, the newest first.
+    pub ideas: Vec<idea::IdeaRow>,
     /// Builds waiting for their turn, the next one first, then workers waiting for a free place.
     pub queue: Vec<Queued>,
     /// Tasks not started yet, in the order the user gave them.
@@ -263,6 +265,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
             })
             .collect(),
         claims: board::claims(snap).try_into().unwrap_or(u32::MAX),
+        ideas: idea::rows(snap),
         queue: build::queue(snap)
             .chain(snap.slice_queue.iter().map(|q| Queued {
                 name: q.name.clone(),
@@ -300,11 +303,10 @@ pub(super) fn title(snap: &Snapshot, id: TaskId) -> Option<String> {
     Some(task.title.clone())
 }
 
-/// The row of `agent`, not an area's (`area::row`); `None` once it is closed.
-pub fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
+/// Whether `agent` works, and what it does right now; `None` once it is closed.
+pub fn at_work(agent: &Agent) -> Option<(WorkerState, String)> {
     let said = agent.status_line.trim();
-    let or_said = |text: &str| if said.is_empty() { text } else { said }.to_owned();
-    let (state, now) = match agent.status {
+    Some(match agent.status {
         AgentStatus::SettingUp => (WorkerState::Run, "Getting ready".into()),
         // Its own words change less often than its tools, and say more.
         AgentStatus::Working if said.is_empty() => (WorkerState::Run, doing(agent)),
@@ -313,7 +315,14 @@ pub fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
         AgentStatus::Idle => (WorkerState::Idle, "idle".into()),
         AgentStatus::Error => (WorkerState::Bad, "went wrong".into()),
         AgentStatus::Done => return None,
-    };
+    })
+}
+
+/// The row of `agent`, not an area's (`area::row`); `None` once it is closed.
+pub fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
+    let (state, now) = at_work(agent)?;
+    let said = agent.status_line.trim();
+    let or_said = |text: &str| if said.is_empty() { text } else { said }.to_owned();
     let job = match state {
         WorkerState::Need => asks(snap, &agent.id).unwrap_or_else(|| or_said("Asks you something")),
         WorkerState::Bad => or_said("It stopped with an error"),

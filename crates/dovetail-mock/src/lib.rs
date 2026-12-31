@@ -20,6 +20,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use dovetail_api::area::{Area, AreaCommand, AreaEvent, area_agent};
+use dovetail_api::idea::{IdeaCommand, IdeaEvent, IdeaId, idea_agent};
 use dovetail_api::{
     ApplyResult, Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg, Snapshot,
     activity::{ActivityItem, ActivityKind, AgentMessage},
@@ -332,6 +333,41 @@ impl MockCore {
         self.emit(Event::Area(AreaEvent::Upserted(area)));
     }
 
+    /// The mock's ideas write no pages of their own.
+    fn change_idea(&mut self, command: IdeaCommand) {
+        let id = match command {
+            IdeaCommand::Start { text } => {
+                let id = IdeaId(self.state.ideas.iter().map(|i| i.id.0).max().unwrap_or(0) + 1);
+                let chat = world::idea_chat(id, AgentStatus::Working, self.state.now_ms);
+                let agent = chat.id.clone();
+                self.emit(Event::Agent(AgentEvent::Upserted(chat)));
+                let idea = world::idea(id, &text, "");
+                self.emit(Event::Idea(IdeaEvent::Upserted(idea)));
+                self.append(&agent, EntryKind::User, text);
+                self.refresh_totals();
+                return self.schedule_reply(agent, true);
+            }
+            IdeaCommand::Look { idea }
+            | IdeaCommand::Send { idea }
+            | IdeaCommand::Close { idea } => idea,
+        };
+        let Some(mut idea) = self.state.ideas.iter().find(|i| i.id == id).cloned() else {
+            return self.fail("that idea is closed".into());
+        };
+        match command {
+            IdeaCommand::Send { .. } => {
+                idea.sent_ms = Some(self.state.now_ms);
+                idea.changed = false;
+                self.emit(Event::Idea(IdeaEvent::Upserted(idea)));
+            }
+            IdeaCommand::Close { .. } => {
+                self.remove_agent(&idea_agent(id));
+                self.emit(Event::Idea(IdeaEvent::Removed(id)));
+            }
+            IdeaCommand::Start { .. } | IdeaCommand::Look { .. } => {}
+        }
+    }
+
     /// Carries out a command. Its effects are delivered before anything already scheduled.
     pub fn handle(&mut self, command: Command) {
         match command {
@@ -357,6 +393,7 @@ impl MockCore {
                 self.update_agent(&agent, |a| a.status = AgentStatus::Working);
                 self.schedule_reply(agent, true);
             }
+            Command::Idea(command) => self.change_idea(command),
             Command::Conversation(ConversationCommand::ListPaths { agent, dir }) => {
                 let paths = world::paths(dir.as_deref());
                 self.emit(Event::Conversation(ConversationEvent::PathsListed {

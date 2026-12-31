@@ -598,6 +598,7 @@ fn kind_word(kind: AgentKind) -> &'static str {
         AgentKind::Reviewer => "reviewer",
         AgentKind::Subagent { .. } => "subagent",
         AgentKind::SideChat => "side chat",
+        AgentKind::Ideate => "idea",
         AgentKind::Coordinator => "coordinator",
         AgentKind::EffortLead => "effort lead",
         AgentKind::Ask => "ask",

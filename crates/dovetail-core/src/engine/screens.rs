@@ -259,6 +259,7 @@ fn audience(event: &Event, asker: Option<ScreenId>) -> To {
         | Event::Design(_)
         | Event::Agent(_)
         | Event::Area(_)
+        | Event::Idea(_)
         | Event::Inbox(_)
         | Event::Activity(_)
         | Event::Decision(_)

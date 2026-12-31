@@ -28,7 +28,8 @@ large  = ["shape", "build", "review", "land", "try"]
 # who    = "reviewer"
 # prompt = "security.md"
 #
-# Another prompt for a stage Dovetail has already (shape, build, review, land):
+# Another prompt for a stage Dovetail has already (ideate, shape, build, review, land):
+# "ideate" is the chat an idea is worked out in, before the work has a size.
 #
 # [stage.review]
 # prompt = "my-review.md"

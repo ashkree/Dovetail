@@ -934,6 +934,7 @@ impl Core {
             Command::Decision(cmd) => self.handle_decision_command(cmd).await,
             Command::Agent(cmd) => self.handle_agent_command(cmd).await,
             Command::Area(cmd) => self.handle_area_command(cmd).await,
+            Command::Idea(cmd) => self.handle_idea_command(cmd).await,
             Command::Conversation(cmd) => self.handle_conversation_command(cmd).await,
             Command::Tangent(cmd) => self.handle_tangent_command(cmd).await,
             Command::Journal(cmd) => self.handle_journal_command(cmd),
@@ -991,6 +992,7 @@ impl Core {
         // Queued starts survive a restart and run when a slot frees (decided 2026-11-06).
         self.agents.queue = self.db.load_queue().await?.into();
         self.load_areas().await?;
+        self.load_ideas().await?;
         // Signals the coordinator missed while it could not be woken.
         self.agents.coordinator_notes = self.db.load_notes().await?;
         restored.inbox = self.db.load_open_inbox().await?;
@@ -1190,6 +1192,7 @@ impl Core {
             decisions: self.db.load_decisions().await?,
             agents: self.agents.rows.values().map(|r| r.agent.clone()).collect(),
             areas: self.agents.areas.all.values().cloned().collect(),
+            ideas: self.agents.ideas.all().cloned().collect(),
             inbox: self
                 .activity
                 .inbox

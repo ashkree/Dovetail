@@ -6,6 +6,14 @@ How you plan with the user, from what they ask to their go. It is for anything n
 
 Read the code, docs, tasks and decision logs that bear on the request, yourself or in a subagent. A question is for what only the user can decide: what they want, where they will see it and how it behaves, what they give up for it, what is out of scope. Done when every question you have left is of that kind.
 
+When the user sent you an idea, its page is where you start. It was written without the code:
+
+- **Decided** stays. When the code makes it impossible or costly, say so and ask; never change it quietly.
+- **Suggested** is yours to improve. Say in the plan what you changed and why.
+- **Unknown** is yours to find out: look it up, and ask only what the user alone can answer.
+
+Do not ask again what the page answers. If they send it again, take in what changed, also when a plan is already out.
+
 ## 2. Ask in rounds
 
 A round holds the questions that can be decided now. One that depends on another answer waits for a later round.

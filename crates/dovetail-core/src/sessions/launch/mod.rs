@@ -67,6 +67,10 @@ pub const SIDE_CHAT_BASH_DENY: &[&str] = &[
 /// Tools a side chat never gets: it cannot change files.
 pub const SIDE_CHAT_DENIED_TOOLS: &[&str] = &["Edit", "Write", "NotebookEdit"];
 
+/// The built-in tools of an idea's chat. Without a shell or subagents nothing goes around its
+/// file rules (`docs/spikes/ideate-folder.md`).
+pub const IDEATE_TOOLS: &str = "Read,Grep,Glob,Write,Edit,WebSearch,WebFetch";
+
 /// The `--allowedTools` a side chat adds to its role's: the web, and the read-only Bash
 /// commands as `Bash(<command> *)`, which also matches the bare command.
 pub fn side_chat_allowed() -> Vec<String> {
@@ -155,6 +159,8 @@ pub struct Launch {
     pub skills: Vec<ResolvedSkill>,
     /// Optional dynamic context appended after the role prompt file (e.g. Home's launch `$PWD`).
     pub extra_system_prompt: Option<String>,
+    /// Permission rules for the project's notes (Claude Code only).
+    pub rules: crate::agents::ideas::Rules,
 }
 
 /// Writes the launch files for `driver` and returns the spec along with any driver-specific
@@ -178,7 +184,7 @@ pub fn spec(
     // not allowed is denied without asking (decided 2026-11-11).
     spec.permission_mode = if matches!(
         launch.role,
-        Role::SideChat | Role::Ask | Role::Home | Role::Reviewer
+        Role::SideChat | Role::Ask | Role::Home | Role::Reviewer | Role::Ideate
     ) {
         CliMode::DontAsk
     } else {
@@ -539,6 +545,7 @@ mod tests {
                 mcps: Vec::new(),
                 skills: Vec::new(),
                 extra_system_prompt: None,
+                rules: Default::default(),
             };
             let (s, _) = spec(&paths, &launch, DriverKind::Claude).unwrap();
             let denied = s
@@ -591,6 +598,7 @@ mod tests {
             mcps: Vec::new(),
             skills: Vec::new(),
             extra_system_prompt: None,
+            rules: Default::default(),
         };
 
         let (s, warnings) = spec(&paths, &launch, DriverKind::Agy).unwrap();
@@ -660,6 +668,7 @@ mod tests {
             mcps: Vec::new(),
             skills: Vec::new(),
             extra_system_prompt: None,
+            rules: Default::default(),
         }
     }
 

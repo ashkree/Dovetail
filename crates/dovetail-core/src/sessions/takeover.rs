@@ -350,6 +350,12 @@ impl Core {
         if row.agent.kind == AgentKind::Ask {
             return Some(format!("{name} is reading mode's Ask: it stays headless"));
         }
+        // In a terminal of its own, a yes would open the code to it.
+        if row.agent.kind == AgentKind::Ideate {
+            return Some(format!(
+                "{name} is the chat of an idea, which does not see the code: it stays headless"
+            ));
+        }
         // Dovetail starts and ends its sessions as the job goes on.
         if matches!(row.agent.kind, AgentKind::Area | AgentKind::Reviewer) {
             return Some(format!(

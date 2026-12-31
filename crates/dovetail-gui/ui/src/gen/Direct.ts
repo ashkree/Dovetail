@@ -108,7 +108,27 @@ words: string, } | { "is": "try_build",
 /**
  * The build.
  */
-build: number, } | { "is": "stop_trying" } | { "is": "look_for_merge" } | { "is": "add_criterion", 
+build: number, } | { "is": "stop_trying" } | { "is": "start_idea", 
+/**
+ * The first words about it.
+ */
+text: string, 
+/**
+ * Its page opens beside the chat.
+ */
+page: boolean, } | { "is": "send_idea", 
+/**
+ * The idea.
+ */
+idea: number, } | { "is": "close_idea", 
+/**
+ * The idea.
+ */
+idea: number, 
+/**
+ * See [`Direct`].
+ */
+sure: boolean, } | { "is": "look_for_merge" } | { "is": "add_criterion", 
 /**
  * The goal.
  */

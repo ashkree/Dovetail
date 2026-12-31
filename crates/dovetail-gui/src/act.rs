@@ -5,6 +5,7 @@
 use dovetail_api::agent::{Agent, AgentCommand, AgentId, AgentKind, AgentStatus};
 use dovetail_api::app::AppCommand;
 use dovetail_api::conversation::{Attachment, ConversationCommand};
+use dovetail_api::idea::IdeaId;
 use dovetail_api::inbox::{
     InboxCommand, InboxId, InboxItem, InboxKind, PermissionAnswer, QuestionAnswer,
 };
@@ -19,7 +20,9 @@ use crate::direct::{self, Direct};
 use crate::format::is_web_link;
 use crate::host::{HostView, Runner, Target};
 use crate::state::State;
-use crate::view::{Answer, Opened, Question, Shown, board, file, page, report, round, worker};
+use crate::view::{
+    Answer, Opened, Question, Shown, board, file, idea, page, report, round, worker,
+};
 
 /// Something the user did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +127,14 @@ pub enum Act {
     OpenWorker {
         /// The worker.
         agent: String,
+    },
+    /// Show an idea: its chat, and its page beside it.
+    OpenIdea {
+        /// The idea.
+        #[cfg_attr(test, ts(type = "number"))]
+        idea: i64,
+        /// Its page too: not where that would lie over the chat.
+        page: bool,
     },
     /// Show the lines of a file that the worker on the page changed, or hide them.
     ShowChange {
@@ -332,6 +343,7 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             }
             Vec::new()
         }
+        Act::OpenIdea { idea, page } => idea::open(IdeaId(idea), page, state.snap(), shown),
         Act::OpenItem { item } => {
             open(InboxId(item), state.snap(), shown);
             Vec::new()
@@ -356,7 +368,13 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
             shown.board = None;
             Vec::new()
         }
+        Act::ClosePage { .. } if idea::on_page(state.snap(), shown).is_some() => {
+            shown.idea_away = true;
+            Vec::new()
+        }
         Act::ClosePage { talking } => {
+            // The chat is what the page makes way for.
+            shown.idea_away |= talking;
             let on_page = round::current(state.snap(), shown);
             shown.aside = on_page.map(|q| q.id).filter(|_| talking);
             shown.page = None;
@@ -933,6 +951,7 @@ fn called(agent: &Agent) -> String {
     match agent.kind {
         AgentKind::Coordinator => "the coordinator".into(),
         AgentKind::Home => "Dovetail".into(),
+        AgentKind::Ideate => "the chat about an idea".into(),
         _ => agent.name.clone(),
     }
 }
@@ -1103,7 +1122,16 @@ mod tests {
             },
             Some(Direct::ChangeBuild { .. }) => Direct::TryBuild { build: 1 },
             Some(Direct::TryBuild { .. }) => Direct::StopTrying,
-            Some(Direct::StopTrying) => Direct::LookForMerge,
+            Some(Direct::StopTrying) => Direct::StartIdea {
+                text: word(),
+                page: true,
+            },
+            Some(Direct::StartIdea { .. }) => Direct::SendIdea { idea: 1 },
+            Some(Direct::SendIdea { .. }) => Direct::CloseIdea {
+                idea: 1,
+                sure: true,
+            },
+            Some(Direct::CloseIdea { .. }) => Direct::LookForMerge,
             Some(Direct::LookForMerge) => Direct::AddCriterion {
                 goal: 1,
                 text: word(),
@@ -1196,7 +1224,11 @@ mod tests {
             Act::Dismiss { .. } => Some(Act::Subject { item: 2, on: true }),
             Act::Subject { .. } => Some(Act::OpenReport { task: 1 }),
             Act::OpenReport { .. } => Some(Act::OpenWorker { agent: word() }),
-            Act::OpenWorker { .. } => Some(Act::ShowChange { path: "a".into() }),
+            Act::OpenWorker { .. } => Some(Act::OpenIdea {
+                idea: 1,
+                page: true,
+            }),
+            Act::OpenIdea { .. } => Some(Act::ShowChange { path: "a".into() }),
             Act::ShowChange { .. } => Some(Act::LookAgain),
             Act::LookAgain => Some(Act::ReadCite { cite: "S1".into() }),
             Act::ReadCite { .. } => Some(Act::ReadWhole {

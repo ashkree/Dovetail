@@ -4,7 +4,7 @@ import { act, subscribe } from "./bridge";
 import { ChatPane } from "./chat/ChatPane";
 import { addDraft, dropInto, type News, typeInto } from "./chat/Writer";
 import { Finder } from "./finder/Finder";
-import { doNow, type FinderMode, OpenFinder } from "./finder/modes";
+import { doNow, type FinderMode, isAside, OpenFinder } from "./finder/modes";
 import type { Chat } from "./gen/Chat";
 import type { Home } from "./gen/Home";
 import type { HostView } from "./gen/HostView";
@@ -20,8 +20,8 @@ import { Button } from "./parts/Button";
 import { Icon } from "./parts/Icon";
 import { Loading } from "./parts/Loading";
 import { Problem } from "./parts/Problem";
-import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
-import { BuildPage, GoalsPage, SettingsPage, TaskPage, UsagePage } from "./page/Board";
+import { COVERS, goNext, ideaOpened, intoBox, openByItself, takeKeys } from "./page/open";
+import { BuildPage, GoalsPage, IdeaPage, SettingsPage, TaskPage, UsagePage } from "./page/Board";
 import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
@@ -162,7 +162,7 @@ export function App() {
   const open = showing && beside && beside.kind !== "closed" ? beside : undefined;
   const due = showing && beside?.kind === "closed" ? beside.due : null;
   const dueQuestion = beside?.kind === "closed" && beside.due_question;
-  const covers = useWindow("(max-width: 800px)");
+  const covers = useWindow(COVERS);
   const tight = useWindow("(max-width: 1679px)");
   const rail = covers || (!!open && tight);
   useEffect(() => {
@@ -178,6 +178,9 @@ export function App() {
     wait();
     return () => clearTimeout(timer);
   }, [due]);
+  useEffect(() => {
+    if (chat?.idea) ideaOpened(chat.agent);
+  }, [chat?.idea?.id]);
   useEffect(intoBox);
 
   const moveBuild = (build: number | undefined, up: boolean) => {
@@ -201,13 +204,13 @@ export function App() {
     back: () => {
       if (place() === "side") letGo();
       else if (open) void act({ do: "close_page", talking: false });
-      else if (chat?.tone) void act({ do: "open_chat", agent: null });
+      else if (isAside(chat)) void act({ do: "open_chat", agent: null });
       else toSide();
     },
     out: () => {
       const free = place() === "chat" && document.activeElement === document.body;
       if (open && (free || place() === "page")) void act({ do: "close_page", talking: false });
-      else if (free && chat?.tone) void act({ do: "open_chat", agent: null });
+      else if (free && isAside(chat)) void act({ do: "open_chat", agent: null });
       letGo();
     },
   });
@@ -260,6 +263,7 @@ export function App() {
             : open?.kind === "worker" ? <WorkerPage key={`${chat!.project}/${open.id}`} worker={open} chat={talk} project={chat!.project} host={host} news={covers ? news : undefined} onNewsSeen={() => setNews(undefined)} />
             : open?.kind === "task" ? <TaskPage key={open.id} task={open} project={chat!.project} />
             : open?.kind === "build" ? <BuildPage key={`build ${open.id}`} build={open} project={chat!.project} />
+            : open?.kind === "idea" ? <IdeaPage key={`idea ${open.id}`} idea={open} />
             : open?.kind === "goals" ? <GoalsPage goals={open} project={chat!.project} />
             : open?.kind === "usage" ? <UsagePage usage={open} />
             : open?.kind === "settings" ? <SettingsPage settings={open} project={chat!.project} />

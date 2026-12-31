@@ -527,6 +527,7 @@ fn agent_preview(
         AgentKind::Area => "area",
         AgentKind::Reviewer => "reviewer",
         AgentKind::SideChat => "side chat",
+        AgentKind::Ideate => "idea",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",
         AgentKind::Home => "home",

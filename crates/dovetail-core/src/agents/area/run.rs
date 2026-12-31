@@ -697,7 +697,11 @@ impl Core {
             self.update_task(task.id, vec![TaskChange::Status(TaskStatus::Review)])
                 .await;
         }
-        if let Some(told) = told {
+        if let Some(mut told) = told {
+            // A build says it when all of it is there.
+            if done && build.is_none() && landing == Some(Landing::Main) {
+                told.push_str(&self.product_reminder());
+            }
             self.tell_coordinator(told);
         }
         if done {

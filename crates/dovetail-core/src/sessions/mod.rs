@@ -302,6 +302,7 @@ impl Core {
             AgentKind::Home => Role::Home,
             AgentKind::Area => Role::Area,
             AgentKind::Reviewer => Role::Reviewer,
+            AgentKind::Ideate => Role::Ideate,
             _ => Role::Slice,
         })
     }
@@ -439,14 +440,35 @@ impl Core {
                 )
             })
         } else if role == Role::Coordinator {
-            Some(crate::agents::area::shape(self.prompts()))
+            let shape = crate::agents::area::shape(self.prompts());
+            let ideas = self.about_ideas();
+            Some(
+                [shape]
+                    .into_iter()
+                    .chain(ideas)
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            )
+        } else if role == Role::Ideate {
+            let ideate = crate::agents::area::ideate(self.prompts());
+            let about = self.about_idea(id);
+            Some(
+                [ideate]
+                    .into_iter()
+                    .chain(about)
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            )
         } else {
             self.about_area(id)
         };
         let portable =
             crate::portable::resolve_portable(role, &self.config, &recipe, &self.paths, &place);
-        // DontAsk read-only roles (SideChat / Ask / Reviewer) deny user MCP tool calls anyway.
-        let mcps = if matches!(role, Role::SideChat | Role::Ask | Role::Reviewer) {
+        // DontAsk read-only roles (SideChat / Ask / Reviewer / Ideate) deny user MCP tool calls anyway.
+        let mcps = if matches!(
+            role,
+            Role::SideChat | Role::Ask | Role::Reviewer | Role::Ideate
+        ) {
             Vec::new()
         } else {
             portable.mcps
@@ -485,6 +507,7 @@ impl Core {
             mcps,
             skills,
             extra_system_prompt,
+            rules: self.notes_rules(id),
         };
         let (mut spec, launch_warnings) =
             launch::spec(&self.paths, &launch, driver).map_err(SessionError::LaunchFiles)?;
@@ -850,6 +873,14 @@ impl Core {
                 let cwd = self.session_cwd(&row.agent);
                 self.launch(id, cwd, None)
             }
+            // Its page has what a chat that never got far would have.
+            AgentKind::Ideate => {
+                let cwd = self.session_cwd(&row.agent);
+                if let Err(e) = std::fs::create_dir_all(&cwd) {
+                    tracing::warn!("creating {}: {e}", cwd.display());
+                }
+                self.launch(id, cwd, None)
+            }
             AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent | AgentKind::EffortLead => {
                 if row.transcript_path.is_none() {
                     return Err(SessionError::NeverStarted(row.agent.name));
@@ -1169,6 +1200,7 @@ impl Core {
                 | AgentKind::Tangent
                 | AgentKind::Home
                 | AgentKind::Reviewer
+                | AgentKind::Ideate
         ) {
             self.fail(format!(
                 "{} is read-only, so its mode does not change",
@@ -1491,7 +1523,11 @@ impl Core {
                 // the downgrade check for agy.
                 if matches!(
                     row.agent.kind,
-                    AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent | AgentKind::Reviewer
+                    AgentKind::SideChat
+                        | AgentKind::Ask
+                        | AgentKind::Tangent
+                        | AgentKind::Reviewer
+                        | AgentKind::Ideate
                 ) {
                     row.agent.permission_mode = dovetail_api::agents::agent::PermissionMode::Manual;
                 } else if driver == DriverKind::Claude
@@ -1657,13 +1693,18 @@ impl Core {
         if row.agent.tool == tool {
             return;
         }
-        row.agent.tool = tool;
+        let before = std::mem::replace(&mut row.agent.tool, tool);
         let agent = row.agent.clone();
+        let id = agent.id.clone();
         self.emit(Event::Agent(AgentEvent::Upserted(agent)));
+        if before.is_some_and(|t| matches!(t.name.as_str(), "Write" | "Edit")) {
+            self.idea_worked(&id);
+        }
     }
 
     fn on_result(&mut self, agent: &AgentId, result: TurnResult) {
         self.set_running_tool(agent, None);
+        self.idea_worked(agent);
         let driver = self
             .agents
             .rows

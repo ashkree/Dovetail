@@ -10,8 +10,8 @@ use crate::paths::Paths;
 use crate::portable::{McpTransport, RESERVED_MCP_NAME};
 
 use super::{
-    Launch, allowed_tools, bridge_env, config_dir_denied, shell_quote, side_chat_allowed,
-    side_chat_disallowed, sync_skill_symlinks, write_json, write_json_private,
+    IDEATE_TOOLS, Launch, allowed_tools, bridge_env, config_dir_denied, shell_quote,
+    side_chat_allowed, side_chat_disallowed, sync_skill_symlinks, write_json, write_json_private,
 };
 
 pub(super) fn configure(
@@ -33,7 +33,11 @@ pub(super) fn configure(
     let settings_path = dir.join("settings.json");
     let settings = json!({
         "crossSessionInbound": "accept",
-        "permissions": { "ask": ["Bash(gh pr merge:*)"] },
+        "permissions": {
+            "ask": ["Bash(gh pr merge:*)"],
+            "allow": launch.rules.allow,
+            "deny": launch.rules.deny,
+        },
         "hooks": {
             "WorktreeCreate": [{ "hooks": [{
                 "type": "command",
@@ -128,6 +132,13 @@ pub(super) fn configure(
     spec.claude.allowed_tools = allowed_tools(&launch.suites);
     if matches!(launch.role, Role::SideChat | Role::Ask | Role::Reviewer) {
         spec.claude.allowed_tools.extend(side_chat_allowed());
+    }
+    if launch.role == Role::Ideate {
+        let web = ["WebSearch", "WebFetch"].map(String::from);
+        spec.claude.allowed_tools.extend(web);
+        // Only Dovetail's MCP server: another one may read files.
+        let flags = ["--tools", IDEATE_TOOLS, "--strict-mcp-config"];
+        spec.claude.extra_args.extend(flags.map(String::from));
     }
     // Every role: no file edits under Dovetail's config folder. Side chats, Ask, Home and reviewers also
     // cannot edit anything.

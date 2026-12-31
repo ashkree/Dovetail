@@ -134,7 +134,8 @@ pub(super) fn text(path: &Path) -> Result<String, PipelineError> {
 }
 
 /// Dovetail's own stages, and who does each.
-const FIXED: [(&str, &str); 5] = [
+const FIXED: [(&str, &str); 6] = [
+    ("ideate", "me"),
     ("shape", "coordinator"),
     ("build", "worker"),
     ("review", "reviewer"),
@@ -335,7 +336,11 @@ impl Reading<'_> {
                 "build" => stages.push(Stage::Build),
                 "review" => stages.push(Stage::Review),
                 "land" => stages.push(Stage::Land),
-                "ideate" => return wrong("there is no `ideate` stage yet".into()),
+                "ideate" => {
+                    return wrong(
+                        "an idea comes before work has a size: start one in the window".into(),
+                    );
+                }
                 _ => match self.own.get(known) {
                     Some(own) => stages.push(Stage::Own(own.clone())),
                     None => {
@@ -494,7 +499,7 @@ mod tests {
                 "right before `land`",
             ),
             (r#""build", "docs", "land""#, "add [stage.docs]"),
-            (r#""ideate", "build", "land""#, "no `ideate` stage yet"),
+            (r#""ideate", "build", "land""#, "an idea comes before"),
         ] {
             let said = size(list);
             assert!(said.starts_with("shop.pipeline.toml, line 3: "), "{said}");

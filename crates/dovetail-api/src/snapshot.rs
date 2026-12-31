@@ -8,6 +8,7 @@ use crate::conversation::ConversationTail;
 use crate::decision::Decision;
 use crate::design::{Preview, VariantSet};
 use crate::effort::{Build, Effort, EffortStatus, Trying};
+use crate::idea::Idea;
 use crate::inbox::InboxItem;
 use crate::journal::JournalState;
 use crate::model::ModelOption;
@@ -51,6 +52,9 @@ pub struct Snapshot {
     /// The open project's areas, each with its jobs, in id order.
     #[serde(default)]
     pub areas: Vec<Area>,
+    /// The open project's ideas that are not closed, in id order.
+    #[serde(default)]
+    pub ideas: Vec<Idea>,
     /// To-do items from Claude's native lists.
     pub todos: Vec<TodoItem>,
     /// Slice starts waiting for a slot (`max_slices`), in the order they will start.

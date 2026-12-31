@@ -104,7 +104,15 @@ task: number, } | { "do": "open_worker",
 /**
  * The worker.
  */
-agent: string, } | { "do": "show_change", 
+agent: string, } | { "do": "open_idea", 
+/**
+ * The idea.
+ */
+idea: number, 
+/**
+ * Its page too: not where that would lie over the chat.
+ */
+page: boolean, } | { "do": "show_change", 
 /**
  * The file.
  */

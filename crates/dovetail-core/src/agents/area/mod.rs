@@ -12,7 +12,7 @@ mod prompts;
 mod run;
 mod trying;
 
-pub(crate) use prompts::shape;
+pub(crate) use prompts::{ideate, shape};
 pub(crate) use run::StageCheck;
 
 use std::collections::{BTreeMap, BTreeSet};

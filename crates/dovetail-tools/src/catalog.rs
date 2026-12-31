@@ -18,6 +18,8 @@ pub enum Role {
     Reviewer,
     /// A side chat: Core only (ADR 0011, ADR 0016).
     SideChat,
+    /// The chat of an idea: Core only (ADR 0040).
+    Ideate,
     /// Reading mode's Ask (ADR 0018): no suites; it reads the research files.
     Ask,
     /// The persistent Home greeter assistant: Core, Home and Config suites (task #48, #59).
@@ -34,6 +36,7 @@ impl Role {
             Role::Area => "area",
             Role::Reviewer => "reviewer",
             Role::SideChat => "side-chat",
+            Role::Ideate => "ideate",
             Role::Ask => "ask",
             Role::Home => "home",
         }
@@ -47,6 +50,7 @@ impl Role {
             "area" => Role::Area,
             "reviewer" => Role::Reviewer,
             "side-chat" => Role::SideChat,
+            "ideate" => Role::Ideate,
             "ask" => Role::Ask,
             "home" => Role::Home,
             _ => Role::Slice,
@@ -80,7 +84,7 @@ impl Role {
             ],
             Role::Slice | Role::Area => &[Suite::Core, Suite::Coordination, Suite::Design],
             Role::Reviewer => &[Suite::Coordination],
-            Role::SideChat => &[Suite::Core],
+            Role::SideChat | Role::Ideate => &[Suite::Core],
             Role::Ask => &[],
             Role::Home => &[Suite::Core, Suite::Home, Suite::Config],
         }

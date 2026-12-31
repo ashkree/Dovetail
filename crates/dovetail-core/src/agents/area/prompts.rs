@@ -157,6 +157,12 @@ pub(crate) fn shape(prompts: Prompts) -> String {
     prompts.installed("shape", shipped)
 }
 
+/// How an idea is worked out with the user, away from the code.
+pub(crate) fn ideate(prompts: Prompts) -> String {
+    let shipped = include_str!("../../../../../config/stages/ideate.md");
+    prompts.installed("ideate", shipped)
+}
+
 /// The task and the brief: what both the area and the reviewer work from.
 fn work(job: &Job, task: Option<&Task>) -> String {
     let mut out = String::new();

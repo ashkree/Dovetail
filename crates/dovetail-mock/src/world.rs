@@ -6,6 +6,7 @@ use dovetail_api::area::{
     Area, AreaId, AreaPath, Job, JobId, JobSize, JobState, OwnStage, PassedStage, SizeStages,
     Stage, StageResult, StageWho, area_agent,
 };
+use dovetail_api::idea::{Idea, IdeaId, idea_agent};
 use dovetail_api::{
     Snapshot,
     activity::{ActivityItem, ActivityKind, AgentMessage},
@@ -146,6 +147,49 @@ pub(crate) fn side_chat(id: &str, status: AgentStatus, now_ms: i64) -> Agent {
     chat.permission_mode = PermissionMode::Manual;
     chat.model = Some("claude-sonnet-5-5".into());
     chat
+}
+
+/// The chat of an idea.
+pub(crate) fn idea_chat(id: IdeaId, status: AgentStatus, now_ms: i64) -> Agent {
+    let mut chat = session(&idea_agent(id).0, AgentKind::Ideate, status, now_ms);
+    chat.permission_mode = PermissionMode::Manual;
+    chat
+}
+
+const IDEA: &str = "Undo for tasks I put away by mistake";
+const IDEA_PAGE: &str = "\
+**Why:** a task that is put away by mistake is gone from every list, and you only see it the next day.
+
+**What:** what you put away in the last days is in one place, and any of it can come back.
+
+**Example:** you put away the wrong task on Monday. On Tuesday you miss it, open what you put away, \
+and bring it back. It is where it was, with its notes.
+
+## Points
+
+- **Decided:** it also works the next day.
+- **Suggested:** things stay there for a week.
+- **Unknown:** whether the work of an archived worker can come back too.
+
+## Ruled out
+
+- One step back right after: you notice too late.
+
+## Not in it
+
+- Bringing back closed goals.
+";
+
+/// An idea that is not sent.
+pub(crate) fn idea(id: IdeaId, title: &str, page: &str) -> Idea {
+    Idea {
+        id,
+        title: title.lines().next().unwrap_or_default().into(),
+        file: format!("/home/you/dovetail/.dovetail/ideas/idea-{}.md", id.0).into(),
+        page: page.into(),
+        sent_ms: None,
+        changed: false,
+    }
 }
 
 /// A tangent's session (ADR 0017): read-only like a side chat, its id naming its Tangents task.
@@ -575,6 +619,36 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             },
         ),
         (
+            idea_agent(IdeaId(1)),
+            ConversationTail {
+                entries: vec![
+                    entry(15, now_ms - 300_000, EntryKind::User, IDEA),
+                    entry(
+                        16,
+                        now_ms - 290_000,
+                        EntryKind::Assistant,
+                        "What happened the last time you missed it? I would like to know whether \
+                         this is about mistakes, or about changing your mind later.",
+                    ),
+                    entry(
+                        17,
+                        now_ms - 200_000,
+                        EntryKind::User,
+                        "I archived the wrong task and only saw it the next day.",
+                    ),
+                    entry(
+                        18,
+                        now_ms - 190_000,
+                        EntryKind::Assistant,
+                        "Then one step back right after is not enough. I would keep what you put \
+                         away for some days, and let you bring any of it back. It is on the page \
+                         as suggested: is a week long enough for you?",
+                    ),
+                ],
+                has_more: false,
+            },
+        ),
+        (
             agent_id("side-1"),
             ConversationTail {
                 entries: vec![
@@ -678,6 +752,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         projects: vec![project, other, research, crate::tangents::project()],
         efforts: efforts(),
         areas: areas(now_ms),
+        ideas: vec![idea(IdeaId(1), IDEA, IDEA_PAGE)],
         // Nor blocks or cards (ADR 0025): the terminal UI shows none.
         blocks: Vec::new(),
         cards: Vec::new(),
@@ -709,6 +784,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             storage,
             explore,
             side,
+            idea_chat(IdeaId(1), AgentStatus::Idle, now_ms),
             tangent,
             // The Home greeter: always there, idle until the first message in Home.
             home,
