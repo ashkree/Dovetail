@@ -54,6 +54,7 @@ uuid = { version = "1", features = ["v4"] }
 tauri = "2"
 tauri-build = "2"
 ts-rs = "12"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -74,6 +74,29 @@ fn read_image(path: &Path) -> Result<Clip, ClipError> {
     }
 }
 
+/// The picture saved as `name` in `dir`, for a screen to show: its format, from its first bytes,
+/// and the bytes. `name` is not trusted. It must be a plain file name, and what it leads to,
+/// with links resolved, must lie directly in `dir`. `None` when there is no such picture.
+pub fn read_picture(dir: &Path, name: &str) -> Option<(ImageType, Vec<u8>)> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        return None;
+    }
+    let dir = dir.canonicalize().ok()?;
+    let path = dir.join(name).canonicalize().ok()?;
+    if path.parent() != Some(&dir) {
+        tracing::warn!("{name} leads out of the attachments, so it is not shown");
+        return None;
+    }
+    match read_image(&path) {
+        Ok(Clip::Image { media_type, bytes }) => Some((media_type, bytes)),
+        Ok(Clip::Text(_)) => None,
+        Err(e) => {
+            tracing::warn!("the picture {name} is not shown: {e}");
+            None
+        }
+    }
+}
+
 /// The absolute path a pasted text names, when it is a single path to a file with an image
 /// extension that exists. Handles `~`, `file://` URIs, shell quotes and backslash escapes.
 pub fn image_path(text: &str, home: Option<&Path>) -> Option<PathBuf> {
@@ -302,6 +325,41 @@ mod tests {
             assert_eq!(paste_text(text.clone(), &dir, None), Paste::Text(text));
         }
         assert!(!dir.exists(), "nothing was saved");
+    }
+
+    /// A page that shows what agents write asks for these by name.
+    #[test]
+    fn only_a_picture_in_the_folder_is_shown() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("attachments");
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let outside = tmp.path().join("secret.png");
+        std::fs::write(&outside, PNG).unwrap();
+        std::fs::write(dir.join("a.png"), PNG).unwrap();
+        std::fs::write(dir.join("sub/b.png"), PNG).unwrap();
+        std::fs::write(dir.join("page.png"), "<script>alert(1)</script>").unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("link.png")).unwrap();
+        std::os::unix::fs::symlink(tmp.path(), dir.join("up")).unwrap();
+
+        let shown = read_picture(&dir, "a.png");
+        assert_eq!(shown, Some((ImageType::Png, PNG.to_vec())));
+        for name in [
+            "link.png",
+            "../secret.png",
+            "sub/../a.png",
+            "sub/b.png",
+            "up/secret.png",
+            outside.to_str().unwrap(),
+            "page.png",
+            "sub",
+            "..",
+            ".",
+            "",
+            "a.png/",
+            "missing.png",
+        ] {
+            assert_eq!(read_picture(&dir, name), None, "{name}");
+        }
     }
 
     fn aged(path: &Path, age: Duration) {

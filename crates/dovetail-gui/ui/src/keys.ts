@@ -2,7 +2,7 @@
 // `useKeys.ts` finds the key that was pressed in here; the screens say what each thing does.
 
 /** Where the keys are. Each has its own keys: a letter you type is not a command. */
-export type Place = "chat" | "side" | "page" | "typing" | "reason" | "own" | "finder" | "ask";
+export type Place = "chat" | "side" | "page" | "typing" | "reason" | "own" | "finder" | "ask" | "picture";
 
 /** What a key does. */
 export type Do =
@@ -71,6 +71,8 @@ export const KEYS: { in: Place[]; keys: string; does: Do }[] = [
   { in: ["finder"], keys: "Enter", does: "pick" },
   { in: ["finder"], keys: "Escape", does: "close" },
 
+  { in: ["picture"], keys: "Escape h", does: "close" },
+
   { in: ["ask"], keys: "y", does: "yes" },
   { in: ["ask"], keys: "n Escape", does: "no" },
 ];
@@ -85,4 +87,5 @@ export const HINTS: Record<Place, [keys: string, does: string][]> = {
   own: [["Enter", "answer with this"], ["Esc", "back to the question"]],
   finder: [],
   ask: [],
+  picture: [],
 };

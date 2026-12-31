@@ -18,6 +18,7 @@ src/
   direct.rs    the part of it that needs no agent: tasks, goals, models, settings
   colour.rs    comments and words of the language in a piece of code
   format.rs    messages to HTML
+  picture.rs   pasted pictures and their previews, at addresses of their own (picture://)
   serve.rs     the bridge over HTTP, to work on the page in a browser (debug builds)
 ui/            the page: React and TypeScript, built by Vite into ui/dist
   src/gen/     the types that cross over, generated from Rust

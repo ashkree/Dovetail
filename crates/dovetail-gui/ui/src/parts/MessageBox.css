@@ -3,6 +3,7 @@
   .MessageBox:focus-within { border-color: transparent; }
   .MessageBox textarea { line-height: 1.5; padding: 11px 0 10.5px; min-height: var(--one); max-height: 40vh; }
   .MessageBox .send { flex: none; width: var(--one); padding: 0; }
+  .Pictures:has(+ .MessageBox) { padding: var(--s1) 0 var(--s3); }
   .About { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--t2); }
   .About > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .About b { color: var(--text); font-weight: 500; }

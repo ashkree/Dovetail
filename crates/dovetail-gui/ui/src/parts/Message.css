@@ -1,6 +1,8 @@
 @layer groups {
   .Message.mine { text-align: right; }
   .Message.mine .words { display: inline-block; text-align: left; max-width: 88%; border-right: 1px solid var(--edge); padding: 2px var(--s4) 2px 0; }
+  .Message .Pictures:not(:last-child) { margin-bottom: var(--s2); }
+  .Message.mine .Pictures { justify-content: flex-end; }
   .Message .who { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-weight: 600; font-size: var(--t2); margin-bottom: var(--s1); }
 
   /* the words, as format.rs writes them */

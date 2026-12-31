@@ -9,7 +9,7 @@ use std::time::Instant;
 use dovetail_api::Snapshot;
 use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus, HOME_AGENT};
 use dovetail_api::conversation::{
-    Attachment, ConversationEntry, ConversationTail, EntryKind, ImageType,
+    Attachment, ConversationEntry, ConversationTail, EntryKind, ImageType, size_text,
 };
 use dovetail_api::inbox::{InboxItem, InboxKind};
 use serde::Serialize;
@@ -57,8 +57,19 @@ pub struct Chat {
     pub waiting: bool,
     /// Its model, effort and permission mode, and what they can be.
     pub runs: Option<board::Runs>,
-    /// The pictures that go with the next message, each in a few words.
-    pub pictures: Vec<String>,
+    /// The pictures that go with the next message.
+    pub pictures: Vec<Picture>,
+}
+
+/// A picture beside a message box or in a message. Only what it is called: the page asks for the
+/// picture itself (`picture.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Picture {
+    /// Its file in Dovetail's `attachments/`, without the folder.
+    pub name: String,
+    /// "PNG, 240 KB".
+    pub what: String,
 }
 
 /// Questions that wait, to open them.
@@ -149,6 +160,8 @@ pub struct Row {
     pub fold: Option<String>,
     /// The message, ready to insert.
     pub html: String,
+    /// The pictures sent with it.
+    pub pictures: Vec<Picture>,
 }
 
 /// Who a [`Row`] is from.
@@ -263,15 +276,18 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
     }
 }
 
-/// "PNG, 240 KB".
-fn picture(picture: &Attachment) -> String {
+fn picture(picture: &Attachment) -> Picture {
     let kind = match picture.media_type {
         ImageType::Png => "PNG",
         ImageType::Jpeg => "JPEG",
         ImageType::Gif => "GIF",
         ImageType::Webp => "WebP",
     };
-    format!("{kind}, {} KB", picture.size.div_ceil(1024))
+    let name = picture.path.file_name().unwrap_or_default();
+    Picture {
+        name: name.to_string_lossy().into_owned(),
+        what: format!("{kind}, {}", size_text(picture.size)),
+    }
 }
 
 /// The core's warning, its first sentence as the heading and the rest as what to do. It is
@@ -333,6 +349,7 @@ fn rows(tail: &ConversationTail, around: u32, count: u32) -> Slice {
             goes_on: is_from(Some(i + 1), from),
             fold,
             html,
+            pictures: entry.attachments.iter().map(picture).collect(),
         }
     };
     Slice {
@@ -373,13 +390,8 @@ fn from(entry: &ConversationEntry) -> Who {
 /// What a row says while folded, if it folds, and its message.
 fn words(entry: &ConversationEntry) -> (Option<String>, String) {
     match entry.kind {
-        EntryKind::User => {
-            let pictures = match entry.attachments.len() {
-                0 => String::new(),
-                1 => "<p>1 picture</p>".into(),
-                n => format!("<p>{n} pictures</p>"),
-            };
-            (None, pictures + &format::typed(&entry.text))
+        EntryKind::User | EntryKind::Notice | EntryKind::ToAgent => {
+            (None, format::typed(&entry.text))
         }
         EntryKind::Assistant => (None, format::markdown(&entry.text)),
         EntryKind::ToolSummary => {
@@ -390,7 +402,6 @@ fn words(entry: &ConversationEntry) -> (Option<String>, String) {
             let list = format!("<ul>{}</ul>", items.collect::<String>());
             (Some(looked_at(&tools)), list)
         }
-        EntryKind::Notice | EntryKind::ToAgent => (None, format::typed(&entry.text)),
         EntryKind::AgentMessage => match entry.agent_message() {
             Some(message) => {
                 let title = if message.subagent {

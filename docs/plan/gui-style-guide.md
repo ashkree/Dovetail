@@ -91,11 +91,12 @@ tokens.css                 colours, sizes, spacing, movement
 │  ├─ Thread               the one line of the chat; holds Mark, Message and ChatRow
 │  ├─ CodeBlock   Table   SourceNote
 │  ├─ SideSection   Tabs   ActionBar   KeyHints
+│  ├─ Pictures         pasted pictures, small; in MessageBox and Message
 │  ├─ ToEnd           a round IconButton over what goes on below
 │  └─ Notice   Empty   Problem   Loading       new, see below
 │
 └─ Screens
-   └─ Sidebar   Chat   Page   Finder   Home
+   └─ Sidebar   Chat   Page   Finder   Home   FullPicture
 ```
 
 Example, in code:
@@ -117,6 +118,8 @@ The mock never needed these; the real app does:
 | Problem | Something failed, in plain words, with the way out. Being logged out of Claude Code, for example |
 | Loading | A page that is not there yet |
 | ToEnd | There is more below, in the chat or on a page. A round arrow floats over it and goes to the end. It has its own icon, `down` |
+| Pictures | Pasted pictures as thumbnails of 96 by 72 px, above the message box (each with a ✕) and in sent messages |
+| FullPicture | One of them at its full size, over the window. Esc, the ✕ and a press outside close it |
 
 ## What changed while tidying
 

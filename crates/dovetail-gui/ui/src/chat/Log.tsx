@@ -1,4 +1,4 @@
-import { type Ref, type RefObject, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, type RefObject, use, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Chat } from "../gen/Chat";
 import type { Row } from "../gen/Row";
@@ -6,7 +6,9 @@ import { pressWords } from "../page/open";
 import type { Area } from "../parts/area";
 import { Fold } from "../parts/Fold";
 import { Message } from "../parts/Message";
+import { Pictures } from "../parts/Pictures";
 import { Thread, type ThreadItem } from "../parts/Thread";
+import { OpenPicture } from "../picture/FullPicture";
 import { useDoes } from "../useKeys";
 import { useRows } from "./useRows";
 
@@ -26,6 +28,7 @@ type LogProps = {
 /** The messages, on one line. */
 export function Log({ chat, onEnd, part, ref }: LogProps) {
   const box = useRef<HTMLDivElement>(null);
+  const show = use(OpenPicture);
   const { shown, atEnd, look, toEnd, toStart } = useRows(chat, box);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   useImperativeHandle(ref, () => ({ toEnd }), [toEnd]);
@@ -62,7 +65,7 @@ export function Log({ chat, onEnd, part, ref }: LogProps) {
       follows: !row.starts,
       goesOn: row.goes_on,
       answer: row.from === "them" && row.fold === null,
-      children: <Message from={row.from === "me" ? "me" : { ...them, name: row.starts ? them.name : "" }} html={words}>{title}</Message>,
+      children: <Message from={row.from === "me" ? "me" : { ...them, name: row.starts ? them.name : "" }} html={words}>{title}{row.pictures.length > 0 && <Pictures pictures={row.pictures} onOpen={show} />}</Message>,
     };
   };
   const rows = shown?.rows.map(item) ?? [];

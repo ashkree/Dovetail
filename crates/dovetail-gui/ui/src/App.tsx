@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Ask } from "./ask/Ask";
 import { act, subscribe } from "./bridge";
 import { ChatPane } from "./chat/ChatPane";
-import { addDraft, type News } from "./chat/Writer";
+import { addDraft, dropInto, type News, typeInto } from "./chat/Writer";
 import { Finder } from "./finder/Finder";
 import { type FinderMode, OpenFinder } from "./finder/modes";
 import type { Chat } from "./gen/Chat";
 import type { Home } from "./gen/Home";
 import type { HostView } from "./gen/HostView";
 import type { Page } from "./gen/Page";
+import type { Picture } from "./gen/Picture";
 import type { Question } from "./gen/Question";
 import type { Side } from "./gen/Side";
 import type { Way } from "./gen/Way";
@@ -25,6 +26,7 @@ import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
 import { WorkerPage } from "./page/Worker";
+import { FullPicture, OpenPicture } from "./picture/FullPicture";
 import { Frame, Sidebar } from "./side/Sidebar";
 import { lastTyped, letGo, move, page, pageEnd, PAUSE, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
@@ -63,6 +65,7 @@ export function App() {
   const [news, setNews] = useState<News>();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [finder, setFinder] = useState<FinderMode>();
+  const [picture, setPicture] = useState<Picture>();
   /** What was typed to add a project, until there is one. */
   const [typed, setTyped] = useState("");
   const [added, setAdded] = useState<string>();
@@ -89,6 +92,8 @@ export function App() {
         const answer = msg.data;
         if (answer.kind === "failed") setNews({ state: "bad", text: answer.message });
         if (answer.kind === "note") setNews({ state: answer.waits ? "need" : "done", title: answer.title, text: answer.text });
+        if (answer.kind === "text") typeInto(answer.agent, answer.text);
+        if (answer.kind === "dropped") dropInto(answer.x, answer.y, answer.paths);
         if (answer.kind === "leaving") {
           // Everything of the last project goes, and what was asked or went wrong in it.
           setTrip(answer);
@@ -98,6 +103,7 @@ export function App() {
           setBeside(undefined);
           setNews(undefined);
           setQuestions([]);
+          setPicture(undefined);
         }
         if (answer.kind === "draft") {
           addDraft(answer);
@@ -133,6 +139,10 @@ export function App() {
     // From one step of it to the next, the keys go back to where they were at first.
     if (!finder) before.current = document.activeElement;
     setFinder(mode);
+  };
+  const show = (picture: Picture) => {
+    before.current = document.activeElement;
+    setPicture(picture);
   };
   /** Gives the keys back to where they were, once what lay over the window is gone. */
   const back = () => {
@@ -197,10 +207,10 @@ export function App() {
   });
 
   const [question] = questions;
-  const over = !!finder || leaves(question);
+  const over = !!finder || !!picture || leaves(question);
   const name = trip?.name ?? "Dovetail";
   return (
-    <OpenFinder value={find}>
+    <OpenFinder value={find}><OpenPicture value={show}>
       <div className="App">
         <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
           {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
@@ -267,7 +277,16 @@ export function App() {
             }}
           />
         )}
+        {picture && !leaves(question) && (
+          <FullPicture
+            picture={picture}
+            onClose={() => {
+              setPicture(undefined);
+              back();
+            }}
+          />
+        )}
       </div>
-    </OpenFinder>
+    </OpenPicture></OpenFinder>
   );
 }

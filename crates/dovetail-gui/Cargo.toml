@@ -16,6 +16,7 @@ dovetail-mock.workspace = true
 dovetail-platform.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+image.workspace = true
 pulldown-cmark = { workspace = true, features = ["html"] }
 serde.workspace = true
 serde_json.workspace = true

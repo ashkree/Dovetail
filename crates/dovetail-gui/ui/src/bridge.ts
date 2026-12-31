@@ -7,6 +7,8 @@ import type { ViewMsg } from "./gen/ViewMsg";
 type Tauri = {
   core: {
     invoke<T>(call: string, args: object): Promise<T>;
+    /** The address of something Rust serves by itself, on this system. */
+    convertFileSrc(name: string, scheme: string): string;
     Channel: new <T>(onMessage: (msg: T) => void) => object;
   };
 };
@@ -47,3 +49,7 @@ export async function chatSlice(agent: string, from: number, count: number): Pro
 export async function act(act: Act): Promise<void> {
   await (tauri ? tauri.invoke("act", { act }) : post("act", { act }));
 }
+
+/** The address of a pasted picture (`src/picture.rs`), for `<img>` only; `small` is its preview. */
+export const pictureUrl = (name: string, small = false) =>
+  (tauri ? tauri.convertFileSrc(name, "picture") : `/bridge/picture/${encodeURIComponent(name)}`) + (small ? "?small" : "");

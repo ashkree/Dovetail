@@ -156,7 +156,7 @@ pub struct Opened {
 }
 
 /// What came of something the user just did, for events the snapshot does not keep.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Answer {
@@ -180,6 +180,22 @@ pub enum Answer {
         agent: String,
         /// The message.
         text: String,
+    },
+    /// Text for a message box, at the cursor: what was pasted or dropped is no picture.
+    Text {
+        /// Whose message box.
+        agent: String,
+        /// The text.
+        text: String,
+    },
+    /// Files were dropped on the window. The page knows on which message box.
+    Dropped {
+        /// How far from the left, in the page's pixels.
+        x: f64,
+        /// How far from the top.
+        y: f64,
+        /// Where they are.
+        paths: Vec<String>,
     },
     /// Something to know that is no failure.
     Note {
@@ -221,9 +237,12 @@ pub fn answer(event: &Event) -> Option<Answer> {
         Event::App(AppEvent::CommandFailed { message }) => Some(Answer::Failed {
             message: in_plain_words(message),
         }),
-        // Words are pasted by the page itself.
-        Event::App(AppEvent::Pasted { paste, .. }) => match paste {
+        Event::App(AppEvent::Pasted { agent, paste }) => match paste {
             Paste::Image(_) => None,
+            Paste::Text(text) if !text.trim().is_empty() => Some(Answer::Text {
+                agent: agent.0.clone(),
+                text: text.clone(),
+            }),
             Paste::Text(_) => Some(Answer::Failed {
                 message: "There is no picture to paste.".into(),
             }),

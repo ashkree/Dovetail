@@ -37,6 +37,8 @@ The part of Dovetail that runs the sessions and saves everything. It has no scre
 - `WorktreeCommand::LoadFile` answers the asker with `WorktreeEvent::FileLoaded` (`code/files.rs`), off the core loop.
 - **The name comes from an agent, so it is not trusted.** A relative name is tried in that agent's folder, then in each repo. Links and `..` are resolved first, and only then is the file checked against the project's repos, its worktrees, the coordinator's folder and the research folder. Only a regular file is opened, at most `MAX_VIEWED_BYTES` of it, and it must be text.
 
+- **Pasted pictures** go to a screen as bytes, not as an event: the window calls `read_picture` (`agents/attachments.rs`) with a file name. The name is not trusted either; only a picture directly in `attachments/` is read. A joined window reads the same folder, as both run on one computer.
+
 ## Traps
 
 **Starting programs**

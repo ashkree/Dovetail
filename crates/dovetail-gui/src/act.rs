@@ -177,6 +177,14 @@ pub enum Act {
         /// Whose message box.
         agent: String,
     },
+    /// Put what a pasted path or a dropped file names beside the message box if it is a picture.
+    /// Any other text comes back, for the box.
+    PasteText {
+        /// Whose message box.
+        agent: String,
+        /// The text, or the file's path.
+        text: String,
+    },
     /// Take a picture off the message box.
     DropPicture {
         /// Whose message box.
@@ -436,6 +444,12 @@ pub fn perform(act: Act, state: &State, host: &HostView, shown: &mut Shown) -> V
         Act::Paste { agent } => vec![Effect::Send(Command::App(AppCommand::Paste {
             agent: AgentId(agent),
         }))],
+        Act::PasteText { agent, text } => {
+            vec![Effect::Send(Command::App(AppCommand::PasteText {
+                agent: AgentId(agent),
+                text,
+            }))]
+        }
         Act::DropPicture { agent, at } => {
             shown.drop_picture(&AgentId(agent), at);
             Vec::new()
@@ -1188,7 +1202,11 @@ mod tests {
                 board: board::Board::Goals,
             }),
             Act::OpenBoard { .. } => Some(Act::Paste { agent: word() }),
-            Act::Paste { .. } => Some(Act::DropPicture {
+            Act::Paste { .. } => Some(Act::PasteText {
+                agent: word(),
+                text: word(),
+            }),
+            Act::PasteText { .. } => Some(Act::DropPicture {
                 agent: word(),
                 at: 0,
             }),
