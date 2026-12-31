@@ -9,6 +9,7 @@ export type Do =
   | "down" | "up" | "pageDown" | "pageUp" | "top" | "bottom" | "first" | "last"
   | "open" | "back" | "out" | "type" | "stop" | "send"
   | "side" | "find" | "add" | "number"
+  | "lower" | "raise"
   | "next" | "prev" | "pick" | "close"
   | "yes" | "no"
   | "waiting" | "allow" | "always" | "deny" | "why" | "unwhy" | "interrupt"
@@ -58,6 +59,9 @@ export const KEYS: { in: Place[]; keys: string; does: Do }[] = [
   { in: ["reason", "own"], keys: "Escape Ctrl+k", does: "unwhy" },
   // with text selected it copies, as everywhere
   { in: [...READING, "typing", "reason", "own"], keys: "Ctrl+c", does: "interrupt" },
+  // a build in the queue
+  { in: ["side"], keys: "J", does: "lower" },
+  { in: ["side"], keys: "K", does: "raise" },
   // on Home
   { in: READING, keys: "a", does: "add" },
   // a project on Home, an answer on a question's page

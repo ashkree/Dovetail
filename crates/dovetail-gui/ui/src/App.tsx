@@ -4,7 +4,7 @@ import { act, subscribe } from "./bridge";
 import { ChatPane } from "./chat/ChatPane";
 import { addDraft, dropInto, type News, typeInto } from "./chat/Writer";
 import { Finder } from "./finder/Finder";
-import { type FinderMode, OpenFinder } from "./finder/modes";
+import { doNow, type FinderMode, OpenFinder } from "./finder/modes";
 import type { Chat } from "./gen/Chat";
 import type { Home } from "./gen/Home";
 import type { HostView } from "./gen/HostView";
@@ -27,7 +27,7 @@ import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
 import { WorkerPage } from "./page/Worker";
 import { FullPicture, OpenPicture } from "./picture/FullPicture";
-import { Frame, Sidebar } from "./side/Sidebar";
+import { buildAtKeys, Frame, Sidebar } from "./side/Sidebar";
 import { lastTyped, letGo, move, page, pageEnd, PAUSE, place, press, sideEnd, toSide, useDoes, useKeys } from "./useKeys";
 import "./App.css";
 
@@ -180,6 +180,10 @@ export function App() {
   }, [due]);
   useEffect(intoBox);
 
+  const moveBuild = (build: number | undefined, up: boolean) => {
+    if (build !== undefined && chat) doNow(chat.project, { is: "move_build", build, up });
+  };
+
   useKeys();
   useDoes({
     waiting: goNext,
@@ -190,6 +194,8 @@ export function App() {
     first: () => (place() === "page" ? pageEnd(0) : sideEnd(0)),
     last: () => (place() === "page" ? pageEnd(-1) : sideEnd(-1)),
     open: press,
+    lower: () => moveBuild(buildAtKeys(), false),
+    raise: () => moveBuild(buildAtKeys(), true),
     find: () => find("find"),
     side: () => (place() === "side" ? letGo() : toSide()),
     back: () => {
@@ -214,7 +220,7 @@ export function App() {
       <div className="App">
         <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
           {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
-          {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} task={open?.kind === "task" ? open.id : undefined} trial={open?.kind === "build" ? open.id : undefined} onFind={() => find("find")} />}
+          {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} task={open?.kind === "task" ? open.id : undefined} trial={open?.kind === "build" ? open.id : undefined} onRaise={(build) => moveBuild(build, true)} onFind={() => find("find")} />}
           {!showing && (
             <Frame
               label={name}

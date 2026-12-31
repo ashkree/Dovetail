@@ -53,6 +53,8 @@ impl PermissionMode {
 pub struct SystemdScope {
     /// The unit name without `.scope`, e.g. `dovetail-myproj-coordinator`.
     pub unit: String,
+    /// The slice it runs in, which can hold all sessions to one limit; `None`: the user's default.
+    pub slice: Option<String>,
     /// `-p` properties, e.g. `MemoryMax=4294967296`.
     pub properties: Vec<String>,
     /// This `systemd-run` expands `$` in the command's arguments (S4: `$$` arrives as `$`):
@@ -66,6 +68,7 @@ impl SystemdScope {
     pub fn capped(unit: impl Into<String>, max_bytes: u64, escape_dollars: bool) -> Self {
         Self {
             unit: unit.into(),
+            slice: None,
             properties: vec![
                 format!("MemoryMax={max_bytes}"),
                 "MemorySwapMax=0".into(),
@@ -82,6 +85,9 @@ impl SystemdScope {
             .map(|s| s.to_string())
             .collect();
         args.push(format!("--unit={}", self.unit));
+        if let Some(slice) = &self.slice {
+            args.push(format!("--slice={slice}"));
+        }
         for p in &self.properties {
             args.push("-p".into());
             args.push(p.clone());

@@ -11,6 +11,9 @@ pub enum SessionError {
     /// The agent has no running session.
     #[error("{0} is not running")]
     NotRunning(String),
+    /// An area without a code copy keeps words for later, not pictures.
+    #[error("{0} cannot take a picture right now")]
+    NoPicture(String),
     /// A slice whose session never started cannot be resumed.
     #[error("slice {0} never started; archive it and start a new one")]
     NeverStarted(String),

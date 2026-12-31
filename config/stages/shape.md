@@ -26,27 +26,28 @@ At most one page, 6,000 characters, in the user's words. It begins with one line
 
 - **Small:** a clear change with no open choices that the user need not try. Built and landed, not reviewed.
 - **Medium:** everything else, and when in doubt. Built, reviewed by a fresh session, and tried by the user.
+- **Large:** several jobs, only when each part is really big by itself. One area does a whole feature in one job, also when it touches another area's paths. Each job is reviewed, then a fresh session reviews the whole, and the user tries it once.
 
 Then:
 
 - **Goal:** what will be different for them.
 - **Done when:** what they or a reviewer can check. Name the command, the screen or the result.
-- **How:** the steps, where in the code, and what is reused.
+- **How:** the steps, where in the code, and what is reused. For large work: each job, its area, and how the parts connect.
 - **Not in it:** what someone could expect and will not get.
 - **Risks:** what could go wrong or is still unknown, and what you do about it.
 - **Taken as recommended:** the choices from step 2 the user passed over, so they can still object.
 
 ## 4. Ask for the go
 
-One area's work, in one job: this is a build.
+Areas' work is a build, with one job or, when it is large, several.
 
-1. The work needs an effort (`efforts_list`, `efforts_create`) and a task in it (`tasks_create`). Put the goal, its "done when" and what is out of scope in the task's `notes`.
-2. `efforts_propose_plan` with the effort, the task, the area and the plan. The user reads it on their page and answers **Go** or "Change something"; they can also change its size there. The answer arrives as a message.
+1. The work needs an effort (`efforts_list`, `efforts_create`) and a task in it (`tasks_create`). Put the goal, its "done when" and what is out of scope in the task's `notes`. A large build has one task for each job; `after` in the plan says which job waits for which.
+2. `efforts_propose_plan` with the effort, the plan and its `jobs`, each a task, its area and the tasks it comes `after`, all in one repo. The user reads it on their page, with its weight ("3 jobs in 2 areas, 4 reviews"), and answers **Go** or "Change something"; they can also make one job small there. The answer arrives as a message.
 3. On changes: settle them, then propose the whole new plan again. An answer to a question is not the go.
 
-An effort has one build at a time. Work that needs several is planned one build after the other, each one something the user can try.
+An effort has one build at a time. Work that needs several is planned one build after the other, each one something the user can try. Builds with a go wait in a queue, in the order of their go unless the user changes it: plan the next one while this one runs.
 
-Work outside every area's part, or that must run at the same time, goes to slices. Show that plan in the chat, with each piece, the order, and the model and effort of its slice, and ask for the go there.
+Work outside every area's part goes to slices. Show that plan in the chat, with each piece, the order, and the model and effort of its slice, and ask for the go there.
 
 | Slice's work | `model` / `effort` |
 |---|---|
@@ -59,7 +60,7 @@ On `agy`, `model` is one of its own families, such as `gemini-3.8-flash`, and th
 ## 5. Start
 
 1. `core_log_decision` on the task for each choice made in step 2, with the options that lost.
-2. A build: `areas_start_job` on its task, with the plan as the brief. It needs no second yes. Slices: `project_start_slice` for each piece that can start now.
-3. After its review the build waits under "To try" in the window. The user says "Good" or what to change, and Dovetail does the rest: it starts the job for a change and lands what is good. Do not start those yourself.
+2. A build: `areas_start_job` on each of its tasks, right after the go, with the plan and that job's part of it as the brief. It needs no second yes, and Dovetail starts each job when its turn comes. Slices: `project_start_slice` for each piece that can start now.
+3. After its reviews the build waits under "To try" in the window. The user says "Good" or what to change, and Dovetail does the rest: it starts the job for a change and lands what is good. Do not start those yourself.
 
 Work that turns out bigger than its size stops: say why in one line, and shape it again one size up. If it needs something the plan rules out or never mentions, bring that one change to the user before going on.

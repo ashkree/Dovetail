@@ -56,6 +56,13 @@ pub struct CommandLines {
     pub unreadable: Vec<u32>,
 }
 
+/// This machine's memory in whole gigabytes, rounded up: a part of what is built in is never
+/// reported. `None` when it cannot be read.
+pub fn total_memory_gb() -> Option<u64> {
+    static TOTAL: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *TOTAL.get_or_init(|| Some(os::total_memory()?.div_ceil(1 << 30)))
+}
+
 /// Whether a process `pid` exists. One that ended but was not yet reaped still exists.
 pub fn is_alive(pid: u32) -> Result<bool, ProcError> {
     os::is_alive(pid)

@@ -75,6 +75,13 @@ pub enum EffortCommand {
         /// Why, for the coordinator.
         reason: Option<String>,
     },
+    /// Move a build one place in the queue ([`crate::Snapshot::build_queue`]).
+    MoveBuild {
+        /// The build.
+        build: BuildId,
+        /// Towards the front.
+        up: bool,
+    },
     /// Change how big a build is, before its go.
     SetBuildSize {
         /// The build.

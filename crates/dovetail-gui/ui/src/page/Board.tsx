@@ -97,11 +97,11 @@ export function BuildPage({ build, project }: { build: Build; project: string })
   return (
     <Sheet
       board={`build ${build.id}`}
-      tab={build.changes ? "To try" : "To be merged"}
+      tab={build.tab}
       name={build.title}
-      footer={(
+      footer={main && (
         <ActionBar question="">
-          {main && <Button key={main.title} main={build.changes} onPress={() => void act(main.act)}>{main.title}</Button>}
+          <Button key={main.title} main={build.changes} onPress={() => void act(main.act)}>{main.title}</Button>
           {build.changes && <Button onPress={() => find(changeBuild(project, build.id))}>Change this</Button>}
           {others.map((o) => <Button key={o.title} onPress={() => void act(o.act)}>{o.title}</Button>)}
         </ActionBar>

@@ -86,6 +86,10 @@ fn effort_commands_and_events_roundtrip() {
             build: BuildId(4),
             size: JobSize::Small,
         }),
+        Command::Effort(EffortCommand::MoveBuild {
+            build: BuildId(4),
+            up: true,
+        }),
         Command::Effort(EffortCommand::Good { build: BuildId(4) }),
         Command::Effort(EffortCommand::ChangeBuild {
             build: BuildId(4),

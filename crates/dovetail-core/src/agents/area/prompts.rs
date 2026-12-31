@@ -23,6 +23,77 @@ fn installed(paths: &Paths, name: &str, shipped: &str) -> String {
     text.trim().to_owned()
 }
 
+/// Stands in a prompt for the commit the work starts after, until its code copy is ready.
+pub(super) const BASE: &str = "{base}";
+
+/// What a job is told whose code is in another copy than before.
+pub(super) fn moved(folder: &Path, branch: &str, text: &str) -> String {
+    format!(
+        "Another job got your code copy while you waited. Your work is now in `{}`, on branch \
+         `{branch}`: work only there. Nothing you built before is in it, only what was \
+         committed.\n\n{text}",
+        folder.display()
+    )
+}
+
+/// A part of a large build, for the review of the whole.
+pub(super) struct Part {
+    pub(super) job: Job,
+    pub(super) title: String,
+    /// The commit its work started after.
+    pub(super) base: Option<String>,
+    pub(super) commit: Option<String>,
+}
+
+/// A fresh reviewer gets the whole plan and all that was built for it.
+pub(super) fn review_whole(
+    paths: &Paths,
+    job: &Job,
+    folder: &Path,
+    plan: &str,
+    parts: &[Part],
+    onto: Option<&str>,
+) -> String {
+    let list: Vec<String> = parts
+        .iter()
+        .map(|part| {
+            let commits = match (&part.base, &part.commit) {
+                (Some(base), Some(commit)) => format!(" (`git log {base}..{commit}`)"),
+                _ => String::new(),
+            };
+            let said = part.job.passed.iter().rev().map(|p| p.page.trim());
+            let said = said.into_iter().find(|page| !page.is_empty());
+            format!(
+                "## Task #{}: {}{commits}\n\n{}\n\n{}",
+                part.job.task.0,
+                part.title,
+                part.job.summary,
+                said.unwrap_or_default()
+            )
+        })
+        .collect();
+    let commits = match onto {
+        Some(_) => format!(
+            " All its commits: `git log {BASE}..HEAD`, `git diff {BASE}...HEAD`. Nothing of it is \
+             on the default branch yet."
+        ),
+        None if job.branch.is_some() => " The work has landed on the default branch. The \
+                                         commits of a job may have work of others between them."
+            .into(),
+        None => String::new(),
+    };
+    format!(
+        "Review job {}: a whole build. Each of its jobs was reviewed by itself. Look now at all \
+         of it together: do the pieces fit, and is anything of the plan missing? Do not review \
+         each job again.\n\n# The plan\n\n{}\n\n# What was built\n\n{}\n\n# Where\n\n{}{commits}\n\n{}",
+        job.id.0,
+        plan.trim(),
+        list.join("\n\n"),
+        place(job, folder),
+        stage(paths, Stage::Review),
+    )
+}
+
 fn stage(paths: &Paths, stage: Stage) -> String {
     let shipped = match stage {
         Stage::Build => include_str!("../../../../../config/stages/build.md"),
@@ -119,8 +190,29 @@ pub(super) fn review(
     )
 }
 
-/// The area lands its work, knowing what the review left open.
-pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>, notes: &str) -> String {
+/// How a job lands on its build's own branch.
+fn onto_branch(onto: &str) -> String {
+    format!(
+        "This job lands on its build's own branch, `{onto}`, not on the default branch. In place \
+         of step 1 below, and without a landing skill:\n\n\
+         - Commit everything, then `git rebase {onto}`. Settle conflicts, and run the light \
+         checks again if other work came in.\n\
+         - `git push . HEAD:{onto}`. If it is refused, another job landed meanwhile: rebase \
+         again. Never force it.\n\
+         - Push nothing to a remote and open no pull request: the user tries the whole build \
+         first.\n\n"
+    )
+}
+
+/// The area lands its work, knowing what the review left open. `onto`: the branch it lands on in
+/// place of the default branch.
+pub(super) fn land(
+    paths: &Paths,
+    job: &Job,
+    review: Option<&str>,
+    notes: &str,
+    onto: Option<&str>,
+) -> String {
     let review = review
         .map(str::trim)
         .filter(|page| !page.is_empty())
@@ -128,8 +220,9 @@ pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>, notes: &str) 
             format!("The review passed. It says:\n\n{page}\n\n")
         });
     format!(
-        "{review}Job {} is ready to land.\n\n{}\n\n# Your notes as they are now\n\n{}",
+        "{review}Job {} is ready to land.\n\n{}{}\n\n# Your notes as they are now\n\n{}",
         job.id.0,
+        onto.map(onto_branch).unwrap_or_default(),
         stage(paths, Stage::Land),
         if notes.is_empty() { "None yet." } else { notes },
     )
@@ -148,7 +241,7 @@ pub(super) fn land_good(
         "The user tried this work and it is good. It was built and reviewed before.\n\n{}\n\n{}\n\n{}",
         work(job, task),
         place(job, folder),
-        land(paths, job, None, notes),
+        land(paths, job, None, notes, None),
     )
 }
 

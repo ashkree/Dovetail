@@ -250,6 +250,9 @@ pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applie
     check(old.max_slices != new.max_slices, "max_slices", Live);
     check(old.max_efforts != new.max_efforts, "max_efforts", Live);
     check(old.to_try_limit != new.to_try_limit, "to_try_limit", Live);
+    check(old.max_builds != new.max_builds, "max_builds", Live);
+    check(old.max_areas_on != new.max_areas_on, "max_areas_on", Live);
+    check(old.code_copies != new.code_copies, "code_copies", Live);
     check(old.memory != new.memory, "memory", Live);
     check(old.profiles != new.profiles, "profiles", NewProjects);
     check(
@@ -377,6 +380,9 @@ const SCALARS: &[&str] = &[
     "max_slices",
     "max_efforts",
     "to_try_limit",
+    "max_builds",
+    "max_areas_on",
+    "code_copies",
     "default_profile",
     "default_mcps",
     "default_skills",
@@ -388,7 +394,7 @@ const TABLES: &[&str] = &["memory", "suites", "home", "profiles", "mcp"];
 fn known(path: &[&str]) -> bool {
     match path {
         [key] => SCALARS.contains(key) || TABLES.contains(key),
-        ["memory", key] => ["coordinator_gb", "slice_gb"].contains(key),
+        ["memory", key] => ["coordinator_gb", "slice_gb", "total_gb"].contains(key),
         ["suites", key] => ["coordinator", "effort_lead", "slice", "side_chat"].contains(key),
         ["home", key] => ["driver", "model", "effort", "profile"].contains(key),
         ["profiles", _] => true,
@@ -403,8 +409,8 @@ fn applies_of(path: &[&str]) -> Applies {
         ["claude"] | ["home"] | ["home", "driver"] => Applies::Restart,
         ["default_profile" | "profiles", ..] => Applies::NewProjects,
         [
-            "reading_width" | "max_slices" | "max_efforts" | "to_try_limit" | "extra_models"
-            | "memory",
+            "reading_width" | "max_slices" | "max_efforts" | "to_try_limit" | "max_builds"
+            | "max_areas_on" | "code_copies" | "extra_models" | "memory",
             ..,
         ] => Applies::Live,
         _ => Applies::NewSessions,

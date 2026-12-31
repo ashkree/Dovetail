@@ -6,6 +6,7 @@ import type { Worker } from "../gen/Worker";
 import { AreaPicture, type AreaState } from "../parts/AreaPicture";
 import { Box } from "../parts/Box";
 import { Icon } from "../parts/Icon";
+import { IconButton } from "../parts/IconButton";
 import { Kbd } from "../parts/Kbd";
 import { Mark } from "../parts/Mark";
 import { ProgressStrip } from "../parts/ProgressStrip";
@@ -30,10 +31,18 @@ type SidebarProps = {
   task?: number;
   /** The work to try on the page. */
   trial?: number;
+  /** Moves a build one place up in the queue. */
+  onRaise(build: number): void;
   onFind(): void;
 };
 
 const PROPOSED = "Waits for your yes";
+
+/** The build in the queue whose row has the keys. */
+export function buildAtKeys() {
+  const id = document.activeElement?.closest<HTMLElement>(".Sidebar [data-build]")?.dataset.build;
+  return id === undefined ? undefined : Number(id);
+}
 
 /** Rows of a long section before "Show more". */
 const FEW = 6;
@@ -118,7 +127,7 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, worker, shown, reading, task, trial, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, worker, shown, reading, task, trial, onRaise, onFind }: SidebarProps) {
   const openTask = (id: number) => () => openBoard({ is: "task", task: id });
   const name = side.project ?? "Dovetail";
   return (
@@ -161,7 +170,12 @@ export function Sidebar({ side, host, chat, worker, shown, reading, task, trial,
       )}
       {side.queue.length > 0 && (
         <SideSection title="Queue" short="Queue" note="starts by itself, in order">
-          {side.queue.map((q, i) => <SideRow key={q.name} lead={<Box quiet number>{i + 1}</Box>} title={q.job ?? q.name} note={q.job && q.name} open={q.task !== null && q.task === task} onPress={q.task === null ? undefined : openTask(q.task)} />)}
+          {side.queue.map((q, i) => (
+            <div key={q.build ?? q.name} className="queued" data-build={q.build ?? undefined}>
+              <SideRow lead={<Box quiet number>{i + 1}</Box>} title={q.job ?? q.name} note={q.job && q.name} open={q.build === null ? q.task !== null && q.task === task : q.build === trial} onPress={q.build !== null ? () => openBoard({ is: "build", build: q.build! }) : q.task === null ? undefined : openTask(q.task)} />
+              {q.build !== null && i > 0 && <IconButton icon="raise" label="Move up in the queue" onPress={() => onRaise(q.build!)} />}
+            </div>
+          ))}
         </SideSection>
       )}
       {side.planned.length > 0 && (

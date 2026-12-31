@@ -7,7 +7,7 @@ use crate::canvas::{Block, Card, CardLink};
 use crate::conversation::ConversationTail;
 use crate::decision::Decision;
 use crate::design::{Preview, VariantSet};
-use crate::effort::{Effort, Trying};
+use crate::effort::{Build, Effort, EffortStatus, Trying};
 use crate::inbox::InboxItem;
 use crate::journal::JournalState;
 use crate::model::ModelOption;
@@ -167,6 +167,20 @@ impl Snapshot {
             }
         }
         out
+    }
+
+    /// The builds with the user's go of which nothing has begun, the next one first.
+    pub fn build_queue(&self) -> Vec<&Build> {
+        let open = self
+            .efforts
+            .iter()
+            .filter(|e| e.status == EffortStatus::Open);
+        let mut queue: Vec<&Build> = open
+            .filter_map(|e| e.build.as_ref())
+            .filter(|b| b.is_queued())
+            .collect();
+        queue.sort_by_key(|b| (b.place, b.id));
+        queue
     }
 }
 

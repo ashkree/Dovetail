@@ -917,6 +917,7 @@ impl MockCore {
             }
             Command::Effort(
                 command @ (EffortCommand::SetBuildSize { .. }
+                | EffortCommand::MoveBuild { .. }
                 | EffortCommand::Good { .. }
                 | EffortCommand::ChangeBuild { .. }
                 | EffortCommand::TryBuild { .. }

@@ -1,6 +1,6 @@
 # Build queue
 
-The user designs the next build while the current one runs. Until Dovetail does this itself, the coordinator keeps this list by hand and updates it when a build changes state.
+**Dovetail keeps the queue itself since milestone 3 of [areas and the pipeline](areas-and-pipeline.md):** it is in the window's sidebar, and `J` and `K` change the order. This page only holds what was under way before that, until it is finished.
 
 | State | Effort | Areas | Where it stands |
 |---|---|---|---|
@@ -19,5 +19,3 @@ Agreed with the user on 2026-12-25; the reasons are in [the area system](area-sy
 - **When an area finishes its work in a build**, it stays on if the next build needs it. If not, it writes its notes and closes, which frees its slot.
 - **Notes** are in [`docs/areas/`](../areas/), one page per area, rewritten after each job.
 - **A small fix** is done by a small helper session, without an effort.
-
-Still open: how many efforts and areas may run at once, which checks an area runs, and what happens to a build that waits for the user.

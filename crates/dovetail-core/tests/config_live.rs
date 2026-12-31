@@ -284,9 +284,15 @@ fn a_new_memory_cap_reaches_running_sessions() {
         "{note}"
     );
     let logged = std::fs::read_to_string(&log).unwrap();
+    let lines: Vec<&str> = logged.lines().collect();
     assert_eq!(
-        logged.trim(),
+        lines[0],
         "--user set-property --runtime dovetail-p-coordinator.scope MemoryMax=6442450944"
+    );
+    // Everything together has a limit of its own.
+    assert!(
+        lines[1].starts_with("--user set-property --runtime app-dovetail.slice MemoryMax="),
+        "{lines:?}"
     );
     fake.resume();
     h.quit();

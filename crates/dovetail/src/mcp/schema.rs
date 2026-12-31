@@ -1,7 +1,7 @@
 //! MCP `tools/list` definitions and JSON input schemas for Dovetail's tools.
 
 use dovetail_api::area::NOTES_MAX;
-use dovetail_api::effort::PLAN_MAX;
+use dovetail_api::effort::{MAX_PLANNED_JOBS, PLAN_MAX};
 use dovetail_tools::{Suite, ToolSpec, tools_in};
 use serde_json::{Value, json};
 
@@ -408,18 +408,25 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "efforts_propose_plan",
             description: "Show the user the plan of an effort's next build, for their go. An \
-                effort has one build at a time: one task, done by one area, with a fresh review; \
-                then the user tries it. Nothing starts before the go: `areas_start_job` is \
-                refused. Call it again to change a plan that has no go yet. The answer arrives \
-                as a message.",
+                effort has one build at a time: one job, done by one area, with a fresh review; \
+                then the user tries it. With several `jobs` it is large, and Dovetail has the \
+                whole reviewed once more at the end; split work only when each part is really \
+                big. A job waits for the jobs in its `after`. Nothing starts \
+                before the go: `areas_start_job` is refused. Call it again to change a plan that \
+                has no go yet. The answer arrives as a message.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "effort": {"type": "integer", "description": "The effort's id. Not Unsorted."},
-                    "task": {"type": "integer", "description": "The task it does: an existing one of this effort."},
-                    "area": {"type": "string", "description": "The area that does it, by name."},
-                    "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
+                    "jobs": {"type": "array", "minItems": 1, "maxItems": MAX_PLANNED_JOBS, "description": "Its jobs, one for each task. Usually one.", "items": {
+                        "type": "object", "properties": {
+                            "task": {"type": "integer", "description": "The task it does: an existing one of this effort."},
+                            "area": {"type": "string", "description": "The area that does it, by name."},
+                            "after": {"type": "array", "items": {"type": "integer"}, "description": "The tasks of this plan whose jobs must be finished first, when it builds on their work."}
+                        }, "required": ["task", "area"]
+                    }},
+                    "repo": {"type": "string", "description": "The repo, by name; all jobs of a build work in one. Left out: the repo of the areas' paths, or the only one."},
                     "plan": {"type": "string", "maxLength": PLAN_MAX, "description": "At most one page of Markdown, in the user's words: the goal, done when, how it is built, risks, what you took as recommended."}
-                }, "required": ["effort", "task", "area", "plan"]})
+                }, "required": ["effort", "jobs", "plan"]})
             },
         },
         ToolDef {
@@ -518,8 +525,10 @@ fn tool_defs() -> Vec<ToolDef> {
             name: "areas_start_job",
             description: "Give an area a job on an existing task. Dovetail runs it: the area \
                 builds, a fresh reviewer checks, the area lands it and writes its notes. You get \
-                a message when it is finished or stops. One job runs at a time; more wait their \
-                turn (`queued`). Answers `pending` when the user must approve first. The brief is \
+                a message when it is finished or stops. It waits for its turn (`queued`) while its \
+                area works, a job it depends on is not finished, or as much runs as this machine \
+                allows; small work goes first, then builds in the user's order. Give all jobs of \
+                a build at once. Answers `pending` when the user must approve first. The brief is \
                 all the area and the reviewer get, so make it complete: goal, what done means, \
                 scope, files.",
             schema: || {

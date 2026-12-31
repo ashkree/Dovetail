@@ -4,19 +4,20 @@
 //! follows from its jobs, read back from the database by [`Core::settle_build`]: after a job ends,
 //! after one is given up, and at the start, so a build cut off between two steps comes right.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::activity::inbox::{InboxKind, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::area::{
-    Area, AreaId, Job, JobId, JobSize, JobState, Stage, StageResult, area_agent,
+    Area, AreaId, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult, area_agent,
 };
 use dovetail_api::code::worktree::{PrLookup, PrState};
 use dovetail_api::effort::{
     Build, BuildId, BuildStage, Built, CriterionState, EffortChange, EffortCommand, EffortId,
-    EffortStatus, PLAN_MAX, UNSORTED_EFFORT,
+    EffortStatus, MAX_PLANNED_JOBS, PLAN_MAX, PlannedJob, UNSORTED_EFFORT,
 };
 use dovetail_api::project::RepoId;
 use dovetail_api::task::{Task, TaskChange, TaskId, TaskStatus};
@@ -26,12 +27,13 @@ use dovetail_tools::effort::ProposePlan;
 use serde_json::json;
 
 use super::trying::last_commit;
-use super::{AreaError, JobRequest, JobRun, Merge};
+use super::{AreaError, JobRequest, JobRun, Merge, prompts};
 use crate::activity::inbox::Waiter;
 use crate::code::worktree_info::Context;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::mcp::tools::{error, ok};
 use crate::projects::{self, Repo};
+use crate::worktree;
 
 /// How long after one look at the pull requests a turn's end asks for the next.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
@@ -57,6 +59,15 @@ pub(crate) struct Unmerged {
     pub(super) repo: Option<RepoId>,
 }
 
+/// A plan's jobs once they are checked.
+struct Planned {
+    jobs: Vec<PlannedJob>,
+    /// The repo they work in.
+    repo: Repo,
+    /// The tasks that now wait for others, with all they wait for.
+    deps: Vec<(TaskId, Vec<TaskId>)>,
+}
+
 impl Unmerged {
     pub(super) fn new(job: &Job, run: &JobRun) -> Option<Self> {
         Some(Self {
@@ -69,9 +80,23 @@ impl Unmerged {
     }
 }
 
-/// Whether the work of a finished job is where the project's work belongs.
-fn has_landed(job: &Job, run: &JobRun) -> bool {
-    job.stages.contains(&Stage::Land) && run.merge.is_none()
+/// Whether the work of a finished job of `build` is where the project's work belongs. On a
+/// build's own branch it is not: only the job that lands the whole brings it there.
+fn has_landed(build: &Build, job: &Job, run: &JobRun) -> bool {
+    let lands = match build.branch {
+        Some(_) => job.stages == [Stage::Land],
+        None => job.stages.contains(&Stage::Land),
+    };
+    lands && run.merge.is_none()
+}
+
+/// The finished jobs of a build that did work, in the order they finished: jobs that run side by
+/// side do not land in the order of their numbers.
+fn done_work(jobs: &[(Job, JobRun)]) -> Vec<&(Job, JobRun)> {
+    let done = |j: &Job| j.state == JobState::Done && !j.reviews_the_whole();
+    let mut work: Vec<_> = jobs.iter().filter(|(j, _)| done(j)).collect();
+    work.sort_by_key(|(j, _)| (j.finished_ms, j.id));
+    work
 }
 
 fn is_open(task: &Task) -> bool {
@@ -82,6 +107,7 @@ impl Core {
     pub(crate) async fn handle_build_command(&mut self, command: EffortCommand) {
         let done = match command {
             EffortCommand::SetBuildSize { build, size } => self.set_build_size(build, size).await,
+            EffortCommand::MoveBuild { build, up } => self.move_build(build, up).await,
             EffortCommand::Good { build } => self.good(build).await,
             EffortCommand::ChangeBuild { build, words } => self.change_build(build, &words).await,
             EffortCommand::TryBuild { build } => self.try_build(build).await,
@@ -118,16 +144,15 @@ impl Core {
             .values()
             .find(|e| {
                 let build = e.build.as_ref();
-                build.is_some_and(|b| b.area == area && b.stage != BuildStage::Done)
+                build.is_some_and(|b| b.is_open() && b.areas().contains(&area))
             })
             .map(|e| e.name.clone())
     }
 
-    /// The last finished job of a build.
+    /// The last finished job of a build that did work.
     pub(super) async fn last_done_job(&self, id: BuildId) -> Result<(Job, JobRun), AreaError> {
-        let mut jobs = self.db.jobs_of(id).await?;
-        let at = jobs.iter().rposition(|(j, _)| j.state == JobState::Done);
-        at.map(|at| jobs.swap_remove(at)).ok_or(AreaError::NoWork)
+        let jobs = self.db.jobs_of(id).await?;
+        done_work(&jobs).pop().cloned().ok_or(AreaError::NoWork)
     }
 
     /// How work in `repo` lands, by the skills an area gets there.
@@ -202,20 +227,14 @@ impl Core {
         // Work that turned out other than planned is planned again, once its job is given up.
         let mut again = false;
         if let Some(before) = before.as_ref().filter(|b| b.stage != BuildStage::Shape) {
-            again = before.stage == BuildStage::Build && before.task == propose.task;
+            again = before.stage == BuildStage::Build
+                && self.open_job_of(before.id).is_none()
+                && propose.jobs.iter().any(|j| before.does(j.task));
             if !again {
                 return Err(AreaError::BuildUnderWay(name));
             }
         }
-        let task = self.task(propose.task).await;
-        let Some(task) = task.filter(|t| t.effort == id && is_open(t)) else {
-            return Err(AreaError::NotItsTask(propose.task.0, name));
-        };
-        if let Some(job) = self.open_job_on(task.id) {
-            return Err(AreaError::SmallJobOpen(job.0, task.id.0));
-        }
-        let area = self.agents.areas.named(&propose.area)?.clone();
-        let repo = self.job_repo(&area, propose.repo.as_deref())?;
+        let Planned { jobs, repo, deps } = self.planned_jobs(id, &name, &propose).await?;
         let text = propose.plan.trim().to_owned();
         let length = text.chars().count();
         if length > PLAN_MAX {
@@ -223,8 +242,11 @@ impl Core {
         }
         let build = Build {
             id: before.as_ref().map_or(BuildId(0), |b| b.id),
-            task: task.id,
-            area: area.id,
+            jobs,
+            // What an earlier plan of it landed there stays part of it.
+            branch: before.as_ref().and_then(|b| b.branch.clone()),
+            place: 0,
+            started: false,
             // The user's choice outlives a new plan, unless the work turned out bigger.
             size: before
                 .as_ref()
@@ -238,15 +260,99 @@ impl Core {
             built: None,
             asked: None,
         };
+        let build = Build {
+            size: if build.is_large() {
+                JobSize::Medium
+            } else {
+                build.size
+            },
+            ..build
+        };
         let effort = match before {
             Some(_) => self.db.save_build(build).await?,
             None => self.db.insert_build(id, build).await?,
         };
         self.effort_upserted(effort);
+        for (task, deps) in deps {
+            self.update_task(task, vec![TaskChange::Deps(deps)]).await;
+        }
         self.build_activity(id, "a plan waits for your go");
         Ok(format!(
             "The plan for effort {name} waits for the user's go; the answer arrives as a message."
         ))
+    }
+
+    /// The jobs of a plan for effort `id`, checked.
+    async fn planned_jobs(
+        &self,
+        id: EffortId,
+        name: &str,
+        propose: &ProposePlan,
+    ) -> Result<Planned, AreaError> {
+        if propose.jobs.len() > MAX_PLANNED_JOBS {
+            return Err(AreaError::ManyJobs(propose.jobs.len()));
+        }
+        let mut jobs: Vec<PlannedJob> = Vec::new();
+        let mut repo: Option<Repo> = None;
+        let mut deps = Vec::new();
+        for planned in &propose.jobs {
+            let task = self.task(planned.task).await;
+            let Some(task) = task.filter(|t| t.effort == id && is_open(t)) else {
+                return Err(AreaError::NotItsTask(planned.task.0, name.to_owned()));
+            };
+            if jobs.iter().any(|j| j.task == task.id) {
+                return Err(AreaError::TaskTwice(task.id.0));
+            }
+            if let Some(job) = self.open_job_on(task.id) {
+                return Err(AreaError::SmallJobOpen(job.0, task.id.0));
+            }
+            let area = self.agents.areas.named(&planned.area)?;
+            let its = self.job_repo(area, propose.repo.as_deref())?;
+            if repo.as_ref().is_some_and(|r| r.path != its.path) {
+                return Err(AreaError::TwoRepos);
+            }
+            repo = Some(its);
+            let in_plan = |t: &TaskId| propose.jobs.iter().any(|j| j.task == *t);
+            if let Some(other) = planned.after.iter().find(|t| !in_plan(t)) {
+                return Err(AreaError::AfterOther(task.id.0, other.0));
+            }
+            // What it waits for outside the plan stays.
+            let mut wants: Vec<TaskId> = task.deps.clone();
+            wants.retain(|t| !in_plan(t));
+            wants.extend(&planned.after);
+            wants.sort_unstable();
+            wants.dedup();
+            let mut has = task.deps.clone();
+            has.sort_unstable();
+            if wants != has {
+                deps.push((task.id, wants));
+            }
+            jobs.push(PlannedJob {
+                task: task.id,
+                area: area.id,
+            });
+        }
+        // Whatever can start is taken out until nothing is left, or a circle.
+        let mut left: Vec<_> = propose.jobs.iter().collect();
+        while !left.is_empty() {
+            let waiting: BTreeSet<TaskId> = left.iter().map(|j| j.task).collect();
+            left.retain(|j| j.after.iter().any(|t| waiting.contains(t)));
+            if left.len() == waiting.len() {
+                return Err(AreaError::Circle);
+            }
+        }
+        Ok(Planned {
+            jobs,
+            repo: repo.ok_or(AreaError::NoWork)?,
+            deps,
+        })
+    }
+
+    /// The unfinished job of a build, if it has one.
+    fn open_job_of(&self, build: BuildId) -> Option<JobId> {
+        let mut jobs = self.agents.areas.all.values().flat_map(|a| &a.jobs);
+        jobs.find(|j| j.state.is_open() && j.build == Some(build))
+            .map(|j| j.id)
     }
 
     fn open_job_on(&self, task: TaskId) -> Option<JobId> {
@@ -313,7 +419,6 @@ impl Core {
             return self.fail("this plan has its go already");
         }
         let name = self.effort_name(effort);
-        let task = build.task.0;
         let text = match answer {
             PermissionAnswer::Deny { message } => {
                 let words = message.unwrap_or_default().trim().to_owned();
@@ -331,13 +436,24 @@ impl Core {
             }
             _ => {
                 build.stage = BuildStage::Build;
+                build.place = 1 + self.last_place();
+                if build.is_large() && build.try_first && build.branch.is_none() {
+                    let slug = projects::slug(&name);
+                    build.branch = Some(worktree::branch_name(&format!("build-{}-{slug}", id.0)));
+                }
                 format!(
-                    "the user gave the go for the plan of effort {name}{}. Start it now with \
-                     `areas_start_job` on task #{task}; it needs no other approval.",
+                    "the user gave the go for the plan of effort {name}{}. {}{}",
                     if build.is_tried() {
                         ""
                     } else {
                         ", and made it small: it is not reviewed"
+                    },
+                    how_to_start(&build),
+                    if self.agents.areas.active().next().is_some() {
+                        " Do that now, also while other work runs: Dovetail starts each job when \
+                         its turn comes."
+                    } else {
+                        ""
                     }
                 )
             }
@@ -366,7 +482,79 @@ impl Core {
         if build.stage != BuildStage::Shape {
             return Err(AreaError::HasGo);
         }
+        if build.is_large() && size == JobSize::Small {
+            return Err(AreaError::NotSmall);
+        }
         build.size = size;
+        self.put_build(build).await
+    }
+
+    // --- the queue ---
+
+    fn last_place(&self) -> i64 {
+        let efforts = self.tracking.efforts.values();
+        let builds = efforts.filter_map(|e| e.build.as_ref());
+        builds.map(|b| b.place).max().unwrap_or(0)
+    }
+
+    /// The builds of which nothing has begun, the next one first.
+    fn build_queue(&self) -> Vec<Build> {
+        let efforts = self.tracking.efforts.values();
+        let mut queue: Vec<Build> = efforts
+            .filter(|e| e.status == EffortStatus::Open)
+            .filter_map(|e| e.build.clone())
+            .filter(Build::is_queued)
+            .collect();
+        queue.sort_by_key(|b| (b.place, b.id));
+        queue
+    }
+
+    /// The user moves a build one place in the queue.
+    async fn move_build(&mut self, id: BuildId, up: bool) -> Result<(), AreaError> {
+        let queue = self.build_queue();
+        let at = queue.iter().position(|b| b.id == id);
+        let at = at.ok_or(AreaError::NotInQueue)?;
+        let other = if up { at.checked_sub(1) } else { Some(at + 1) };
+        let Some(other) = other.and_then(|i| queue.get(i)) else {
+            return Ok(());
+        };
+        let (mut moved, mut other) = (queue[at].clone(), other.clone());
+        std::mem::swap(&mut moved.place, &mut other.place);
+        if moved.place == other.place {
+            // Builds of two projects that were merged.
+            moved.place += if up { -1 } else { 1 };
+        }
+        self.put_build(other).await?;
+        self.put_build(moved).await
+    }
+
+    /// What the coordinator is told about the build that is next.
+    fn next_build(&self) -> String {
+        let queue = self.build_queue();
+        let Some(next) = queue.first() else {
+            return String::new();
+        };
+        let effort = self.build(next.id).map(|(id, _)| self.effort_name(id));
+        let effort = effort.unwrap_or_default();
+        if self.open_job_of(next.id).is_some() {
+            format!(" Next in the queue is effort {effort}; it starts by itself.")
+        } else {
+            format!(
+                " Next in the queue is effort {effort}, which has no jobs yet. {}",
+                how_to_start(next)
+            )
+        }
+    }
+
+    /// The first job of a build begins: it leaves the queue.
+    pub(super) async fn build_starts(&mut self, job: &Job) -> Result<(), AreaError> {
+        let Some((_, mut build)) = job.build.and_then(|id| self.build(id).ok()) else {
+            return Ok(());
+        };
+        if build.started {
+            return Ok(());
+        }
+        build.started = true;
         self.put_build(build).await
     }
 
@@ -381,21 +569,29 @@ impl Core {
         let effort = self.tracking.efforts.get(&task.effort);
         let build = effort
             .and_then(|e| e.build.clone())
-            .filter(|b| b.task == task.id && b.stage != BuildStage::Done);
+            .filter(|b| b.does(task.id) && b.is_open());
         match build {
             None if size == JobSize::Small => Ok(None),
             None => Err(AreaError::NoPlan),
             Some(build) => match build.stage {
                 BuildStage::Shape => Err(AreaError::NoGo),
-                BuildStage::Build if build.area == area.id => match self.open_job_on(task.id) {
-                    Some(job) => Err(AreaError::JobOpen(job.0, task.id.0)),
-                    None => Ok(Some(build)),
-                },
                 BuildStage::Build => {
-                    let planned = self.agents.areas.all.get(&build.area);
-                    Err(AreaError::OtherArea(
-                        planned.map_or_else(|| "another".into(), |a| a.name.clone()),
-                    ))
+                    let planned = build.jobs.iter().find(|j| j.task == task.id);
+                    let planned = planned.map(|j| j.area);
+                    if planned != Some(area.id) {
+                        let other = planned.and_then(|a| self.agents.areas.all.get(&a));
+                        return Err(AreaError::OtherArea(
+                            other.map_or_else(|| "another".into(), |a| a.name.clone()),
+                        ));
+                    }
+                    match self.open_job_on(task.id) {
+                        Some(job) => Err(AreaError::JobOpen(job.0, task.id.0)),
+                        // Its part is done; what is left is Dovetail's to give.
+                        None if build.is_large() && task.status == TaskStatus::Review => {
+                            Err(AreaError::PartDone(task.id.0))
+                        }
+                        None => Ok(Some(build)),
+                    }
                 }
                 _ => Err(AreaError::WithTheUser),
             },
@@ -405,7 +601,7 @@ impl Core {
     // --- where a build stands ---
 
     /// Puts a build where its jobs have brought it.
-    pub(super) async fn settle_build(&mut self, id: BuildId) {
+    pub(crate) async fn settle_build(&mut self, id: BuildId) {
         if let Err(e) = self.try_settle(id).await {
             self.fail(e);
         }
@@ -420,10 +616,36 @@ impl Core {
         if jobs.iter().any(|(j, _)| j.state.is_open()) {
             return Ok(());
         }
-        let Some((last, run)) = jobs.iter().rfind(|(j, _)| j.state == JobState::Done) else {
+        let mut done = jobs.iter().filter(|(j, _)| j.state == JobState::Done);
+        let work = done_work(&jobs);
+        let Some((last, run)) = work.last().copied() else {
             // Nothing is there yet: the coordinator starts it, again if need be.
             return Ok(());
         };
+        if build.stage == BuildStage::Build && build.is_large() {
+            if !build
+                .jobs
+                .iter()
+                .all(|p| done.clone().any(|(j, _)| j.task == p.task))
+            {
+                // Parts of it are missing: the coordinator starts them.
+                return Ok(());
+            }
+            let Some((whole, _)) = done.find(|(j, _)| j.reviews_the_whole()) else {
+                return self.review_whole(&build, last, run).await;
+            };
+            let found = whole
+                .passed
+                .last()
+                .filter(|p| p.result == StageResult::Back);
+            if let Some(found) = found
+                && !jobs.iter().any(|(j, _)| j.id > whole.id)
+            {
+                return self
+                    .fix_whole(&build, last, run, &found.why, &found.page)
+                    .await;
+            }
+        }
         // What the build says is about work that is there, never about a job that was given up.
         let passed = |j: &Job| {
             let mut stages = j.passed.iter().rev();
@@ -431,19 +653,32 @@ impl Core {
                 .find(|p| p.stage == Stage::Build && p.result == StageResult::Pass)
                 .cloned()
         };
-        let mut done = jobs.iter().rev().filter(|(j, _)| j.state == JobState::Done);
-        if let Some((work, said)) = done.find_map(|(j, run)| Some((passed(j)?, &run.to_try))) {
-            build.to_try.clone_from(said);
+        let newest = work.iter().rev();
+        let mut said: Vec<(PassedStage, &str)> = newest
+            .filter_map(|(j, run)| Some((passed(j)?, run.to_try.as_str())))
+            .collect();
+        if build.branch.is_none() && !build.is_large() {
+            said.truncate(1);
+        }
+        if !said.is_empty() {
+            // A large build is tried as a whole, so every job of it has its say.
+            let texts = said.iter().map(|(_, to_try)| *to_try);
+            let texts: Vec<&str> = texts.filter(|t| !t.is_empty()).collect();
+            build.to_try = texts.join("\n\n");
+            let pages: Vec<String> = said
+                .iter()
+                .map(|(p, _)| format!("{}\n\n{}", p.why, p.page).trim().to_owned())
+                .collect();
             build.built = Some(Built {
-                page: format!("{}\n\n{}", work.why, work.page).trim().to_owned(),
-                branch: last.branch.clone(),
+                page: pages.join("\n\n"),
+                branch: build.branch.clone().or_else(|| last.branch.clone()),
                 commit: last_commit(last),
             });
         }
         let next = match build.stage {
             BuildStage::Build if build.is_tried() => BuildStage::Try,
             _ if run.merge == Some(Merge::Waits) => BuildStage::Land,
-            _ if has_landed(last, run) => return self.finish_build(effort, build).await,
+            _ if has_landed(&build, last, run) => return self.finish_build(effort, build).await,
             // Its landing was given up, or refused.
             _ => BuildStage::Try,
         };
@@ -460,18 +695,85 @@ impl Core {
             let name = self.effort_name(effort);
             self.tell_coordinator(format!(
                 "the build of effort {name} waits for the user to try it: {to_try}\n\nThey answer \
-                 in the window, with \"Good\" or with what to change; Dovetail does the rest."
+                 in the window, with \"Good\" or with what to change; Dovetail does the rest.{}",
+                self.next_build()
             ));
         }
         Ok(())
     }
 
+    /// Every job of a large build is done: a fresh reviewer looks at all of it.
+    async fn review_whole(
+        &mut self,
+        build: &Build,
+        last: &Job,
+        run: &JobRun,
+    ) -> Result<(), AreaError> {
+        let brief = format!("Review the whole build.\n\n{}", build.plan);
+        let request = self.next_job(build, last, run, vec![Stage::Review], brief)?;
+        self.add_job(request).await?;
+        Ok(())
+    }
+
+    /// What the review of the whole found is one job more, in the area that worked last. It has a
+    /// review of its own, and the whole is not reviewed again.
+    async fn fix_whole(
+        &mut self,
+        build: &Build,
+        last: &Job,
+        run: &JobRun,
+        why: &str,
+        page: &str,
+    ) -> Result<(), AreaError> {
+        let brief = format!(
+            "A fresh reviewer looked at the whole build and found something: {why}\n\n{page}\n\n\
+             Fix what holds up, also outside your own paths, and nothing else. The plan the work \
+             follows:\n\n{}",
+            build.plan
+        );
+        let request = self.next_job(build, last, run, build.job_stages(), brief)?;
+        self.add_job(request).await?;
+        Ok(())
+    }
+
+    /// What the reviewer of a whole build is given.
+    pub(super) async fn whole_review_prompt(&self, job: &Job, folder: &Path) -> String {
+        let Some((_, build)) = job.build.and_then(|id| self.build(id).ok()) else {
+            return String::new();
+        };
+        let jobs = self.db.jobs_of(build.id).await.unwrap_or_else(|e| {
+            tracing::warn!("reading the jobs of a build: {e}");
+            Vec::new()
+        });
+        let mut parts = Vec::new();
+        for (done, run) in jobs {
+            if done.state != JobState::Done || done.reviews_the_whole() {
+                continue;
+            }
+            let title = self.task(done.task).await.map(|t| t.title);
+            parts.push(prompts::Part {
+                commit: last_commit(&done),
+                job: done,
+                title: title.unwrap_or_default(),
+                base: run.base,
+            });
+        }
+        let onto = build.branch.as_deref();
+        prompts::review_whole(&self.paths, job, folder, &build.plan, &parts, onto)
+    }
+
     /// A build is done, and so are its task and, with nothing else open in it, its effort.
     async fn finish_build(&mut self, id: EffortId, mut build: Build) -> Result<(), AreaError> {
         build.stage = BuildStage::Done;
-        let task = build.task;
+        // Also those of an earlier plan of it.
+        let jobs = self.db.jobs_of(build.id).await?;
+        let done = jobs.iter().filter(|(j, _)| j.state == JobState::Done);
+        let mut tasks: BTreeSet<TaskId> = done.map(|(j, _)| j.task).collect();
+        tasks.extend(build.jobs.iter().map(|j| j.task));
         self.put_build(build).await?;
-        self.finish_task(task).await;
+        for task in &tasks {
+            self.finish_task(*task).await;
+        }
         let open = self.db.load_tasks().await?;
         let open = open.iter().any(|t| t.effort == id && is_open(t));
         let met = self.tracking.efforts.get(&id).is_some_and(|e| {
@@ -489,13 +791,21 @@ impl Core {
         self.build_activity(id, "its build is finished");
         let name = self.effort_name(id);
         self.tell_coordinator(format!(
-            "the build of effort {name} is finished, and task #{} is done.{}",
-            task.0,
+            "the build of effort {name} is finished, and {} done.{}{}",
+            match &tasks
+                .iter()
+                .map(|t| format!("#{}", t.0))
+                .collect::<Vec<_>>()[..]
+            {
+                [task] => format!("task {task} is"),
+                tasks => format!("tasks {} are", tasks.join(", ")),
+            },
             if closes {
                 " Nothing else was open in the effort, so it is closed."
             } else {
                 ""
-            }
+            },
+            self.next_build()
         ));
         Ok(())
     }
@@ -509,13 +819,13 @@ impl Core {
         }
     }
 
-    fn open_build_on(&self, task: TaskId) -> Option<Build> {
+    pub(crate) fn open_build_on(&self, task: TaskId) -> Option<Build> {
         let mut builds = self
             .tracking
             .efforts
             .values()
             .filter_map(|e| e.build.as_ref());
-        builds.find(|b| b.task == task && b.is_open()).cloned()
+        builds.find(|b| b.does(task) && b.is_open()).cloned()
     }
 
     /// Whether the user may call `task` done themselves: planned work that is being done, or that
@@ -523,7 +833,8 @@ impl Core {
     pub(crate) fn may_finish(&self, task: TaskId) -> Result<(), AreaError> {
         match self.open_build_on(task) {
             Some(build)
-                if self.open_job_on(task).is_some()
+                if self.open_job_of(build.id).is_some()
+                    || build.is_large()
                     || matches!(build.stage, BuildStage::Try | BuildStage::Land) =>
             {
                 Err(AreaError::PlannedWork(task.0))
@@ -539,11 +850,18 @@ impl Core {
         Ok(())
     }
 
-    /// Nothing more comes of the build on `task`.
+    /// Nothing more comes of `task`: its build goes on without it, or ends with its last task.
     pub(crate) async fn give_up_build(&mut self, task: TaskId) {
         let Some(mut build) = self.open_build_on(task) else {
             return;
         };
+        if build.is_large() {
+            build.jobs.retain(|j| j.task != task);
+            if let Err(e) = self.put_build(build).await {
+                self.fail(e);
+            }
+            return;
+        }
         self.stop_trying_build(build.id);
         build.stage = BuildStage::Done;
         let id = build.id;
@@ -568,7 +886,7 @@ impl Core {
         let (effort, mut build) = self.build(id)?;
         match build.stage {
             BuildStage::Try => {}
-            BuildStage::Land if self.open_job_on(build.task).is_none() => {
+            BuildStage::Land if self.open_job_of(id).is_none() => {
                 // They say it has landed.
                 self.forget_unmerged(id, None).await?;
                 return self.finish_build(effort, build).await;
@@ -577,10 +895,14 @@ impl Core {
         }
         let (last, run) = self.last_done_job(id).await?;
         self.stop_trying_build(id);
-        if has_landed(&last, &run) {
+        if has_landed(&build, &last, &run) {
             return self.finish_build(effort, build).await;
         }
-        let mut brief = last.brief.clone();
+        // The pull request of a large build is about all of it.
+        let mut brief = match &build.branch {
+            Some(_) => build.plan.clone(),
+            None => last.brief.clone(),
+        };
         let jobs = self.db.jobs_of(id).await?;
         let stopped = jobs.iter().rfind(|(j, _)| {
             j.id > last.id && j.stages == [Stage::Land] && j.state == JobState::Dropped
@@ -611,7 +933,7 @@ impl Core {
             return Err(AreaError::NoWords);
         }
         let (last, run) = self.last_done_job(id).await?;
-        let stages = JobSize::Medium.stages(build.try_first);
+        let stages = build.job_stages();
         let brief = format!(
             "The user tried what was built and wants a change. In their words:\n\n{words}\n\nDo \
              that and nothing else. The plan the work follows:\n\n{}",
@@ -646,16 +968,21 @@ impl Core {
             .all
             .get(&last.area)
             .ok_or(AreaError::Gone)?;
-        let landed = has_landed(last, run);
-        let goes_on = last.branch.clone().zip(last_commit(last));
+        let goes_on = match &build.branch {
+            // Every job starts from the build's branch; the last one is that branch.
+            Some(branch) if stages == [Stage::Land] => Some(branch.clone()),
+            Some(_) => None,
+            None if has_landed(build, last, run) => None,
+            None => last.branch.clone(),
+        };
         Ok(JobRequest {
             area: area.id,
             name: area.name.clone(),
-            task: build.task,
+            task: last.task,
             build: Some(build.id),
             brief,
             stages,
-            goes_on: goes_on.filter(|_| !landed),
+            goes_on: goes_on.zip(last_commit(last)),
             repo: run.repo,
             model: run.model.clone(),
         })
@@ -799,6 +1126,25 @@ impl Core {
                     && r.repo == run.repo
                     && r.agent.context_pct.is_none_or(|used| used < FULL_CHAT)
             })
+    }
+}
+
+/// How the coordinator gives the jobs of a build that has its go.
+fn how_to_start(build: &Build) -> String {
+    let tasks: Vec<String> = build
+        .jobs
+        .iter()
+        .map(|j| format!("#{}", j.task.0))
+        .collect();
+    match &tasks[..] {
+        [task] => {
+            format!("Start it with `areas_start_job` on task {task}; it needs no other approval.")
+        }
+        _ => format!(
+            "Give all its jobs with `areas_start_job`, one for each of the tasks {}; they need no \
+             other approval, and one that depends on another waits for it.",
+            tasks.join(", ")
+        ),
     }
 }
 

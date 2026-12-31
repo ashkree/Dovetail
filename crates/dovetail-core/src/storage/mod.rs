@@ -116,6 +116,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0027_notes_to_agents.sql"),
     migration!("state", "0028_areas.sql"),
     migration!("state", "0029_builds.sql"),
+    migration!("state", "0030_large_builds.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.
@@ -1526,6 +1527,51 @@ mod tests {
         assert!(columns("research_rounds").iter().any(|c| c == "queued"));
         assert!(!columns("map_versions").is_empty());
         assert!(!columns("maps").is_empty());
+    }
+
+    /// Builds and running slices of a Dovetail that knew one job for each build are still there.
+    #[test]
+    fn builds_with_one_job_open_after_the_step_to_several() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let db = Db::open(&paths, Some("p")).unwrap();
+        drop(db);
+        let path = paths.state_db("p");
+        std::fs::remove_file(&path).unwrap();
+        let conn = open_connection(&path, &STATE_MIGRATIONS[..29]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tasks (id, title, status, created_ms, updated_ms)
+                 VALUES (1, 'one', 'in_progress', 0, 0), (2, 'two', 'todo', 0, 0);
+             INSERT INTO efforts (id, name, kind, created_ms, updated_ms)
+                 VALUES (7, 'seven', 'feature', 0, 0), (8, 'eight', 'feature', 0, 0);
+             INSERT INTO agents (id, name, kind, status, permission_mode, created_ms)
+                 VALUES ('slice-a', 'a', 'slice', 'working', 'auto', 0);
+             INSERT INTO areas (id, name, paths, notes, colour, created_ms)
+                 VALUES (3, 'core', '[]', '', 0, 0);
+             INSERT INTO builds (id, effort_id, task_id, area_id, size, plan, stage, try_first,
+                                 created_ms, updated_ms)
+                 VALUES (1, 7, 1, 3, 'medium', 'Plan.', 'build', 1, 0, 0),
+                        (2, 8, 2, 3, 'medium', 'Plan.', 'build', 1, 0, 0);
+             INSERT INTO jobs (id, area_id, task_id, build_id, brief, model, state, stages, stage,
+                               branch, base, summary, created_ms)
+                 VALUES (1, 3, 1, 1, 'Do.', 'sonnet', 'running', '[\"build\",\"review\"]', 'build',
+                         'dovetail/core-1', 'abc', '', 0);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let db = Db::open(&paths, Some("p")).unwrap();
+        let efforts = db.load_efforts().wait().unwrap();
+        let build = |id: i64| {
+            let effort = efforts.iter().find(|e| e.id.0 == id).unwrap();
+            effort.build.clone().unwrap()
+        };
+        assert!(build(7).does(TaskId(1)) && build(7).started);
+        assert!(build(8).does(TaskId(2)) && build(8).is_queued());
+        let jobs = db.jobs_of(build(7).id).wait().unwrap();
+        assert!(jobs[0].1.placed);
+        let agents = db.load_agents().wait().unwrap();
+        assert!(agents.iter().any(|a| a.agent.id.0 == "slice-a"));
     }
 
     /// The same for the registry, which has its own list.

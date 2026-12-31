@@ -46,6 +46,17 @@ try = "scripts/dev.sh --window"
 
 `{worktree}` is the copy, and the recipe's `[env]` is set, as for `setup`. The command runs until it ends or you press "Stop trying", and jobs wait for the copy meanwhile. Without the line there is no such button; written while work waits, it shows a moment later. **A project made before this needs the line once**, Dovetail's own too if you edited its recipe.
 
+How much runs at once follows the machine's memory, and can be set in `config.toml`:
+
+| Setting | 24 GB and more | Less | What it limits |
+|---|---|---|---|
+| `max_builds` | 2 | 1 | Builds worked on |
+| `max_areas_on` | 3 | 2 | Areas that are on; each also takes one of the `max_slices` places |
+| `code_copies` | 2 | 1 | Code copies in use in a project |
+| `[memory] total_gb` | 20 | 9 | Memory of all sessions together, on Linux |
+
+Each code copy is a whole checkout with its own build output, so a second one needs that much disk again.
+
 Once `to_try_limit` builds wait to be tried (5, in `config.toml`), a new plan says so and its button reads "Start anyway".
 
 ## Which sessions get which skills

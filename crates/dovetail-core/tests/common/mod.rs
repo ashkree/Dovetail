@@ -507,7 +507,14 @@ impl Harness {
 
     /// A second app on earlier state, in `repo` (a git repo) or a fresh folder.
     pub fn start_in(driver: FakeDriver, paths: Paths, repo: Option<PathBuf>) -> Harness {
-        Self::start_with(driver, paths, repo, Config::default())
+        // One thing at a time, whatever the memory of the machine that runs the tests.
+        let config = Config {
+            max_builds: Some(1),
+            max_areas_on: Some(2),
+            code_copies: Some(1),
+            ..Config::default()
+        };
+        Self::start_with(driver, paths, repo, config)
     }
 
     pub fn start_with(

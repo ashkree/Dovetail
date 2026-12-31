@@ -1,11 +1,11 @@
-//! "Try it" (ADR 0040): the recipe's `try` command on a finished build, in the project's code copy.
-//! The copy is one job's or this one's, never both: trying waits for the job that has it, and the
-//! next job waits until the user is done.
+//! "Try it" (ADR 0040): the recipe's `try` command on a finished build, in one of the
+//! project's code copies. It takes a copy as a job does ([`super::pool`]), and gives it back when
+//! the user is done.
 
 use std::path::PathBuf;
 
 use dovetail_api::Event;
-use dovetail_api::area::{Job, JobId, area_agent};
+use dovetail_api::area::{Job, JobState};
 use dovetail_api::effort::{BuildId, BuildStage, EffortEvent, TryState, Trying};
 use tokio::sync::oneshot;
 
@@ -24,9 +24,10 @@ pub(crate) struct Try {
     /// Tells a late answer from this one's.
     run: u64,
     repo: Repo,
-    /// The last job of the build and the commit it left; no commit in a folder without git.
-    job: JobId,
+    /// The commit the build is at; none in a folder without git.
     commit: Option<String>,
+    /// The code copy it is in, from when that is made ready.
+    copy: Option<PathBuf>,
     /// While the command runs. Dropping it ends the command's watcher too.
     process: Option<(Handle, oneshot::Sender<()>)>,
 }
@@ -36,11 +37,11 @@ impl super::Areas {
         self.trying.as_ref().map(|t| t.now.clone())
     }
 
-    /// Whether the code copy is the user's now.
-    pub(super) fn copy_is_tried(&self) -> bool {
-        self.trying
-            .as_ref()
-            .is_some_and(|t| matches!(t.now.state, TryState::Preparing | TryState::Running))
+    /// The code copy that is the user's now, also while it is made ready for something they no
+    /// longer want.
+    pub(super) fn tried_copy(&self) -> Option<PathBuf> {
+        let trying = self.trying.as_ref().and_then(|t| t.copy.clone());
+        trying.or_else(|| self.showing.clone())
     }
 }
 
@@ -84,6 +85,9 @@ impl Core {
 
     fn set_try_state(&mut self, state: TryState) {
         if let Some(t) = &mut self.agents.areas.trying {
+            if matches!(state, TryState::Failed { .. }) {
+                t.copy = None;
+            }
             t.now.state = state;
         }
         self.trying_changed();
@@ -113,8 +117,8 @@ impl Core {
             },
             run: self.agents.areas.last_try,
             repo,
-            job: job.id,
             commit: last_commit(&job).filter(|_| git),
+            copy: None,
             process: None,
         });
         self.trying_changed();
@@ -122,19 +126,19 @@ impl Core {
         Ok(())
     }
 
-    /// The job that has the code copy, in words.
+    /// What has to end before something can be tried, in words.
     fn copy_holder(&self) -> String {
-        match self.agents.areas.active() {
+        let areas = &self.agents.areas;
+        // One that waits gives its copy.
+        let running = areas.active().find(|j| j.state == JobState::Running);
+        match running.or(areas.active().next()) {
             Some(job) => format!("job {} in {}", job.id.0, self.area_name_of(job)),
             None => "the job before it, which is ending".into(),
         }
     }
 
-    /// Starts what waits to be tried, once the code copy is free.
+    /// Starts what waits to be tried, once a code copy is free.
     pub(crate) fn start_next_try(&mut self) {
-        if self.job_place() > 0 {
-            return;
-        }
         let Some(t) = &self.agents.areas.trying else {
             return;
         };
@@ -144,21 +148,34 @@ impl Core {
         let (run, repo) = (t.run, t.repo.clone());
         let Some(commit) = t.commit.clone() else {
             // No git: there is only the folder itself.
-            return self.run_try(repo.path);
+            if !self.folder_in_use(&repo) {
+                self.run_try(repo.path);
+            }
+            return;
         };
-        self.agents.areas.copy_busy = Some(t.job);
+        if self.agents.areas.showing.is_some() {
+            return;
+        }
+        let Some(copy) = self.free_copy(&repo.path) else {
+            return self.want_copy();
+        };
+        self.agents.areas.showing = Some(copy.clone());
+        if let Some(t) = &mut self.agents.areas.trying {
+            t.copy = Some(copy.clone());
+        }
         self.set_try_state(TryState::Preparing);
         let recipe = self.recipe_for(&repo.name);
         let project = self.tracking.project.key().to_owned();
         let (paths, inputs) = (self.paths.clone(), self.inputs.clone());
         tokio::task::spawn_blocking(move || {
-            let result = copies::show(&paths, &project, &repo.path, &commit, &recipe);
+            let result =
+                copies::show(&paths, &project, &repo.path, &copy, &commit, &recipe).map(|()| copy);
             let _ = inputs.send(Input::TryReady { run, result });
         });
     }
 
     pub(crate) fn on_try_ready(&mut self, run: u64, result: Result<PathBuf, WorktreeError>) {
-        self.agents.areas.copy_busy = None;
+        self.agents.areas.showing = None;
         let current = self
             .agents
             .areas
@@ -192,13 +209,12 @@ impl Core {
             return;
         };
         let run = t.run;
-        let area = self.build(t.now.build).map(|(_, b)| area_agent(b.area));
         let recipe = self.recipe_for(&t.repo.name);
         let Some(command) = recipe.try_command(&folder) else {
             let output = AreaError::NothingToRun.to_string();
             return self.set_try_state(TryState::Failed { output });
         };
-        let gb = area.map_or(self.config.memory.slice_gb, |a| self.cap_gb(&a));
+        let gb = self.config.memory.slice_gb;
         let started = command::start(
             &self.sessions.scopes,
             self.try_unit(),
@@ -254,6 +270,7 @@ impl Core {
                     state: TryState::Failed { output },
                 },
                 process: None,
+                copy: None,
                 ..t
             });
         }

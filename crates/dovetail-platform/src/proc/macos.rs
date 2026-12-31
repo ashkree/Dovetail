@@ -101,6 +101,13 @@ fn memory_of(process: &sysinfo::Process) -> Option<u64> {
     Some(process.memory()).filter(|bytes| *bytes > 0)
 }
 
+/// The machine's memory in bytes.
+pub(super) fn total_memory() -> Option<u64> {
+    let mut system = System::new();
+    system.refresh_memory();
+    Some(system.total_memory()).filter(|bytes| *bytes > 0)
+}
+
 pub(super) fn is_alive(pid: u32) -> Result<bool, ProcError> {
     let Some(raw) = i32::try_from(pid).ok().and_then(RawPid::from_raw) else {
         return Ok(false);

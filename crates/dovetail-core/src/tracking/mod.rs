@@ -184,6 +184,7 @@ impl Core {
                 self.return_criterion(id, reason).await;
             }
             EffortCommand::SetBuildSize { .. }
+            | EffortCommand::MoveBuild { .. }
             | EffortCommand::Good { .. }
             | EffortCommand::ChangeBuild { .. }
             | EffortCommand::TryBuild { .. }
@@ -530,8 +531,13 @@ impl Core {
         for slice in slices {
             self.close_slice(slice, false);
         }
-        self.drop_jobs_of(id).await;
+        let build = self.open_build_on(id).map(|b| b.id);
+        // First, so that no job of it is given again.
         self.give_up_build(id).await;
+        self.drop_jobs_of(id).await;
+        if let Some(build) = build {
+            self.settle_build(build).await;
+        }
         // The user was asked about an open or queued research round (the UI's confirmation); the
         // round closes with its findings kept, and queued ones are dropped.
         self.release_research_for_archive(id).await;

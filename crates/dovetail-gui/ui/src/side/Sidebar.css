@@ -17,6 +17,9 @@
   .Sidebar .SideRow .title { overflow-wrap: anywhere; }
   .Sidebar .SideSection > p { padding: 0 var(--s3) var(--s1); color: var(--quiet); }
   .Sidebar .more { padding-left: calc(var(--s3) * 2 + var(--box)); }
+  .Sidebar .queued { position: relative; }
+  .Sidebar .queued .IconButton { position: absolute; right: var(--s1); top: 50%; translate: 0 -50%; opacity: 0; background: var(--side); }
+  .Sidebar .queued:is(:hover, :focus-within) .IconButton { opacity: 1; }
   .Sidebar .report { color: var(--done); }
   .Sidebar .cut { color: var(--problem); }
   /* Nobody knows how it goes on, so nothing claims to be moving. */
@@ -36,10 +39,10 @@
 
   /* No room for both: the chat keeps its width, and the pictures say who works and who waits. App.tsx says when. */
   .rail .Sidebar { width: var(--rail); }
-  .rail .Sidebar :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
+  .rail .Sidebar :is(.body, .more, .IconButton, .SideSection > p, .SideSection > header > *) { visibility: hidden; }
   .rail .SideSection > header::after { opacity: 1; }
   /* While the keys are in it, it lies over the chat in full, so the chat does not wrap anew. */
   .rail .Sidebar:has(:focus-visible) { z-index: 1; width: var(--sidebar); margin-right: calc(var(--rail) - var(--sidebar)); }
-  .rail .Sidebar:has(:focus-visible) :is(.body, .more, .SideSection > p, .SideSection > header > *) { visibility: visible; }
+  .rail .Sidebar:has(:focus-visible) :is(.body, .more, .IconButton, .SideSection > p, .SideSection > header > *) { visibility: visible; }
   .rail .Sidebar:has(:focus-visible) .SideSection > header::after { opacity: 0; }
 }

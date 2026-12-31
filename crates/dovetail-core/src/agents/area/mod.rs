@@ -2,11 +2,12 @@
 //! build, review and land (ADR 0040).
 //!
 //! This file has the records: what the coordinator's `areas_*` tools and the user's commands
-//! change. [`builds`] has planned work, [`trying`] what the user tries. [`run`] moves a job from stage to stage. One job is active in the whole project at a
-//! time; the others wait in the order they came.
+//! change. [`builds`] has planned work, [`trying`] what the user tries. [`run`] moves a job from
+//! stage to stage, and [`pool`] says whose turn it is and which code copy it gets.
 
 mod builds;
 mod db;
+mod pool;
 mod prompts;
 mod run;
 mod trying;
@@ -14,7 +15,8 @@ mod trying;
 pub(crate) use prompts::shape;
 pub(crate) use run::StageCheck;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use dovetail_api::Event;
 use dovetail_api::activity::inbox::{InboxKind, START_JOB_PERMISSION};
@@ -23,7 +25,7 @@ use dovetail_api::area::{
     Area, AreaCommand, AreaEvent, AreaId, AreaPath, Job, JobId, JobSize, JobState, MAX_AREAS,
     NOTES_MAX, Stage, area_agent,
 };
-use dovetail_api::effort::{BuildId, PLAN_MAX};
+use dovetail_api::effort::{BuildId, MAX_PLANNED_JOBS, PLAN_MAX};
 use dovetail_api::project::RepoId;
 use dovetail_api::task::TaskId;
 use dovetail_tools::SocketResponseBody;
@@ -78,6 +80,27 @@ pub(crate) enum AreaError {
          archive the task to give the work up"
     )]
     PlannedWork(i64),
+    #[error("task #{0} is in the plan twice: a task has one job")]
+    TaskTwice(i64),
+    #[error("task #{0} cannot come after task #{1}, which has no job in this plan")]
+    AfterOther(i64, i64),
+    #[error("the jobs wait for each other in a circle: none of them could start")]
+    Circle,
+    #[error("the plan has {0} jobs; at most {MAX_PLANNED_JOBS}")]
+    ManyJobs(usize),
+    #[error("the jobs of a build work in one repo: plan the other repo's part as its own build")]
+    TwoRepos,
+    #[error("a build with several jobs is not small: plan one job for that")]
+    NotSmall,
+    #[error("the job on task #{0} is done; Dovetail does the rest of the build")]
+    PartDone(i64),
+    #[error("that build is not in the queue any more")]
+    NotInQueue,
+    #[error(
+        "job {0} reviews the whole build, which is never left out: let it go on, or archive the \
+         tasks to give the build up"
+    )]
+    WholeReview(i64),
     #[error("the plan has {0} characters; at most {PLAN_MAX}, one page")]
     LongPlan(usize),
     #[error(
@@ -143,6 +166,8 @@ pub(crate) struct JobRun {
     pub(crate) from: Option<String>,
     /// It is done, but its pull request was not merged.
     pub(crate) merge: Option<Merge>,
+    /// The code copy its area has was made ready for it.
+    pub(crate) placed: bool,
     /// What its area says the user should open and look for. The build gets it with the work.
     pub(crate) to_try: String,
     /// What the session of its stage has to be told and was not yet.
@@ -168,10 +193,14 @@ pub(crate) struct Areas {
     pub(crate) all: BTreeMap<AreaId, Area>,
     /// The unfinished jobs.
     pub(crate) runs: BTreeMap<JobId, JobRun>,
-    /// The code copy is being made ready, checked or handed back, for this job.
-    pub(crate) copy_busy: Option<JobId>,
+    /// The areas whose code copy is being made ready, checked or handed back.
+    pub(crate) busy: BTreeSet<AreaId>,
+    /// The areas that wait for an answer while another job needs their code copy.
+    giving: BTreeMap<AreaId, pool::Giving>,
     /// What the user tries now.
     trying: Option<trying::Try>,
+    /// The code copy that is being made ready to try something in.
+    showing: Option<PathBuf>,
     /// Counts what was tried.
     last_try: u64,
     /// Whether the clients know the recipe has something to try.
@@ -218,9 +247,9 @@ impl Areas {
         self.all.values().flat_map(|a| &a.jobs).find(|j| j.id == id)
     }
 
-    /// The job that is under way, running or waiting for an answer.
-    pub(crate) fn active(&self) -> Option<&Job> {
-        self.all.values().find_map(Area::active_job)
+    /// The jobs that are under way, running or waiting for an answer: one for each area at most.
+    pub(crate) fn active(&self) -> impl Iterator<Item = &Job> {
+        self.all.values().filter_map(Area::active_job)
     }
 
     /// The area whose session `agent` is.
@@ -259,7 +288,7 @@ impl Core {
     pub(crate) async fn handle_area_command(&mut self, command: AreaCommand) {
         let done = match command {
             AreaCommand::SetNotes { area, notes, from } => self.set_notes(area, notes, &from).await,
-            AreaCommand::StopJob { job } => self.drop_job(job, "stopped by the user").await,
+            AreaCommand::StopJob { job } => self.give_up_job(job, "stopped by the user").await,
             AreaCommand::Close { area } => self.close_area(area, None).await,
         };
         if let Err(e) = done {
@@ -544,7 +573,7 @@ impl Core {
             brief: start.brief,
             build: build.as_ref().map(|b| b.id),
             stages: match &build {
-                Some(build) => build.size.stages(build.try_first),
+                Some(build) => build.job_stages(),
                 None => JobSize::Small.stages(false),
             },
             goes_on: None,
@@ -652,18 +681,19 @@ impl Core {
             base: None,
             from,
             merge: None,
+            placed: false,
             to_try: String::new(),
             pending: None,
             nudged: false,
         };
         job.id = self.db.insert_job(job.clone(), run.clone()).await?;
         let id = job.id;
-        let waits = self.why_jobs_wait();
         self.agents.areas.runs.insert(id, run);
         if let Some(area) = self.agents.areas.all.get_mut(&request.area) {
-            area.jobs.push(job);
+            area.jobs.push(job.clone());
         }
         self.area_changed(request.area);
+        let waits = self.why_job_waits(&job).await;
         Ok(match waits {
             Some(why) => format!("queued: job {} for {name} starts when {why}.", id.0),
             None => format!(
@@ -677,7 +707,7 @@ impl Core {
         let id = decide.job;
         match decide.decision {
             JobDecision::Drop => {
-                self.drop_job(id, "given up by the coordinator").await?;
+                self.give_up_job(id, "given up by the coordinator").await?;
                 Ok(format!("Job {} is given up. Its branch stays.", id.0))
             }
             JobDecision::Continue => {

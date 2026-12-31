@@ -186,6 +186,7 @@ fn command_name(command: &Command) -> Option<&'static str> {
             EffortCommand::ApproveCriterion { .. } => "effort.approve_criterion",
             EffortCommand::ReturnCriterion { .. } => "effort.return_criterion",
             EffortCommand::SetBuildSize { .. } => "effort.set_build_size",
+            EffortCommand::MoveBuild { .. } => "effort.move_build",
             EffortCommand::Good { .. } => "effort.good",
             EffortCommand::ChangeBuild { .. } => "effort.change_build",
             EffortCommand::TryBuild { .. } => "effort.try_build",

@@ -2,7 +2,7 @@
 
 use dovetail_api::area::AreaId;
 use dovetail_api::project::RepoId;
-use dovetail_api::tracking::effort::{Build, BuildId, BuildStage, Effort, EffortId};
+use dovetail_api::tracking::effort::{Build, BuildId, BuildStage, Effort, EffortId, PlannedJob};
 use dovetail_api::tracking::task::TaskId;
 use rusqlite::{Connection, params};
 
@@ -16,17 +16,20 @@ pub(super) fn latest(
     only: Option<i64>,
 ) -> Result<Vec<(EffortId, Build)>, DbError> {
     let mut stmt = conn.prepare(
-        "SELECT effort_id, id, task_id, area_id, size, plan, stage, try_first, to_try, asked, \
-         repo_id, built FROM builds WHERE id IN (SELECT MAX(id) FROM builds GROUP BY effort_id) \
+        "SELECT effort_id, id, branch, place, size, plan, stage, try_first, to_try, asked, \
+         repo_id, built, started FROM builds WHERE id IN (SELECT MAX(id) FROM builds GROUP BY effort_id) \
          AND (?1 IS NULL OR effort_id = ?1)",
     )?;
     let mut rows = stmt.query([only])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
+        let id = BuildId(r.get(1)?);
         let build = Build {
-            id: BuildId(r.get(1)?),
-            task: TaskId(r.get(2)?),
-            area: AreaId(r.get(3)?),
+            id,
+            jobs: planned(conn, id)?,
+            branch: r.get(2)?,
+            place: r.get(3)?,
+            started: r.get(12)?,
             repo: r.get::<_, Option<i64>>(10)?.map(RepoId),
             size: from_text("build size", &r.get::<_, String>(4)?)?,
             plan: r.get(5)?,
@@ -45,6 +48,33 @@ pub(super) fn latest(
     Ok(out)
 }
 
+fn planned(conn: &Connection, build: BuildId) -> Result<Vec<PlannedJob>, DbError> {
+    let mut stmt =
+        conn.prepare("SELECT task_id, area_id FROM build_jobs WHERE build_id = ?1 ORDER BY id")?;
+    let rows = stmt.query_map([build.0], |r| {
+        Ok(PlannedJob {
+            task: TaskId(r.get(0)?),
+            area: AreaId(r.get(1)?),
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Stores the planned jobs of `build`, unless they are stored so already.
+fn save_planned(conn: &Connection, build: BuildId, jobs: &[PlannedJob]) -> Result<(), DbError> {
+    if planned(conn, build)? == jobs {
+        return Ok(());
+    }
+    conn.execute("DELETE FROM build_jobs WHERE build_id = ?1", [build.0])?;
+    for job in jobs {
+        conn.execute(
+            "INSERT INTO build_jobs (build_id, task_id, area_id) VALUES (?1, ?2, ?3)",
+            params![build.0, job.task.0, job.area.0],
+        )?;
+    }
+    Ok(())
+}
+
 fn built(build: &Build) -> Result<Option<String>, DbError> {
     let text = build.built.as_ref().map(serde_json::to_string);
     text.transpose()
@@ -53,19 +83,20 @@ fn built(build: &Build) -> Result<Option<String>, DbError> {
 
 /// Stores a new build of `effort` (its `id` is ignored). Resolves to the effort.
 pub(crate) fn insert(
-    conn: &Connection,
+    conn: &mut Connection,
     effort: EffortId,
     build: &Build,
     now_ms: i64,
 ) -> Result<Effort, DbError> {
-    conn.execute(
-        "INSERT INTO builds (effort_id, task_id, area_id, size, plan, stage, try_first, to_try, \
-         asked, created_ms, updated_ms, repo_id, built) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12)",
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO builds (effort_id, branch, place, size, plan, stage, try_first, to_try, \
+         asked, created_ms, updated_ms, repo_id, built, started) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12, ?13)",
         params![
             effort.0,
-            build.task.0,
-            build.area.0,
+            build.branch,
+            build.place,
             to_text(&build.size)?,
             build.plan,
             to_text(&build.stage)?,
@@ -75,22 +106,26 @@ pub(crate) fn insert(
             now_ms,
             build.repo.map(|r| r.0),
             built(build)?,
+            build.started,
         ],
     )?;
+    save_planned(&tx, BuildId(tx.last_insert_rowid()), &build.jobs)?;
+    tx.commit()?;
     load_effort(conn, effort)
 }
 
 /// Stores how a build is now. Resolves to its effort.
-pub(crate) fn save(conn: &Connection, build: &Build, now_ms: i64) -> Result<Effort, DbError> {
-    let effort = conn.query_row(
-        "UPDATE builds SET task_id = ?2, area_id = ?3, size = ?4, plan = ?5, stage = ?6, \
+pub(crate) fn save(conn: &mut Connection, build: &Build, now_ms: i64) -> Result<Effort, DbError> {
+    let tx = conn.transaction()?;
+    let effort = tx.query_row(
+        "UPDATE builds SET branch = ?2, place = ?3, size = ?4, plan = ?5, stage = ?6, \
          try_first = ?7, to_try = ?8, asked = ?9, updated_ms = ?10, repo_id = ?11, \
-         built = ?12 WHERE id = ?1 \
+         built = ?12, started = ?13 WHERE id = ?1 \
          RETURNING effort_id",
         params![
             build.id.0,
-            build.task.0,
-            build.area.0,
+            build.branch,
+            build.place,
             to_text(&build.size)?,
             build.plan,
             to_text(&build.stage)?,
@@ -100,16 +135,22 @@ pub(crate) fn save(conn: &Connection, build: &Build, now_ms: i64) -> Result<Effo
             now_ms,
             build.repo.map(|r| r.0),
             built(build)?,
+            build.started,
         ],
         |r| r.get(0),
     )?;
+    save_planned(&tx, build.id, &build.jobs)?;
+    tx.commit()?;
     load_effort(conn, EffortId(effort))
 }
 
 /// Whether a build that is not finished is on `task`.
 pub(super) fn is_open_on(conn: &Connection, task: TaskId) -> Result<bool, DbError> {
     let done = to_text(&BuildStage::Done)?;
-    let mut stmt = conn.prepare("SELECT 1 FROM builds WHERE task_id = ?1 AND stage != ?2")?;
+    let mut stmt = conn.prepare(
+        "SELECT 1 FROM builds b JOIN build_jobs j ON j.build_id = b.id \
+         WHERE j.task_id = ?1 AND b.stage != ?2",
+    )?;
     Ok(stmt.exists(params![task.0, done])?)
 }
 

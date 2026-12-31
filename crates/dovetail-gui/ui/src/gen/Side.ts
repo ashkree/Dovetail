@@ -44,7 +44,7 @@ research: Array<Study>,
  */
 claims: number, 
 /**
- * Workers waiting for a free place, the next one first.
+ * Builds waiting for their turn, the next one first, then workers waiting for a free place.
  */
 queue: Array<Queued>, 
 /**

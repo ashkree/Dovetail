@@ -11,7 +11,7 @@ use dovetail_api::inbox::{InboxCommand, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_driver::{DriverEvent, ExitInfo, ReplayOptions};
 use dovetail_tools::area::{AreaTool, CreateArea, StartJob};
 use dovetail_tools::coordination::FinishStage;
-use dovetail_tools::effort::{EffortTool, ProposePlan};
+use dovetail_tools::effort::{EffortTool, PlanJob, ProposePlan};
 
 /// Sessions that stay open until the test ends them.
 pub fn open_sessions() -> FakeDriver {
@@ -80,8 +80,11 @@ pub fn propose(h: &mut Harness, area: &str) -> (String, bool) {
     let effort = effort_named(&h.snap, "greeting").unwrap().id;
     h.call(Tool::Effort(EffortTool::ProposePlan(ProposePlan {
         effort,
-        task: TaskId(1),
-        area: area.into(),
+        jobs: vec![PlanJob {
+            task: TaskId(1),
+            area: area.into(),
+            after: Vec::new(),
+        }],
         repo: None,
         plan: "A friendly greeting.".into(),
     })))
@@ -182,14 +185,23 @@ pub fn at(s: &Snapshot, id: i64, state: JobState, stage: Option<Stage>) -> bool 
     job(s, id).is_some_and(|j| (j.state, j.stage) == (state, stage))
 }
 
-/// The session started last ends, as one does whose input was closed.
-pub fn end_latest(h: &Harness) {
-    h.fake.send_event(DriverEvent::Exited(ExitInfo {
+fn exited() -> DriverEvent {
+    DriverEvent::Exited(ExitInfo {
         code: Some(0),
         signal: None,
         success: true,
         stderr_tail: Vec::new(),
-    }));
+    })
+}
+
+/// The session started last ends, as one does whose input was closed.
+pub fn end_latest(h: &Harness) {
+    h.fake.send_event(exited());
+}
+
+/// The same for session `n`, from 1.
+pub fn end_session(h: &Harness, n: usize) {
+    h.fake.send_event_to(n - 1, exited());
 }
 
 pub fn copy_of(h: &Harness) -> PathBuf {

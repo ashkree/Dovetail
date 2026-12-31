@@ -4,7 +4,7 @@ import type { Offer } from "./Offer";
 import type { TryPart } from "./TryPart";
 
 /**
- * The page of work to try.
+ * The page of work to try, or of work in the queue.
  */
 export type BuildPage = { 
 /**
@@ -12,7 +12,11 @@ export type BuildPage = {
  */
 id: number, 
 /**
- * Its task's title.
+ * What waits, for the page's tab.
+ */
+tab: string, 
+/**
+ * What it is about ([`title`]).
  */
 title: string, 
 /**
@@ -20,7 +24,7 @@ title: string,
  */
 state: string, 
 /**
- * The area that did it, for `Act`; `None` once it is closed.
+ * The area that did it, for `Act`; `None` once it is closed, or when several do it.
  */
 area: string | null, 
 /**

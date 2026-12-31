@@ -49,6 +49,13 @@ pub struct Area {
     pub jobs: Vec<Job>,
 }
 
+impl Job {
+    /// It only reviews: it checks a whole build once its jobs are done.
+    pub fn reviews_the_whole(&self) -> bool {
+        self.stages == [Stage::Review]
+    }
+}
+
 impl Area {
     /// The job it does now, or stopped in.
     pub fn active_job(&self) -> Option<&Job> {
@@ -93,7 +100,7 @@ pub struct Job {
     pub stage: Option<Stage>,
     /// Its branch, once its code copy is ready.
     pub branch: Option<String>,
-    /// Why it waits, or what came of it.
+    /// Why it waits, also while it runs, or what came of it.
     pub summary: String,
     /// The stages that ended, oldest first.
     pub passed: Vec<PassedStage>,
@@ -125,7 +132,7 @@ impl JobState {
         matches!(self, Self::Queued | Self::Running | Self::Waiting)
     }
 
-    /// Started and not finished: it holds the code copy.
+    /// Started and not finished.
     pub fn is_active(self) -> bool {
         matches!(self, Self::Running | Self::Waiting)
     }
@@ -204,6 +211,17 @@ pub struct PassedStage {
     pub commit: Option<String>,
     /// When, in Unix milliseconds.
     pub at_ms: i64,
+}
+
+/// The agent id of the reviewer that starts at `now_ms` for `job`.
+pub fn reviewer_agent(job: JobId, now_ms: i64) -> AgentId {
+    AgentId(format!("reviewer-{}-{now_ms}", job.0))
+}
+
+/// The job that the reviewer `agent` checks; `None` when it is no reviewer.
+pub fn reviewed_job(agent: &AgentId) -> Option<JobId> {
+    let (job, _) = agent.0.strip_prefix("reviewer-")?.split_once('-')?;
+    job.parse().ok().map(JobId)
 }
 
 /// The agent id of area `id`'s session.

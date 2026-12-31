@@ -2,8 +2,10 @@
 //! A row is about the area's job, also while a reviewer works on it: the reviewer has no row.
 
 use dovetail_api::Snapshot;
-use dovetail_api::agent::{Agent, AgentId, AgentKind, AgentStatus};
-use dovetail_api::area::{Area, Job, JobState, NOTES_MAX, Stage, StageResult, area_agent};
+use dovetail_api::agent::{Agent, AgentId, AgentStatus};
+use dovetail_api::area::{
+    Area, Job, JobState, NOTES_MAX, Stage, StageResult, area_agent, reviewed_job,
+};
 use dovetail_api::task::TaskId;
 use serde::Serialize;
 
@@ -89,14 +91,10 @@ pub fn of<'a>(snap: &'a Snapshot, agent: &AgentId) -> Option<&'a Area> {
 
 /// The colour an area keeps for good; its reviewer has it too.
 pub fn tone(snap: &Snapshot, agent: &AgentId) -> Option<Tone> {
-    let reviews = |id: &AgentId| {
-        let mut all = snap.agents.iter();
-        all.any(|a| a.id == *id && a.kind == AgentKind::Reviewer)
-    };
     let area = of(snap, agent).or_else(|| {
+        let job = reviewed_job(agent)?;
         let mut all = snap.areas.iter();
-        all.find(|a| a.active_job().is_some())
-            .filter(|_| reviews(agent))
+        all.find(|a| a.jobs.iter().any(|j| j.id == job))
     })?;
     TONES.get(usize::from(area.colour) % TONES.len()).copied()
 }
@@ -118,11 +116,18 @@ fn doing(stage: Option<Stage>) -> &'static str {
     }
 }
 
+/// Whether `area` has work to show. A build that is still in the queue shows there.
+pub fn is_busy(snap: &Snapshot, area: &Area) -> bool {
+    let queue = snap.build_queue();
+    let mut open = area.jobs.iter().filter(|j| j.state.is_open());
+    open.any(|j| !queue.iter().any(|b| j.build == Some(b.id)))
+}
+
 /// Who works on the job right now: the area's session, or its reviewer's.
 fn at_it<'a>(snap: &'a Snapshot, area: &Area, job: &Job) -> Option<&'a Agent> {
     let id = area_agent(area.id);
     snap.agents.iter().find(|a| match job.stage {
-        Some(Stage::Review) => a.kind == AgentKind::Reviewer && a.status != AgentStatus::Done,
+        Some(Stage::Review) => reviewed_job(&a.id) == Some(job.id) && a.status != AgentStatus::Done,
         _ => a.id == id,
     })
 }
@@ -272,6 +277,8 @@ fn stages(job: &Job) -> Vec<StagePart> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dovetail_api::agent::AgentKind;
+    use dovetail_api::area::reviewer_agent;
 
     /// The reviewer has no row of its own: its work shows on the area's, and a stopped job says
     /// why instead.
@@ -285,7 +292,8 @@ mod tests {
 
         let id = area_agent(snap.areas[0].id);
         let mut reviewer = snap.agents.iter().find(|a| a.id == id).unwrap().clone();
-        reviewer.id = AgentId("reviewer-1".into());
+        reviewer.id = reviewer_agent(snap.areas[0].jobs[0].id, 1);
+        let reviewer_id = reviewer.id.clone();
         reviewer.kind = AgentKind::Reviewer;
         reviewer.status_line = "reading the change".into();
         for agent in &mut snap.agents {
@@ -300,7 +308,7 @@ mod tests {
             (shown.state, shown.now.as_str()),
             (WorkerState::Run, "reading the change")
         );
-        assert_eq!(tone(&snap, &AgentId("reviewer-1".into())), Some(shown.tone));
+        assert_eq!(tone(&snap, &reviewer_id), Some(shown.tone));
 
         snap.areas[0].jobs[0].state = JobState::Waiting;
         snap.areas[0].jobs[0].summary = "which colour?".into();

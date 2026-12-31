@@ -139,8 +139,8 @@ struct Recorder {
     mcp_servers: Mutex<Vec<dovetail_api::agents::mcp::McpServer>>,
     /// Sessions refuse MCP requests, as a closed one does ([`FakeDriver::close_mcp`]).
     mcp_closed: std::sync::atomic::AtomicBool,
-    /// The latest session's event stream, for [`FakeDriver::send_event`].
-    latest: Mutex<Option<UnboundedSender<DriverEvent>>>,
+    /// Every session's event stream, in the order they started, for [`FakeDriver::send_event`].
+    streams: Mutex<Vec<UnboundedSender<DriverEvent>>>,
     /// What `usage` reports ([`FakeDriver::set_usage`]); `None` reports an empty one.
     usage: Mutex<Option<dovetail_api::activity::status::DriverUsage>>,
     /// The queries `usage` was asked.
@@ -333,8 +333,18 @@ impl FakeDriver {
     /// Sends `event` on the latest session's stream, as if the process had produced it (a late
     /// or stale answer, say).
     pub fn send_event(&self, event: DriverEvent) {
-        if let Ok(tx) = self.recorder.latest.lock()
-            && let Some(tx) = tx.as_ref()
+        if let Ok(streams) = self.recorder.streams.lock()
+            && let Some(tx) = streams.last()
+        {
+            let _ = tx.send(event);
+        }
+    }
+
+    /// [`Self::send_event`] on the stream of the session that started as number `n`, from 0: the
+    /// order of [`Self::started_specs`].
+    pub fn send_event_to(&self, n: usize, event: DriverEvent) {
+        if let Ok(streams) = self.recorder.streams.lock()
+            && let Some(tx) = streams.get(n)
         {
             let _ = tx.send(event);
         }
@@ -395,8 +405,8 @@ impl SessionDriver for FakeDriver {
             }
         }
         let (tx, rx) = unbounded_channel();
-        if let Ok(mut latest) = self.recorder.latest.lock() {
-            *latest = Some(tx.clone());
+        if let Ok(mut streams) = self.recorder.streams.lock() {
+            streams.push(tx.clone());
         }
         let applied = self.recorder.applied.lock().ok().and_then(|a| a.clone());
         if let Some((model, effort)) = applied {

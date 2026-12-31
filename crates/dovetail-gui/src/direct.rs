@@ -107,6 +107,14 @@ pub enum Direct {
         #[cfg_attr(test, ts(type = "unknown"))]
         size: JobSize,
     },
+    /// Move planned work one place in the queue.
+    MoveBuild {
+        /// The build.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
+        /// Up, else down.
+        up: bool,
+    },
     /// Say that built work is good, or that it is merged.
     Good {
         /// The build.
@@ -302,6 +310,10 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         Direct::BuildSize { build, size } => Some(Command::Effort(EffortCommand::SetBuildSize {
             build: BuildId(build),
             size,
+        })),
+        Direct::MoveBuild { build, up } => Some(Command::Effort(EffortCommand::MoveBuild {
+            build: BuildId(build),
+            up,
         })),
         Direct::Good { build } => Some(Command::Effort(EffortCommand::Good {
             build: BuildId(build),

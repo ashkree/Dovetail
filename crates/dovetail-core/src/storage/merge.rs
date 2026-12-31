@@ -393,8 +393,6 @@ const RULES: &[TableRule] = &[
         columns: &[
             ("id", Id),
             ("effort_id", Ref("efforts")),
-            ("task_id", Ref("tasks")),
-            ("area_id", Ref("areas")),
             ("repo_id", With(repo_id)),
             ("size", Keep),
             ("plan", Keep),
@@ -405,6 +403,19 @@ const RULES: &[TableRule] = &[
             ("asked", Keep),
             ("created_ms", Keep),
             ("updated_ms", Keep),
+            ("branch", Keep),
+            ("place", Keep),
+            ("started", Keep),
+        ],
+    },
+    TableRule {
+        table: "build_jobs",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("build_id", Ref("builds")),
+            ("task_id", Ref("tasks")),
+            ("area_id", Ref("areas")),
         ],
     },
     // A job that was not finished ends: its session is archived, and its branch stays.
@@ -432,6 +443,7 @@ const RULES: &[TableRule] = &[
             ("from_commit", Keep),
             ("merge", Keep),
             ("to_try", Keep),
+            ("placed", Keep),
         ],
     },
     TableRule {

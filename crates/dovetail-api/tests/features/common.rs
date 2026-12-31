@@ -11,7 +11,7 @@ use dovetail_api::conversation::{Attachment, ConversationEntry, EntryId, EntryKi
 use dovetail_api::decision::{Alternative, Decision, DecisionAuthor, DecisionId};
 use dovetail_api::effort::{
     Build, BuildId, BuildStage, Built, Criterion, CriterionId, CriterionState, Effort, EffortId,
-    EffortKind, EffortStatus, WhereWasI,
+    EffortKind, EffortStatus, PlannedJob, WhereWasI,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion};
 use dovetail_api::model::ReasoningEffort;
@@ -258,13 +258,18 @@ pub fn rich_effort() -> Effort {
         ],
         build: Some(Build {
             id: BuildId(4),
-            task: TaskId(12),
-            area: AreaId(2),
+            jobs: vec![PlannedJob {
+                task: TaskId(12),
+                area: AreaId(2),
+            }],
             repo: None,
             size: JobSize::Medium,
             plan: "Compare the fees".into(),
             stage: BuildStage::Shape,
             try_first: true,
+            branch: Some("dovetail/build-4-fees".into()),
+            place: 2,
+            started: false,
             to_try: String::new(),
             built: Some(Built {
                 page: "A table of fees".into(),

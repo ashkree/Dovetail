@@ -77,8 +77,13 @@ impl EffortTool {
             }
             EffortTool::ProposePlan(p) => {
                 effort_id("effort", p.effort)?;
-                task_id("task", p.task)?;
-                text("area", &p.area)?;
+                if p.jobs.is_empty() {
+                    return Err(ToolError::Empty("jobs"));
+                }
+                for job in &p.jobs {
+                    task_id("task", job.task)?;
+                    text("area", &job.area)?;
+                }
                 text("plan", &p.plan)
             }
             EffortTool::SetWhereWasI(s) => {
@@ -189,17 +194,27 @@ pub struct ProposeClose {
     pub title: Option<String>,
 }
 
+/// One job of a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanJob {
+    /// The task that is done, one of the effort's.
+    pub task: TaskId,
+    /// The area that does it, by name.
+    pub area: String,
+    /// The tasks of the same plan whose jobs have to be finished first.
+    #[serde(default)]
+    pub after: Vec<TaskId>,
+}
+
 /// `efforts_propose_plan`: the plan of an effort's next build. It waits for the user's go; nothing
 /// of it starts before that.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProposePlan {
     /// The effort.
     pub effort: EffortId,
-    /// The task that is done, one of the effort's.
-    pub task: TaskId,
-    /// The area that does it, by name.
-    pub area: String,
-    /// The repo, by name; left out, the repo of the area's paths, or the project's only one.
+    /// Its jobs, one for each task. More than one only when each is really big.
+    pub jobs: Vec<PlanJob>,
+    /// The repo, by name; left out, the repo of the areas' paths, or the project's only one.
     #[serde(default)]
     pub repo: Option<String>,
     /// The plan: at most one page.

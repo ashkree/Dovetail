@@ -89,11 +89,11 @@ The one page an area rewrites at the end of each job, and starts the next one wi
 _Avoid_: memory, handoff
 
 **Job** (ADR 0040):
-One piece of work an area does on one task, from its brief to its landing. One runs at a time in a project; the others wait in order.
+One piece of work an area does on one task, from its brief to its landing. An area has one at a time; how many run in a project follows the limits in `config.toml`, and the others wait.
 _Avoid_: slice
 
 **Build** (ADR 0040):
-One piece of planned work of an effort, from its plan to the user's "good". Its work is done in jobs; the stage called build is a step of a job. An effort has one build at a time.
+One piece of planned work of an effort, from its plan to the user's "good". Its work is done in jobs; the stage called build is a step of a job. A **large** build has several jobs, and is reviewed once more as a whole. An effort has one build at a time.
 _Avoid_: feature, epic, compile (as a name for it)
 
 **Go**:
@@ -101,8 +101,15 @@ The user's yes to a build's plan. No job of the build starts before it, and only
 _Avoid_: approval (that is for tools), OK
 
 **To try**:
-Where a finished build waits for the user: before it lands where work lands by a pull request or stays on its branch, after it landed where work goes to the default branch. "Good" ends the wait, "Change this" gives the area one more job.
+Where a finished build waits for the user: before it lands where work lands by a pull request or stays on its branch, after it landed where work goes to the default branch. "Good" ends the wait, "Change this" gives the area that worked last one more job.
 _Avoid_: testing, acceptance, QA
+
+**Build queue**:
+The builds with a go of which nothing has begun, in the order of their go or as the user moved them. Dovetail starts them by itself.
+_Avoid_: slice queue (slices waiting for a free place)
+
+**The build's own branch**:
+Where the jobs of a large build land when the user tries it before it lands, `dovetail/build-<id>-<name>`. The whole lands from there once the user says "good".
 
 **Size** (of a job or a build):
 Small is built and landed. Medium is also planned with the user, reviewed and tried.
@@ -116,7 +123,7 @@ A fresh session that checks a job's work in the same code copy, and cannot chang
 _Avoid_: checker, review slice
 
 **Code copy**:
-A worktree that belongs to the repo rather than to a session, `<repo>/.worktrees/copy-1`. It stays between jobs with its build output; each job works in it on a new branch.
+A worktree that belongs to the repo rather than to a session, `<repo>/.worktrees/copy-1`, `copy-2` and so on. It stays between jobs with its build output; each job works in one on a new branch. An area that waits for an answer gives its copy to another job that needs one.
 _Avoid_: pool, slot
 
 **Side chat**:

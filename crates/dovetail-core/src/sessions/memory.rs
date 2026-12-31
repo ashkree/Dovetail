@@ -8,6 +8,9 @@
 //! session's process and its descendants, decision #47). OOM kills are counted from `memory.events` (M13b, and
 //! `crate::oom` for what happens then).
 //!
+//! All scopes are in one slice, [`SLICE`], with a limit of its own for everything together
+//! (`[memory] total_gb`), so sessions that are each under their cap cannot fill the machine.
+//!
 //! macOS has no such scopes ([`Scopes::Sampled`]): there the memory sample itself enforces the
 //! cap, on the sum of each session's process tree ([`enforce`]). It samples, so a fast spike can
 //! pass the cap briefly.
@@ -23,6 +26,8 @@ pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Where cgroup v2 is mounted.
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
+/// The slice of every session, of every project: a child of the user's `app.slice`.
+pub const SLICE: &str = "app-dovetail.slice";
 /// The probe gives up after this long (S4: a scope starts in under 10 ms).
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const MIB: u64 = 1 << 20;
@@ -33,7 +38,7 @@ const GIB: u64 = 1 << 30;
 pub enum Scopes {
     /// Capped scopes work. Their cgroups are created in `slice_dir`.
     Available {
-        /// The cgroup directory `systemd-run --user --scope` puts scopes in (`app.slice`).
+        /// The cgroup directory `systemd-run --user --scope` puts scopes in ([`SLICE`]).
         slice_dir: PathBuf,
         /// `systemd-run` expands `$` in the command's arguments.
         escape_dollars: bool,
@@ -52,7 +57,7 @@ impl Scopes {
     pub fn scope(&self, unit: &str, cap_bytes: u64) -> Option<SystemdScope> {
         match self {
             Self::Available { escape_dollars, .. } => {
-                Some(SystemdScope::capped(unit, cap_bytes, *escape_dollars))
+                Some(in_slice(unit, cap_bytes, *escape_dollars))
             }
             _ => None,
         }
@@ -65,6 +70,26 @@ impl Scopes {
             _ => None,
         }
     }
+}
+
+fn in_slice(unit: &str, cap_bytes: u64, escape_dollars: bool) -> SystemdScope {
+    SystemdScope {
+        slice: Some(SLICE.into()),
+        ..SystemdScope::capped(unit, cap_bytes, escape_dollars)
+    }
+}
+
+/// The `systemctl` arguments that hold everything in [`SLICE`] together to `bytes`, until the
+/// user logs out.
+pub fn cap_slice_args(bytes: u64) -> Vec<String> {
+    vec![
+        "--user".into(),
+        "set-property".into(),
+        "--runtime".into(),
+        SLICE.into(),
+        format!("MemoryMax={bytes}"),
+        "MemorySwapMax=0".into(),
+    ]
 }
 
 /// The scope unit of a session (without `.scope`): `dovetail-<project>-<agent>`. Stable for an
@@ -215,7 +240,7 @@ async fn probe_inner() -> Result<Scopes, ProbeError> {
 
 /// Runs `command` in a short capped scope and returns its stdout.
 async fn run_scoped(unit: &str, command: &[&str]) -> Result<String, ProbeError> {
-    let scope = SystemdScope::capped(unit, 64 * MIB, false);
+    let scope = in_slice(unit, 64 * MIB, false);
     let run = tokio::process::Command::new("systemd-run")
         .args(scope.args())
         .args(command)

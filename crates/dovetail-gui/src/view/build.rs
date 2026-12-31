@@ -2,10 +2,10 @@
 //! tries, and its row in the sidebar.
 
 use dovetail_api::Snapshot;
-use dovetail_api::area::JobSize;
+use dovetail_api::area::{AreaId, JobSize};
 use dovetail_api::effort::{Build, BuildId, BuildStage, Effort, EffortStatus, TryState};
 use dovetail_api::inbox::{InboxKind, PLAN_PERMISSION};
-use dovetail_api::task::TaskId;
+use dovetail_api::task::{TaskId, TaskStatus};
 use serde::Serialize;
 
 use super::board::{self, Offer};
@@ -21,7 +21,7 @@ pub struct Trial {
     /// The build's id, for `Act`.
     #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
-    /// Its task's title.
+    /// What it is about ([`title`]).
     pub title: String,
     /// What to open and what to look for, or what it waits for.
     pub note: String,
@@ -29,18 +29,20 @@ pub struct Trial {
     pub waits: bool,
 }
 
-/// The page of work to try.
+/// The page of work to try, or of work in the queue.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BuildPage {
     /// The build's id, for `Act`.
     #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
-    /// Its task's title.
+    /// What waits, for the page's tab.
+    pub tab: String,
+    /// What it is about ([`title`]).
     pub title: String,
     /// Where it stands, in a few words.
     pub state: String,
-    /// The area that did it, for `Act`; `None` once it is closed.
+    /// The area that did it, for `Act`; `None` once it is closed, or when several do it.
     pub area: Option<String>,
     /// What to open and what to look for, as HTML.
     pub to_try: String,
@@ -77,6 +79,59 @@ fn open(snap: &Snapshot) -> impl Iterator<Item = (&Effort, &Build)> {
         .filter(|(_, b)| b.stage != BuildStage::Done)
 }
 
+/// What a build is about: its task, or its effort when it does several.
+fn title(snap: &Snapshot, build: &Build) -> String {
+    let title = match &build.jobs[..] {
+        [job] => side::title(snap, job.task),
+        _ => open(snap)
+            .find(|(_, b)| b.id == build.id)
+            .map(|(e, _)| board::goal_name(&e.name)),
+    };
+    visible(&title.unwrap_or_default())
+}
+
+fn area_name(snap: &Snapshot, id: AreaId) -> String {
+    let area = snap.areas.iter().find(|a| a.id == id);
+    area.map_or_else(|| "a closed area".into(), |a| visible(&a.name))
+}
+
+/// The areas a build needs, by name.
+fn areas(snap: &Snapshot, build: &Build) -> String {
+    let names = build.areas().into_iter().map(|a| area_name(snap, a));
+    names.collect::<Vec<_>>().join(", ")
+}
+
+/// How much work a plan is: "3 jobs in 2 areas, 4 reviews".
+fn weight(snap: &Snapshot, build: &Build) -> String {
+    let count = |n: usize, one: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {one}s"),
+    };
+    if !build.is_large() {
+        let area = areas(snap, build);
+        return match build.reviews() {
+            0 => format!("One job in {area}"),
+            _ => format!("One job in {area} and a review"),
+        };
+    }
+    format!(
+        "{} in {}, {}",
+        count(build.jobs.len(), "job"),
+        count(build.areas().len(), "area"),
+        count(build.reviews(), "review")
+    )
+}
+
+/// The rows of the builds in the queue, the next one first.
+pub fn queue(snap: &Snapshot) -> impl Iterator<Item = side::Queued> {
+    snap.build_queue().into_iter().map(|b| side::Queued {
+        name: areas(snap, b),
+        job: Some(title(snap, b)),
+        task: None,
+        build: Some(b.id.0),
+    })
+}
+
 fn is_landing(snap: &Snapshot, build: &Build) -> bool {
     let mut jobs = snap.areas.iter().flat_map(|a| &a.jobs);
     jobs.any(|j| j.build == Some(build.id) && j.state.is_open())
@@ -98,7 +153,7 @@ pub fn rows(snap: &Snapshot) -> Vec<Trial> {
     trials(snap)
         .map(|b| Trial {
             id: b.id.0,
-            title: visible(&side::title(snap, b.task).unwrap_or_default()),
+            title: title(snap, b),
             note: match b.stage {
                 BuildStage::Try => first_line(&b.to_try),
                 _ => "Waits for its pull request to be merged".into(),
@@ -110,7 +165,8 @@ pub fn rows(snap: &Snapshot) -> Vec<Trial> {
 
 /// The tasks that show with their build.
 pub fn tasks(snap: &Snapshot) -> impl Iterator<Item = TaskId> {
-    trials(snap).map(|b| b.task)
+    let shown = trials(snap).chain(snap.build_queue());
+    shown.flat_map(|b| b.jobs.iter().map(|j| j.task))
 }
 
 fn first_line(text: &str) -> String {
@@ -125,7 +181,7 @@ fn first_line(text: &str) -> String {
 
 /// The inbox item that asks for a go on `task`.
 pub fn asks_go(snap: &Snapshot, task: TaskId) -> Option<u64> {
-    let build = open(snap).find(|(_, b)| b.task == task && b.waits_for_go())?;
+    let build = open(snap).find(|(_, b)| b.does(task) && b.waits_for_go())?;
     let of = |input: &serde_json::Value| input.get("build")?.as_i64();
     let mut items = snap.inbox.iter();
     let item = items.find(|i| {
@@ -137,10 +193,12 @@ pub fn asks_go(snap: &Snapshot, task: TaskId) -> Option<u64> {
 
 /// Where the planned work on `task` stands, when nobody works on it now.
 pub fn stands(snap: &Snapshot, task: TaskId) -> Option<&'static str> {
-    let (_, build) = open(snap).find(|(_, b)| b.task == task)?;
+    let (_, build) = open(snap).find(|(_, b)| b.does(task))?;
     Some(match build.stage {
         BuildStage::Shape if build.asked.is_some() => "Its plan is being changed",
         BuildStage::Shape => "Its plan waits for your go",
+        BuildStage::Build if build.is_queued() => "It is in the queue",
+        BuildStage::Build if is_review(snap, task) => "Built. The rest of the work is under way",
         BuildStage::Build => "It has your go. The coordinator gives it to an area",
         BuildStage::Try => "Built, and waits for you to try it",
         BuildStage::Land => "Waits for its pull request to be merged",
@@ -148,11 +206,16 @@ pub fn stands(snap: &Snapshot, task: TaskId) -> Option<&'static str> {
     })
 }
 
+fn is_review(snap: &Snapshot, task: TaskId) -> bool {
+    let mut tasks = snap.tasks.iter();
+    tasks.any(|t| t.id == task && t.status == TaskStatus::Review)
+}
+
 /// What a plan's request shows beyond its text.
 pub struct Go {
-    /// The task, the area and what follows from the size.
+    /// The tasks, the areas and what follows from the size.
     pub facts: Vec<(&'static str, String)>,
-    /// The other size.
+    /// The other size, when there is one.
     pub offers: Vec<Offer>,
     /// Too much waits to be tried already.
     pub caution: Option<String>,
@@ -161,14 +224,24 @@ pub struct Go {
 /// About the plan of the build `id`; `None` when it is gone.
 pub fn go(snap: &Snapshot, id: BuildId) -> Option<Go> {
     let (_, build) = open(snap).find(|(_, b)| b.id == id)?;
-    let area = snap.areas.iter().find(|a| a.id == build.area);
-    let area = area.map_or_else(|| "a closed area".into(), |a| visible(&a.name));
+    let weight = weight(snap, build);
     let after = match (build.is_tried(), build.try_first) {
-        (false, _) => format!("One job in {area}. Nobody reviews it, and you are not asked again"),
-        (true, true) => format!("One job in {area} and a review. You try it before it lands"),
-        (true, false) => format!("One job in {area} and a review. It lands, then you try it"),
+        (false, _) => format!("{weight}. Nobody reviews it, and you are not asked again"),
+        (true, true) => format!("{weight}. You try it before it lands"),
+        (true, false) => format!("{weight}. It lands, then you try it"),
     };
-    let task = side::title(snap, build.task).unwrap_or_default();
+    let tasks: Vec<String> = build
+        .jobs
+        .iter()
+        .map(|j| {
+            let title = visible(&side::title(snap, j.task).unwrap_or_default());
+            if build.is_large() {
+                format!("#{} {title} ({})", j.task.0, area_name(snap, j.area))
+            } else {
+                format!("#{} {title}", j.task.0)
+            }
+        })
+        .collect();
     let (size, title) = if build.is_tried() {
         (JobSize::Small, "Make it small")
     } else {
@@ -181,10 +254,18 @@ pub fn go(snap: &Snapshot, id: BuildId) -> Option<Go> {
     let full = build.is_tried() && wait >= usize::try_from(limit).unwrap_or(usize::MAX);
     Some(Go {
         facts: vec![
-            ("Task", format!("#{} {task}", build.task.0)),
+            (
+                if build.is_large() { "Tasks" } else { "Task" },
+                tasks.join("; "),
+            ),
             ("After your go", after),
         ],
-        offers: vec![offer(snap, title, Direct::BuildSize { build: id.0, size })],
+        // Several jobs are never small.
+        offers: if build.is_large() {
+            Vec::new()
+        } else {
+            vec![offer(snap, title, Direct::BuildSize { build: id.0, size })]
+        },
         caution: full.then(|| {
             format!("{wait} finished builds wait for you to try them. Better try those first.")
         }),
@@ -206,9 +287,13 @@ fn offer(snap: &Snapshot, title: &str, what: Direct) -> Offer {
 
 /// The page of the build `id`; `None` once it does not wait any more.
 pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
+    if let Some(at) = snap.build_queue().iter().position(|b| b.id == id) {
+        return Some(queued(snap, at));
+    }
     let build = trials(snap).find(|b| b.id == id)?;
     let to_be_tried = build.stage == BuildStage::Try;
-    let area = snap.areas.iter().find(|a| a.id == build.area);
+    let area = build.jobs.first().filter(|_| !build.is_large());
+    let area = area.and_then(|j| snap.areas.iter().find(|a| a.id == j.area));
     let built = build.built.as_ref();
 
     let now = snap.trying.as_ref().filter(|t| t.build == id);
@@ -244,7 +329,7 @@ pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
         value,
     };
     let mut facts = Vec::new();
-    facts.extend(area.map(|a| fact("Built by", visible(&a.name))));
+    facts.push(fact("Built by", areas(snap, build)));
     if let Some(branch) = built.and_then(|b| b.branch.as_deref()) {
         facts.push(fact("Branch", visible(branch)));
     }
@@ -256,7 +341,13 @@ pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
     }
     Some(BuildPage {
         id: id.0,
-        title: visible(&side::title(snap, build.task).unwrap_or_default()),
+        tab: if to_be_tried {
+            "To try"
+        } else {
+            "To be merged"
+        }
+        .into(),
+        title: title(snap, build),
         state: match (build.stage, build.try_first) {
             (BuildStage::Try, true) => "Not landed yet: it lands once you say it is good",
             (BuildStage::Try, false) => "It has landed",
@@ -272,6 +363,49 @@ pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
         changes: to_be_tried,
         offers,
     })
+}
+
+/// The page of the build at place `at` of the queue.
+fn queued(snap: &Snapshot, at: usize) -> BuildPage {
+    let queue = snap.build_queue();
+    let build = queue[at];
+    let id = build.id.0;
+    let mut offers = Vec::new();
+    if at > 0 {
+        let raise = Direct::MoveBuild {
+            build: id,
+            up: true,
+        };
+        offers.push(offer(snap, "Move it up", raise));
+    }
+    if at + 1 < queue.len() {
+        let lower = Direct::MoveBuild {
+            build: id,
+            up: false,
+        };
+        offers.push(offer(snap, "Move it down", lower));
+    }
+    BuildPage {
+        id,
+        tab: "Queue".into(),
+        title: title(snap, build),
+        state: if at == 0 {
+            "It is next, and starts by itself".into()
+        } else {
+            format!("Number {} in the queue. It starts by itself", at + 1)
+        },
+        area: None,
+        to_try: String::new(),
+        built: String::new(),
+        facts: vec![page::Fact {
+            name: "The work".into(),
+            value: weight(snap, build),
+        }],
+        plan: format::markdown(&build.plan),
+        trying: None,
+        changes: false,
+        offers,
+    }
 }
 
 /// [`visible`] for several lines.
@@ -316,6 +450,40 @@ mod tests {
         let shown = go(&snap, plan).unwrap();
         assert_eq!(shown.caution, None);
         assert_eq!(shown.offers[0].title, "Make it medium");
+    }
+
+    #[test]
+    fn a_large_plan_says_its_weight_and_has_no_smaller_size() {
+        let mut snap = world();
+        let id = BuildId(4);
+        for effort in &mut snap.efforts {
+            if let Some(build) = effort.build.as_mut().filter(|b| b.id == id) {
+                build.stage = BuildStage::Shape;
+            }
+        }
+        let shown = go(&snap, id).unwrap();
+        assert!(
+            shown.facts[1]
+                .1
+                .starts_with("3 jobs in 2 areas, 4 reviews. "),
+            "{:?}",
+            shown.facts
+        );
+        assert!(shown.offers.is_empty());
+    }
+
+    /// A build in the queue is there and nowhere else, and can be moved from its page.
+    #[test]
+    fn the_queue_shows_builds_in_order_and_their_areas_as_off() {
+        let snap = world();
+        let mut state = crate::state::State::default();
+        state.receive(dovetail_api::ServerMsg::Snapshot(snap.clone()));
+        let shown = side::side(&state, &crate::view::Shown::default());
+        let queue: Vec<_> = shown.queue.iter().filter_map(|q| q.build).collect();
+        assert_eq!(queue, [4, 5]);
+        assert!(shown.planned.iter().all(|t| t.title != "Keep tags"));
+        assert_eq!(titles(&page(&snap, BuildId(4)).unwrap()), ["Move it down"]);
+        assert_eq!(titles(&page(&snap, BuildId(5)).unwrap()), ["Move it up"]);
     }
 
     #[test]

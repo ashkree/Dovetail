@@ -1,13 +1,16 @@
 //! Builds (ADR 0040): an effort's way from its plan to "good". Its work is done by an area, in
 //! jobs ([`crate::area::Job`]).
 
-use crate::area::{AreaId, JobSize};
+use crate::area::{AreaId, JobSize, Stage};
 use crate::project::RepoId;
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Most characters of a plan: one page.
 pub const PLAN_MAX: usize = 6_000;
+/// Most jobs a plan can have.
+pub const MAX_PLANNED_JOBS: usize = 12;
 
 /// A build's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -20,10 +23,9 @@ pub struct BuildId(pub i64);
 pub struct Build {
     /// Its id.
     pub id: BuildId,
-    /// The task it does.
-    pub task: TaskId,
-    /// The area that does it.
-    pub area: AreaId,
+    /// Its planned jobs, one for each of its tasks. Several make it large: Dovetail has the whole
+    /// reviewed once more when they are done.
+    pub jobs: Vec<PlannedJob>,
     /// The repo it is done in; `None` in a folder that is not a stored repo.
     pub repo: Option<RepoId>,
     /// How big it is; the user can change it before the go.
@@ -35,6 +37,13 @@ pub struct Build {
     /// The user tries it before it lands, not after. It follows how the project lands its work
     /// and is fixed with the plan.
     pub try_first: bool,
+    /// The branch its jobs land on when there are several and the user tries it first. The whole
+    /// lands from there.
+    pub branch: Option<String>,
+    /// Its place in the queue, lowest first, from the user's go on; 0 before that.
+    pub place: i64,
+    /// A job of it has begun.
+    pub started: bool,
     /// What the user opens to try it, and what to look for. Empty until it is built.
     pub to_try: String,
     /// What was built; `None` until a job of it is done.
@@ -42,6 +51,15 @@ pub struct Build {
     /// The user wants the plan changed, in these words (which may be empty); `None` once there is
     /// a new plan.
     pub asked: Option<String>,
+}
+
+/// One job of a [`Build`]'s plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedJob {
+    /// The task it does. A job waits for the build's jobs on the tasks its task waits for.
+    pub task: TaskId,
+    /// The area that does it.
+    pub area: AreaId,
 }
 
 /// What the last finished job of a [`Build`] left.
@@ -64,6 +82,41 @@ impl Build {
     /// It has to be tried by the user before it is finished.
     pub fn is_tried(&self) -> bool {
         self.size != JobSize::Small
+    }
+
+    /// It has several jobs.
+    pub fn is_large(&self) -> bool {
+        self.jobs.len() > 1
+    }
+
+    /// Whether `task` is one of its tasks.
+    pub fn does(&self, task: TaskId) -> bool {
+        self.jobs.iter().any(|j| j.task == task)
+    }
+
+    /// The areas its plan needs.
+    pub fn areas(&self) -> BTreeSet<AreaId> {
+        self.jobs.iter().map(|j| j.area).collect()
+    }
+
+    /// How many reviews its plan comes to: one for each job, and one of the whole when there are
+    /// several. What a review finds can add to it.
+    pub fn reviews(&self) -> usize {
+        match self.size {
+            JobSize::Small => 0,
+            JobSize::Medium => self.jobs.len() + usize::from(self.is_large()),
+        }
+    }
+
+    /// The stages a job of it goes through.
+    pub fn job_stages(&self) -> Vec<Stage> {
+        // On a branch of the build's own, a job lands there and the user still tries it first.
+        self.size.stages(self.try_first && self.branch.is_none())
+    }
+
+    /// Whether it has the user's go and nothing of it has begun: it is in the queue.
+    pub fn is_queued(&self) -> bool {
+        self.stage == BuildStage::Build && !self.started
     }
 
     /// Whether it waits for the user's go.

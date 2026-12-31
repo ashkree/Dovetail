@@ -1,5 +1,7 @@
 # Your stage: review
 
+For a whole build, the task and brief below are the plan, and the change is everything its jobs did.
+
 Read the diff and the code around it. Change nothing. Answer two questions, apart from each other:
 
 1. **Does it do what the task and brief say?** Go through them point by point: done, partly done, missing, or done differently. Then list what the commits do that nobody asked for.

@@ -113,6 +113,14 @@ fn without_deleted_mark(link: PathBuf) -> PathBuf {
     }
 }
 
+/// The machine's memory in bytes.
+pub(super) fn total_memory() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    let kb: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb * 1024)
+}
+
 pub(super) fn is_alive(pid: u32) -> Result<bool, ProcError> {
     Ok(unless_gone(pid, std::fs::metadata(file(pid, "")))?.is_some())
 }

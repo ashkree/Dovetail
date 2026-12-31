@@ -360,10 +360,20 @@ pub(crate) enum Input {
         job: dovetail_api::area::JobId,
         result: Result<crate::code::copies::Prepared, WorktreeError>,
     },
-    /// The code copy was removed for a job, or handed back after it.
-    CopyFreed {
+    /// The code copy was removed for a job.
+    CopyRemoved {
         job: dovetail_api::area::JobId,
         result: Result<(), WorktreeError>,
+    },
+    /// An area's code copy was handed back.
+    CopyFreed {
+        area: dovetail_api::area::AreaId,
+        result: Result<(), WorktreeError>,
+    },
+    /// What the code copy holds that an area gives to another job.
+    CopyLooked {
+        area: dovetail_api::area::AreaId,
+        found: Result<crate::code::copies::Held, WorktreeError>,
     },
     /// The code copy shows a build to try, or could not.
     TryReady {
@@ -684,6 +694,14 @@ impl Core {
                 self.activity.warnings.push(warning.clone());
                 self.emit(Event::Status(StatusEvent::WarningSet(warning)));
             }
+            if let Err(e) = self.cap_everything().await {
+                let warning = Warning {
+                    id: WarningId("memory-total".into()),
+                    text: format!("no memory limit for all sessions together: {e}"),
+                };
+                self.activity.warnings.push(warning.clone());
+                self.emit(Event::Status(StatusEvent::WarningSet(warning)));
+            }
         }
         if self.options.check_claude {
             let program = self.options.claude.clone().unwrap_or("claude".into());
@@ -802,7 +820,9 @@ impl Core {
                     result,
                 } => self.on_agy_worktree_created(agent, brief, result),
                 Input::CopyPrepared { job, result } => self.on_copy_prepared(job, result),
-                Input::CopyFreed { job, result } => self.on_copy_freed(job, result),
+                Input::CopyRemoved { job, result } => self.on_copy_removed(job, result),
+                Input::CopyFreed { area, result } => self.on_copy_freed(area, result),
+                Input::CopyLooked { area, found } => self.on_copy_looked(area, found),
                 Input::TryReady { run, result } => self.on_try_ready(run, result),
                 Input::TryEnded { run, failure } => self.on_try_ended(run, failure),
                 Input::MergeSeen { job, pr } => self.on_merge_seen(job, pr).await,

@@ -108,6 +108,38 @@ fn config_touched(event: &notify::Event) -> bool {
             .any(|p| p.file_name().is_some_and(|n| n == "config.toml"))
 }
 
+/// Why a memory cap could not be set.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum SystemctlError {
+    #[error("{0}")]
+    Refused(String),
+    #[error("{0}")]
+    Run(std::io::Error),
+    #[error("systemctl took longer than {0:?}")]
+    Slow(std::time::Duration),
+}
+
+/// Runs `systemctl` with `args`. `Err` says why it did not work.
+async fn systemctl(
+    program: &std::ffi::OsStr,
+    args: &[String],
+    timeout: std::time::Duration,
+) -> Result<(), SystemctlError> {
+    let run = tokio::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    match tokio::time::timeout(timeout, run).await {
+        Ok(Ok(out)) if out.status.success() => Ok(()),
+        Ok(Ok(out)) => Err(SystemctlError::Refused(
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        )),
+        Ok(Err(e)) => Err(SystemctlError::Run(e)),
+        Err(_) => Err(SystemctlError::Slow(timeout)),
+    }
+}
+
 impl Core {
     fn config_file(&self) -> PathBuf {
         self.paths.config.join("config.toml")
@@ -378,7 +410,7 @@ impl Core {
         if old.memory != self.config.memory {
             notes.push(self.recap_running_sessions().await);
         }
-        if self.config.max_slices > old.max_slices {
+        if self.config.max_slices > old.max_slices || self.config.limits() != old.limits() {
             self.start_queued().await;
             self.start_next_job().await;
         }
@@ -461,20 +493,7 @@ impl Core {
             let unit = crate::memory::unit_name(self.tracking.project.key(), &id.0);
             let args = set_property_args(&unit, crate::memory::cap_bytes(self.cap_gb(id)));
             let (program, name) = (program.clone(), self.name_of(id));
-            calls.spawn(async move {
-                let run = tokio::process::Command::new(&program)
-                    .args(&args)
-                    .stdin(std::process::Stdio::null())
-                    .kill_on_drop(true)
-                    .output();
-                let result = match tokio::time::timeout(timeout, run).await {
-                    Ok(Ok(out)) if out.status.success() => Ok(()),
-                    Ok(Ok(out)) => Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
-                    Ok(Err(e)) => Err(e.to_string()),
-                    Err(_) => Err(format!("systemctl took longer than {timeout:?}")),
-                };
-                (name, result)
-            });
+            calls.spawn(async move { (name, systemctl(&program, &args, timeout).await) });
         }
         let mut set = 0;
         let mut failed = Vec::new();
@@ -487,6 +506,11 @@ impl Core {
         }
         failed.sort();
         let mut note = format!("Memory caps set on {set} running session(s).");
+        if let Err(why) = self.cap_everything().await {
+            note.push_str(&format!(
+                " The limit for everything together is not set: {why}"
+            ));
+        }
         if !failed.is_empty() {
             note.push_str(&format!(
                 " Not set on {}; they get it when they restart.",
@@ -495,6 +519,21 @@ impl Core {
             tracing::warn!("setting memory caps: {}", failed.join("; "));
         }
         note
+    }
+
+    /// Holds all sessions together to `[memory] total_gb`, where they run in scopes.
+    pub(crate) async fn cap_everything(&self) -> Result<(), SystemctlError> {
+        if !matches!(
+            self.sessions.scopes,
+            crate::memory::Scopes::Available { .. }
+        ) {
+            return Ok(());
+        }
+        let program = self.options.systemctl.clone();
+        let program = program.unwrap_or_else(|| "systemctl".into());
+        let timeout = self.options.systemctl_timeout.unwrap_or(SYSTEMCTL_TIMEOUT);
+        let bytes = crate::memory::cap_bytes(self.config.limits().total_gb);
+        systemctl(&program, &crate::memory::cap_slice_args(bytes), timeout).await
     }
 
     /// Watches the config folder (editors replace the file, so the folder is watched, not the

@@ -84,7 +84,15 @@ build: number,
 /**
  * The size.
  */
-size: unknown, } | { "is": "good", 
+size: unknown, } | { "is": "move_build", 
+/**
+ * The build.
+ */
+build: number, 
+/**
+ * Up, else down.
+ */
+up: boolean, } | { "is": "good", 
 /**
  * The build.
  */

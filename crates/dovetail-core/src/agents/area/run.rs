@@ -4,40 +4,40 @@
 //! What the next session has to be told is stored with the job first ([`JobRun::pending`]) and
 //! sent by [`Core::advance`] once nothing stands in the way: the copy is ready and the other
 //! session of the job has ended. So a job cut off between two sessions goes on from there, and
-//! only one session at a time ever has the copy.
+//! only one session at a time ever has the copy. Which copy that is, and whose turn it is, is in
+//! [`super::pool`].
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dovetail_api::activity::ActivityKind;
-use dovetail_api::activity::inbox::{InboxKind, REMOVE_WORKTREE_PERMISSION};
+use dovetail_api::activity::inbox::InboxKind;
 use dovetail_api::agents::agent::{AgentId, AgentKind, AgentStatus, WorktreeRef};
 use dovetail_api::agents::conversation::{Attachment, EntryKind};
 use dovetail_api::area::{
     Area, AreaId, Job, JobId, JobState, MAX_SENT_BACK, PassedStage, Stage, StageResult, area_agent,
+    reviewed_job, reviewer_agent,
 };
 use dovetail_api::task::{TaskChange, TaskStatus};
 use dovetail_tools::SocketResponseBody;
 use dovetail_tools::coordination::FinishStage;
-use serde_json::json;
 use tokio::sync::oneshot;
 
 use super::builds::{Landing, Unmerged};
+use super::pool::Giving;
 use super::{AreaError, JobRun, Merge, check_notes, prompts};
-use crate::activity::inbox::Waiter;
 use crate::agents::new_agent;
 use crate::code::copies;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::mcp::tools::{error, ok};
-use crate::projects::{self, Repo};
-use crate::recipe::Recipe;
+use crate::projects;
 use crate::storage::{AgentRow, now_ms};
 use crate::worktree::{self, WorktreeError};
 
 /// How long a session whose stage is over gets to finish its turn before it is stopped.
 const HAND_OVER: Duration = Duration::from_secs(60);
 /// How long a session gets when its job is given up.
-const GIVE_UP: Duration = Duration::from_secs(3);
+pub(super) const GIVE_UP: Duration = Duration::from_secs(3);
 
 const NUDGE: &str = "Your turn ended, but your stage has not. If it is done, or you cannot go on, \
                      end it with `coordination_finish_stage`; otherwise go on.";
@@ -48,74 +48,22 @@ pub(crate) struct StageCheck {
     job: JobId,
     finish: FinishStage,
     reply: oneshot::Sender<SocketResponseBody>,
-    /// What the copy holds, and whether the job has commits of its own.
-    found: Result<(copies::Held, bool), WorktreeError>,
+    found: Result<Checked, WorktreeError>,
+}
+
+/// What was found in a job's code copy.
+struct Checked {
+    held: copies::Held,
+    /// The job has commits of its own.
+    has_commits: bool,
+    /// The branch a job of a large build has to land on.
+    onto: Option<String>,
+    /// The tip of that branch, when the work is on it.
+    landed: Option<String>,
 }
 
 impl Core {
-    // --- the queue ---
-
-    /// Whether an area or reviewer session runs, also one that is only ending.
-    fn job_session_runs(&self) -> bool {
-        self.sessions.live.keys().any(|id| {
-            self.agents
-                .rows
-                .get(id)
-                .is_some_and(|r| matches!(r.agent.kind, AgentKind::Area | AgentKind::Reviewer))
-        })
-    }
-
-    /// Whether a job takes one of the `max_slices` places.
-    pub(crate) fn job_place(&self) -> usize {
-        let areas = &self.agents.areas;
-        let taken = areas.active().is_some()
-            || areas.copy_busy.is_some()
-            || areas.copy_is_tried()
-            || self.job_session_runs();
-        usize::from(taken)
-    }
-
-    /// What has to happen before another job can start; `None`: it can start now.
-    pub(super) fn why_jobs_wait(&self) -> Option<&'static str> {
-        let waiting = self.agents.areas.all.values().flat_map(|a| &a.jobs);
-        if self.agents.areas.copy_is_tried() {
-            Some("the user has finished trying a build in the code copy")
-        } else if self.job_place() > 0 || waiting.clone().any(|j| j.state == JobState::Queued) {
-            Some("the jobs before it are finished")
-        } else if self.places_taken() >= self.config.max_slices as usize {
-            Some("a slice is archived: the most that may run at once are running")
-        } else {
-            None
-        }
-    }
-
-    /// Starts the job that waited longest, if nothing is in its way.
-    pub(crate) async fn start_next_job(&mut self) {
-        if self.job_place() > 0 || self.places_taken() >= self.config.max_slices as usize {
-            return;
-        }
-        let next = self
-            .agents
-            .areas
-            .all
-            .values()
-            .flat_map(|a| &a.jobs)
-            .filter(|j| j.state == JobState::Queued)
-            .min_by_key(|j| j.id)
-            .cloned();
-        if let Some(job) = next {
-            self.begin_job(job).await;
-        }
-    }
-
-    /// The repo a job works in, and whether it has git.
-    pub(super) fn repo_of_job(&self, run: &JobRun) -> Option<(Repo, bool)> {
-        let repo = self.tracking.project.repo(run.repo)?;
-        let git = !repo.is_folder() && projects::has_git(&repo.path);
-        Some((repo, git))
-    }
-
-    async fn begin_job(&mut self, mut job: Job) {
+    pub(super) async fn begin_job(&mut self, mut job: Job) {
         let areas = &mut self.agents.areas;
         let (Some(area), Some(mut run)) = (
             areas.all.get_mut(&job.area),
@@ -140,26 +88,30 @@ impl Core {
                     .branch
                     .clone()
                     .unwrap_or_else(|| worktree::branch_name(&format!("{slug}-{}", job.id.0)));
-                folder = worktree::worktree_path(&repo.path, copies::COPY_NAME);
                 job.branch = Some(branch.clone());
-                worktree = Some(WorktreeRef {
-                    path: folder.clone(),
-                    branch,
-                });
+                if let Some(copy) = self.free_copy(&repo.path) {
+                    folder.clone_from(&copy);
+                    worktree = Some(WorktreeRef { path: copy, branch });
+                }
             }
         }
-        run.pending = Some(if job.stage == Some(Stage::Land) {
-            prompts::land_good(&self.paths, &job, task.as_ref(), &folder, &area.notes)
-        } else {
-            prompts::build(
+        run.pending = Some(match job.stage {
+            Some(Stage::Land) => {
+                prompts::land_good(&self.paths, &job, task.as_ref(), &folder, &area.notes)
+            }
+            Some(Stage::Review) => self.whole_review_prompt(&job, &folder).await,
+            _ => prompts::build(
                 &self.paths,
                 &job,
                 task.as_ref(),
                 &folder,
                 &self.session_name(COORDINATOR),
                 self.tried_build_of(&job).is_some(),
-            )
+            ),
         });
+        if let Err(e) = self.build_starts(&job).await {
+            return self.fail(e);
+        }
 
         // A chat lasts for one build (ADR 0040): the area starts the next one fresh, from its
         // notes.
@@ -198,7 +150,7 @@ impl Core {
             self.notice(&agent, format!("Job {} starts a fresh chat", job.id.0));
         }
 
-        if let Some(task) = &task {
+        if let Some(task) = task.as_ref().filter(|_| !job.reviews_the_whole()) {
             self.task_started(task).await;
         }
         self.activity(
@@ -217,7 +169,7 @@ impl Core {
     }
 
     /// Keeps, stores and shows where a job is now.
-    fn put_job(&mut self, job: Job, run: JobRun, passed: Option<PassedStage>) {
+    pub(super) fn put_job(&mut self, job: Job, run: JobRun, passed: Option<PassedStage>) {
         self.persist(
             "a job",
             self.db.save_job(job.clone(), run.clone(), passed, None),
@@ -246,7 +198,7 @@ impl Core {
         self.area_changed(area);
     }
 
-    fn job_and_run(&self, id: JobId) -> Option<(Job, JobRun)> {
+    pub(super) fn job_and_run(&self, id: JobId) -> Option<(Job, JobRun)> {
         let areas = &self.agents.areas;
         Some((areas.job(id)?.clone(), areas.runs.get(&id)?.clone()))
     }
@@ -254,7 +206,7 @@ impl Core {
     // --- moving on ---
 
     /// Gives the session of the job's stage what it has to be told, once nothing is in the way.
-    fn advance(&mut self, id: JobId) {
+    pub(super) fn advance(&mut self, id: JobId) {
         let Some((job, run)) = self.job_and_run(id) else {
             return;
         };
@@ -263,17 +215,15 @@ impl Core {
         };
         if job.state != JobState::Running
             || self.quitting.is_some()
-            || self.agents.areas.copy_busy.is_some()
+            || self.agents.areas.busy.contains(&job.area)
         {
             return;
         }
         // A session that still runs in the copy: its end calls this again.
         let agent = area_agent(job.area);
-        let in_the_way = self.sessions.live.iter().any(|(other, live)| {
-            self.agents.rows.get(other).is_some_and(|r| {
-                matches!(r.agent.kind, AgentKind::Area | AgentKind::Reviewer)
-                    && (*other != agent || live.stopping || stage == Stage::Review)
-            })
+        let in_the_way = self.sessions_of(job.area).iter().any(|other| {
+            let stopping = self.sessions.live.get(other).is_some_and(|l| l.stopping);
+            *other != agent || stopping || stage == Stage::Review
         });
         if in_the_way {
             return;
@@ -282,9 +232,11 @@ impl Core {
             return self.stop_job(id, "its repo is not in the project any more", "");
         };
         if git {
-            let copy = worktree::worktree_path(&repo.path, copies::COPY_NAME);
-            if run.base.is_none() || !copy.join(".git").exists() {
-                return self.prepare_copy(&job, &run, repo);
+            let Some(copy) = self.copy_of(job.area) else {
+                return self.take_copy(job, run, &repo.path);
+            };
+            if !run.placed || !copy.join(".git").exists() {
+                return self.prepare_copy(&job, &run, repo, copy);
             }
         }
         let agent = if stage == Stage::Review {
@@ -310,11 +262,33 @@ impl Core {
         self.put_job(job, run, None);
     }
 
+    /// Gives a job that lost its code copy another one. With none free it says so, and
+    /// [`Self::start_next_job`] tries again.
+    fn take_copy(&mut self, mut job: Job, run: JobRun, repo: &Path) {
+        let id = job.id;
+        let free = self.free_copy(repo);
+        let summary = if free.is_some() {
+            ""
+        } else {
+            "It waits for a free code copy"
+        };
+        if job.summary != summary {
+            job.summary = summary.into();
+            self.put_job(job.clone(), run, None);
+        }
+        if let (Some(path), Some(branch)) = (free, job.branch) {
+            self.update_agent(&area_agent(job.area), |row| {
+                row.agent.worktree = Some(WorktreeRef { path, branch });
+            });
+            self.advance(id);
+        }
+    }
+
     /// A reviewer is new for every review: it has seen nothing but what it is given.
     fn new_reviewer(&mut self, job: &Job, run: &JobRun) -> AgentId {
-        self.close_reviewers();
+        self.close_reviewers(job.area);
         let area = area_agent(job.area);
-        let id = AgentId(format!("reviewer-{}-{}", job.id.0, now_ms()));
+        let id = reviewer_agent(job.id, now_ms());
         let name = format!("{} review", self.name_of(&area));
         let mut agent = new_agent(
             id.clone(),
@@ -345,8 +319,8 @@ impl Core {
         id
     }
 
-    /// Forgets the reviewers that do not run any more.
-    fn close_reviewers(&mut self) {
+    /// Forgets the reviewers of `area` that do not run any more.
+    pub(super) fn close_reviewers(&mut self, area: AreaId) {
         let done: Vec<AgentId> = self
             .agents
             .rows
@@ -354,6 +328,7 @@ impl Core {
             .filter(|r| r.agent.kind == AgentKind::Reviewer)
             .map(|r| r.agent.id.clone())
             .filter(|id| !self.sessions.live.contains_key(id))
+            .filter(|id| self.reviews_for(id).is_none_or(|a| a == area))
             .collect();
         for id in done {
             self.closed(&id);
@@ -361,256 +336,10 @@ impl Core {
     }
 
     /// Lets a session finish its turn and end. What comes next waits for its exit.
-    fn end_session(&mut self, agent: &AgentId, grace: Duration) {
+    pub(super) fn end_session(&mut self, agent: &AgentId, grace: Duration) {
         if let Some(live) = self.sessions.live.get_mut(agent) {
             live.stopping = true;
             live.session.shutdown(grace);
-        }
-    }
-
-    // --- the code copy ---
-
-    fn prepare_copy(&mut self, job: &Job, run: &JobRun, repo: Repo) {
-        let Some(branch) = job.branch.clone() else {
-            return;
-        };
-        self.agents.areas.copy_busy = Some(job.id);
-        self.update_agent(&area_agent(job.area), |row| {
-            row.agent.status = AgentStatus::SettingUp;
-        });
-        let request = copies::PrepareRequest {
-            project: self.tracking.project.key().to_owned(),
-            recipe: Recipe::load(&self.paths.recipe(self.tracking.project.key()))
-                .unwrap_or_default()
-                .for_repo(&repo.name),
-            repo: repo.path,
-            branch,
-            first: run.base.is_none(),
-            from: run.from.clone(),
-        };
-        let (paths, inputs, job) = (self.paths.clone(), self.inputs.clone(), job.id);
-        tokio::task::spawn_blocking(move || {
-            let result = copies::prepare(&paths, &request);
-            let _ = inputs.send(Input::CopyPrepared { job, result });
-        });
-    }
-
-    pub(crate) fn on_copy_prepared(
-        &mut self,
-        id: JobId,
-        result: Result<copies::Prepared, WorktreeError>,
-    ) {
-        self.agents.areas.copy_busy = None;
-        let Some((mut job, mut run)) = self.job_and_run(id) else {
-            // Given up meanwhile.
-            return self.areas_off();
-        };
-        let agent = area_agent(job.area);
-        self.refresh_status(&agent);
-        match result {
-            Ok(prepared) => {
-                run.base = Some(run.from.clone().unwrap_or(prepared.base));
-                if job.branch.as_ref() != Some(&prepared.branch) {
-                    // Its name was taken: the area is told the one it has.
-                    if let (Some(was), Some(text)) = (&job.branch, &mut run.pending) {
-                        *text =
-                            text.replace(&format!("`{was}`"), &format!("`{}`", prepared.branch));
-                    }
-                    job.branch = Some(prepared.branch.clone());
-                    self.update_agent(&agent, |row| {
-                        if let Some(worktree) = &mut row.agent.worktree {
-                            worktree.branch = prepared.branch;
-                        }
-                    });
-                }
-                self.put_job(job, run, None);
-                self.advance(id);
-            }
-            Err(WorktreeError::Unsafe(found)) => {
-                let worktree = self
-                    .agents
-                    .rows
-                    .get(&agent)
-                    .and_then(|r| r.agent.worktree.clone());
-                self.raise_titled(
-                    &agent,
-                    InboxKind::Permission {
-                        tool: REMOVE_WORKTREE_PERMISSION.into(),
-                        input: json!({
-                            "worktree": worktree.map(|w| w.path),
-                            "uncommitted": found.uncommitted,
-                            "unpushed_commits": found.unpushed_commits,
-                        }),
-                        reason: Some(
-                            "the code copy has work from before this job that is not saved on a \
-                             branch; removing it would lose that work"
-                                .into(),
-                        ),
-                        suggestions: Vec::new(),
-                    },
-                    Waiter::DiscardCopy { job: id },
-                    Some("Remove the code copy and lose its unsaved work?"),
-                );
-                self.stop_job(
-                    id,
-                    "the code copy has unsaved work from before it; the user is asked whether \
-                     that may go",
-                    "",
-                );
-            }
-            Err(e) => {
-                self.record_problem(
-                    Some(&agent),
-                    crate::storage::ProblemKind::FailedToStart,
-                    None,
-                );
-                self.stop_job(
-                    id,
-                    &format!("the code copy could not be made ready: {e}"),
-                    "",
-                );
-            }
-        }
-    }
-
-    /// The user answered whether the unsaved work in the code copy may go.
-    pub(crate) fn answer_discard_copy(&mut self, id: JobId, discard: bool) {
-        let Some((job, run)) = self.job_and_run(id) else {
-            return;
-        };
-        // Only the job that stopped for this may lose the copy: one that runs works in it.
-        if job.state != JobState::Waiting || self.job_session_runs() {
-            return self.fail("the job has gone on: the code copy stays");
-        }
-        if !discard {
-            return self.tell_coordinator(format!(
-                "job {} still waits: the user keeps the unsaved work in the code copy. Once they \
-                 have saved it, go on with `areas_decide_job`.",
-                id.0
-            ));
-        }
-        let Some((repo, _)) = self.repo_of_job(&run) else {
-            return self.stop_job(id, "its repo is not in the project any more", "");
-        };
-        if self.agents.areas.copy_busy.is_some() {
-            return self.fail("the code copy is in use right now");
-        }
-        self.agents.areas.copy_busy = Some(id);
-        let mut job = job;
-        job.state = JobState::Running;
-        job.summary = String::new();
-        self.put_job(job, run, None);
-        let (paths, inputs) = (self.paths.clone(), self.inputs.clone());
-        let key = self.tracking.project.key().to_owned();
-        tokio::task::spawn_blocking(move || {
-            let copy = worktree::worktree_path(&repo.path, copies::COPY_NAME);
-            let result = worktree::remove(&paths, &key, copies::COPY_NAME, &copy, &repo.path, true);
-            let _ = inputs.send(Input::CopyFreed { job: id, result });
-        });
-    }
-
-    /// Takes back the question whether the unsaved work in the code copy may go.
-    fn withdraw_copy_question(&mut self, id: JobId, why: &str) {
-        let asked: Vec<_> = self
-            .activity
-            .inbox
-            .values()
-            .filter(|p| matches!(p.waiter, Waiter::DiscardCopy { job } if job == id))
-            .map(|p| p.item.id)
-            .collect();
-        for item in asked {
-            self.resolve(item, Some(why.into()));
-        }
-    }
-
-    /// A restart dropped the question about the code copy: the job `agent` stopped in looks at
-    /// the copy again ([`Self::restore_jobs`] moves it on), and asks again if it has to. Returns
-    /// whether the question was a job's.
-    pub(crate) fn ask_about_copy_again(&mut self, agent: &AgentId) -> bool {
-        let Some(area) = self.agents.areas.of_agent(agent) else {
-            return false;
-        };
-        let waiting = area
-            .active_job()
-            .filter(|j| j.state == JobState::Waiting)
-            .map(|j| j.id);
-        if let Some((mut job, run)) = waiting.and_then(|id| self.job_and_run(id))
-            && run.pending.is_some()
-        {
-            job.state = JobState::Running;
-            job.summary = String::new();
-            self.put_job(job, run, None);
-        }
-        true
-    }
-
-    /// The code copy was removed or handed back.
-    pub(crate) fn on_copy_freed(&mut self, id: JobId, result: Result<(), WorktreeError>) {
-        self.agents.areas.copy_busy = None;
-        let waits = self.agents.areas.runs.contains_key(&id);
-        match result {
-            Err(e) if waits => {
-                self.stop_job(id, &format!("the code copy could not be removed: {e}"), "");
-            }
-            // The next job looks at the copy again, and asks if it holds unsaved work.
-            Err(e) => {
-                tracing::warn!("handing back the code copy: {e}");
-                self.areas_off();
-            }
-            Ok(()) if waits => self.advance(id),
-            // Given up while its copy was being removed.
-            Ok(()) => self.areas_off(),
-        }
-    }
-
-    /// Switches off every area without a job, once no session of a job runs, and hands back the
-    /// code copy it had.
-    fn areas_off(&mut self) {
-        if self.quitting.is_some()
-            || self.agents.areas.active().is_some()
-            || self.agents.areas.copy_busy.is_some()
-            || self.job_session_runs()
-        {
-            return;
-        }
-        self.close_reviewers();
-        let on: Vec<(AreaId, Option<PathBuf>)> = self
-            .agents
-            .areas
-            .all
-            .keys()
-            .filter_map(|id| {
-                let agent = &self.agents.rows.get(&area_agent(*id))?.agent;
-                (agent.task.is_some() || agent.worktree.is_some())
-                    .then(|| (*id, agent.worktree.as_ref().map(|w| w.path.clone())))
-            })
-            .collect();
-        for (area, copy) in on {
-            self.update_agent(&area_agent(area), |row| {
-                row.agent.task = None;
-                row.agent.worktree = None;
-                row.agent.status_line = String::new();
-                row.agent.status = AgentStatus::Idle;
-            });
-            let last = self
-                .agents
-                .areas
-                .all
-                .get(&area)
-                .and_then(|a| a.jobs.iter().find(|j| !j.state.is_open()))
-                .map(|j| j.id);
-            let (Some(copy), Some(job)) = (copy, last) else {
-                continue;
-            };
-            if !copy.exists() {
-                continue;
-            }
-            self.agents.areas.copy_busy = Some(job);
-            let inputs = self.inputs.clone();
-            tokio::task::spawn_blocking(move || {
-                let result = copies::release(&copy);
-                let _ = inputs.send(Input::CopyFreed { job, result });
-            });
         }
     }
 
@@ -664,12 +393,28 @@ impl Core {
             let _ = reply.send(answer);
             return;
         };
-        self.agents.areas.copy_busy = Some(id);
+        let job = self.agents.areas.job(id);
+        let onto = job
+            .filter(|_| stage == Stage::Land)
+            .and_then(|j| self.lands_on(j));
+        if let Some(area) = job.map(|j| j.area) {
+            self.agents.areas.busy.insert(area);
+        }
         let inputs = self.inputs.clone();
         let agent = agent.clone();
         tokio::task::spawn_blocking(move || {
-            let found = copies::held(&folder)
-                .and_then(|held| Ok((held, copies::has_commits(&folder, &base)?)));
+            let look = || {
+                Ok(Checked {
+                    held: copies::held(&folder)?,
+                    has_commits: copies::has_commits(&folder, &base)?,
+                    landed: match &onto {
+                        Some(onto) => copies::landed_on(&folder, onto)?,
+                        None => None,
+                    },
+                    onto,
+                })
+            };
+            let found = look();
             let _ = inputs.send(Input::StageChecked(Box::new(StageCheck {
                 agent,
                 job: id,
@@ -684,18 +429,22 @@ impl Core {
     fn stage_of(&self, agent: &AgentId) -> Result<(JobId, Stage, Option<PathBuf>), &'static str> {
         let none = "you have no stage to end: end your turn";
         let row = self.agents.rows.get(agent).ok_or(none)?;
-        let job = self.agents.areas.active().ok_or(none)?;
+        let job = match row.agent.kind {
+            AgentKind::Reviewer => reviewed_job(agent).and_then(|id| self.agents.areas.job(id)),
+            _ => self.agents.areas.of_agent(agent).and_then(Area::active_job),
+        };
+        let job = job.filter(|j| j.state.is_active()).ok_or(none)?;
         let stage = job.stage.ok_or(none)?;
         let ending = self.sessions.live.get(agent).is_none_or(|l| l.stopping);
         let own = match row.agent.kind {
-            AgentKind::Area => area_agent(job.area) == *agent && stage != Stage::Review,
+            AgentKind::Area => stage != Stage::Review,
             AgentKind::Reviewer => stage == Stage::Review,
             _ => false,
         };
         if !own || ending {
             return Err(none);
         }
-        if self.agents.areas.copy_busy.is_some() {
+        if self.agents.areas.busy.contains(&job.area) {
             return Err("your stage is being checked already: wait for that answer");
         }
         let folder = row.agent.worktree.as_ref().map(|w| w.path.clone());
@@ -710,7 +459,10 @@ impl Core {
             reply,
             found,
         } = check;
-        self.agents.areas.copy_busy = None;
+        let area = self.agents.areas.job(job).map(|j| j.area);
+        if let Some(area) = area {
+            self.agents.areas.busy.remove(&area);
+        }
         let stage = match self.stage_of(&agent) {
             Ok((id, stage, _)) if id == job => stage,
             _ => {
@@ -720,20 +472,33 @@ impl Core {
         };
         let answer = match found {
             Err(e) => error(format!("your code copy could not be checked: {e}")),
-            Ok((held, _)) if !held.uncommitted.is_empty() => error(format!(
+            Ok(Checked { held, .. }) if !held.uncommitted.is_empty() => error(format!(
                 "not everything is committed: {}. Commit what belongs to the job, remove the \
                  rest, and end the stage again.",
                 held.uncommitted.join(", ")
             )),
-            Ok((held, _)) if !held.on_branch => error(
+            Ok(Checked { held, .. }) if !held.on_branch => error(
                 "your last commits are on no branch, so they would be lost. Put them on your \
                  branch and end the stage again.",
             ),
-            Ok((_, false)) if stage == Stage::Build => error(
+            Ok(Checked {
+                has_commits: false, ..
+            }) if stage == Stage::Build => error(
                 "there are no commits on your branch. Commit your work; if there was nothing to \
                  change, end the stage as `blocked` and say why.",
             ),
-            Ok((held, _)) => self.end_stage(&agent, job, finish, Some(held.commit)).await,
+            Ok(Checked {
+                onto: Some(onto),
+                landed: None,
+                ..
+            }) => error(format!(
+                "your commits are not on the build's branch `{onto}` yet. Rebase on it, run \
+                 `git push . HEAD:{onto}`, and end the stage again."
+            )),
+            Ok(Checked { held, landed, .. }) => {
+                let commit = landed.unwrap_or(held.commit);
+                self.end_stage(&agent, job, finish, Some(commit)).await
+            }
         };
         let _ = reply.send(answer);
     }
@@ -763,6 +528,7 @@ impl Core {
             commit,
             at_ms: now_ms(),
         };
+        self.agents.areas.giving.remove(&job.area);
         job.passed.push(passed.clone());
         job.state = JobState::Running;
         job.summary = String::new();
@@ -795,6 +561,18 @@ impl Core {
                         .into();
                 }
             }
+            // What the review of a whole build finds is a job of its own.
+            (StageResult::Back, _) if job.reviews_the_whole() => {
+                job.stage = None;
+                job.state = JobState::Done;
+                job.summary = why.clone();
+                job.finished_ms = Some(now_ms());
+                told = Some(format!(
+                    "the review of the whole build found something: {why}\n\n{page}\n\nDovetail \
+                     gives it to area {} as one more job.",
+                    self.area_name_of(&job)
+                ));
+            }
             (StageResult::Back, _) => {
                 job.stage = Some(Stage::Build);
                 run.pending = Some(prompts::fix(&job, &why, &page));
@@ -826,7 +604,8 @@ impl Core {
                     .all
                     .get(&job.area)
                     .map_or("", |a| &a.notes);
-                let land = prompts::land(&self.paths, &job, review, notes);
+                let onto = self.lands_on(&job);
+                let land = prompts::land(&self.paths, &job, review, notes, onto.as_deref());
                 if stage == Stage::Review {
                     run.pending = Some(land);
                 } else {
@@ -845,24 +624,32 @@ impl Core {
                         a.notes = finish.notes.trim().to_owned();
                         a
                     });
-                    landing = self.repo_of_job(&run).map(|(repo, _)| self.landing(&repo));
+                    let on_the_builds_branch = self.lands_on(&job).is_some();
+                    landing = self
+                        .repo_of_job(&run)
+                        .filter(|_| !on_the_builds_branch)
+                        .map(|(repo, _)| self.landing(&repo));
                     run.merge = (landing == Some(Landing::PullRequest)).then_some(Merge::Waits);
                 }
-                told = Some(format!(
-                    "job {} of area {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: \
+                told = Some(if job.reviews_the_whole() {
+                    format!("a fresh reviewer passed the whole build: {why}\n\n{page}")
+                } else {
+                    format!(
+                        "job {} of area {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: \
                      {}. The area is off again.",
-                    id.0,
-                    self.area_name_of(&job),
-                    job.task.0,
-                    if job.stages.contains(&Stage::Review) {
-                        "A fresh reviewer passed it. "
-                    } else if job.stages == [Stage::Land] {
-                        ""
-                    } else {
-                        "It was small, so nobody reviewed it. "
-                    },
-                    job.branch.as_deref().unwrap_or("none"),
-                ));
+                        id.0,
+                        self.area_name_of(&job),
+                        job.task.0,
+                        if job.stages.contains(&Stage::Review) {
+                            "A fresh reviewer passed it. "
+                        } else if job.stages == [Stage::Land] {
+                            ""
+                        } else {
+                            "It was small, so nobody reviewed it. "
+                        },
+                        job.branch.as_deref().unwrap_or("none"),
+                    )
+                });
                 answer = if stage == Stage::Land {
                     "The job is finished and your notes are kept. End your turn now.".into()
                 } else {
@@ -899,6 +686,7 @@ impl Core {
             kept.notes = area.notes;
         }
         let build = job.build;
+        let whole = job.reviews_the_whole();
         self.agents
             .areas
             .unmerged
@@ -908,6 +696,7 @@ impl Core {
             self.end_session(agent, HAND_OVER);
         }
         if done
+            && !whole
             && let Some(task) = &task
             && task.status == TaskStatus::InProgress
         {
@@ -1002,7 +791,7 @@ impl Core {
     // --- stopping and going on ---
 
     /// The job waits: the coordinator is told why, and answers with `areas_decide_job`.
-    fn stop_job(&mut self, id: JobId, why: &str, page: &str) {
+    pub(super) fn stop_job(&mut self, id: JobId, why: &str, page: &str) {
         let Some((mut job, run)) = self.job_and_run(id) else {
             return;
         };
@@ -1019,12 +808,24 @@ impl Core {
         if job.state != JobState::Waiting {
             return Err(AreaError::NotStopped(id.0));
         }
+        // It keeps its code copy, unless that is on its way to another job already.
+        if self.agents.areas.giving.get(&job.area) != Some(&Giving::Ending) {
+            self.agents.areas.giving.remove(&job.area);
+        }
         // The copy is looked at again, and asked about again if it still holds unsaved work.
         self.withdraw_copy_question(id, "the job goes on");
         let message = message.trim();
         let before = match run.pending.take() {
             Some(pending) => Some(pending),
             // The reviewer it had is gone: a fresh one starts over.
+            None if job.reviews_the_whole() => {
+                let folder = self.copy_of(job.area).unwrap_or_default();
+                let text = self.whole_review_prompt(&job, &folder).await;
+                Some(match &run.base {
+                    Some(base) => text.replace(prompts::BASE, base),
+                    None => text,
+                })
+            }
             None if job.stage == Some(Stage::Review) => {
                 let task = self.task(job.task).await;
                 Some(self.review_prompt(&job, &run, task.as_ref()))
@@ -1045,9 +846,20 @@ impl Core {
         Ok(())
     }
 
+    /// Somebody gives a job up. No stage of a build is left out that way.
+    pub(super) async fn give_up_job(&mut self, id: JobId, why: &str) -> Result<(), AreaError> {
+        let job = self.agents.areas.job(id);
+        if job.is_some_and(|j| j.state.is_open() && j.reviews_the_whole()) {
+            return Err(AreaError::WholeReview(id.0));
+        }
+        self.drop_job(id, why).await
+    }
+
     /// Gives a job up. Its branch stays, and what is not committed stays in the copy.
     pub(crate) async fn drop_job(&mut self, id: JobId, why: &str) -> Result<(), AreaError> {
         let (mut job, mut run) = self.job_and_run(id).ok_or(AreaError::NoJob(id.0))?;
+        let was_active = job.state.is_active();
+        let area = job.area;
         job.state = JobState::Dropped;
         job.stage = None;
         job.summary = why.to_owned();
@@ -1056,7 +868,6 @@ impl Core {
         self.db
             .save_job(job.clone(), run.clone(), None, None)
             .await?;
-        let was_active = self.agents.areas.active().is_some_and(|j| j.id == id);
         let agent = area_agent(job.area);
         self.activity(
             ActivityKind::Lifecycle,
@@ -1067,21 +878,10 @@ impl Core {
         self.keep_job(job, run);
         if was_active {
             self.withdraw_copy_question(id, "the job was given up");
-            let sessions: Vec<AgentId> = self
-                .sessions
-                .live
-                .keys()
-                .filter(|a| {
-                    self.agents.rows.get(a).is_some_and(|r| {
-                        matches!(r.agent.kind, AgentKind::Area | AgentKind::Reviewer)
-                    })
-                })
-                .cloned()
-                .collect();
-            for session in sessions {
+            for session in self.sessions_of(area) {
                 self.end_session(&session, GIVE_UP);
             }
-            self.areas_off();
+            self.area_off(area);
         }
         if let Some(build) = build {
             self.settle_build(build).await;
@@ -1109,13 +909,46 @@ impl Core {
 
     // --- what sessions do ---
 
-    /// Whether area `agent`'s session may run: it has a job, and no reviewer has the copy.
+    /// Whether area `agent`'s session may run: it has a job and the code copy for it, and no
+    /// reviewer works there.
     pub(crate) fn area_may_run(&self, agent: &AgentId) -> bool {
         self.agents
             .areas
             .of_agent(agent)
             .and_then(|a| a.active_job())
-            .is_some_and(|j| j.stage != Some(Stage::Review))
+            .is_some_and(|j| j.stage != Some(Stage::Review) && !self.lacks_copy(j))
+    }
+
+    /// Whether `agent` is an area that gave its code copy to another job, or gives it now.
+    pub(crate) fn area_lacks_copy(&self, agent: &AgentId) -> bool {
+        let Some(area) = self.agents.areas.of_agent(agent) else {
+            return false;
+        };
+        self.agents.areas.giving.get(&area.id) == Some(&Giving::Ending)
+            || area.active_job().is_some_and(|j| self.lacks_copy(j))
+    }
+
+    /// Keeps words for area `agent` until its job has a code copy again. Returns `false` when its
+    /// session can take them now.
+    pub(crate) fn say_later(&mut self, agent: &AgentId, text: &str) -> bool {
+        if !self.area_lacks_copy(agent) {
+            return false;
+        }
+        let area = self.agents.areas.of_agent(agent);
+        let waiting = area.and_then(Area::active_job).map(|j| j.id);
+        let Some((mut job, mut run)) = waiting.and_then(|id| self.job_and_run(id)) else {
+            return false;
+        };
+        run.pending = Some(match run.pending.take() {
+            Some(before) => format!("{before}\n\n{text}"),
+            None => text.to_owned(),
+        });
+        job.state = JobState::Running;
+        job.summary = String::new();
+        let id = job.id;
+        self.put_job(job, run, None);
+        self.advance(id);
+        true
     }
 
     /// Whether `agent` is an area with a job under way, in any stage.
@@ -1150,7 +983,7 @@ impl Core {
             .runs
             .get(&id)
             .is_some_and(|r| r.pending.is_some());
-        if !reviewed && !pending {
+        if !reviewed && !pending && !self.area_lacks_copy(agent) {
             return false;
         }
         if state != JobState::Waiting {
@@ -1169,13 +1002,19 @@ impl Core {
 
     /// Something was sent to `agent`: a job that waited for an answer goes on.
     pub(crate) fn job_spoken_to(&mut self, agent: &AgentId) {
-        let waiting = self
-            .agents
-            .areas
-            .of_agent(agent)
-            .and_then(|a| a.active_job())
+        let Some(area) = self.agents.areas.of_agent(agent) else {
+            return;
+        };
+        // Told to commit, it still waits for its answer.
+        if self.agents.areas.giving.get(&area.id) == Some(&Giving::Asking) {
+            return;
+        }
+        let waiting = area
+            .active_job()
             .filter(|j| j.state == JobState::Waiting)
             .map(|j| j.id);
+        let area = area.id;
+        self.agents.areas.giving.remove(&area);
         if let Some((mut job, mut run)) = waiting.and_then(|id| self.job_and_run(id)) {
             job.state = JobState::Running;
             job.summary = String::new();
@@ -1197,13 +1036,23 @@ impl Core {
         let Ok((id, _, _)) = self.stage_of(agent) else {
             return true;
         };
-        let Some((job, mut run)) = self.job_and_run(id) else {
+        let Some((mut job, mut run)) = self.job_and_run(id) else {
             return true;
         };
+        if self.gave_what_it_could(job.area) {
+            return true;
+        }
         let asked =
             self.activity.inbox.values().any(|p| {
                 p.item.agent == *agent && matches!(p.item.kind, InboxKind::Question { .. })
             });
+        if asked && kind == AgentKind::Area && job.state == JobState::Running {
+            // It waits as one that is blocked does, so another job can have its code copy.
+            job.state = JobState::Waiting;
+            job.summary = "It waits for your answer".into();
+            self.put_job(job, run, None);
+            return true;
+        }
         if job.state == JobState::Waiting || asked {
             return true;
         }
@@ -1232,15 +1081,26 @@ impl Core {
         if !matches!(kind, AgentKind::Area | AgentKind::Reviewer) {
             return;
         }
+        let reviews_for = self.reviews_for(agent);
         if expected && kind == AgentKind::Reviewer {
             self.closed(agent);
         }
-        let Some(job) = self.agents.areas.active().cloned() else {
+        let area = match kind {
+            AgentKind::Reviewer => reviews_for,
+            _ => self.agents.areas.of_agent(agent).map(|a| a.id),
+        };
+        let Some(area) = area else {
             return self.areas_off();
+        };
+        if self.gave_what_it_could(area) {
+            return;
+        }
+        let Some((job, _)) = self.active_job_of(area).and_then(|id| self.job_and_run(id)) else {
+            return self.area_off(area);
         };
         let own = match kind {
             AgentKind::Reviewer => job.stage == Some(Stage::Review),
-            _ => area_agent(job.area) == *agent && job.stage != Some(Stage::Review),
+            _ => job.stage != Some(Stage::Review),
         };
         if !expected && own && job.state == JobState::Running {
             self.stop_job(job.id, "its session ended unexpectedly", "");
@@ -1252,22 +1112,20 @@ impl Core {
     /// waits, as a slice does.
     pub(crate) fn restore_jobs(&mut self) {
         self.areas_off();
-        let Some(job) = self.agents.areas.active().cloned() else {
-            return;
-        };
-        if job.state != JobState::Running {
-            return;
-        }
-        let pending = self
+        let running: Vec<JobId> = self
             .agents
             .areas
-            .runs
-            .get(&job.id)
-            .is_some_and(|r| r.pending.is_some());
-        if pending {
-            self.advance(job.id);
-        } else {
-            self.stop_job(job.id, "it was cut off by a restart", "");
+            .active()
+            .filter(|j| j.state == JobState::Running)
+            .map(|j| j.id)
+            .collect();
+        for id in running {
+            let run = self.agents.areas.runs.get(&id);
+            if run.is_some_and(|r| r.pending.is_some()) {
+                self.advance(id);
+            } else {
+                self.stop_job(id, "it was cut off by a restart", "");
+            }
         }
     }
 }

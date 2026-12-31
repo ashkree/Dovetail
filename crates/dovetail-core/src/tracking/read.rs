@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use dovetail_api::agents::agent::Agent;
 use dovetail_api::tracking::{
     decision::{Decision, DecisionAuthor},
-    effort::{BuildStage, Effort, EffortId, EffortStatus},
+    effort::{Build, BuildStage, Effort, EffortId, EffortStatus},
     task::{Bucket, PLevel, Task, TaskId, TaskStatus},
 };
 use dovetail_tools::task::{BucketFilter, ListTasks};
@@ -43,6 +43,13 @@ fn ids(list: &[TaskId]) -> String {
         .map(|id| format!("#{}", id.0))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// A build's planned tasks.
+fn planned(build: &Build) -> String {
+    let tasks: Vec<TaskId> = build.jobs.iter().map(|j| j.task).collect();
+    let word = if build.is_large() { "tasks" } else { "task" };
+    format!("{word} {}", ids(&tasks))
 }
 
 fn slices_note(slices: &[&Agent]) -> String {
@@ -298,12 +305,13 @@ pub(crate) fn effort_list(
         if let Some(b) = &effort.build {
             let _ = writeln!(
                 out,
-                "Build: task #{}, {}, stage {}{}",
-                b.task.0,
+                "Build: {}, {}, stage {}{}",
+                planned(b),
                 word(b.size),
                 word(b.stage),
                 match b.stage {
                     BuildStage::Shape if b.waits_for_go() => ", waits for the user's go",
+                    BuildStage::Build if b.is_queued() => ", waits in the queue",
                     BuildStage::Shape => ", the user wants another plan",
                     BuildStage::Try => ", waits for the user to try it",
                     _ => "",

@@ -5,7 +5,8 @@ use dovetail_api::area::{
     AreaEvent, AreaId, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult,
 };
 use dovetail_api::effort::{
-    Build, BuildId, BuildStage, Built, EffortCommand, EffortEvent, EffortId, TryState, Trying,
+    Build, BuildId, BuildStage, Built, Effort, EffortCommand, EffortEvent, EffortId, PlannedJob,
+    TryState, Trying,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_api::task::{TaskEvent, TaskId, TaskStatus};
@@ -20,11 +21,20 @@ const PLAN: &str = "Medium: it touches the parser and the screen, and you will w
 ## How\n\n1. A parser for one line: priority, bucket, title.\n2. The capture box uses it, and shows \
 what it understood below the line.\n\n## Not in it\n\nDates and repeating tasks.";
 
-fn build(id: i64, task: i64, area: i64, stage: BuildStage) -> Build {
+fn build(id: i64, jobs: &[(i64, i64)], stage: BuildStage) -> Build {
     Build {
         id: BuildId(id),
-        task: TaskId(task),
-        area: AreaId(area),
+        jobs: jobs
+            .iter()
+            .map(|(task, area)| PlannedJob {
+                task: TaskId(*task),
+                area: AreaId(*area),
+            })
+            .collect(),
+        branch: None,
+        // The mock's builds got their go in the order they are numbered.
+        place: if stage == BuildStage::Shape { 0 } else { id },
+        started: !matches!(stage, BuildStage::Shape | BuildStage::Build),
         repo: None,
         size: JobSize::Medium,
         plan: PLAN.into(),
@@ -39,12 +49,12 @@ fn build(id: i64, task: i64, area: i64, stage: BuildStage) -> Build {
 /// Adds the builds to the starting world.
 pub(crate) fn seed(state: &mut Snapshot) {
     let now_ms = state.now_ms;
-    let mut to_try = build(1, 11, 2, BuildStage::Try);
+    let mut to_try = build(1, &[(11, 2)], BuildStage::Try);
     to_try.try_first = true;
     to_try.to_try = "Not installed yet. Open the task list: each area's rows have its colour, \
                      also after you sort them.\n\n“Try it” runs it on sample data."
         .into();
-    let mut landing = build(3, 12, 2, BuildStage::Land);
+    let mut landing = build(3, &[(12, 2)], BuildStage::Land);
     landing.try_first = true;
     landing.to_try = "Start a sixth session: it waits for memory instead of failing.".into();
     for (build, page, branch) in [
@@ -67,7 +77,7 @@ pub(crate) fn seed(state: &mut Snapshot) {
     }
     let builds = [
         (EffortId(2), to_try),
-        (EffortId(3), build(2, 5, 1, BuildStage::Shape)),
+        (EffortId(3), build(2, &[(5, 1)], BuildStage::Shape)),
         (EffortId(4), landing),
     ];
     for (id, title, effort) in [
@@ -77,6 +87,33 @@ pub(crate) fn seed(state: &mut Snapshot) {
         let mut task = world::task(id, title, TaskStatus::Review, None, None, 0);
         task.effort = EffortId(effort);
         state.tasks.push(task);
+    }
+    let large = build(4, &[(13, 1), (14, 2), (15, 2)], BuildStage::Build);
+    for (name, build, titles) in [
+        (
+            "tags",
+            large,
+            &[(13, "Keep tags"), (14, "Show tags"), (15, "Filter by tag")][..],
+        ),
+        (
+            "quick-start",
+            build(5, &[(16, 2)], BuildStage::Build),
+            &[(16, "Start without a project")][..],
+        ),
+    ] {
+        let id = EffortId(build.id.0 + 4);
+        for (task, title) in titles {
+            let mut task = world::task(*task, title, TaskStatus::Todo, None, None, 0);
+            task.effort = id;
+            state.tasks.push(task);
+        }
+        state.efforts.push(Effort {
+            id,
+            name: name.into(),
+            build: Some(build),
+            criteria: Vec::new(),
+            ..state.efforts[1].clone()
+        });
     }
     let done = |id: i64, build: i64, task: i64, branch: &str, why: &str| Job {
         id: JobId(id),
@@ -151,11 +188,16 @@ pub(crate) fn seed(state: &mut Snapshot) {
 impl MockCore {
     /// The answer to a plan.
     pub(crate) fn answer_plan(&mut self, id: BuildId, answer: &PermissionAnswer) {
+        let builds = self.state.efforts.iter().filter_map(|e| e.build.as_ref());
+        let last = builds.map(|b| b.place).max().unwrap_or(0);
         self.change_build(id, |build| match answer {
             PermissionAnswer::Deny { message } => {
                 build.asked = Some(message.clone().unwrap_or_default());
             }
-            _ => build.stage = BuildStage::Build,
+            _ => {
+                build.stage = BuildStage::Build;
+                build.place = last + 1;
+            }
         });
     }
 
@@ -165,14 +207,15 @@ impl MockCore {
             EffortCommand::SetBuildSize { build, size } => {
                 self.change_build(build, |b| b.size = size);
             }
+            EffortCommand::MoveBuild { build, up } => self.move_build(build, up),
             EffortCommand::Good { build } => {
                 self.stop_trying();
-                let Some(task) = self.change_build(build, |b| b.stage = BuildStage::Done) else {
-                    return;
-                };
-                if let Some(mut task) = self.state.tasks.iter().find(|t| t.id == task).cloned() {
-                    task.status = TaskStatus::Done;
-                    self.emit(Event::Task(TaskEvent::Upserted(task)));
+                for task in self.change_build(build, |b| b.stage = BuildStage::Done) {
+                    let mut tasks = self.state.tasks.iter();
+                    if let Some(mut task) = tasks.find(|t| t.id == task).cloned() {
+                        task.status = TaskStatus::Done;
+                        self.emit(Event::Task(TaskEvent::Upserted(task)));
+                    }
                 }
             }
             EffortCommand::ChangeBuild { build, words } => {
@@ -199,6 +242,24 @@ impl MockCore {
         }
     }
 
+    fn move_build(&mut self, id: BuildId, up: bool) {
+        let queue: Vec<(BuildId, i64)> = self
+            .state
+            .build_queue()
+            .iter()
+            .map(|b| (b.id, b.place))
+            .collect();
+        let Some(at) = queue.iter().position(|(b, _)| *b == id) else {
+            return self.fail("that build is not in the queue any more".into());
+        };
+        let other = if up { at.checked_sub(1) } else { Some(at + 1) };
+        if let Some((other, place)) = other.and_then(|i| queue.get(i)).copied() {
+            let mine = queue[at].1;
+            self.change_build(id, |b| b.place = place);
+            self.change_build(other, |b| b.place = mine);
+        }
+    }
+
     fn stop_trying(&mut self) {
         if self.state.trying.is_some() {
             self.set_trying(None);
@@ -210,20 +271,22 @@ impl MockCore {
         self.emit(Event::Effort(EffortEvent::Trying { now, can }));
     }
 
-    /// The build's task, when there is such a build.
-    fn change_build(&mut self, id: BuildId, change: impl FnOnce(&mut Build)) -> Option<TaskId> {
+    /// The build's tasks; none when there is no such build.
+    fn change_build(&mut self, id: BuildId, change: impl FnOnce(&mut Build)) -> Vec<TaskId> {
         let of = |b: &Build| b.id == id;
         let mut efforts = self.state.efforts.iter();
         let found = efforts.find(|e| e.build.as_ref().is_some_and(of)).cloned();
         let Some(mut effort) = found else {
             self.fail("this work is finished".into());
-            return None;
+            return Vec::new();
         };
-        let build = effort.build.as_mut()?;
-        change(build);
-        let task = build.task;
+        let mut tasks = Vec::new();
+        if let Some(build) = &mut effort.build {
+            change(build);
+            tasks = build.jobs.iter().map(|j| j.task).collect();
+        }
         self.emit(Event::Effort(EffortEvent::Upserted(effort)));
-        Some(task)
+        tasks
     }
 
     fn start_change(&mut self, id: BuildId, words: &str) {

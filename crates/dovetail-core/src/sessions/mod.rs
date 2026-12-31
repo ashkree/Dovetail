@@ -969,6 +969,14 @@ impl Core {
         shown: String,
         attachments: Vec<Attachment>,
     ) -> Result<(), SessionError> {
+        if attachments.is_empty() {
+            if self.say_later(id, &sent) {
+                self.add_entry(id, EntryKind::User, shown);
+                return Ok(());
+            }
+        } else if self.area_lacks_copy(id) {
+            return Err(SessionError::NoPicture(self.name_of(id)));
+        }
         let images = read_attachments(&attachments)?;
         // A failed session gets another go when the user writes to it.
         self.update_agent(id, |row| {

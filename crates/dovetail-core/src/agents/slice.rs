@@ -158,9 +158,9 @@ pub(crate) fn slice_id(name: &str) -> AgentId {
 }
 
 impl Core {
-    /// How many of the `max_slices` places are taken: the open slices, and a job of an area.
+    /// How many of the `max_slices` places are taken: the open slices, and the areas that are on.
     pub(crate) fn places_taken(&self) -> usize {
-        self.open_slices() + self.job_place()
+        self.open_slices() + self.areas_on()
     }
 
     fn open_slices(&self) -> usize {

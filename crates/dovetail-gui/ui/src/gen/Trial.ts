@@ -9,7 +9,7 @@ export type Trial = {
  */
 id: number, 
 /**
- * Its task's title.
+ * What it is about ([`title`]).
  */
 title: string, 
 /**

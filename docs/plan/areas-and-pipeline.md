@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestones 1 and 2 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2"). Milestones 3 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestones 1 to 3 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3"). Milestones 4 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -223,6 +223,21 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 - **Without a setting**, the column is chosen by the machine's memory: under 24 GB gets the smaller one.
 - **The memory limit** is one systemd slice around every session (`--slice=` in `SystemdScope`). On a Mac there is none; the limit per session stays.
+
+**Settled while building:**
+
+- The spike passed: a chat resumes in another copy every time ([result](../spikes/claude-copy-resume.md)).
+- A plan has at most 12 jobs, one for each task, all in one repo. Work in two repos is two builds.
+- A large build cannot be made small.
+- The branch is `dovetail/build-<id>-<name>`. A job lands there by a rebase and a push inside the repo, and Dovetail checks that its commits are there before the stage ends.
+- What the review of the whole finds is one job, in the area that worked last. That review can be continued but not given up; archiving the tasks gives the build up.
+- Archiving one task of a large build takes its job out; the rest goes on.
+- "An area the next build needs stays on" needed nothing: a new build starts a fresh chat anyway, so an area that is on has nothing to keep.
+- "An urgent fix" is small work without a plan. It starts as soon as there is room, before any build.
+- A build counts for `max_builds` while a job of it is under way. A job that waits for an answer counts too, and so does its area.
+- An area that cannot save its work keeps its copy, and the coordinator is told.
+- "To try" lists what every job of a large build says to try, the newest first.
+- Areas still take places from `max_slices`, until slices go in milestone 6.
 
 ## Milestone 4: make it yours
 

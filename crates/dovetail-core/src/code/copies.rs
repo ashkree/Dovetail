@@ -1,5 +1,5 @@
 //! The project's code copies (ADR 0038 point 7): worktrees that belong to the project and are
-//! borrowed for one job at a time. A copy stays between jobs with its build output. Nothing here
+//! borrowed for one job at a time, `copy-1`, `copy-2` and so on in each repo. A copy stays between jobs with its build output. Nothing here
 //! commits, and nothing takes a copy that holds unsaved work.
 //!
 //! The parts it shares with slices' worktrees (links, setup, where they live) are in
@@ -15,8 +15,6 @@ use crate::worktree::{self, WorktreeError, git, git_ok};
 
 /// The folder names of code copies start with this; slices may not take them.
 pub const COPY_PREFIX: &str = "copy-";
-/// The one copy each repo has for now.
-pub const COPY_NAME: &str = "copy-1";
 /// Longest a fetch may take before the job starts from what is here.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -26,6 +24,17 @@ pub fn is_copy(name: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Copy `n` of the repo whose main checkout is `repo`; the first one is 1.
+pub fn copy_path(repo: &Path, n: usize) -> PathBuf {
+    worktree::worktree_path(repo, &format!("{COPY_PREFIX}{n}"))
+}
+
+/// The name of the copy at `path`.
+pub fn name_of(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
 /// What a copy is prepared for.
 #[derive(Debug, Clone)]
 pub struct PrepareRequest {
@@ -33,6 +42,8 @@ pub struct PrepareRequest {
     pub project: String,
     /// The repo's main checkout.
     pub repo: PathBuf,
+    /// The copy.
+    pub copy: PathBuf,
     /// The job's branch: made if it does not exist, gone on with if it does.
     pub branch: String,
     /// The job has no work yet: a branch of that name is somebody else's, unless the copy is on it
@@ -41,6 +52,9 @@ pub struct PrepareRequest {
     /// Where a branch that is not there starts: the commit the job goes on from. `None`: the
     /// default branch.
     pub from: Option<String>,
+    /// The branch the job lands on in place of the default branch: its build's own. It is made
+    /// from the default branch when it is not there yet, and the job starts from it.
+    pub onto: Option<String>,
     /// The project's recipe, for this repo.
     pub recipe: Recipe,
 }
@@ -54,6 +68,8 @@ pub struct Prepared {
     pub branch: String,
     /// The commit the job's work starts after.
     pub base: String,
+    /// The commit where the work left the default branch.
+    pub fork: String,
 }
 
 /// What a copy holds.
@@ -79,10 +95,14 @@ impl Held {
 /// holds work that is not saved on a branch.
 pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, WorktreeError> {
     let repo = worktree::main_checkout(&req.repo)?;
-    let path = worktree::worktree_path(&repo, COPY_NAME);
+    let path = req.copy.clone();
     let fresh = is_missing(&path)?;
     fetch(&repo);
-    let start = start_point(&repo)?;
+    let main = start_point(&repo)?;
+    let start = match &req.onto {
+        Some(onto) => tip_or_new(&repo, onto, &main)?,
+        None => main.clone(),
+    };
     let from = req.from.as_deref().unwrap_or(&start);
     let on = |branch: &str| {
         !fresh
@@ -127,11 +147,52 @@ pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, Worktree
     } else {
         git(&path, ["switch", "--no-track", "-c", &branch, from])?;
     }
-    worktree::link_and_set_up(paths, &req.project, COPY_NAME, &repo, &path, &req.recipe)?;
-    let base = git(&path, ["merge-base", "HEAD", &start])?
-        .trim()
-        .to_owned();
-    Ok(Prepared { path, branch, base })
+    worktree::link_and_set_up(
+        paths,
+        &req.project,
+        &name_of(&path),
+        &repo,
+        &path,
+        &req.recipe,
+    )?;
+    let left = |from: &str| -> Result<String, WorktreeError> {
+        Ok(git(&path, ["merge-base", "HEAD", from])?.trim().to_owned())
+    };
+    let (base, fork) = (left(&start)?, left(&main)?);
+    Ok(Prepared {
+        path,
+        branch,
+        base,
+        fork,
+    })
+}
+
+/// The commit `branch` is at, made at `main` when it is not there yet.
+fn tip_or_new(repo: &Path, branch: &str, main: &str) -> Result<String, WorktreeError> {
+    let tip = || {
+        git(
+            repo,
+            ["rev-parse", "--verify", &format!("refs/heads/{branch}")],
+        )
+    };
+    let at = match tip() {
+        Ok(at) => at,
+        Err(_) => {
+            // Another job of the build may have made it just now.
+            let made = git(repo, ["branch", "--no-track", branch, main]);
+            tip().or_else(|e| made.and(Err(e)))?
+        }
+    };
+    Ok(at.trim().to_owned())
+}
+
+/// The tip of `branch`, when all that the copy at `path` has committed is on it.
+pub fn landed_on(path: &Path, branch: &str) -> Result<Option<String>, WorktreeError> {
+    let branch = format!("refs/heads/{branch}");
+    if !git_ok(path, ["merge-base", "--is-ancestor", "HEAD", &branch]) {
+        return Ok(None);
+    }
+    Ok(Some(git(path, ["rev-parse", &branch])?.trim().to_owned()))
 }
 
 /// Whether the copy at `path` still has to be made. Refuses with [`WorktreeError::Unsafe`] when it
@@ -152,32 +213,31 @@ fn is_missing(path: &Path) -> Result<bool, WorktreeError> {
     })))
 }
 
-/// Puts finished work in the copy of `repo` for the user to try, on no branch: the default branch
-/// when `commit` is on it, else `commit`. Refuses as [`prepare`] does.
+/// Puts finished work in the copy at `path` of `repo` for the user to try, on no branch: the
+/// default branch when `commit` is on it, else `commit`. Refuses as [`prepare`] does.
 pub fn show(
     paths: &Paths,
     project: &str,
     repo: &Path,
+    path: &Path,
     commit: &str,
     recipe: &Recipe,
-) -> Result<PathBuf, WorktreeError> {
+) -> Result<(), WorktreeError> {
     let repo = worktree::main_checkout(repo)?;
-    let path = worktree::worktree_path(&repo, COPY_NAME);
-    let fresh = is_missing(&path)?;
+    let fresh = is_missing(path)?;
     fetch(&repo);
     let main = start_point(&repo)?;
     let landed = git_ok(&repo, ["merge-base", "--is-ancestor", commit, &main]);
     let at = if landed { main.as_str() } else { commit };
     if fresh {
-        worktree::hide_worktrees(&repo, &path)?;
+        worktree::hide_worktrees(&repo, path)?;
         git(&repo, ["worktree", "prune"])?;
         let path_text = path.to_string_lossy();
         git(&repo, ["worktree", "add", "--detach", &path_text, at])?;
     } else {
-        git(&path, ["switch", "--detach", at])?;
+        git(path, ["switch", "--detach", at])?;
     }
-    worktree::link_and_set_up(paths, project, COPY_NAME, &repo, &path, recipe)?;
-    Ok(path)
+    worktree::link_and_set_up(paths, project, &name_of(path), &repo, path, recipe)
 }
 
 /// What the copy at `path` holds now.
@@ -222,8 +282,8 @@ pub fn has_commits(path: &Path, base: &str) -> Result<bool, WorktreeError> {
 }
 
 /// Hands the copy at `path` back: it lets go of its branch, and a `dovetail/` branch whose work
-/// is on the default branch goes. Refuses when it holds work that is not saved.
-pub fn release(path: &Path) -> Result<(), WorktreeError> {
+/// is on the default branch, or on `onto`, goes. Refuses when it holds work that is not saved.
+pub fn release(path: &Path, onto: Option<&str>) -> Result<(), WorktreeError> {
     // Without its `.git`, git would find the main checkout around it.
     if is_missing(path)? {
         return Ok(());
@@ -232,12 +292,9 @@ pub fn release(path: &Path) -> Result<(), WorktreeError> {
     let branch = branch.trim();
     git(path, ["switch", "--detach"])?;
     let repo = worktree::main_checkout(path)?;
-    let landed = start_point(&repo).is_ok_and(|main| {
-        git_ok(
-            &repo,
-            ["merge-base", "--is-ancestor", branch, main.as_str()],
-        )
-    });
+    let is_on = |other: &str| git_ok(&repo, ["merge-base", "--is-ancestor", branch, other]);
+    let landed = onto.is_some_and(|onto| branch != onto && is_on(&format!("refs/heads/{onto}")))
+        || start_point(&repo).is_ok_and(|main| is_on(&main));
     if branch.starts_with(worktree::BRANCH_PREFIX) && landed {
         git(&repo, ["branch", "-D", branch])?;
     }
@@ -313,9 +370,9 @@ mod tests {
         let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
         let commit = ["commit", "-q", "--allow-empty", "-m", "one"];
         git(repo, who.into_iter().chain(commit)).unwrap();
-        let copy = worktree::worktree_path(repo, COPY_NAME);
+        let copy = copy_path(repo, 1);
         std::fs::create_dir_all(&copy).unwrap();
-        release(&copy).unwrap();
+        release(&copy, None).unwrap();
         let branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).unwrap();
         assert_eq!(branch.trim(), "main");
     }

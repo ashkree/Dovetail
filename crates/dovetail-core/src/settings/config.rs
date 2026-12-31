@@ -9,7 +9,12 @@
 //! max_slices = 3             # running slices at once
 //! max_efforts = 4            # soft limit on running efforts; shows, never blocks (design v2)
 //! to_try_limit = 5           # builds waiting to be tried before a new one's go asks "anyway?"
+//! max_builds = 2             # builds worked on at once; this and the next three follow the
+//!                            # machine's memory when left out (1 under 24 GB)
+//! max_areas_on = 3           # areas with a job under way at once (2 under 24 GB)
+//! code_copies = 2            # code copies in use at once in a project (1 under 24 GB)
 //! [memory]
+//! total_gb = 20              # everything Dovetail runs, together (9 under 24 GB); Linux only
 //! coordinator_gb = 4         # memory cap for the coordinator session
 //! slice_gb = 3               # memory cap for each slice session
 //! default_profile = "maveron" # profile of projects (and Home) with none of their own; must be
@@ -82,6 +87,16 @@ pub struct Config {
     /// How many builds may wait to be tried before the go for a new one warns; nothing is
     /// blocked (ADR 0040).
     pub to_try_limit: u32,
+    /// Most builds worked on at once. `None`, here and in the next two: what fits the machine
+    /// ([`Config::limits`]).
+    #[serde(deserialize_with = "at_least_one")]
+    pub max_builds: Option<u32>,
+    /// Most areas that are on at once.
+    #[serde(deserialize_with = "at_least_one")]
+    pub max_areas_on: Option<u32>,
+    /// Most code copies in use at once in a project.
+    #[serde(deserialize_with = "at_least_one")]
+    pub code_copies: Option<u32>,
     /// Memory caps.
     pub memory: MemoryCaps,
     /// Claude Code config directories by profile name; a project picks one in its recipe.
@@ -174,6 +189,57 @@ pub struct MemoryCaps {
     /// Cap for each slice session, at least 1.
     #[serde(deserialize_with = "at_least_one_gb")]
     pub slice_gb: u32,
+    /// Cap for everything Dovetail runs together, on Linux; `None`: what fits the machine.
+    #[serde(deserialize_with = "at_least_one")]
+    pub total_gb: Option<u32>,
+}
+
+/// How much runs at once on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Builds worked on.
+    pub builds: usize,
+    /// Areas with a job under way.
+    pub areas_on: usize,
+    /// Code copies in use in a project.
+    pub copies: usize,
+    /// Memory of everything together, in gigabytes.
+    pub total_gb: u32,
+}
+
+/// A machine with less memory than this gets the smaller limits.
+const SMALL_MACHINE_GB: u64 = 24;
+
+impl Limits {
+    /// What fits a machine with `gb` of memory (`docs/research/checks-and-limits.md`). One whose
+    /// memory cannot be read counts as small.
+    fn of_machine(gb: Option<u64>) -> Self {
+        if gb.is_some_and(|gb| gb >= SMALL_MACHINE_GB) {
+            Self {
+                builds: 2,
+                areas_on: 3,
+                copies: 2,
+                total_gb: 20,
+            }
+        } else {
+            Self {
+                builds: 1,
+                areas_on: 2,
+                copies: 1,
+                total_gb: 9,
+            }
+        }
+    }
+}
+
+/// A limit of 0 would let nothing run.
+fn at_least_one<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    match Option::<u32>::deserialize(d)? {
+        Some(0) => Err(serde::de::Error::custom(
+            "this limit is at least 1; remove the key for what fits the machine",
+        )),
+        n => Ok(n),
+    }
 }
 
 /// A memory cap of 0 GB would kill every session at once, so it is not a config.
@@ -198,6 +264,9 @@ impl Default for Config {
             max_slices: 3,
             max_efforts: 4,
             to_try_limit: 5,
+            max_builds: None,
+            max_areas_on: None,
+            code_copies: None,
             memory: MemoryCaps::default(),
             profiles: BTreeMap::new(),
             default_profile: None,
@@ -211,6 +280,22 @@ impl Default for Config {
 }
 
 impl Config {
+    /// How much may run at once: what the file says, and what fits the machine for the rest.
+    pub fn limits(&self) -> Limits {
+        self.limits_on(dovetail_platform::proc::total_memory_gb())
+    }
+
+    fn limits_on(&self, machine_gb: Option<u64>) -> Limits {
+        let fits = Limits::of_machine(machine_gb);
+        let set = |n: Option<u32>, fits: usize| n.map_or(fits, |n| n as usize);
+        Limits {
+            builds: set(self.max_builds, fits.builds),
+            areas_on: set(self.max_areas_on, fits.areas_on),
+            copies: set(self.code_copies, fits.copies),
+            total_gb: self.memory.total_gb.unwrap_or(fits.total_gb),
+        }
+    }
+
     /// This config with every sensitive setting taken from `other` ([`SENSITIVE_SETTINGS`]).
     #[must_use]
     pub fn with_sensitive_from(mut self, other: &Config) -> Config {
@@ -257,6 +342,7 @@ impl Default for MemoryCaps {
         Self {
             coordinator_gb: 4,
             slice_gb: 3,
+            total_gb: None,
         }
     }
 }
@@ -329,6 +415,23 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn how_much_runs_follows_the_machine_until_it_is_set() {
+        let config = Config::parse("").unwrap();
+        let small = config.limits_on(Some(16));
+        assert_eq!((small.builds, small.areas_on, small.copies), (1, 2, 1));
+        assert_eq!(small.total_gb, 9);
+        assert_eq!(config.limits_on(None), small);
+        let big = config.limits_on(Some(32));
+        assert_eq!((big.builds, big.areas_on, big.copies), (2, 3, 2));
+        assert_eq!(big.total_gb, 20);
+
+        let config = Config::parse("code_copies = 3\n[memory]\ntotal_gb = 12\n").unwrap();
+        let set = config.limits_on(Some(16));
+        assert_eq!((set.builds, set.copies, set.total_gb), (1, 3, 12));
+        assert!(Config::parse("max_builds = 0").is_err());
+    }
 
     #[test]
     fn profiles_parse_by_name() {

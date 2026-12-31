@@ -34,7 +34,7 @@ pub struct Side {
     pub research: Vec<Study>,
     /// How many things about the goals wait for the user's yes.
     pub claims: u32,
-    /// Workers waiting for a free place, the next one first.
+    /// Builds waiting for their turn, the next one first, then workers waiting for a free place.
     pub queue: Vec<Queued>,
     /// Tasks not started yet, in the order the user gave them.
     pub planned: Vec<TaskRow>,
@@ -127,17 +127,20 @@ pub struct Study {
     pub waits: bool,
 }
 
-/// A worker waiting for a free place.
+/// A worker waiting for a free place, or a build waiting for its turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Queued {
-    /// Its name.
+    /// Its name; for a build, the areas it needs.
     pub name: String,
     /// Its job, when it has a task.
     pub job: Option<String>,
     /// The task's number.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub task: Option<i64>,
+    /// The build's id, for `Act`.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub build: Option<i64>,
 }
 
 /// A task.
@@ -221,7 +224,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
         )
     });
 
-    let (busy, off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| a.has_open_job());
+    let (busy, off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| area::is_busy(snap, a));
     let rows = |areas: Vec<_>| areas.into_iter().map(|a| area::row(snap, a)).collect();
     Side {
         project: snap.project.as_ref().map(|p| p.name.clone()),
@@ -260,14 +263,13 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
             })
             .collect(),
         claims: board::claims(snap).try_into().unwrap_or(u32::MAX),
-        queue: snap
-            .slice_queue
-            .iter()
-            .map(|q| Queued {
+        queue: build::queue(snap)
+            .chain(snap.slice_queue.iter().map(|q| Queued {
                 name: q.name.clone(),
                 job: q.task.and_then(|id| title(snap, id)),
                 task: q.task.map(|id| id.0),
-            })
+                build: None,
+            }))
             .collect(),
         planned: planned
             .into_iter()

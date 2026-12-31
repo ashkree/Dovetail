@@ -1095,7 +1095,8 @@ mod tests {
                 build: 1,
                 size: dovetail_api::area::JobSize::Small,
             },
-            Some(Direct::BuildSize { .. }) => Direct::Good { build: 1 },
+            Some(Direct::BuildSize { .. }) => Direct::MoveBuild { build: 1, up: true },
+            Some(Direct::MoveBuild { .. }) => Direct::Good { build: 1 },
             Some(Direct::Good { .. }) => Direct::ChangeBuild {
                 build: 1,
                 words: word(),

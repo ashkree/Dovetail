@@ -103,7 +103,8 @@ impl Db {
             let tx = c.state()?.transaction()?;
             tx.execute(
                 "UPDATE jobs SET state = ?2, stage = ?3, branch = ?4, base = ?5, pending = ?6, \
-                 summary = ?7, finished_ms = ?8, merge = ?9, to_try = ?10 WHERE id = ?1",
+                 summary = ?7, finished_ms = ?8, merge = ?9, to_try = ?10, placed = ?11 \
+                 WHERE id = ?1",
                 params![
                     job.id.0,
                     word(&job.state)?,
@@ -115,6 +116,7 @@ impl Db {
                     job.finished_ms,
                     run.merge.as_ref().map(word).transpose()?,
                     run.to_try,
+                    run.placed,
                 ],
             )?;
             if let Some(p) = &passed {
@@ -227,7 +229,7 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
 /// What [`job`] reads.
 const JOBS: &str = "SELECT id, area_id, task_id, repo_id, brief, model, effort, state, stages, \
                     stage, branch, base, pending, summary, created_ms, finished_ms, build_id, \
-                    from_commit, merge, to_try FROM jobs";
+                    from_commit, merge, to_try, placed FROM jobs";
 
 /// The jobs `rest` finds, a condition with one parameter and an order.
 fn jobs_where(
@@ -290,6 +292,7 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
             .map(|m| from_word("a job's merge", m))
             .transpose()?,
         to_try: r.get(19)?,
+        placed: r.get(20)?,
         nudged: false,
     };
     Ok((job, run))
