@@ -27,8 +27,9 @@ use crate::state::State;
 
 /// The permission items that Dovetail raises itself. All others are a session that stopped in the
 /// middle of its turn, waiting to go on.
-const OWN: [&str; 8] = [
+const OWN: [&str; 9] = [
     START_SLICE_PERMISSION,
+    START_JOB_PERMISSION,
     REMOVE_WORKTREE_PERMISSION,
     RELEASE_TAKEOVER_PERMISSION,
     UPGRADE_READY_PERMISSION,

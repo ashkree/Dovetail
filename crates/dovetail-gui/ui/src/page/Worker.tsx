@@ -214,7 +214,10 @@ function AreaFacts({ area: { id, job, next, paths }, project }: { area: AreaPart
 }
 
 /** Notes being written, by area: they stay while you look at something else. */
-const drafts = new Map<string, string>();
+const drafts = new Map<string, Draft>();
+
+/** `from`: the notes it was written from. */
+type Draft = { text: string; from: string };
 
 /** What an area knows, to read and to change. */
 function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: { area: AreaPart; agent: string; project: string }) {
@@ -225,31 +228,38 @@ function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: {
   useEffect(() => {
     if (editing) box.current?.focus();
   }, [editing]);
-  const write = (text?: string) => {
-    if (text === undefined) drafts.delete(key);
-    else drafts.set(key, text);
-    setDraft(text);
+  const write = (next?: Draft) => {
+    if (next === undefined) drafts.delete(key);
+    else drafts.set(key, next);
+    setDraft(next);
   };
   if (!editing) {
     return (
       <>
         {notes ? <div onClick={(e) => pressWords(e.nativeEvent, agent)}><Words html={notes_html} /></div> : <p className="quiet">It has no notes yet. It writes them at the end of each job.</p>}
-        <Button onPress={() => write(notes)}>Change them</Button>
+        <Button onPress={() => write({ text: notes, from: notes })}>Change them</Button>
       </>
     );
   }
-  const left = notes_max - [...draft].length;
+  const left = notes_max - [...draft.text].length;
+  const moved = draft.from !== notes;
   return (
     <>
       <Field look="Notes">
-        <textarea ref={box} aria-label="Notes" value={draft} rows={18} onChange={(e) => write(e.target.value)} />
+        <textarea ref={box} aria-label="Notes" value={draft.text} rows={18} onChange={(e) => write({ ...draft, text: e.target.value })} />
       </Field>
       {left < 0 && <p className="bad">{-left} characters too many: notes are one page.</p>}
+      {moved && (
+        <>
+          <p className="bad">The notes have changed since you began. Keeping yours replaces these:</p>
+          <Words html={notes_html} />
+        </>
+      )}
       <div className="ways">
         <Button main off={left < 0} onPress={() => {
-          doNow(project, { is: "area_notes", area: id, notes: draft });
+          doNow(project, { is: "area_notes", area: id, notes: draft.text, from: notes });
           write();
-        }}>Keep them</Button>
+        }}>{moved ? "Replace them with mine" : "Keep them"}</Button>
         <Button onPress={() => write()}>Leave them as they were</Button>
       </div>
     </>

@@ -56,7 +56,11 @@ area: number,
 /**
  * All of them.
  */
-notes: string, } | { "is": "stop_job", 
+notes: string, 
+/**
+ * What they were before.
+ */
+from: string, } | { "is": "stop_job", 
 /**
  * The job.
  */

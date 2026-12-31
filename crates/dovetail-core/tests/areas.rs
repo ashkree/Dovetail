@@ -14,7 +14,7 @@ use dovetail_api::{
     Command, Snapshot,
     agent::{AgentId, AgentKind},
     conversation::ConversationCommand,
-    inbox::{InboxCommand, InboxKind, PermissionAnswer, REMOVE_WORKTREE_PERMISSION},
+    inbox::{InboxCommand, InboxId, InboxKind, PermissionAnswer, REMOVE_WORKTREE_PERMISSION},
     task::{TaskId, TaskStatus},
 };
 use dovetail_core::config::Config;
@@ -346,22 +346,126 @@ fn unsaved_work_in_the_code_copy_is_never_lost_without_a_yes() {
     );
     std::fs::write(copy.join("precious"), "mine").unwrap();
     start_job(&h, "core", JobSize::Small);
-    let asks = |s: &Snapshot| {
-        s.inbox.iter().find_map(|i| match &i.kind {
-            InboxKind::Permission { tool, .. } if tool == REMOVE_WORKTREE_PERMISSION => Some(i.id),
-            _ => None,
-        })
-    };
     h.wait_for("the question", |s| {
-        asks(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
+        copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
     });
     assert!(copy.join("precious").exists());
     h.send(Command::Inbox(InboxCommand::AnswerPermission {
-        item: asks(&h.snap).unwrap(),
+        item: copy_question(&h.snap).unwrap(),
         answer: PermissionAnswer::Allow,
     }));
     wait_building(&mut h, 2);
     assert!(!copy.join("precious").exists());
+}
+
+/// The open question whether the unsaved work in the code copy may go.
+fn copy_question(s: &Snapshot) -> Option<InboxId> {
+    s.inbox.iter().find_map(|i| match &i.kind {
+        InboxKind::Permission { tool, .. } if tool == REMOVE_WORKTREE_PERMISSION => Some(i.id),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_question_about_unsaved_work_outlives_a_restart_and_not_the_wait() {
+    let (_dir, mut h) = start(open_sessions());
+    create(&h, "core", "");
+    let copy = copy_of(&h);
+    git(
+        &h.repo,
+        &["worktree", "add", "-q", "--detach", copy.to_str().unwrap()],
+    );
+    std::fs::write(copy.join("precious"), "mine").unwrap();
+    // Dovetail's own link is no unsaved work, whatever is recorded about it.
+    std::fs::write(h.repo.join(".env"), "X=1").unwrap();
+    std::os::unix::fs::symlink(h.repo.join(".env"), copy.join(".env")).unwrap();
+    start_job(&h, "core", JobSize::Small);
+    h.wait_for("the question", |s| {
+        copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
+    });
+    let first = copy_question(&h.snap);
+    let (paths, repo) = (h.paths.clone(), h.repo.clone());
+    let _dir2 = h.quit();
+
+    let mut h = Harness::start_in(open_sessions(), paths, Some(repo));
+    h.wait_for("the question again", |s| {
+        copy_question(s).is_some_and(|q| Some(q) != first)
+            && at(s, 1, JobState::Waiting, Some(Stage::Build))
+    });
+    let late = copy_question(&h.snap).unwrap();
+    prompt(&h, "hi");
+    // The user saves it by hand and the job goes on: a late yes must not remove the copy.
+    std::fs::remove_file(copy.join("precious")).unwrap();
+    let (text, failed) = h.call(Tool::Area(AreaTool::DecideJob(DecideJob {
+        job: JobId(1),
+        decision: JobDecision::Continue,
+        message: "It is saved.".into(),
+    })));
+    assert!(!failed, "{text}");
+    h.wait_for("the build", |s| {
+        at(s, 1, JobState::Running, Some(Stage::Build)) && copy_question(s).is_none()
+    });
+    h.wait_for_note("It is saved.");
+    std::fs::write(copy.join("new"), "work").unwrap();
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item: late,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.drain(std::time::Duration::from_millis(300));
+    assert!(copy.join("new").exists());
+}
+
+#[test]
+fn a_job_never_goes_on_with_a_branch_that_was_there_before() {
+    let (_dir, mut h) = start(open_sessions());
+    create(&h, "core", "");
+    git(&h.repo, &["branch", "dovetail/core-1"]);
+    start_job(&h, "core", JobSize::Small);
+    wait_building(&mut h, 2);
+    h.wait_for("its own branch", |s| {
+        job(s, 1).is_some_and(|j| j.branch.as_deref() == Some("dovetail/core-1-2"))
+    });
+    h.wait_for_note("on branch `dovetail/core-1-2`");
+}
+
+#[test]
+fn notes_changed_during_a_job_reach_its_landing() {
+    let (_dir, mut h) = start(open_sessions());
+    create(&h, "core", "Old.");
+    create(&h, "other", "Theirs.");
+    start_job(&h, "core", JobSize::Small);
+    wait_building(&mut h, 2);
+    let (text, failed) = h.call(Tool::Area(AreaTool::Close(CloseArea {
+        area: "other".into(),
+        into: Some("core".into()),
+    })));
+    assert!(failed && text.contains("core still has a job"), "{text}");
+    let area = h.snap.areas.iter().find(|a| a.name == "core").unwrap().id;
+    let set = |notes: &str, from: &str| {
+        Command::Area(AreaCommand::SetNotes {
+            area,
+            notes: notes.into(),
+            from: from.into(),
+        })
+    };
+    h.send(set("From the user.", "Old."));
+    h.wait_for("the notes", |s| {
+        s.areas.iter().any(|a| a.notes == "From the user.")
+    });
+    // Written from notes that are not there any more.
+    h.send(set("Stale.", "Old."));
+    h.wait_until("the refusal", |h| {
+        h.failures.iter().any(|f| f.contains("meanwhile"))
+    });
+
+    commit(&copy_of(&h), "a");
+    let (text, failed) = finish(&h, &area_agent(area), StageResult::Pass, "", "");
+    assert!(!failed && text.contains("From the user."), "{text}");
+    h.wait_for("landing", |s| {
+        at(s, 1, JobState::Running, Some(Stage::Land))
+    });
+    h.send(set("Even newer.", "From the user."));
+    h.wait_for_note("Even newer.");
 }
 
 #[test]

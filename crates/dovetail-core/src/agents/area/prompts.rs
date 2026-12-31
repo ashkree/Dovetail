@@ -103,7 +103,7 @@ pub(super) fn review(
 }
 
 /// The area lands its work, knowing what the review left open.
-pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>) -> String {
+pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>, notes: &str) -> String {
     let review = review
         .map(str::trim)
         .filter(|page| !page.is_empty())
@@ -111,9 +111,19 @@ pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>) -> String {
             format!("The review passed. It says:\n\n{page}\n\n")
         });
     format!(
-        "{review}Job {} is ready to land.\n\n{}",
+        "{review}Job {} is ready to land.\n\n{}\n\n# Your notes as they are now\n\n{}",
         job.id.0,
-        stage(paths, Stage::Land)
+        stage(paths, Stage::Land),
+        if notes.is_empty() { "None yet." } else { notes },
+    )
+}
+
+/// The notes were changed by somebody else while the area lands its work.
+pub(super) fn new_notes(notes: &str) -> String {
+    format!(
+        "Your notes were changed just now, by the user or the coordinator. Start from these when \
+         you rewrite them at the end of the job:\n\n{}",
+        if notes.is_empty() { "(empty)" } else { notes },
     )
 }
 

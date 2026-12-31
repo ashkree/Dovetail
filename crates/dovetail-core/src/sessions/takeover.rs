@@ -350,6 +350,12 @@ impl Core {
         if row.agent.kind == AgentKind::Ask {
             return Some(format!("{name} is reading mode's Ask: it stays headless"));
         }
+        // Dovetail starts and ends its sessions as the job goes on.
+        if matches!(row.agent.kind, AgentKind::Area | AgentKind::Reviewer) {
+            return Some(format!(
+                "{name} works on a job, which Dovetail moves on: it stays headless"
+            ));
+        }
         if row.agent.driver != dovetail_api::agents::model::DriverKind::Claude {
             return Some(format!(
                 "{name} runs on {}: native take-over is only for Claude Code",

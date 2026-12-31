@@ -388,6 +388,17 @@ impl TreeView {
                 update(t.id, TaskChange::PLevel(next_p_level(t.p_level)))
             }),
             Action::TaskArchive => {
+                // An area's row stands under its job's task, which `dd` must not archive.
+                if let Some(RowKey::Agent(id)) = self.selected_key(rows)
+                    && cx.snap.agents.iter().any(|a| {
+                        a.id == id && matches!(a.kind, AgentKind::Area | AgentKind::Reviewer)
+                    })
+                {
+                    effects.push(Effect::Note(
+                        "it works on a job: ask the coordinator to stop the job".into(),
+                    ));
+                    return true;
+                }
                 // On a slice's or side chat's row, `dd` archives it; elsewhere, the task with its
                 // slices.
                 let slice = match self.selected_key(rows) {

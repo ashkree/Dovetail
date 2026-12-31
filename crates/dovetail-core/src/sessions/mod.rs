@@ -1865,7 +1865,6 @@ impl Core {
             .map_or(DriverKind::Claude, |r| r.agent.driver);
         // Before the subagents are marked stopped: an OOM kill lists the ones in flight.
         let oom = self.oom_at_exit(agent, &live, info.signal);
-        let killed_for_memory = oom.is_some();
         let in_flight = if oom == Some(crate::memory::OomKill::Session) {
             Some(self.in_flight(agent))
         } else {
@@ -1972,8 +1971,8 @@ impl Core {
         // Stopped for a take-over: native starts now (M14).
         self.takeover_headless_exited(agent);
         self.move_session_exited(agent);
-        // One killed for its memory is restarted, or reported, by `oom`.
-        if !killed_for_memory {
+        // One killed for its memory may be running again.
+        if !self.sessions.live.contains_key(agent) {
             self.job_session_ended(agent, live.stopping);
         }
         self.refresh_status(agent);

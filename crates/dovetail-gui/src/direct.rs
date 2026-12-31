@@ -78,6 +78,8 @@ pub enum Direct {
         area: i64,
         /// All of them.
         notes: String,
+        /// What they were before.
+        from: String,
     },
     /// Give up an area's job.
     StopJob {
@@ -252,9 +254,10 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         Direct::CloseWorker { agent, .. } => Some(Command::Agent(AgentCommand::CloseSlice {
             agent: AgentId(agent),
         })),
-        Direct::AreaNotes { area, notes } => Some(Command::Area(AreaCommand::SetNotes {
+        Direct::AreaNotes { area, notes, from } => Some(Command::Area(AreaCommand::SetNotes {
             area: AreaId(area),
             notes,
+            from,
         })),
         Direct::StopJob { job, .. } => {
             Some(Command::Area(AreaCommand::StopJob { job: JobId(job) }))

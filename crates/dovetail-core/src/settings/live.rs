@@ -380,6 +380,7 @@ impl Core {
         }
         if self.config.max_slices > old.max_slices {
             self.start_queued().await;
+            self.start_next_job().await;
         }
         self.notice_suites_without_config();
         self.send_snapshot(To::All).await;

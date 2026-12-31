@@ -58,6 +58,8 @@ pub(crate) enum AreaError {
     LongNotes(usize),
     #[error("{0} still has a job: wait for it, or stop it first")]
     HasJob(String),
+    #[error("{0} changed its notes meanwhile: yours were not kept, look at them again")]
+    NotesMoved(String),
     #[error("an area cannot be merged into itself")]
     IntoItself,
     #[error("there is no task #{0}; create it first with `tasks_create`")]
@@ -172,7 +174,7 @@ impl Core {
 
     pub(crate) async fn handle_area_command(&mut self, command: AreaCommand) {
         let done = match command {
-            AreaCommand::SetNotes { area, notes } => self.set_notes(area, notes).await,
+            AreaCommand::SetNotes { area, notes, from } => self.set_notes(area, notes, &from).await,
             AreaCommand::StopJob { job } => self.drop_job(job, "stopped by the user").await,
             AreaCommand::Close { area } => self.close_area(area, None).await,
         };
@@ -245,7 +247,8 @@ impl Core {
             .rows
             .values()
             .any(|r| Some(&r.agent.id) != own_agent.as_ref() && r.agent.name == name);
-        if by_area || by_agent || name.eq_ignore_ascii_case(COORDINATOR) {
+        let by_queued = self.agents.queue.iter().any(|r| r.name == name);
+        if by_area || by_agent || by_queued || name.eq_ignore_ascii_case(COORDINATOR) {
             return Err(AreaError::Taken(name));
         }
         Ok(name)
@@ -307,7 +310,7 @@ impl Core {
         Ok(format!("Area {name} is changed."))
     }
 
-    async fn set_notes(&mut self, id: AreaId, notes: String) -> Result<(), AreaError> {
+    async fn set_notes(&mut self, id: AreaId, notes: String, from: &str) -> Result<(), AreaError> {
         check_notes(&notes)?;
         let mut area = self
             .agents
@@ -316,6 +319,9 @@ impl Core {
             .get(&id)
             .cloned()
             .ok_or(AreaError::Gone)?;
+        if area.notes != from {
+            return Err(AreaError::NotesMoved(area.name));
+        }
         area.notes = notes.trim().to_owned();
         self.store_area(area).await
     }
@@ -324,7 +330,11 @@ impl Core {
     async fn store_area(&mut self, area: Area) -> Result<(), AreaError> {
         self.db.save_areas(vec![area.clone()]).await?;
         let (id, name) = (area.id, area.name.clone());
-        self.agents.areas.all.insert(id, area);
+        let notes = area.notes.clone();
+        let before = self.agents.areas.all.insert(id, area.clone());
+        if before.is_none_or(|b| b.notes != notes) {
+            self.notes_changed(&area);
+        }
         self.update_agent(&area_agent(id), |row| row.agent.name = name);
         self.area_changed(id);
         Ok(())
@@ -367,6 +377,10 @@ impl Core {
         let into = match into {
             Some(into) => {
                 let mut into = areas.get(&into).cloned().ok_or(AreaError::Gone)?;
+                // It rewrites its notes at the end of its job, from what it knew before.
+                if into.has_open_job() {
+                    return Err(AreaError::HasJob(into.name));
+                }
                 for path in &area.paths {
                     if !into.paths.contains(path) {
                         into.paths.push(path.clone());

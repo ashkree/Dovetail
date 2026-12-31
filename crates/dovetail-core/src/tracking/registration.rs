@@ -297,7 +297,7 @@ impl Core {
                 .rows
                 .values()
                 // An area is off between jobs; what it did last is no reason to keep a repo.
-                .filter(|r| r.agent.kind == AgentKind::Slice || self.area_may_run(&r.agent.id))
+                .filter(|r| r.agent.kind == AgentKind::Slice || self.area_has_job(&r.agent.id))
                 .filter(|r| self.repo_of(&r.agent.id).is_some_and(|x| x.id == *repo))
                 .map(|r| r.agent.name.clone())
                 .collect();

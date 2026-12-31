@@ -105,6 +105,8 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 **Not in it:** Go on the page, "To try", several jobs at once. Work with no open choices is small (build, land); everything else goes through review. The coordinator still agrees plans in the chat with `plan-with-me`.
 
+**Settled while building:** an area's or reviewer's session cannot be taken over in a native terminal, since Dovetail starts and ends it as the job goes on. An area with an open job takes no other area's notes. A job whose branch name is taken gets the next free one.
+
 **First, ADR 0040** records the pipeline. It changes ADR 0024 (status follows the stage), ADR 0038 (review before landing, a chat per build in place of point 9, efforts as builds, the queue) and Decision 8c (a stage's prompt is added to the role's). The go on this plan approves it.
 
 **Storage.** One migration, `state/0028_areas.sql` (the number is taken when it lands):

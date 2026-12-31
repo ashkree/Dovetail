@@ -237,15 +237,17 @@ impl Core {
             .or(first)
     }
 
-    /// Agent `gone` was closed: its items move to the session whose list they are on, the same
+    /// Agent `gone` was closed, or has another list now: its items on other lists move to the session whose list they are on, the same
     /// rule as items with no known creator, so no item points at an agent the UI no longer has.
     /// The recorded owner stays in `state.db`; only what is shown changes.
     pub(crate) fn reassign_todos_of(&mut self, gone: &AgentId) {
+        let own = self.list_of(gone);
         let lists: Vec<TodoListId> = self
             .agents
             .todos
             .lists
             .iter()
+            .filter(|(list, _)| own.as_ref() != Some(*list))
             .filter(|(_, items)| items.iter().any(|t| t.created_by.as_ref() == Some(gone)))
             .map(|(list, _)| list.clone())
             .collect();

@@ -35,6 +35,9 @@ pub struct PrepareRequest {
     pub repo: PathBuf,
     /// The job's branch: made if it does not exist, gone on with if it does.
     pub branch: String,
+    /// The job has no work yet: a branch of that name is somebody else's, unless the copy is on it
+    /// already (an earlier try got that far), and the job gets another name.
+    pub first: bool,
     /// The project's recipe, for this repo.
     pub recipe: Recipe,
 }
@@ -44,6 +47,8 @@ pub struct PrepareRequest {
 pub struct Prepared {
     /// The copy.
     pub path: PathBuf,
+    /// The branch it is on.
+    pub branch: String,
     /// The commit the job's work starts after.
     pub base: String,
 }
@@ -74,7 +79,7 @@ pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, Worktree
     let path = worktree::worktree_path(&repo, COPY_NAME);
     let fresh = !path.join(".git").exists();
     if !fresh {
-        let held = held(paths, &req.project, &path)?;
+        let held = held(&path)?;
         if !held.is_saved() {
             return Err(WorktreeError::Unsafe(Box::new(worktree::Inspection {
                 exists: true,
@@ -86,40 +91,51 @@ pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, Worktree
     }
     fetch(&repo);
     let start = start_point(&repo)?;
-    let exists = worktree::branch_exists(&repo, &req.branch);
+    let on = |branch: &str| {
+        !fresh
+            && git(&path, ["rev-parse", "--abbrev-ref", "HEAD"]).is_ok_and(|b| b.trim() == branch)
+    };
+    let mut branch = req.branch.clone();
+    let mut exists = worktree::branch_exists(&repo, &branch);
+    let mut n = 1;
+    while req.first && exists && !on(&branch) {
+        n += 1;
+        branch = format!("{}-{n}", req.branch);
+        exists = worktree::branch_exists(&repo, &branch);
+    }
     let path_text = path.to_string_lossy().into_owned();
     if fresh {
         worktree::hide_worktrees(&repo, &path)?;
         git(&repo, ["worktree", "prune"])?;
         if exists {
-            git(&repo, ["worktree", "add", &path_text, &req.branch])?;
+            git(&repo, ["worktree", "add", &path_text, &branch])?;
         } else {
             let args = [
                 "worktree",
                 "add",
                 "--no-track",
                 "-b",
-                &req.branch,
+                &branch,
                 &path_text,
                 &start,
             ];
             git(&repo, args)?;
         }
     } else if exists {
-        git(&path, ["switch", &req.branch])?;
+        git(&path, ["switch", &branch])?;
     } else {
-        git(&path, ["switch", "--no-track", "-c", &req.branch, &start])?;
+        git(&path, ["switch", "--no-track", "-c", &branch, &start])?;
     }
     worktree::link_and_set_up(paths, &req.project, COPY_NAME, &repo, &path, &req.recipe)?;
     let base = git(&path, ["merge-base", "HEAD", &start])?
         .trim()
         .to_owned();
-    Ok(Prepared { path, base })
+    Ok(Prepared { path, branch, base })
 }
 
 /// What the copy at `path` holds now.
-pub fn held(paths: &Paths, project: &str, path: &Path) -> Result<Held, WorktreeError> {
-    let ours = worktree::our_links(paths, project, COPY_NAME);
+pub fn held(path: &Path) -> Result<Held, WorktreeError> {
+    let repo = worktree::main_checkout(path)?;
     let status = git(path, worktree::STATUS_ARGS)?;
     let commit = git(path, ["rev-parse", "HEAD"])?.trim().to_owned();
     let refs = git(
@@ -135,10 +151,21 @@ pub fn held(paths: &Paths, project: &str, path: &Path) -> Result<Held, WorktreeE
         ],
     )?;
     Ok(Held {
-        uncommitted: worktree::uncommitted_entries(&status, &ours),
+        uncommitted: worktree::uncommitted_entries(&status, &links_into(&repo, path, &status)),
         commit,
         on_branch: !refs.trim().is_empty(),
     })
+}
+
+/// The untracked symlinks that lead to the same place in the main checkout: Dovetail's own. The
+/// record of them is not used here, since the copies of all repos share it.
+fn links_into(repo: &Path, copy: &Path, status: &str) -> Vec<PathBuf> {
+    status
+        .split('\0')
+        .filter_map(|entry| entry.strip_prefix("?? "))
+        .map(PathBuf::from)
+        .filter(|rel| std::fs::read_link(copy.join(rel)).is_ok_and(|to| to == repo.join(rel)))
+        .collect()
 }
 
 /// Whether the work in the copy at `path` has commits after `base`.
@@ -149,8 +176,8 @@ pub fn has_commits(path: &Path, base: &str) -> Result<bool, WorktreeError> {
 
 /// Hands the copy at `path` back: it lets go of its branch, and a `dovetail/` branch whose work
 /// is on the default branch goes. Refuses when it holds work that is not saved.
-pub fn release(paths: &Paths, project: &str, path: &Path) -> Result<(), WorktreeError> {
-    let held = held(paths, project, path)?;
+pub fn release(path: &Path) -> Result<(), WorktreeError> {
+    let held = held(path)?;
     if !held.is_saved() {
         return Err(WorktreeError::Unsafe(Box::new(worktree::Inspection {
             exists: true,

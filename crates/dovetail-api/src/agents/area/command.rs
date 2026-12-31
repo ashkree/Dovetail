@@ -13,6 +13,8 @@ pub enum AreaCommand {
         area: AreaId,
         /// The notes now.
         notes: String,
+        /// The notes they were written from. Refused when the area has others by now.
+        from: String,
     },
     /// Give up a job that is not finished. Its branch stays.
     StopJob {

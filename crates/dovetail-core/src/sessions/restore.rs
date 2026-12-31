@@ -230,6 +230,10 @@ impl Core {
                         );
                         continue;
                     }
+                    if tool == REMOVE_WORKTREE_PERMISSION && self.ask_about_copy_again(&item.agent)
+                    {
+                        continue;
+                    }
                     // The lock is checked afresh below, and asked about again if still unclear.
                     if tool == REMOVE_WORKTREE_PERMISSION || tool == RELEASE_TAKEOVER_PERMISSION {
                         continue;
@@ -303,6 +307,15 @@ impl Core {
             }
             // Store the reset status, so the next open does not report it again.
             self.save_agent(&agent);
+            // `restore_jobs` goes on with its job, or stops it and says so.
+            if self
+                .agents
+                .rows
+                .get(&agent)
+                .is_some_and(|r| matches!(r.agent.kind, AgentKind::Area | AgentKind::Reviewer))
+            {
+                continue;
+            }
             let name = self.name_of(&agent);
             let text = if status == AgentStatus::SettingUp {
                 format!("{name}'s setup was cut off by a restart; archive it and start it again")

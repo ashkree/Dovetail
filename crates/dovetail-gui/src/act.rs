@@ -1070,6 +1070,7 @@ mod tests {
             Some(Direct::CloseWorker { .. }) => Direct::AreaNotes {
                 area: 1,
                 notes: word(),
+                from: word(),
             },
             Some(Direct::AreaNotes { .. }) => Direct::StopJob { job: 1, sure: true },
             Some(Direct::StopJob { .. }) => Direct::CloseArea {

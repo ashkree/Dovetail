@@ -216,7 +216,9 @@ impl Core {
             return Err(SliceError::Reserved);
         }
         let taken = self.agents.rows.values().any(|r| r.agent.name == name)
-            || self.agents.queue.iter().any(|r| r.name == name);
+            || self.agents.queue.iter().any(|r| r.name == name)
+            // An area has no agent before its first job.
+            || self.agents.areas.all.values().any(|a| a.name == name);
         if taken {
             return Err(SliceError::Taken(name.to_owned()));
         }
@@ -945,10 +947,14 @@ impl Core {
         let Some(row) = self.agents.rows.remove(agent) else {
             return;
         };
-        // A slice without a task had a list of its own; a task's list goes when the task does.
-        if row.agent.task.is_none()
-            && let Some(list) = list
-        {
+        // A slice without a task had a list of its own, and so has every reviewer; a task's list
+        // goes when the task does. An area that is off still names its last task's list.
+        let own_list = match row.agent.kind {
+            AgentKind::Area => false,
+            AgentKind::Reviewer => true,
+            _ => row.agent.task.is_none(),
+        };
+        if own_list && let Some(list) = list {
             self.delete_todo_list(&list);
         }
         self.sessions.live.remove(agent);
