@@ -35,6 +35,7 @@ mkdir -p "$DOVETAIL_DATA_DIR/projects" "$DOVETAIL_CONFIG_DIR/roles" "$DOVETAIL_C
     "$DOVETAIL_STATE_DIR" "$DOVETAIL_RUNTIME_DIR"
 cp config/roles/*.md "$DOVETAIL_CONFIG_DIR/roles/"
 cp config/stages/*.md "$DOVETAIL_CONFIG_DIR/stages/"
+cp config/pipeline.toml "$DOVETAIL_CONFIG_DIR/"
 
 echo "dev: state under $dev" >&2
 if [[ $window -eq 1 ]]; then

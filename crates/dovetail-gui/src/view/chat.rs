@@ -12,6 +12,7 @@ use dovetail_api::conversation::{
     Attachment, ConversationEntry, ConversationTail, EntryKind, ImageType, size_text,
 };
 use dovetail_api::inbox::{InboxItem, InboxKind};
+use dovetail_api::status::Warning;
 use serde::Serialize;
 
 use super::{Shown, Tone, board, doing, page, report, round, tone};
@@ -51,8 +52,9 @@ pub struct Chat {
     pub about: Option<About>,
     /// The report that what is written here is about.
     pub report: Option<AboutReport>,
-    /// Claude Code is not logged in, so no agent here can answer.
-    pub login: Option<Login>,
+    /// Claude Code is not logged in, so no agent here can answer; or else a mistake in the
+    /// pipeline file.
+    pub trouble: Option<Trouble>,
     /// Something, here or elsewhere in the project, waits for an answer.
     pub waiting: bool,
     /// Its model, effort and permission mode, and what they can be.
@@ -111,10 +113,10 @@ pub struct AboutReport {
     pub away: bool,
 }
 
-/// What to do about a missing login.
+/// Something the user has to put right: a missing login, or a mistake in the pipeline file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Login {
+pub struct Trouble {
     /// What is wrong.
     pub title: String,
     /// What to do.
@@ -257,7 +259,7 @@ fn chat_of(id: AgentId, state: &State, shown: &Shown, now: Instant) -> Chat {
         questions,
         about,
         report,
-        login: login(snap),
+        trouble: trouble(snap),
         project: snap
             .project
             .as_ref()
@@ -292,11 +294,12 @@ fn picture(picture: &Attachment) -> Picture {
 
 /// The core's warning, its first sentence as the heading and the rest as what to do. It is
 /// written with Markdown's backticks, which mean nothing here.
-fn login(snap: &Snapshot) -> Option<Login> {
-    let warning = snap.warnings.iter().find(|w| w.is_login())?;
+fn trouble(snap: &Snapshot) -> Option<Trouble> {
+    let first = |is: fn(&Warning) -> bool| snap.warnings.iter().find(|w| is(w));
+    let warning = first(Warning::is_login).or_else(|| first(Warning::is_pipeline))?;
     let words = warning.text.replace('`', "");
     let (title, text) = words.split_once(". ").unwrap_or((&words, ""));
-    Some(Login {
+    Some(Trouble {
         title: title.into(),
         text: text.into(),
     })
@@ -446,6 +449,24 @@ mod tests {
     use dovetail_api::agent::RunningTool;
     use dovetail_api::conversation::{ConversationEvent, EntryId};
     use dovetail_api::{Event, ServerMsg};
+
+    #[test]
+    fn a_missing_login_goes_before_a_mistake_in_the_pipeline() {
+        let warning = |id: &str, text: &str| Warning {
+            id: dovetail_api::status::WarningId(id.into()),
+            text: text.into(),
+        };
+        let mut snap = Snapshot::default();
+        snap.warnings.push(warning("other", "Not for here."));
+        assert!(trouble(&snap).is_none());
+        let mistake = "The last good ones stay. pipeline.toml, line 3: no `build`";
+        snap.warnings.push(warning("pipeline-mistake", mistake));
+        let shown = trouble(&snap).unwrap();
+        assert_eq!(shown.title, "The last good ones stay");
+        assert_eq!(shown.text, "pipeline.toml, line 3: no build");
+        snap.warnings.push(warning("login", "Log in. Now"));
+        assert_eq!(trouble(&snap).unwrap().title, "Log in");
+    }
 
     fn chat_of(entries: u64) -> ConversationTail {
         let entry = |id| ConversationEntry {

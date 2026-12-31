@@ -9,7 +9,7 @@ Date: 2026-12-30. Status: accepted (the user settled the concept and gave the go
 ## Decision
 
 1. **Work goes through stages, and Dovetail moves it.** The names are ideate, shape, build, review, land, try. An agent ends its stage with `coordination_finish_stage`; it never picks the next one.
-2. **Three sizes.** Small: build, land. Medium: shape, go, build, review, land, try. Large: several jobs and a review of the whole. Medium when unsure.
+2. **Three sizes.** Small: build, land. Medium: shape, go, build, review, land, try. Large: several jobs and a review of the whole. Medium when unsure. These are the defaults: the user can change what a size goes through, add sizes and stages, in `pipeline.toml` ([milestone 4](../plan/areas-and-pipeline.md#milestone-4-make-it-yours)). `build`, and `land` as the last stage of a job, are always there.
 3. **Review comes before landing**, by a fresh session that cannot change files, in the area's code copy, while the area is off. The area fixes what it finds. Work sent back twice stops, and the coordinator decides.
 4. **An area is a stored record**: a name, paths, a page of notes, a colour. Its chat lasts for one build; the notes are what lasts.
 5. **Code copies belong to the project** and are borrowed for a job. Dovetail never commits for an area and never hands on a copy with unsaved work.

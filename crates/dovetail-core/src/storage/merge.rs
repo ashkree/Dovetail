@@ -406,6 +406,8 @@ const RULES: &[TableRule] = &[
             ("branch", Keep),
             ("place", Keep),
             ("started", Keep),
+            ("stages", Keep),
+            ("tried", Keep),
         ],
     },
     TableRule {

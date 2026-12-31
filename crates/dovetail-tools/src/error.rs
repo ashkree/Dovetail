@@ -18,6 +18,10 @@ pub enum ToolError {
     },
     /// A text field is empty.
     Empty(&'static str),
+    /// `config_propose` with stage prompts for a file that has no stages.
+    PromptsOfConfig,
+    /// A name that is no prompt file.
+    PromptName(String),
     /// `core_ask_user` with both `questions` and `question` or `options`.
     OneQuestionOrARound,
     /// A task id is not positive.
@@ -78,6 +82,13 @@ impl std::fmt::Display for ToolError {
                 write!(f, "bad arguments for `{tool}`: {message}")
             }
             ToolError::Empty(field) => write!(f, "`{field}` must be a non-empty string"),
+            ToolError::PromptsOfConfig => {
+                f.write_str("`prompts` go with `file` `pipeline` or `project_pipeline`")
+            }
+            ToolError::PromptName(name) => write!(
+                f,
+                "`{name}` is not the name of a prompt file, such as `security.md`"
+            ),
             ToolError::OneQuestionOrARound => f.write_str(
                 "give either `question` (with its `options`) or a round in `questions`, not both",
             ),

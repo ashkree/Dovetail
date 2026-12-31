@@ -1093,7 +1093,7 @@ mod tests {
             },
             Some(Direct::CloseArea { .. }) => Direct::BuildSize {
                 build: 1,
-                size: dovetail_api::area::JobSize::Small,
+                size: dovetail_api::area::JobSize::SMALL,
             },
             Some(Direct::BuildSize { .. }) => Direct::MoveBuild { build: 1, up: true },
             Some(Direct::MoveBuild { .. }) => Direct::Good { build: 1 },

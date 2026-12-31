@@ -37,10 +37,12 @@ enum Step {
     Deletes = 5,
 }
 
-/// The from project's files a merge deletes last: its recipe, data folder and setup state.
-fn from_files(paths: &Paths, from: &str) -> [PathBuf; 3] {
+/// The from project's files a merge deletes last: its recipe, pipeline file, data folder and
+/// setup state.
+fn from_files(paths: &Paths, from: &str) -> [PathBuf; 4] {
     [
         paths.recipe(from),
+        paths.pipeline(Some(from)),
         paths.project_dir(from),
         paths.setup_root(from),
     ]

@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use dovetail_api::area::{
-    Area, AreaId, AreaPath, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult,
-    area_agent,
+    Area, AreaId, AreaPath, Job, JobId, JobSize, JobState, OwnStage, PassedStage, SizeStages,
+    Stage, StageResult, StageWho, area_agent,
 };
 use dovetail_api::{
     Snapshot,
@@ -184,7 +184,7 @@ fn areas(now_ms: i64) -> Vec<Area> {
         build: None,
         brief: "Keep the search index in step.".into(),
         state: JobState::Running,
-        stages: JobSize::Medium.stages(false),
+        stages: vec![Stage::Build, Stage::Review, Stage::Land],
         stage: Some(Stage::Build),
         branch: Some("dovetail/storage-1".into()),
         summary: String::new(),
@@ -687,6 +687,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         variants: Vec::new(),
         effort_limit: 4,
         to_try_limit: 5,
+        sizes: sizes(),
         trying: None,
         can_try: false,
         reading_width: 0,
@@ -1353,4 +1354,22 @@ pub(crate) fn mcp_servers() -> Vec<McpServer> {
             "python3 scratch.py",
         ),
     ]
+}
+
+/// The standard sizes, and one the user added.
+fn sizes() -> Vec<SizeStages> {
+    let mut sizes = SizeStages::standard();
+    let words = OwnStage {
+        name: "check-words".into(),
+        who: StageWho::Reviewer,
+        prompt: "check-words.md".into(),
+    };
+    sizes.push(SizeStages {
+        size: JobSize::named("docs"),
+        stages: vec![Stage::Build, Stage::Own(words), Stage::Land],
+        planned: false,
+        tried: false,
+        try_first: None,
+    });
+    sizes
 }

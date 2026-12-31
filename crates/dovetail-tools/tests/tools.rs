@@ -758,6 +758,8 @@ fn config_propose_is_for_the_leading_roles_only() {
     assert_eq!(
         call,
         Tool::Config(ConfigTool::Propose(ProposeConfig {
+            file: Default::default(),
+            prompts: Vec::new(),
             title: None,
             changes: vec![ConfigChange {
                 key: "memory.slice_gb".into(),

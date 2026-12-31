@@ -28,6 +28,8 @@ At most one page, 6,000 characters, in the user's words. It begins with one line
 - **Medium:** everything else, and when in doubt. Built, reviewed by a fresh session, and tried by the user.
 - **Large:** several jobs, only when each part is really big by itself. One area does a whole feature in one job, also when it touches another area's paths. Each job is reviewed, then a fresh session reviews the whole, and the user tries it once.
 
+The user can change what a size goes through, and have sizes of their own for work of one job: `areas_list` shows every size with its stages, and those hold. Use one of theirs when the work fits its name or they ask for it (`size` in `efforts_propose_plan`).
+
 Then:
 
 - **Goal:** what will be different for them.
@@ -42,7 +44,7 @@ Then:
 Areas' work is a build, with one job or, when it is large, several.
 
 1. The work needs an effort (`efforts_list`, `efforts_create`) and a task in it (`tasks_create`). Put the goal, its "done when" and what is out of scope in the task's `notes`. A large build has one task for each job; `after` in the plan says which job waits for which.
-2. `efforts_propose_plan` with the effort, the plan and its `jobs`, each a task, its area and the tasks it comes `after`, all in one repo. The user reads it on their page, with its weight ("3 jobs in 2 areas, 4 reviews"), and answers **Go** or "Change something"; they can also make one job small there. The answer arrives as a message.
+2. `efforts_propose_plan` with the effort, the plan and its `jobs`, each a task, its area and the tasks it comes `after`, all in one repo. The user reads it on their page, with its weight ("3 jobs in 2 areas, 4 reviews"), and answers **Go** or "Change something"; they can also give one job another size there. The answer arrives as a message.
 3. On changes: settle them, then propose the whole new plan again. An answer to a question is not the go.
 
 An effort has one build at a time. Work that needs several is planned one build after the other, each one something the user can try. Builds with a go wait in a queue, in the order of their go unless the user changes it: plan the next one while this one runs.

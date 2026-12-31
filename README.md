@@ -195,7 +195,7 @@ All design decisions are made; the full design and decision log live in the desi
 - `crates/dovetail-tui/` — the terminal UI; depends only on `dovetail-api`
 - `crates/dovetail/` — the `dovetail` binary (TUI, `add`, `login`, `upgrade`, `project`, `worktrees`, `mcp`, `hook`); `scripts/install.sh` adds a `dvtl` symlink
 - `scripts/` — `bootstrap.sh`, `install.sh`, `check.sh`, `dev.sh`, `live-checks.sh`, `rss-check.sh`
-- `config/` — role prompts and the project recipe that `bootstrap.sh` installs
+- `config/` — role and stage prompts, the stages of work (`pipeline.toml`) and the project recipe that `bootstrap.sh` installs
 - `spikes/` — throwaway spike programs, outside the workspace
 - `docs/design-v2.md` — v2 baseline (efforts, multi-repo projects, canvases)
 - `docs/architecture.md` — map of crates and data flow

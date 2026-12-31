@@ -107,12 +107,13 @@ pub fn on_task(snap: &Snapshot, task: TaskId) -> Option<(&Area, &Job)> {
     })
 }
 
-fn doing(stage: Option<Stage>) -> &'static str {
+fn doing(stage: Option<&Stage>) -> String {
     match stage {
-        Some(Stage::Build) => "Building",
-        Some(Stage::Review) => "Being reviewed",
-        Some(Stage::Land) => "Landing",
-        None => "Getting ready",
+        Some(Stage::Build) => "Building".into(),
+        Some(Stage::Review) => "Being reviewed".into(),
+        Some(Stage::Land) => "Landing".into(),
+        Some(own @ Stage::Own(_)) => visible(&own.title()),
+        None => "Getting ready".into(),
     }
 }
 
@@ -126,9 +127,12 @@ pub fn is_busy(snap: &Snapshot, area: &Area) -> bool {
 /// Who works on the job right now: the area's session, or its reviewer's.
 fn at_it<'a>(snap: &'a Snapshot, area: &Area, job: &Job) -> Option<&'a Agent> {
     let id = area_agent(area.id);
-    snap.agents.iter().find(|a| match job.stage {
-        Some(Stage::Review) => reviewed_job(&a.id) == Some(job.id) && a.status != AgentStatus::Done,
-        _ => a.id == id,
+    snap.agents.iter().find(|a| {
+        if job.is_reviewed() {
+            reviewed_job(&a.id) == Some(job.id) && a.status != AgentStatus::Done
+        } else {
+            a.id == id
+        }
     })
 }
 
@@ -154,7 +158,7 @@ pub fn row(snap: &Snapshot, area: &Area) -> Worker {
         return row;
     };
     let task = side::title(snap, job.task).unwrap_or_default();
-    row.job = format!("{}: {task}", doing(job.stage));
+    row.job = format!("{}: {task}", doing(job.stage.as_ref()));
     // Its own question comes first: the job cannot go on without the answer.
     if let Some(asking) = snap.agents.iter().find(|a| a.id == id)
         && asking.status == AgentStatus::NeedsYou
@@ -212,7 +216,7 @@ pub fn part(snap: &Snapshot, area: &Area) -> AreaPart {
             task: task(job.task),
             state: match job.state {
                 JobState::Queued => "Waits for its turn".into(),
-                JobState::Running => doing(job.stage).into(),
+                JobState::Running => doing(job.stage.as_ref()),
                 JobState::Waiting => format!("Stopped: {}", visible(&job.summary)),
                 JobState::Done => format!("Finished: {}", visible(&job.summary)),
                 JobState::Dropped => format!("Given up: {}", visible(&job.summary)),
@@ -224,7 +228,7 @@ pub fn part(snap: &Snapshot, area: &Area) -> AreaPart {
                 .iter()
                 .rev()
                 .map(|p| Passed {
-                    title: ended(p.stage, p.result).into(),
+                    title: ended(&p.stage, p.result),
                     why: visible(&p.why),
                     page: format::markdown(&p.page),
                 })
@@ -239,7 +243,15 @@ pub fn part(snap: &Snapshot, area: &Area) -> AreaPart {
     }
 }
 
-fn ended(stage: Stage, result: StageResult) -> &'static str {
+fn ended(stage: &Stage, result: StageResult) -> String {
+    if let Stage::Own(_) = stage {
+        let how = match result {
+            StageResult::Pass => "done",
+            StageResult::Back => "sent back",
+            StageResult::Blocked => "stopped",
+        };
+        return format!("{}: {how}", visible(&stage.title()));
+    }
     match (stage, result) {
         (Stage::Build, StageResult::Pass) => "Built",
         (Stage::Review, StageResult::Pass) => "Reviewed, and found good",
@@ -249,20 +261,18 @@ fn ended(stage: Stage, result: StageResult) -> &'static str {
         (Stage::Build, StageResult::Blocked) => "Building stopped",
         (Stage::Review, StageResult::Blocked) => "The review stopped",
         (Stage::Land, StageResult::Blocked) => "Landing stopped",
+        (Stage::Own(_), _) => "",
     }
+    .into()
 }
 
 fn stages(job: &Job) -> Vec<StagePart> {
     let now = job
         .stage
-        .and_then(|s| job.stages.iter().position(|x| *x == s));
+        .as_ref()
+        .and_then(|s| job.stages.iter().position(|x| x == s));
     let one = |(at, stage): (usize, &Stage)| StagePart {
-        name: match stage {
-            Stage::Build => "Build",
-            Stage::Review => "Review",
-            Stage::Land => "Land",
-        }
-        .into(),
+        name: visible(&stage.title()),
         step: match now {
             Some(now) if at < now => side::Step::Done,
             Some(now) if at == now && job.state == JobState::Waiting => side::Step::Held,

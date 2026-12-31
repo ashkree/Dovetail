@@ -439,7 +439,7 @@ impl Core {
                 )
             })
         } else if role == Role::Coordinator {
-            Some(crate::agents::area::shape(&self.paths))
+            Some(crate::agents::area::shape(self.prompts()))
         } else {
             self.about_area(id)
         };

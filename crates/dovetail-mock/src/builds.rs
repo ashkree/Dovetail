@@ -36,7 +36,13 @@ fn build(id: i64, jobs: &[(i64, i64)], stage: BuildStage) -> Build {
         place: if stage == BuildStage::Shape { 0 } else { id },
         started: !matches!(stage, BuildStage::Shape | BuildStage::Build),
         repo: None,
-        size: JobSize::Medium,
+        size: if jobs.len() > 1 {
+            JobSize::LARGE
+        } else {
+            JobSize::MEDIUM
+        },
+        stages: vec![Stage::Build, Stage::Review, Stage::Land],
+        tried: true,
         plan: PLAN.into(),
         stage,
         try_first: false,
@@ -122,7 +128,7 @@ pub(crate) fn seed(state: &mut Snapshot) {
         build: Some(BuildId(build)),
         brief: PLAN.into(),
         state: JobState::Done,
-        stages: JobSize::Medium.stages(true),
+        stages: vec![Stage::Build, Stage::Review],
         stage: None,
         branch: Some(branch.into()),
         summary: why.into(),
@@ -205,7 +211,10 @@ impl MockCore {
     pub(crate) fn handle_build(&mut self, command: EffortCommand) {
         match command {
             EffortCommand::SetBuildSize { build, size } => {
-                self.change_build(build, |b| b.size = size);
+                let mut sizes = self.state.sizes.iter();
+                if let Some(size) = sizes.find(|s| s.size == size).cloned() {
+                    self.change_build(build, |b| b.set_size(&size, false));
+                }
             }
             EffortCommand::MoveBuild { build, up } => self.move_build(build, up),
             EffortCommand::Good { build } => {

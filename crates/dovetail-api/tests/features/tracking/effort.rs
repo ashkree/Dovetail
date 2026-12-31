@@ -84,7 +84,7 @@ fn effort_commands_and_events_roundtrip() {
         }),
         Command::Effort(EffortCommand::SetBuildSize {
             build: BuildId(4),
-            size: JobSize::Small,
+            size: JobSize::SMALL,
         }),
         Command::Effort(EffortCommand::MoveBuild {
             build: BuildId(4),

@@ -23,7 +23,7 @@ use dovetail_api::activity::inbox::{InboxKind, START_JOB_PERMISSION};
 use dovetail_api::agents::agent::{AgentId, PermissionMode};
 use dovetail_api::area::{
     Area, AreaCommand, AreaEvent, AreaId, AreaPath, Job, JobId, JobSize, JobState, MAX_AREAS,
-    NOTES_MAX, Stage, area_agent,
+    NOTES_MAX, Stage, area_agent, stage_names,
 };
 use dovetail_api::effort::{BuildId, MAX_PLANNED_JOBS, PLAN_MAX};
 use dovetail_api::project::RepoId;
@@ -90,8 +90,16 @@ pub(crate) enum AreaError {
     ManyJobs(usize),
     #[error("the jobs of a build work in one repo: plan the other repo's part as its own build")]
     TwoRepos,
-    #[error("a build with several jobs is not small: plan one job for that")]
-    NotSmall,
+    #[error("a build with several jobs is always large, and one with a single job never is")]
+    LargeOnly,
+    #[error(
+        "the project's pipeline file has `try` after `land` for `large`, but the project does not \
+         land on its default branch, so its jobs would not have each other's work. Tell the user: \
+         put `try` before `land` there"
+    )]
+    LargeApart,
+    #[error("there is no size {0:?}; the sizes are: {1}")]
+    NoSize(String, String),
     #[error("the job on task #{0} is done; Dovetail does the rest of the build")]
     PartDone(i64),
     #[error("that build is not in the queue any more")]
@@ -104,10 +112,10 @@ pub(crate) enum AreaError {
     #[error("the plan has {0} characters; at most {PLAN_MAX}, one page")]
     LongPlan(usize),
     #[error(
-        "work that is not small needs a plan with the user's go: put the task in an effort and \
-         call `efforts_propose_plan`"
+        "{0} work needs a plan with the user's go: put the task in an effort and call \
+         `efforts_propose_plan`"
     )]
-    NoPlan,
+    NoPlan(JobSize),
     #[error("its plan has no go from the user yet")]
     NoGo,
     #[error("it has a plan with the user's go by now: call `areas_start_job` again")]
@@ -319,8 +327,15 @@ impl Core {
 
     fn list_areas(&self) -> String {
         let areas = &self.agents.areas;
+        let sizes = self.pipeline.sizes.iter();
+        let sizes: Vec<_> = sizes
+            .map(|s| json!({"size": s.size, "stages": s.names(s.try_first == Some(true))}))
+            .collect();
         if areas.all.is_empty() {
-            return "This project has no areas yet. Make them with `areas_create`.".into();
+            return format!(
+                "This project has no areas yet. Make them with `areas_create`. {}",
+                json!({ "sizes": sizes })
+            );
         }
         let list: Vec<_> = areas
             .all
@@ -334,14 +349,14 @@ impl Core {
                         "job": j.id.0,
                         "task": j.task.0,
                         "state": j.state,
-                        "stage": j.stage,
+                        "stage": j.stage.as_ref().map(Stage::name),
                         "branch": j.branch,
                         "summary": j.summary,
                     })).collect::<Vec<_>>(),
                 })
             })
             .collect();
-        json!({ "areas": list }).to_string()
+        json!({ "areas": list, "sizes": sizes }).to_string()
     }
 
     /// A free, usable name for an area; `own` may keep its own.
@@ -555,7 +570,11 @@ impl Core {
         let Some(task) = self.task(start.task).await else {
             return Err(AreaError::NoTask(start.task.0));
         };
-        let build = self.may_start(&task, start.size, &area).await?;
+        let build = self.plan_for(&task, &area).await?;
+        let stages = match &build {
+            Some(build) => build.job_stages(),
+            None => self.unplanned(&start.size)?,
+        };
         let repo = match &build {
             Some(build) => self
                 .tracking
@@ -574,10 +593,7 @@ impl Core {
             task: start.task,
             brief: start.brief,
             build: build.as_ref().map(|b| b.id),
-            stages: match &build {
-                Some(build) => build.job_stages(),
-                None => JobSize::Small.stages(false),
-            },
+            stages,
             goes_on: None,
             repo: Some(repo.id).filter(|r| r.0 > 0),
             model: ModelChoice {
@@ -600,7 +616,9 @@ impl Core {
             "task": request.task.0,
             "name": request.name,
             "brief": request.brief,
-            "size": JobSize::Small,
+            "size": start.size,
+            "stages": stage_names(&request.stages, false, false).join(", "),
+            "reviewed": request.stages.iter().any(Stage::is_review),
             "repo": repo.name,
             "model": request.model.model,
             "effort": request.model.effort,
@@ -649,7 +667,7 @@ impl Core {
         let task = self.task(id).await.ok_or(AreaError::NoTask(id.0))?;
         let area = self.agents.areas.all.get(&request.area).cloned();
         let area = area.ok_or(AreaError::Gone)?;
-        let planned = self.may_start(&task, JobSize::Small, &area).await?;
+        let planned = self.plan_for(&task, &area).await?;
         if planned.is_some() {
             return Err(AreaError::PlannedSince);
         }

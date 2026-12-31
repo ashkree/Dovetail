@@ -49,7 +49,9 @@ use crate::activity::inbox::Waiter;
 use crate::activity::totals_of;
 use crate::code::worktree::WorktreeError;
 use crate::mcp::socket::{self, BoxFuture, HandlerError, SocketError, SocketHandler, ToolCall};
-use crate::settings::{builtin_skills::BUILTIN_SKILLS, config::Config, paths::Paths};
+use crate::settings::{
+    builtin_skills::BUILTIN_SKILLS, config::Config, paths::Paths, pipeline::Pipeline,
+};
 use crate::storage::{AgentRow, Db, DbError, Pending, now_ms};
 use crate::tracking::{Detected, projects::Resolution, registration::ProjectState};
 
@@ -567,6 +569,8 @@ pub(crate) struct Core {
     pub(crate) db: Db,
     pub(crate) paths: Paths,
     pub(crate) config: Config,
+    /// The sizes and stages new work gets (ADR 0040).
+    pub(crate) pipeline: Pipeline,
     pub(crate) options: CoreOptions,
     pub(crate) screens: Screens,
     pub(crate) inputs: tokio_mpsc::UnboundedSender<Input>,
@@ -638,6 +642,7 @@ impl Core {
             db,
             paths,
             config,
+            pipeline: Pipeline::default(),
             options,
             screens: Screens::new(out),
             inputs,
@@ -667,6 +672,7 @@ impl Core {
                 crate::sessions::restore::Restored::default()
             }
         };
+        self.load_pipeline();
         self.startup_warnings();
         let usage = self.db.open_usage().await;
         self.activity.warnings.extend(startup::usage(usage.err()));
@@ -1211,6 +1217,7 @@ impl Core {
             variants: self.db.load_variants().await?,
             effort_limit: self.config.max_efforts,
             to_try_limit: self.config.to_try_limit,
+            sizes: self.pipeline.sizes.clone(),
             trying: self.agents.areas.trying(),
             can_try: self.can_try(),
             reading_width: self.config.reading_width,

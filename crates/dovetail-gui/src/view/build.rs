@@ -111,7 +111,8 @@ fn weight(snap: &Snapshot, build: &Build) -> String {
         let area = areas(snap, build);
         return match build.reviews() {
             0 => format!("One job in {area}"),
-            _ => format!("One job in {area} and a review"),
+            1 => format!("One job in {area} and a review"),
+            n => format!("One job in {area} and {n} reviews"),
         };
     }
     format!(
@@ -225,8 +226,11 @@ pub struct Go {
 pub fn go(snap: &Snapshot, id: BuildId) -> Option<Go> {
     let (_, build) = open(snap).find(|(_, b)| b.id == id)?;
     let weight = weight(snap, build);
-    let after = match (build.is_tried(), build.try_first) {
-        (false, _) => format!("{weight}. Nobody reviews it, and you are not asked again"),
+    let after = match (build.tried, build.try_first) {
+        (false, _) if build.reviews() == 0 => {
+            format!("{weight}. Nobody reviews it, and you are not asked again")
+        }
+        (false, _) => format!("{weight}. You are not asked again"),
         (true, true) => format!("{weight}. You try it before it lands"),
         (true, false) => format!("{weight}. It lands, then you try it"),
     };
@@ -242,16 +246,25 @@ pub fn go(snap: &Snapshot, id: BuildId) -> Option<Go> {
             }
         })
         .collect();
-    let (size, title) = if build.is_tried() {
-        (JobSize::Small, "Make it small")
-    } else {
-        (JobSize::Medium, "Make it medium")
-    };
+    let stages: Vec<String> = build.stage_names().iter().map(|s| visible(s)).collect();
+    // Several jobs are always large, and one never is.
+    let others = snap.sizes.iter().map(|s| &s.size);
+    let others = others.filter(|s| **s != build.size && **s != JobSize::LARGE);
+    let offers = others
+        .filter(|_| !build.is_large())
+        .map(|size| {
+            let what = Direct::BuildSize {
+                build: id.0,
+                size: size.clone(),
+            };
+            offer(snap, &format!("Make it {}", visible(size.as_str())), what)
+        })
+        .collect();
     let limit = snap.to_try_limit;
     let wait = open(snap).filter(|(_, b)| b.stage == BuildStage::Try);
     let wait = wait.count();
     // Small work never waits for the user, so it goes through.
-    let full = build.is_tried() && wait >= usize::try_from(limit).unwrap_or(usize::MAX);
+    let full = build.tried && wait >= usize::try_from(limit).unwrap_or(usize::MAX);
     Some(Go {
         facts: vec![
             (
@@ -259,13 +272,12 @@ pub fn go(snap: &Snapshot, id: BuildId) -> Option<Go> {
                 tasks.join("; "),
             ),
             ("After your go", after),
+            (
+                "Stages",
+                format!("{}: {}", visible(build.size.as_str()), stages.join(", ")),
+            ),
         ],
-        // Several jobs are never small.
-        offers: if build.is_large() {
-            Vec::new()
-        } else {
-            vec![offer(snap, title, Direct::BuildSize { build: id.0, size })]
-        },
+        offers,
         caution: full.then(|| {
             format!("{wait} finished builds wait for you to try them. Better try those first.")
         }),
@@ -444,7 +456,8 @@ mod tests {
         assert!(go(&snap, plan).unwrap().caution.is_some());
         for effort in &mut snap.efforts {
             if let Some(build) = effort.build.as_mut().filter(|b| b.id == plan) {
-                build.size = JobSize::Small;
+                let small = dovetail_api::area::SizeStages::standard().remove(0);
+                build.set_size(&small, false);
             }
         }
         let shown = go(&snap, plan).unwrap();

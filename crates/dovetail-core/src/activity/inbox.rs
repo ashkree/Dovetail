@@ -103,6 +103,12 @@ pub(crate) enum Waiter {
         diff: String,
         cautions: Vec<crate::settings::edit::Caution>,
     },
+    /// A `config_propose` call for a pipeline file (ADR 0040).
+    PipelineChange {
+        proposal: dovetail_tools::config::ProposeConfig,
+        /// What the user was shown; `y` writes only if it still holds.
+        diff: String,
+    },
     /// A hand edit of `config.toml` that changes sensitive settings (task #59): `y` applies
     /// them live, `d` leaves them for the next restart.
     ConfigHeld,
@@ -372,7 +378,7 @@ impl Core {
         }
         if matches!(
             entry.waiter,
-            Waiter::ConfigChange { .. } | Waiter::ConfigHeld
+            Waiter::ConfigChange { .. } | Waiter::PipelineChange { .. } | Waiter::ConfigHeld
         ) {
             self.answer_config_proposal(id, answer).await;
             return;
@@ -779,7 +785,7 @@ impl Core {
                 }
             }
             Waiter::ConfigHeld => self.config_held_dismissed(entry.item.id),
-            Waiter::ConfigChange { .. } => self.tell_agent(
+            Waiter::ConfigChange { .. } | Waiter::PipelineChange { .. } => self.tell_agent(
                 &agent,
                 "config_propose dropped: the user dismissed your proposal".into(),
             ),

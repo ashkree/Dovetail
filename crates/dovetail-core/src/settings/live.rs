@@ -19,7 +19,10 @@ use dovetail_api::activity::{
 };
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::app::{AppEvent, Setting, Settings};
-use dovetail_tools::{Role, SocketResponseBody, Suite, config::ProposeConfig};
+use dovetail_tools::{
+    Role, SocketResponseBody, Suite,
+    config::{ConfigFile, ProposeConfig},
+};
 use serde_json::json;
 
 use crate::activity::inbox::Waiter;
@@ -97,15 +100,16 @@ pub(crate) fn invalid_config_warning(e: &ConfigError) -> Warning {
     }
 }
 
-/// Whether an event in the config folder may have changed `config.toml`. Everything but reads
+/// Whether an event in the config folder may have changed `config.toml`, a pipeline file or a
+/// stage's prompt. Everything but reads
 /// counts, which holds for inotify and for macOS's FSEvents alike: the file is read once per
 /// burst, after [`SETTLE`]. FSEvents reports resolved paths, so only the file name is compared.
 fn config_touched(event: &notify::Event) -> bool {
     !event.kind.is_access()
-        && event
-            .paths
-            .iter()
-            .any(|p| p.file_name().is_some_and(|n| n == "config.toml"))
+        && event.paths.iter().any(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            name == "config.toml" || name.ends_with("pipeline.toml") || name.ends_with(".md")
+        })
 }
 
 /// Why a memory cap could not be set.
@@ -161,6 +165,9 @@ impl Core {
         agent: &AgentId,
         proposal: ProposeConfig,
     ) -> SocketResponseBody {
+        if proposal.file != ConfigFile::Config {
+            return self.propose_pipeline(agent, proposal);
+        }
         let text = match self.config_text() {
             Ok(text) => text,
             Err(e) => return error(e.to_string()),
@@ -222,6 +229,10 @@ impl Core {
         let title = entry.item.title;
         match entry.waiter {
             Waiter::ConfigHeld => self.answer_held_edit(id, yes).await,
+            Waiter::PipelineChange { proposal, diff } => {
+                let text = self.answer_pipeline(&agent, proposal, &diff, answer).await;
+                self.tell_agent(&agent, text);
+            }
             Waiter::ConfigChange {
                 changes,
                 why,
@@ -559,10 +570,18 @@ impl Core {
             }
         });
         match watcher {
-            Ok(mut w) => match w.watch(&dir, notify::RecursiveMode::NonRecursive) {
-                Ok(()) => self.app.config_watch.watcher = Some(w),
-                Err(e) => tracing::warn!("watching {}: {e}", dir.display()),
-            },
+            Ok(mut w) => {
+                // The projects' own files, and the prompts the stages need.
+                for dir in [dir.clone(), dir.join("projects"), self.paths.stages()] {
+                    let watched = std::fs::create_dir_all(&dir)
+                        .map_err(notify::Error::from)
+                        .and_then(|()| w.watch(&dir, notify::RecursiveMode::NonRecursive));
+                    if let Err(e) = watched {
+                        tracing::warn!("watching {}: {e}", dir.display());
+                    }
+                }
+                self.app.config_watch.watcher = Some(w);
+            }
             Err(e) => tracing::warn!("watching config.toml: {e}"),
         }
     }
@@ -585,6 +604,7 @@ impl Core {
     pub(crate) async fn reload_config(&mut self) {
         self.app.config_watch.check_due = false;
         self.reload_config_with(None).await;
+        self.reload_pipeline().await;
     }
 
     /// [`Core::reload_config`]; `approved` is a file config whose sensitive settings the user
@@ -648,6 +668,7 @@ impl Core {
             Applies::Live,
             Applies::NewSessions,
             Applies::NewProjects,
+            Applies::NewWork,
             Applies::Restart,
         ]
         .into_iter()
@@ -813,6 +834,14 @@ mod tests {
         let read = EventKind::Access(AccessKind::Close(AccessMode::Read));
         assert!(!at(read, file));
         assert!(!at(written, "/home/u/.config/dovetail/config.toml.swp"));
+        // The pipeline files, and a prompt one of them may wait for.
+        assert!(at(written, "/home/u/.config/dovetail/pipeline.toml"));
+        assert!(at(
+            written,
+            "/home/u/.config/dovetail/projects/shop.pipeline.toml"
+        ));
+        assert!(at(written, "/home/u/.config/dovetail/stages/security.md"));
+        assert!(!at(written, "/home/u/.config/dovetail/projects/shop.toml"));
     }
 
     #[test]

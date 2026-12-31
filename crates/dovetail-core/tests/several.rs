@@ -104,7 +104,7 @@ fn end_of(h: &Harness, name: &str) {
 }
 
 fn small(h: &Harness, area: &str, task: i64) -> String {
-    let (text, failed) = ask_for_job_on(h, area, task, JobSize::Small);
+    let (text, failed) = ask_for_job_on(h, area, task, JobSize::SMALL);
     assert!(!failed, "{text}");
     text
 }
@@ -112,7 +112,7 @@ fn small(h: &Harness, area: &str, task: i64) -> String {
 /// Job `id` is at `stage`, and what it was told has been sent.
 fn wait_at(h: &mut Harness, id: i64, stage: Stage) {
     h.wait_for(&format!("job {id} at {stage:?}"), |s| {
-        at(s, id, JobState::Running, Some(stage))
+        at(s, id, JobState::Running, Some(stage.clone()))
     });
 }
 
@@ -324,6 +324,7 @@ fn planned(h: &mut Harness, name: &str, jobs: &[(i64, &str, &[i64])]) {
                 })
                 .collect(),
             repo: None,
+            size: None,
             plan: "Everything together.".into(),
         }))
     };
@@ -334,7 +335,7 @@ fn planned(h: &mut Harness, name: &str, jobs: &[(i64, &str, &[i64])]) {
     let (text, failed) = h.call(plan(&|needs| needs.iter().map(|t| TaskId(*t)).collect()));
     assert!(!failed, "{text}");
     for (task, area, _) in jobs {
-        let (text, failed) = ask_for_job_on(h, area, *task, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(h, area, *task, JobSize::MEDIUM);
         assert!(failed && text.contains("no go"), "{text}");
     }
     answer_plan(h, PermissionAnswer::Allow);
@@ -382,7 +383,7 @@ fn a_large_build_is_reviewed_whole_tried_and_lands_as_one() {
     let onto = of(&h.snap, "big").branch.clone().unwrap();
     assert_eq!(onto, "dovetail/build-1-big");
     let started = |h: &Harness, area: &str, task| {
-        let (text, failed) = ask_for_job_on(h, area, task, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(h, area, task, JobSize::MEDIUM);
         assert!(!failed, "{text}");
         text
     };
@@ -505,7 +506,7 @@ fn builds_go_in_the_users_order_and_small_work_goes_next() {
         ("third", 3, "docs"),
     ] {
         planned(&mut h, name, &[(task, area, &[])]);
-        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::MEDIUM);
         assert!(!failed, "{text}");
     }
     let queue = |s: &Snapshot| -> Vec<i64> { s.build_queue().iter().map(|b| b.id.0).collect() };
@@ -557,7 +558,7 @@ fn archiving_a_task_takes_its_job_out_of_the_build() {
     planned(&mut h, "big", &[(1, "core", &[]), (2, "screens", &[])]);
     let onto = of(&h.snap, "big").branch.clone().unwrap();
     for (task, area) in [(1, "core"), (2, "screens")] {
-        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::MEDIUM);
         assert!(!failed, "{text}");
     }
     build_and_review(&mut h, 1, "core", 1);
@@ -593,7 +594,7 @@ fn a_part_is_done_by_the_builds_own_job_and_nothing_else() {
         task_status(s, 1) == Some(TaskStatus::Review)
     });
     for (task, area) in [(2, "screens"), (1, "core")] {
-        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::MEDIUM);
         assert!(!failed, "{text}");
     }
     wait_at(&mut h, 2, Stage::Build);
@@ -654,7 +655,7 @@ fn a_copy_with_left_over_work_is_passed_by_when_there_is_another() {
 fn a_new_reviewer_is_told_the_copy_the_work_is_in_now() {
     let (_dir, mut h) = world(open_sessions(), "open-pull-request", limits(2, 3, 1));
     planned(&mut h, "one", &[(1, "core", &[])]);
-    let (text, failed) = ask_for_job_on(&h, "core", 1, JobSize::Medium);
+    let (text, failed) = ask_for_job_on(&h, "core", 1, JobSize::MEDIUM);
     assert!(!failed, "{text}");
     wait_at(&mut h, 1, Stage::Build);
     wait_sessions(&h, "core", 1);
@@ -689,7 +690,7 @@ fn reviewed_whole(h: &mut Harness) {
     planned(h, "big", &[(1, "core", &[]), (2, "screens", &[1])]);
     let onto = of(&h.snap, "big").branch.clone().unwrap();
     for (job, area) in [(1, "core"), (2, "screens")] {
-        let (text, failed) = ask_for_job_on(h, area, job, JobSize::Medium);
+        let (text, failed) = ask_for_job_on(h, area, job, JobSize::MEDIUM);
         assert!(!failed, "{text}");
         build_and_review(h, job, area, 1);
         land_on(h, area, &onto);

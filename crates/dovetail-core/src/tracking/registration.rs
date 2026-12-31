@@ -877,6 +877,7 @@ impl Core {
         let old_lists = crate::sessions::task_list_prefix(self.tracking.project.key());
         crate::worktree::adopt_setup_state(&self.paths, self.tracking.project.key(), &project.id);
         self.tracking.project = ProjectState::Registered(project.clone());
+        self.load_pipeline();
         let starter = self.write_starter_recipe(&project);
         // A recipe may already pick a profile; sessions that ran before keep theirs until they
         // next start (ADR 0009).

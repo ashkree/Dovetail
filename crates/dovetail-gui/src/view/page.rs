@@ -503,9 +503,15 @@ fn start_job(snap: &Snapshot, fields: &mut Fields) -> Asks {
         no: "Do not",
         ..start_worker(snap, fields)
     };
-    if fields.text("size").as_deref() == Some("small") {
-        asks.why
-            .push("The coordinator calls it small, so nobody reviews it before it lands.".into());
+    // The stages it was given when it was asked for: the pipeline file may say others by now.
+    let reviewed = fields.flag("reviewed");
+    if let (Some(size), Some(stages)) = (fields.text("size"), fields.text("stages")) {
+        let (size, stages) = (visible(&size), visible(&stages));
+        let mut why = format!("The coordinator calls it {size}: {stages}.");
+        if !reviewed {
+            why.push_str(" Nobody reviews it before it lands.");
+        }
+        asks.why.push(why);
     }
     asks
 }
@@ -658,8 +664,11 @@ fn task_done(fields: &mut Fields) -> Asks {
 /// A change of `config.toml`. `held`: the user edited the file by hand, and it waits to be used.
 fn settings(fields: &mut Fields) -> Asks {
     let held = fields.flag("held");
+    let stages = fields.text("file").is_some();
     let mut asks = Asks {
-        title: if held {
+        title: if stages {
+            "Change the stages of your work?".into()
+        } else if held {
             "Use your edit of the settings?".into()
         } else {
             "Change the settings?".into()

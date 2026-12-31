@@ -6,9 +6,11 @@
 mod apply;
 mod command;
 mod event;
+mod stage;
 pub(crate) use apply::apply;
 pub use command::AreaCommand;
 pub use event::AreaEvent;
+pub use stage::{JobSize, OwnStage, SizeStages, Stage, StageWho, stage_names};
 
 use crate::agent::AgentId;
 use crate::effort::BuildId;
@@ -53,6 +55,11 @@ impl Job {
     /// It only reviews: it checks a whole build once its jobs are done.
     pub fn reviews_the_whole(&self) -> bool {
         self.stages == [Stage::Review]
+    }
+
+    /// A fresh reviewer has it now, and the area is off.
+    pub fn is_reviewed(&self) -> bool {
+        self.stage.as_ref().is_some_and(Stage::is_review)
     }
 }
 
@@ -135,52 +142,6 @@ impl JobState {
     /// Started and not finished.
     pub fn is_active(self) -> bool {
         matches!(self, Self::Running | Self::Waiting)
-    }
-}
-
-/// A stage of a job (ADR 0040).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stage {
-    /// The area does the work.
-    Build,
-    /// A fresh session that cannot change files checks it.
-    Review,
-    /// The area lands it and writes its notes.
-    Land,
-}
-
-impl Stage {
-    /// Its name, also the name of its prompt file.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Stage::Build => "build",
-            Stage::Review => "review",
-            Stage::Land => "land",
-        }
-    }
-}
-
-/// How big a job is, which decides its stages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum JobSize {
-    /// A clear job with no open choices: no review.
-    Small,
-    /// Everything else.
-    #[default]
-    Medium,
-}
-
-impl JobSize {
-    /// The stages a job of this size goes through. `try_first`: the user tries it before it
-    /// lands, so landing is a job of its own, after their "good".
-    pub fn stages(self, try_first: bool) -> Vec<Stage> {
-        match self {
-            JobSize::Small => vec![Stage::Build, Stage::Land],
-            JobSize::Medium if try_first => vec![Stage::Build, Stage::Review],
-            JobSize::Medium => vec![Stage::Build, Stage::Review, Stage::Land],
-        }
     }
 }
 

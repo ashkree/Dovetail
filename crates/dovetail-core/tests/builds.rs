@@ -110,12 +110,12 @@ fn try_state(s: &Snapshot) -> Option<TryState> {
 fn nothing_starts_before_the_go() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    let (text, failed) = ask_for_job(&h, "core", JobSize::Medium);
+    let (text, failed) = ask_for_job(&h, "core", JobSize::MEDIUM);
     assert!(failed && text.contains("efforts_propose_plan"), "{text}");
     let (text, failed) = propose(&mut h, "core");
     assert!(!failed, "{text}");
     h.wait_for("the plan", |s| plan_question(s).is_some());
-    for size in [JobSize::Medium, JobSize::Small] {
+    for size in [JobSize::MEDIUM, JobSize::SMALL] {
         let (text, failed) = ask_for_job(&h, "core", size);
         assert!(failed && text.contains("no go"), "{text}");
     }
@@ -126,7 +126,7 @@ fn nothing_starts_before_the_go() {
     };
     answer_plan(&mut h, deny);
     h.wait_for_note("Shorter, please.");
-    assert!(ask_for_job(&h, "core", JobSize::Medium).1);
+    assert!(ask_for_job(&h, "core", JobSize::MEDIUM).1);
     propose(&mut h, "core");
     h.wait_for("the new plan", |s| plan_question(s).is_some());
 
@@ -138,22 +138,22 @@ fn nothing_starts_before_the_go() {
     h.wait_for("the plan again", |s| plan_question(s).is_some());
     h.send(Command::Effort(EffortCommand::SetBuildSize {
         build: BUILD,
-        size: JobSize::Small,
+        size: JobSize::SMALL,
     }));
-    h.wait_for("the size", |s| build(s).size == JobSize::Small);
+    h.wait_for("the size", |s| build(s).size == JobSize::SMALL);
     answer_plan(&mut h, PermissionAnswer::Allow);
     h.wait_for_note("the user gave the go");
 
     // The area it is planned for, once, and without a second approval.
     create(&h, "other", "");
-    let (text, failed) = ask_for_job(&h, "other", JobSize::Medium);
+    let (text, failed) = ask_for_job(&h, "other", JobSize::MEDIUM);
     assert!(failed && text.contains("core"), "{text}");
-    let (text, failed) = ask_for_job(&h, "core", JobSize::Medium);
+    let (text, failed) = ask_for_job(&h, "core", JobSize::MEDIUM);
     assert!(!failed && text.contains("started"), "{text}");
     h.wait_for("the job", |s| job(s, 1).is_some());
     let stages = job(&h.snap, 1).unwrap().stages.clone();
     assert_eq!(stages, [Stage::Build, Stage::Land]);
-    assert!(ask_for_job(&h, "core", JobSize::Small).1);
+    assert!(ask_for_job(&h, "core", JobSize::SMALL).1);
     let (text, failed) = h.call(Tool::Area(AreaTool::Close(CloseArea {
         area: "core".into(),
         into: None,
@@ -175,7 +175,7 @@ fn a_plan_that_did_not_fit_is_made_again_and_ends_with_its_task() {
     });
     // Small jobs were asked for before there was a plan: approved later, they do not start.
     for _ in 0..2 {
-        let (text, failed) = ask_for_job(&h, "core", JobSize::Small);
+        let (text, failed) = ask_for_job(&h, "core", JobSize::SMALL);
         assert!(!failed && text.contains("pending"), "{text}");
     }
     propose(&mut h, "core");
@@ -188,7 +188,7 @@ fn a_plan_that_did_not_fit_is_made_again_and_ends_with_its_task() {
     allow_job(&mut h);
     h.wait_for_note("a plan with the user's go by now");
     assert!(job(&h.snap, 1).is_none());
-    let (text, failed) = ask_for_job(&h, "core", JobSize::Medium);
+    let (text, failed) = ask_for_job(&h, "core", JobSize::MEDIUM);
     assert!(!failed, "{text}");
     wait_building(&mut h, 2);
     let (text, failed) = propose(&mut h, "core");
@@ -223,7 +223,7 @@ fn a_build_that_landed_is_tried_changed_and_found_good() {
     });
     let (_dir, mut h) = start(sessions);
     create(&h, "core", "");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     build_and_review(&mut h, 1, 2);
     land(&mut h, 1, 4);
     h.wait_for("the try", |s| at_stage(s, BuildStage::Try));
@@ -258,7 +258,7 @@ fn a_build_that_landed_is_tried_changed_and_found_good() {
 
     // The next work of the area starts a chat of its own.
     make_task_named(&mut h, "small");
-    let (text, failed) = ask_for_job_on(&h, "core", 2, JobSize::Small);
+    let (text, failed) = ask_for_job_on(&h, "core", 2, JobSize::SMALL);
     assert!(!failed, "{text}");
     wait_specs(&h.fake, 8);
     assert!(!resumed(&h));
@@ -279,7 +279,7 @@ fn where_a_pull_request_comes_nothing_lands_before_the_good() {
     GH.with(|g| *g.borrow_mut() = Some(gh));
     let (_dir, mut h) = start_landing(open_sessions(), "open-pull-request", "");
     create(&h, "core", "");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     build_and_review(&mut h, 1, 2);
     h.wait_for("the try", |s| at_stage(s, BuildStage::Try));
     // Reviewed, and nobody was told to land it.
@@ -412,7 +412,7 @@ fn trying_borrows_the_code_copy_and_gives_it_back() {
     .unwrap();
     create(&h, "core", "");
     create(&h, "other", "");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     build_and_review(&mut h, 1, 2);
     h.wait_for("the try", |s| at_stage(s, BuildStage::Try));
     assert!(h.snap.can_try);
@@ -447,7 +447,7 @@ fn trying_borrows_the_code_copy_and_gives_it_back() {
         try_state(s) == Some(TryState::Running)
     });
     make_task_named(&mut h, "small");
-    let (text, failed) = ask_for_job_on(&h, "other", 2, JobSize::Small);
+    let (text, failed) = ask_for_job_on(&h, "other", 2, JobSize::SMALL);
     assert!(!failed && text.contains("finished trying"), "{text}");
     h.drain(Duration::from_millis(200));
     assert!(at(&h.snap, 2, JobState::Queued, None));

@@ -24,7 +24,7 @@ The build in progress is the GUI's first version, step by step as in `docs/plan/
 Known conflicts, already resolved:
 - **Clients:** ADR 0039 supersedes ADR 0030 on the client and brings back ADR 0023: the Tauri window hosts the core in-process, as the TUI does today, or joins the core of a TUI that already has the project open. The old GUI (`gui/`) and the ts-rs types (under `shelved-from-main/2026-11-21/`) live on the `gui-shelved` branch, for reference only. The local web page is dropped; `dovetail serve` is parked.
 - **Layout:** Decision 15 (Layout B) binds the TUI as built; the mock settles the GUI's.
-- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built up to milestone 3 of `docs/plan/areas-and-pipeline.md`; slices stay next to them until its last milestone.
+- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built up to milestone 4 of `docs/plan/areas-and-pipeline.md`; slices stay next to them until its last milestone.
 - **Edition:** the workspace uses edition 2024 (already in `Cargo.toml`).
 
 ## Dogfooding: Dovetail builds Dovetail
@@ -32,6 +32,7 @@ Known conflicts, already resolved:
 Dovetail is built inside the TUI. The repo's own role prompts and recipe are used for real, so they must stay accurate. Sources of truth:
 - `config/roles/coordinator.md`, `config/roles/slice.md` — role prompts (keep each under ~20 lines, Decision 8c). Dovetail reads the installed copies in `~/.config/dovetail/roles/`.
 - `config/roles/area.md`, `config/roles/reviewer.md` and `config/stages/*.md` — an area's and its reviewer's role prompts, and what each stage of a job is told (ADR 0040), installed the same way.
+- `config/pipeline.toml` — the sizes of work and their stages (ADR 0040), the same as Dovetail has without the file; a test holds them together.
 - `config/projects/dovetail.toml` — the worktree recipe for this repo; the core reads it.
 - `scripts/bootstrap.sh` — creates Dovetail's dirs, installs the prompts and recipe without overwriting user edits, and checks prerequisites (Claude Code ≥ 2.1.224, systemd-run caps, messaging blockers). Keep it in step with any path or format change.
 

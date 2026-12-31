@@ -134,7 +134,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
   const halt = () => void act({ do: "stop", agent: chat.agent });
   useDoes({ send, type: () => box.current!.focus(), stop: () => (part ? part.current!.focus() : letGo()), interrupt: turn ? halt : undefined }, part);
 
-  const { about, report, login, questions, pictures, runs } = chat;
+  const { about, report, trouble, questions, pictures, runs } = chat;
   const keys = at === "page" && report && !report.away ? REPORT : at === "page" && document.querySelector(".WorkerPage") ? WORKER : HINTS[at];
   return (
     <div className="Writer" data-agent={chat.agent}>
@@ -144,7 +144,7 @@ export function Writer({ chat, host, news, onNewsSeen, ask, startsTyping, log, a
       {!part && host.state === "failed" && <Problem title="Nothing is connected" text={`${host.message} What you type stays here.`} />}
       {!part && host.state === "connecting" && <p className="connecting" role="status"><Mark state="run" />Connecting. What you type stays here.</p>}
       {news && <Notice key={news.text} state={news.state} title={news.title ?? title} text={news.text} onClose={() => onNewsSeen?.()} />}
-      {!part && login && <Problem title={login.title} text={login.text} />}
+      {!part && trouble && <Problem title={trouble.title} text={trouble.text} />}
       <Working
         now={turn}
         onOpen={chat.asks === null ? undefined : () => openItem(chat.asks!)}

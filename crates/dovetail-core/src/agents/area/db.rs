@@ -108,7 +108,7 @@ impl Db {
                 params![
                     job.id.0,
                     word(&job.state)?,
-                    job.stage.as_ref().map(word).transpose()?,
+                    job.stage.as_ref().map(Stage::name),
                     job.branch,
                     run.base,
                     run.pending,
@@ -125,7 +125,7 @@ impl Db {
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         job.id.0,
-                        word(&p.stage)?,
+                        p.stage.name(),
                         word(&p.result)?,
                         p.why,
                         p.page,
@@ -248,7 +248,7 @@ fn jobs_where(
 
 fn whole_job(c: &Connection, r: &Row) -> Result<(Job, JobRun), DbError> {
     let (mut job, run) = job(r)?;
-    job.passed = passed(c, job.id)?;
+    job.passed = passed(c, &job)?;
     Ok((job, run))
 }
 
@@ -260,6 +260,9 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         })
         .transpose()?;
     let state: String = r.get(7)?;
+    let stages = parse::<Vec<Stage>>("a job's stages", &r.get::<_, String>(8)?)?;
+    let stage = r.get::<_, Option<String>>(9)?;
+    let stage = stage.map(|name| stage_of(&stages, &name)).transpose()?;
     let job = Job {
         id: JobId(r.get(0)?),
         area: AreaId(r.get(1)?),
@@ -267,11 +270,8 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         build: r.get::<_, Option<i64>>(16)?.map(BuildId),
         brief: r.get(4)?,
         state: from_word::<JobState>("a job's state", state)?,
-        stages: parse::<Vec<Stage>>("a job's stages", &r.get::<_, String>(8)?)?,
-        stage: r
-            .get::<_, Option<String>>(9)?
-            .map(|s| from_word("a job's stage", s))
-            .transpose()?,
+        stages,
+        stage,
         branch: r.get(10)?,
         summary: r.get(13)?,
         passed: Vec::new(),
@@ -298,16 +298,24 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
     Ok((job, run))
 }
 
-fn passed(c: &Connection, job: JobId) -> Result<Vec<PassedStage>, DbError> {
+/// The one of a job's `stages` that is stored as `name`.
+fn stage_of(stages: &[Stage], name: &str) -> Result<Stage, DbError> {
+    let found = stages.iter().find(|s| s.name() == name);
+    found
+        .cloned()
+        .ok_or_else(|| DbError::Corrupt(format!("a job's stage {name:?}")))
+}
+
+fn passed(c: &Connection, job: &Job) -> Result<Vec<PassedStage>, DbError> {
     let mut stmt = c.prepare(
         "SELECT stage, result, why, page, commit_id, at_ms FROM passed_stages \
          WHERE job_id = ?1 ORDER BY id",
     )?;
-    let mut rows = stmt.query([job.0])?;
+    let mut rows = stmt.query([job.id.0])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
         out.push(PassedStage {
-            stage: from_word("a passed stage", r.get(0)?)?,
+            stage: stage_of(&job.stages, &r.get::<_, String>(0)?)?,
             result: from_word("a stage's result", r.get(1)?)?,
             why: r.get(2)?,
             page: r.get(3)?,

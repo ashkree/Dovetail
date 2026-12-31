@@ -2,6 +2,7 @@
 //! "where was I" cards. Closing/reopening efforts and approving criteria remain user-only: an
 //! agent can only propose a close, which waits in Needs you.
 
+use dovetail_api::area::JobSize;
 use dovetail_api::effort::{CriterionId, EffortId, EffortKind};
 use dovetail_api::task::TaskId;
 use serde::{Deserialize, Serialize};
@@ -217,6 +218,9 @@ pub struct ProposePlan {
     /// The repo, by name; left out, the repo of the areas' paths, or the project's only one.
     #[serde(default)]
     pub repo: Option<String>,
+    /// How big it is; left out, as before, or medium, or large when it has several jobs.
+    #[serde(default)]
+    pub size: Option<JobSize>,
     /// The plan: at most one page.
     pub plan: String,
 }

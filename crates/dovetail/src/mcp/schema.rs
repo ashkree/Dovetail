@@ -425,6 +425,7 @@ fn tool_defs() -> Vec<ToolDef> {
                         }, "required": ["task", "area"]
                     }},
                     "repo": {"type": "string", "description": "The repo, by name; all jobs of a build work in one. Left out: the repo of the areas' paths, or the only one."},
+                    "size": {"type": "string", "description": "For one job: `medium`, `small`, or a size of the user's own; `areas_list` shows each with its stages. Several jobs are always `large`. Left out: as in the plan before, or medium."},
                     "plan": {"type": "string", "maxLength": PLAN_MAX, "description": "At most one page of Markdown, in the user's words: the goal, done when, how it is built, risks, what you took as recommended."}
                 }, "required": ["effort", "jobs", "plan"]})
             },
@@ -480,8 +481,9 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "areas_list",
-            description: "Every area of the project, on or off: its paths, notes and last job. \
-                Read it before you give work out, and reuse an area that fits.",
+            description: "Every area of the project, on or off: its paths, notes and last job; \
+                and the sizes work can have, each with its stages. Read it before you plan or \
+                give work out, and reuse an area that fits.",
             schema: || json!({"type": "object", "properties": {}}),
         },
         ToolDef {
@@ -537,7 +539,7 @@ fn tool_defs() -> Vec<ToolDef> {
                     "area": {"type": "string", "description": "The area, by name."},
                     "task": {"type": "integer", "description": "Id of an existing task."},
                     "brief": {"type": "string", "description": "What to do and what done means."},
-                    "size": {"type": "string", "enum": ["small", "medium"], "description": "`small` skips the plan and the review: only for a clear job with no open choices. Everything else needs the user's go on a plan first (`efforts_propose_plan`). Left out: medium."},
+                    "size": {"type": "string", "description": "Only for work without a plan: `small`, for a clear job with no open choices, or a size of the user's own that has no `shape` among its stages (`areas_list` shows them). Everything else needs the user's go on a plan first (`efforts_propose_plan`), and its size is the plan's."},
                     "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
                     "model": {"type": "string", "description": "`haiku`, `sonnet` (default), `opus` or a full model id."},
                     "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "Left out: Claude Code's default."}
@@ -794,19 +796,25 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "config_propose",
-            description: "Propose changes to Dovetail's config.toml; the user approves the exact \
+            description: "Propose changes to Dovetail's config.toml, or to the pipeline file with \
+                the sizes and stages of work; the user approves the exact \
                 diff y/n in Needs you, and you get a message saying what applied live and what \
-                needs a restart. `title` is the gist the user reads first in Needs you, about 60 \
+                needs a restart. Never edit these files yourself. `title` is the gist the user reads first in Needs you, about 60 \
                 characters.",
             schema: || {
                 json!({"type": "object", "properties": {
-                    "changes": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
-                        "key": {"type": "string", "description": "Dotted key: max_slices, memory.slice_gb, suites.slice, mcp.<name>."},
+                    "file": {"type": "string", "enum": ["config", "pipeline", "project_pipeline"], "description": "`config` (default) is config.toml. `pipeline` is the sizes and stages of work in every project, `project_pipeline` replaces parts of it for this one."},
+                    "changes": {"type": "array", "items": {"type": "object", "properties": {
+                        "key": {"type": "string", "description": "Dotted key: max_slices, memory.slice_gb, suites.slice, mcp.<name>. In a pipeline file: pipeline.<size> with the list of its stages, such as [\"shape\", \"build\", \"security\", \"review\", \"land\", \"try\"], and stage.<name> with {\"who\": \"worker\" or \"reviewer\", \"prompt\": \"<name>.md\"} for a stage of the user's own."},
                         "value": {"description": "New value (an object becomes a table); null removes the key."}
                     }, "required": ["key", "value"]}},
+                    "prompts": {"type": "array", "description": "For a pipeline file: the prompt files to write with it, new or changed, each whole. How a stage ends is added by Dovetail.", "items": {"type": "object", "properties": {
+                        "name": {"type": "string", "description": "Such as security.md."},
+                        "text": {"type": "string", "description": "What to do in this stage, in Markdown."}
+                    }, "required": ["name", "text"]}},
                     "why": {"type": "string", "description": "Why, in a line, for the user."},
                     "title": title_property()
-                }, "required": ["title", "changes", "why"]})
+                }, "required": ["title", "why"]})
             },
         },
     ]

@@ -21,6 +21,8 @@ pub enum Applies {
     /// Home's launches and projects opened from now on use it; this project's sessions keep
     /// their Claude account until Dovetail restarts (`[profiles]`, `default_profile`).
     NewProjects,
+    /// To work that is planned or started from now on (the pipeline files).
+    NewWork,
     /// Only after Dovetail restarts (the `claude` binary, Home's driver).
     Restart,
 }
@@ -34,6 +36,7 @@ impl Applies {
             Applies::NewProjects => {
                 "applies to Home and projects opened from now; this project's sessions need a restart"
             }
+            Applies::NewWork => "applies to new work",
             Applies::Restart => "needs a Dovetail restart",
         }
     }
@@ -95,7 +98,7 @@ pub struct Prepared {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EditError {
     /// The current file is not valid TOML.
-    #[error("config.toml is not valid TOML now, so it cannot be edited: {0}")]
+    #[error("the file is not valid TOML now, so it cannot be edited: {0}")]
     Unreadable(String),
     /// A key is empty.
     #[error("a change needs a key")]
@@ -124,12 +127,53 @@ pub enum EditError {
     #[error("the result would not be a valid config: {0}")]
     Invalid(String),
     /// The file would stay as it is.
-    #[error("these changes leave config.toml as it is")]
+    #[error("these changes leave the file as it is")]
     NoChange,
 }
 
 /// Applies `changes` to `text` (the current `config.toml`, empty when there is none).
 pub fn prepare(text: &str, changes: &[ConfigChange]) -> Result<Prepared, EditError> {
+    let of_config = Reads {
+        known,
+        applies: applies_of,
+        cautions: cautions_of,
+    };
+    let prepared = prepare_as(text, changes, &of_config)?;
+    Config::parse(&prepared.text).map_err(|e| EditError::Invalid(e.message().to_owned()))?;
+    if prepared.text == text {
+        return Err(EditError::NoChange);
+    }
+    Ok(prepared)
+}
+
+/// Applies `changes` to the text of a pipeline file. What comes out is checked by whoever knows
+/// the other pipeline file.
+pub fn prepare_pipeline(text: &str, changes: &[ConfigChange]) -> Result<Prepared, EditError> {
+    let of_pipeline = Reads {
+        known: |path| {
+            matches!(
+                path,
+                ["pipeline" | "stage"] | ["pipeline" | "stage", _] | ["stage", _, "who" | "prompt"]
+            )
+        },
+        applies: |_| Applies::NewWork,
+        cautions: |_| Vec::new(),
+    };
+    let prepared = prepare_as(text, changes, &of_pipeline)?;
+    if prepared.text == text {
+        return Err(EditError::NoChange);
+    }
+    Ok(prepared)
+}
+
+/// What Dovetail reads in a file, and what a change of it means.
+struct Reads {
+    known: fn(&[&str]) -> bool,
+    applies: fn(&[&str]) -> Applies,
+    cautions: fn(&[&str]) -> Vec<Caution>,
+}
+
+fn prepare_as(text: &str, changes: &[ConfigChange], reads: &Reads) -> Result<Prepared, EditError> {
     let mut doc: DocumentMut = text
         .parse()
         .map_err(|e: toml_edit::TomlError| EditError::Unreadable(e.to_string()))?;
@@ -141,11 +185,11 @@ pub fn prepare(text: &str, changes: &[ConfigChange]) -> Result<Prepared, EditErr
         let mut applies = Applies::Live;
         for leaf in &leaves {
             let leaf: Vec<&str> = leaf.iter().map(String::as_str).collect();
-            if !known(&leaf) {
+            if !(reads.known)(&leaf) {
                 return Err(EditError::Unknown(leaf.join(".")));
             }
-            applies = applies.max(applies_of(&leaf));
-            for caution in cautions_of(&leaf) {
+            applies = applies.max((reads.applies)(&leaf));
+            for caution in (reads.cautions)(&leaf) {
                 if !cautions.contains(&caution) {
                     cautions.push(caution);
                 }
@@ -173,10 +217,6 @@ pub fn prepare(text: &str, changes: &[ConfigChange]) -> Result<Prepared, EditErr
     let mut out = doc.to_string();
     if text.contains("\r\n") {
         out = out.replace("\r\n", "\n").replace('\n', "\r\n");
-    }
-    Config::parse(&out).map_err(|e| EditError::Invalid(e.message().to_owned()))?;
-    if out == text {
-        return Err(EditError::NoChange);
     }
     cautions.sort();
     Ok(Prepared {

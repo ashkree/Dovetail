@@ -5,7 +5,7 @@ use dovetail_api::agent::{
     Agent, AgentId, AgentKind, PermissionMode, SessionLock, SubagentProgress, TodoItem, TodoListId,
     TodoStatus, WorktreeRef,
 };
-use dovetail_api::area::{AreaId, JobSize};
+use dovetail_api::area::{AreaId, JobSize, OwnStage, Stage, StageWho};
 use dovetail_api::canvas::{BlockId, Card, CardId, CardKind, CardRef, RefKind};
 use dovetail_api::conversation::{Attachment, ConversationEntry, EntryId, EntryKind, ImageType};
 use dovetail_api::decision::{Alternative, Decision, DecisionAuthor, DecisionId};
@@ -263,7 +263,17 @@ pub fn rich_effort() -> Effort {
                 area: AreaId(2),
             }],
             repo: None,
-            size: JobSize::Medium,
+            size: JobSize::named("careful"),
+            stages: vec![
+                Stage::Build,
+                Stage::Own(OwnStage {
+                    name: "check-words".into(),
+                    who: StageWho::Reviewer,
+                    prompt: "words.md".into(),
+                }),
+                Stage::Land,
+            ],
+            tried: true,
             plan: "Compare the fees".into(),
             stage: BuildStage::Shape,
             try_first: true,

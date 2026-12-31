@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestones 1 to 3 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3"). Milestones 4 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestones 1 to 4 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4"). Milestones 5 and 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -247,6 +247,20 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 - It holds the sizes and their stages, and stages of the user's own, each with a prompt file. Until now these lists are fixed in the code, so this milestone only has to read them from a file.
 - An edit applies to new work. A mistake is shown with its line, and the last good version stays in use. An agent can only propose a change.
+
+**Settled while building:**
+
+- The keys are the sizes under `[pipeline]`, and `who` and `prompt` under `[stage.<name>]`. `sees` and `needs` from the draft are left out: no prompt has failed at that yet. The go stays with `shape`, and `to_try_limit` in `config.toml`.
+- A stage of the user's own is done by `worker` (the area, in its chat) or `reviewer` (a fresh session). Who does Dovetail's own stages is fixed; their prompt can be another file.
+- Every size has `build`, and its last job stage is `land`, because an area writes its notes there. `review`, `shape` and `try` can be dropped. `try` needs `shape`, since only planned work is listed to try. `large` needs both: its jobs are planned and tried together.
+- `try` in the file for every project follows the landing method. Only a project's own file places it by hand.
+- Several jobs are always `large`; sizes of the user's own are for one job. The whole is reviewed when `large` has `review`.
+- A build keeps the stages it was planned with, from the moment the plan is shown. Prompts are read when a stage starts, so an edited prompt reaches work under way.
+- Work that a review sends back goes to `build`, and then through every stage after it again.
+- A missing prompt file is a mistake in the file. One that is deleted later stops the job at that stage; it is not passed by.
+- The last good text of each file is kept in the data folder, so the stages hold over a restart too. A mistake in one of the two files does not stop an edit of the other.
+- `try` after `land` where a pull request lands the work: it comes to try once merged. `large` cannot have it there, because its jobs need each other's work; the plan is refused with that reason.
+- An agent proposes with `config_propose`, which can bring the prompt file along. How a stage ends is added by Dovetail, so a prompt need not say it.
 
 ## Milestone 5: ideas
 

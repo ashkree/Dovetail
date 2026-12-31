@@ -307,7 +307,7 @@ pub(crate) fn effort_list(
                 out,
                 "Build: {}, {}, stage {}{}",
                 planned(b),
-                word(b.size),
+                b.size,
                 word(b.stage),
                 match b.stage {
                     BuildStage::Shape if b.waits_for_go() => ", waits for the user's go",

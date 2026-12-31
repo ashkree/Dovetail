@@ -132,14 +132,36 @@ impl Paths {
         self.config.join("projects").join(format!("{project}.toml"))
     }
 
+    /// The pipeline file for every project, or for one (ADR 0040).
+    pub fn pipeline(&self, project: Option<&str>) -> PathBuf {
+        match project {
+            Some(id) => self
+                .config
+                .join("projects")
+                .join(format!("{id}.pipeline.toml")),
+            None => self.config.join("pipeline.toml"),
+        }
+    }
+
+    /// The last text of a pipeline file ([`Paths::pipeline`]) without a mistake.
+    pub fn last_pipeline(&self, project: Option<&str>) -> PathBuf {
+        let folder = project.map_or_else(|| self.data.clone(), |id| self.project_dir(id));
+        folder.join("pipeline.last-good.toml")
+    }
+
     /// An installed role prompt, e.g. `coordinator` or `slice`.
     pub fn role_prompt(&self, role: &str) -> PathBuf {
         self.config.join("roles").join(format!("{role}.md"))
     }
 
-    /// An installed stage prompt (ADR 0040), e.g. `build`.
-    pub fn stage_prompt(&self, stage: &str) -> PathBuf {
-        self.config.join("stages").join(format!("{stage}.md"))
+    /// The folder of the stage prompts (ADR 0040).
+    pub fn stages(&self) -> PathBuf {
+        self.config.join("stages")
+    }
+
+    /// An installed stage prompt, e.g. `build.md`.
+    pub fn stage_prompt(&self, file: &str) -> PathBuf {
+        self.stages().join(file)
     }
 
     /// Shared skill library (`<config>/skills/`): each skill is `<name>/SKILL.md`.

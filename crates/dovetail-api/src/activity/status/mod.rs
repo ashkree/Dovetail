@@ -23,6 +23,9 @@ pub const UNREGISTERED_WARNING: &str = "unregistered";
 /// profile's warning has the id `login:<profile>`. It goes away once a session of that home works.
 pub const LOGIN_WARNING: &str = "login";
 
+/// The id of the warning while a pipeline file has a mistake.
+pub const PIPELINE_WARNING: &str = "pipeline-mistake";
+
 /// Status-bar totals.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Totals {
@@ -47,6 +50,11 @@ impl Warning {
     /// Whether this says that Claude Code is not logged in ([`LOGIN_WARNING`]).
     pub fn is_login(&self) -> bool {
         self.id.0.split(':').next() == Some(LOGIN_WARNING)
+    }
+
+    /// Whether this says that a pipeline file has a mistake ([`PIPELINE_WARNING`]).
+    pub fn is_pipeline(&self) -> bool {
+        self.id.0 == PIPELINE_WARNING
     }
 }
 

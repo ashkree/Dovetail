@@ -2,7 +2,7 @@
 
 use crate::activity::{ActivityItem, AgentMessage};
 use crate::agent::{Agent, AgentId, QueuedSlice, SlashCommand, TodoItem};
-use crate::area::Area;
+use crate::area::{Area, SizeStages};
 use crate::canvas::{Block, Card, CardLink};
 use crate::conversation::ConversationTail;
 use crate::decision::Decision;
@@ -134,6 +134,9 @@ pub struct Snapshot {
     /// `config.toml`'s `to_try_limit`.
     #[serde(default)]
     pub to_try_limit: u32,
+    /// The sizes work can have, small, medium and large first, then the user's own.
+    #[serde(default)]
+    pub sizes: Vec<SizeStages>,
     /// The build the user is trying now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trying: Option<Trying>,

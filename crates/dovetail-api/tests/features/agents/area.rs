@@ -1,8 +1,7 @@
 //! Tests for the `area` feature.
 
 use dovetail_api::area::{
-    Area, AreaEvent, AreaId, AreaPath, Job, JobId, JobSize, JobState, PassedStage, Stage,
-    StageResult,
+    Area, AreaEvent, AreaId, AreaPath, Job, JobId, JobState, PassedStage, Stage, StageResult,
 };
 use dovetail_api::effort::BuildId;
 use dovetail_api::task::TaskId;
@@ -28,7 +27,7 @@ pub fn area() -> Area {
             build: Some(BuildId(4)),
             brief: "Make it retry".into(),
             state: JobState::Running,
-            stages: JobSize::Medium.stages(false),
+            stages: vec![Stage::Build, Stage::Review, Stage::Land],
             stage: Some(Stage::Review),
             branch: Some("dovetail/core-9".into()),
             summary: String::new(),

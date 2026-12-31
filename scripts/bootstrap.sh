@@ -61,6 +61,9 @@ for f in "$repo_root"/config/stages/*.md; do
   install_file "config/stages/$(basename "$f")" "$config/stages/$(basename "$f")" "$(basename "$f")"
 done
 
+echo "Sizes and stages of work"
+install_file config/pipeline.toml "$config/pipeline.toml" "pipeline.toml"
+
 echo "Built-in skills"
 if [[ -d "$repo_root/config/skills" ]]; then
   for skill_dir in "$repo_root"/config/skills/*/; do

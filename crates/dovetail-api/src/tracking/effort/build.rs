@@ -1,7 +1,7 @@
 //! Builds (ADR 0040): an effort's way from its plan to "good". Its work is done by an area, in
 //! jobs ([`crate::area::Job`]).
 
-use crate::area::{AreaId, JobSize, Stage};
+use crate::area::{AreaId, JobSize, SizeStages, Stage, stage_names};
 use crate::project::RepoId;
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
@@ -30,12 +30,16 @@ pub struct Build {
     pub repo: Option<RepoId>,
     /// How big it is; the user can change it before the go.
     pub size: JobSize,
+    /// The stages of each of its jobs, fixed with the plan.
+    pub stages: Vec<Stage>,
+    /// The user tries it before it is finished.
+    pub tried: bool,
     /// The plan, one page of at most [`PLAN_MAX`] characters.
     pub plan: String,
     /// Where it stands.
     pub stage: BuildStage,
-    /// The user tries it before it lands, not after. It follows how the project lands its work
-    /// and is fixed with the plan.
+    /// The user tries it before it lands, not after. It follows how the project lands its work,
+    /// unless the project's pipeline file says it, and is fixed with the plan.
     pub try_first: bool,
     /// The branch its jobs land on when there are several and the user tries it first. The whole
     /// lands from there.
@@ -79,9 +83,12 @@ impl Build {
         self.stage != BuildStage::Done
     }
 
-    /// It has to be tried by the user before it is finished.
-    pub fn is_tried(&self) -> bool {
-        self.size != JobSize::Small
+    /// Gives it the stages of `size`. `try_first`: where the project's way of landing puts "try".
+    pub fn set_size(&mut self, size: &SizeStages, try_first: bool) {
+        self.size = size.size.clone();
+        self.stages = size.stages.clone();
+        self.tried = size.tried;
+        self.try_first = size.tried && size.try_first.unwrap_or(try_first);
     }
 
     /// It has several jobs.
@@ -99,19 +106,32 @@ impl Build {
         self.jobs.iter().map(|j| j.area).collect()
     }
 
-    /// How many reviews its plan comes to: one for each job, and one of the whole when there are
-    /// several. What a review finds can add to it.
-    pub fn reviews(&self) -> usize {
-        match self.size {
-            JobSize::Small => 0,
-            JobSize::Medium => self.jobs.len() + usize::from(self.is_large()),
-        }
+    /// A fresh reviewer looks at all of it once its jobs are done.
+    pub fn reviews_the_whole(&self) -> bool {
+        self.is_large() && self.stages.contains(&Stage::Review)
     }
 
-    /// The stages a job of it goes through.
+    /// How many reviews its plan comes to: those of each job, and one of the whole when there are
+    /// several. What a review finds can add to it.
+    pub fn reviews(&self) -> usize {
+        let each = self.stages.iter().filter(|s| s.is_review()).count();
+        self.jobs.len() * each + usize::from(self.reviews_the_whole())
+    }
+
+    /// The stages a job of it goes through. When the user tries it before it lands, landing is a
+    /// job of its own, after their "good".
     pub fn job_stages(&self) -> Vec<Stage> {
+        let mut stages = self.stages.clone();
         // On a branch of the build's own, a job lands there and the user still tries it first.
-        self.size.stages(self.try_first && self.branch.is_none())
+        if self.try_first && self.branch.is_none() {
+            stages.retain(|s| *s != Stage::Land);
+        }
+        stages
+    }
+
+    /// What it goes through after the go, by name, "try" included.
+    pub fn stage_names(&self) -> Vec<String> {
+        stage_names(&self.stages, self.tried, self.try_first)
     }
 
     /// Whether it has the user's go and nothing of it has begun: it is in the queue.

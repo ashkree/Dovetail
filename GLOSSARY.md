@@ -111,11 +111,14 @@ _Avoid_: slice queue (slices waiting for a free place)
 **The build's own branch**:
 Where the jobs of a large build land when the user tries it before it lands, `dovetail/build-<id>-<name>`. The whole lands from there once the user says "good".
 
+**Pipeline** (ADR 0040):
+The sizes work can have and the stages of each, in `pipeline.toml` for every project and `projects/<id>.pipeline.toml` for one. Only the user changes it; an agent proposes. An edit applies to new work.
+
 **Size** (of a job or a build):
-Small is built and landed. Medium is also planned with the user, reviewed and tried.
+What decides its stages, by name: small (one job, no plan), medium (one job), large (several jobs, and only those), or one of the user's own for work of one job.
 
 **Stage** (ADR 0040):
-A step of a job: build, review or land. Its session ends it with `coordination_finish_stage`; Dovetail decides what comes next.
+A step of a job: build, review, land, or one of the user's own, done by the area ("worker") or a fresh reviewer. Its session ends it with `coordination_finish_stage`; Dovetail decides what comes next. Work keeps the stages it was given.
 _Avoid_: phase, step
 
 **Reviewer** (ADR 0040):

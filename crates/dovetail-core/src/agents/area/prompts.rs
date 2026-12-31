@@ -3,24 +3,77 @@
 
 use std::path::Path;
 
-use dovetail_api::area::{Area, Job, Stage};
+use dovetail_api::area::{Area, Job, OwnStage, Stage, StageResult, StageWho};
 use dovetail_api::task::Task;
 
 use crate::paths::Paths;
+use crate::settings::pipeline::Pipeline;
 
-/// A stage's prompt as installed (`<config>/stages/<name>.md`), or as shipped.
-fn installed(paths: &Paths, name: &str, shipped: &str) -> String {
-    let path = paths.stage_prompt(name);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) => {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!("reading {}: {e}", path.display());
+/// Where the stages' prompts are.
+#[derive(Clone, Copy)]
+pub(crate) struct Prompts<'a> {
+    pub(crate) paths: &'a Paths,
+    pub(crate) pipeline: &'a Pipeline,
+}
+
+impl Prompts<'_> {
+    /// The prompt of one of Dovetail's own stages as installed (`<config>/stages/<name>.md`, or
+    /// the file the pipeline names), or as shipped.
+    fn installed(self, name: &str, shipped: &str) -> String {
+        let file = self.pipeline.prompt_file(name);
+        let path = self.paths.stage_prompt(&file);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            // The user chose another file: what they wrote there is not left out in silence.
+            Err(e) if file != format!("{name}.md") => unreadable(&path, &e),
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!("reading {}: {e}", path.display());
+                }
+                shipped.to_owned()
             }
-            shipped.to_owned()
-        }
-    };
-    text.trim().to_owned()
+        };
+        text.trim().to_owned()
+    }
+
+    fn stage(self, stage: &Stage) -> String {
+        let shipped = match stage {
+            Stage::Build => include_str!("../../../../../config/stages/build.md"),
+            Stage::Review => include_str!("../../../../../config/stages/review.md"),
+            Stage::Land => include_str!("../../../../../config/stages/land.md"),
+            Stage::Own(own) => return self.own(own),
+        };
+        self.installed(stage.name(), shipped)
+    }
+
+    /// A stage of the user's own: their prompt, and how it ends, which they need not write.
+    fn own(self, own: &OwnStage) -> String {
+        let path = self.paths.stage_prompt(&own.prompt);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| unreadable(&path, &e));
+        let ends = match own.who {
+            StageWho::Worker => {
+                "Commit what you change on your branch and push nothing. End this stage with \
+                 `coordination_finish_stage`: `pass` when it is done, with what you did in \
+                 `page`; `blocked` when you cannot go on without an answer."
+            }
+            StageWho::Reviewer => {
+                "Change nothing. End with `coordination_finish_stage`: `back` when something must \
+                 be fixed, with the findings in `page`; `pass` when nothing must, with \
+                 suggestions in `page`; `blocked` when only the user can settle it."
+            }
+        };
+        format!("# Your stage: {}\n\n{}\n\n{ends}", own.name, text.trim())
+    }
+}
+
+/// In place of a prompt that cannot be read: the job stops, and the user hears why.
+fn unreadable(path: &Path, e: &std::io::Error) -> String {
+    tracing::warn!("reading {}: {e}", path.display());
+    format!(
+        "What this stage is for is in `{}`, which cannot be read: {e}. Do not guess it. Tell the \
+         user that; in a job, by ending the stage with `coordination_finish_stage` as `blocked`.",
+        path.display()
+    )
 }
 
 /// Stands in a prompt for the commit the work starts after, until its code copy is ready.
@@ -51,7 +104,7 @@ pub(super) struct Part {
 
 /// A fresh reviewer gets the whole plan and all that was built for it.
 pub(super) fn review_whole(
-    paths: &Paths,
+    prompts: Prompts,
     job: &Job,
     plan: &str,
     parts: &[Part],
@@ -93,24 +146,15 @@ pub(super) fn review_whole(
         plan.trim(),
         list.join("\n\n"),
         place(job),
-        stage(paths, Stage::Review),
+        prompts.stage(&Stage::Review),
     )
-}
-
-fn stage(paths: &Paths, stage: Stage) -> String {
-    let shipped = match stage {
-        Stage::Build => include_str!("../../../../../config/stages/build.md"),
-        Stage::Review => include_str!("../../../../../config/stages/review.md"),
-        Stage::Land => include_str!("../../../../../config/stages/land.md"),
-    };
-    installed(paths, stage.as_str(), shipped)
 }
 
 /// How work is planned up to the go. It is the coordinator's stage, so it stands at the end of
 /// its role prompt.
-pub(crate) fn shape(paths: &Paths) -> String {
+pub(crate) fn shape(prompts: Prompts) -> String {
     let shipped = include_str!("../../../../../config/stages/shape.md");
-    installed(paths, "shape", shipped)
+    prompts.installed("shape", shipped)
 }
 
 /// The task and the brief: what both the area and the reviewer work from.
@@ -137,33 +181,40 @@ fn place(job: &Job) -> String {
     }
 }
 
-/// The first message of a job.
-pub(super) fn build(
-    paths: &Paths,
-    job: &Job,
-    task: Option<&Task>,
-    coordinator: &str,
-    tried: bool,
-) -> String {
-    let tried = if tried {
+/// A stage's own prompt, for an area. `tried`: the user tries the work.
+pub(super) fn work_stage(prompts: Prompts, stage: &Stage, tried: bool) -> String {
+    let tried = if tried && *stage == Stage::Build {
         "\n\nThe user tries this work when it is done: end the stage with `to_try`."
     } else {
         ""
     };
+    format!("{}{tried}", prompts.stage(stage))
+}
+
+/// The first message of a job that does work, with its first stage.
+pub(super) fn first(
+    prompts: Prompts,
+    job: &Job,
+    stage: &Stage,
+    task: Option<&Task>,
+    coordinator: &str,
+    tried: bool,
+) -> String {
     format!(
         "Job {} for you.\n\n{}\n\n{} The coordinator's session is named `{coordinator}`: use \
-         that name when you message it.\n\n{}{tried}",
+         that name when you message it.\n\n{}",
         job.id.0,
         work(job, task),
         place(job),
-        stage(paths, Stage::Build),
+        work_stage(prompts, stage, tried),
     )
 }
 
 /// What a fresh reviewer gets: the plan and the commits, not what the area thinks of them.
 pub(super) fn review(
-    paths: &Paths,
+    prompts: Prompts,
     job: &Job,
+    stage: &Stage,
     task: Option<&Task>,
     base: Option<&str>,
     earlier: Option<&str>,
@@ -183,7 +234,7 @@ pub(super) fn review(
         job.id.0,
         work(job, task),
         place(job),
-        stage(paths, Stage::Review),
+        prompts.stage(stage),
     )
 }
 
@@ -201,38 +252,44 @@ fn onto_branch(onto: &str) -> String {
     )
 }
 
-/// The area lands its work, knowing what the review left open. `onto`: the branch it lands on in
-/// place of the default branch.
-pub(super) fn land(
-    paths: &Paths,
-    job: &Job,
-    review: Option<&str>,
-    notes: &str,
-    onto: Option<&str>,
-) -> String {
-    let review = review
-        .map(str::trim)
-        .filter(|page| !page.is_empty())
-        .map_or(String::new(), |page| {
-            format!("The review passed. It says:\n\n{page}\n\n")
-        });
+/// What the reviews that just passed left open, for the area that goes on.
+pub(super) fn reviewed(job: &Job) -> String {
+    let passed = job.passed.iter().rev();
+    let mut pages: Vec<String> = passed
+        .take_while(|p| p.stage.is_review() && p.result == StageResult::Pass)
+        .filter(|p| !p.page.trim().is_empty())
+        .map(|p| match &p.stage {
+            Stage::Own(own) => format!(
+                "The stage `{}` passed. It says:\n\n{}\n\n",
+                own.name,
+                p.page.trim()
+            ),
+            _ => format!("The review passed. It says:\n\n{}\n\n", p.page.trim()),
+        })
+        .collect();
+    pages.reverse();
+    pages.concat()
+}
+
+/// The area lands its work. `onto`: the branch it lands on in place of the default branch.
+pub(super) fn land(prompts: Prompts, job: &Job, notes: &str, onto: Option<&str>) -> String {
     format!(
-        "{review}Job {} is ready to land.\n\n{}{}\n\n# Your notes as they are now\n\n{}",
+        "Job {} is ready to land.\n\n{}{}\n\n# Your notes as they are now\n\n{}",
         job.id.0,
         onto.map(onto_branch).unwrap_or_default(),
-        stage(paths, Stage::Land),
+        prompts.stage(&Stage::Land),
         if notes.is_empty() { "None yet." } else { notes },
     )
 }
 
 /// The user tried the work of an earlier job and it is good: this one only lands it. The area may
 /// have a fresh chat, so it is told what the work is.
-pub(super) fn land_good(paths: &Paths, job: &Job, task: Option<&Task>, notes: &str) -> String {
+pub(super) fn land_good(prompts: Prompts, job: &Job, task: Option<&Task>, notes: &str) -> String {
     format!(
         "The user tried this work and it is good. It was built and reviewed before.\n\n{}\n\n{}\n\n{}",
         work(job, task),
         place(job),
-        land(paths, job, None, notes, None),
+        land(prompts, job, notes, None),
     )
 }
 

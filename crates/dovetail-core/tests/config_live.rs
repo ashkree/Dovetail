@@ -30,6 +30,8 @@ coordinator_gb = 4
 
 fn propose(changes: &[(&str, Value)]) -> Tool {
     Tool::Config(ConfigTool::Propose(ProposeConfig {
+        file: Default::default(),
+        prompts: Vec::new(),
         title: Some("Allow more slices?".into()),
         changes: changes
             .iter()

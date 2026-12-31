@@ -1,0 +1,34 @@
+# The stages Dovetail takes work through. This file is for every project;
+# projects/<id>.pipeline.toml, in the same form, replaces any part of it for one project.
+#
+# An edit applies to work planned or started after it. Work under way keeps its stages.
+# A mistake is shown in Dovetail with its line, and the last good version stays in use.
+
+[pipeline]
+# One job without a plan: your request is the go.
+small  = ["build", "land"]
+# One job. "shape" is the plan and your go; "try" is yours, until you say "Good".
+medium = ["shape", "build", "review", "land", "try"]
+# Several jobs. They are reviewed once more as a whole, when "review" is in the list.
+large  = ["shape", "build", "review", "land", "try"]
+#
+# Sizes of your own work too, for work of one job. The coordinator can pick them, and so can you
+# before your go:
+# docs = ["build", "land"]
+#
+# Every size needs "build", and "land" after it. "try" follows how the project lands its work:
+# after landing on the default branch, before a pull request. In a project's own file it stays
+# where you put it, right before "land" or right after it.
+
+# A stage of your own. "worker" is the one who builds, in the same chat; "reviewer" is a fresh one
+# that cannot change files. The prompt is a file in ~/.config/dovetail/stages/. Put the stage in
+# the lists above to use it.
+#
+# [stage.security]
+# who    = "reviewer"
+# prompt = "security.md"
+#
+# Another prompt for a stage Dovetail has already (shape, build, review, land):
+#
+# [stage.review]
+# prompt = "my-review.md"

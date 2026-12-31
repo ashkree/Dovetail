@@ -56,7 +56,7 @@ pub fn create(h: &Harness, name: &str, notes: &str) -> (String, bool) {
 
 /// Starts job 1 on task #1; planned work gets its effort, plan and go first.
 pub fn start_job(h: &mut Harness, area: &str, size: JobSize) {
-    if size == JobSize::Medium {
+    if size == JobSize::MEDIUM {
         let (text, failed) = propose(h, area);
         assert!(!failed, "{text}");
         answer_plan(h, PermissionAnswer::Allow);
@@ -68,6 +68,11 @@ pub fn start_job(h: &mut Harness, area: &str, size: JobSize) {
 
 /// Shows a plan for task #1, in the effort `greeting`.
 pub fn propose(h: &mut Harness, area: &str) -> (String, bool) {
+    propose_sized(h, area, None)
+}
+
+/// [`propose`], for work of `size`.
+pub fn propose_sized(h: &mut Harness, area: &str, size: Option<JobSize>) -> (String, bool) {
     if effort_named(&h.snap, "greeting").is_none() {
         let effort = create_effort(h, "greeting", "greeting");
         h.send(Command::Task(TaskCommand::Move {
@@ -86,6 +91,7 @@ pub fn propose(h: &mut Harness, area: &str) -> (String, bool) {
             after: Vec::new(),
         }],
         repo: None,
+        size,
         plan: "A friendly greeting.".into(),
     })))
 }
@@ -182,7 +188,7 @@ pub fn job(s: &Snapshot, id: i64) -> Option<&Job> {
 }
 
 pub fn at(s: &Snapshot, id: i64, state: JobState, stage: Option<Stage>) -> bool {
-    job(s, id).is_some_and(|j| (j.state, j.stage) == (state, stage))
+    job(s, id).is_some_and(|j| j.state == state && j.stage == stage)
 }
 
 fn exited() -> DriverEvent {

@@ -117,6 +117,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0028_areas.sql"),
     migration!("state", "0029_builds.sql"),
     migration!("state", "0030_large_builds.sql"),
+    migration!("state", "0031_build_stages.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.
@@ -1532,6 +1533,8 @@ mod tests {
     /// Builds and running slices of a Dovetail that knew one job for each build are still there.
     #[test]
     fn builds_with_one_job_open_after_the_step_to_several() {
+        use dovetail_api::area::Stage;
+
         let dir = tempfile::tempdir().unwrap();
         let paths = paths(dir.path());
         let db = Db::open(&paths, Some("p")).unwrap();
@@ -1551,7 +1554,7 @@ mod tests {
              INSERT INTO builds (id, effort_id, task_id, area_id, size, plan, stage, try_first,
                                  created_ms, updated_ms)
                  VALUES (1, 7, 1, 3, 'medium', 'Plan.', 'build', 1, 0, 0),
-                        (2, 8, 2, 3, 'medium', 'Plan.', 'build', 1, 0, 0);
+                        (2, 8, 2, 3, 'small', 'Plan.', 'build', 1, 0, 0);
              INSERT INTO jobs (id, area_id, task_id, build_id, brief, model, state, stages, stage,
                                branch, base, summary, created_ms)
                  VALUES (1, 3, 1, 1, 'Do.', 'sonnet', 'running', '[\"build\",\"review\"]', 'build',
@@ -1568,6 +1571,11 @@ mod tests {
         };
         assert!(build(7).does(TaskId(1)) && build(7).started);
         assert!(build(8).does(TaskId(2)) && build(8).is_queued());
+        // The stages they had by their size are theirs now.
+        assert_eq!(build(7).stages, [Stage::Build, Stage::Review, Stage::Land]);
+        assert!(build(7).tried && build(7).try_first);
+        assert_eq!(build(8).stages, [Stage::Build, Stage::Land]);
+        assert!(!build(8).tried && !build(8).try_first);
         let jobs = db.jobs_of(build(7).id).wait().unwrap();
         assert!(jobs[0].1.placed);
         let agents = db.load_agents().wait().unwrap();

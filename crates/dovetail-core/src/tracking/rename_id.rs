@@ -112,6 +112,7 @@ pub fn plan_rename(
     for (from, to) in [
         (old_dir.clone(), new_dir.clone()),
         (paths.recipe(id), paths.recipe(new)),
+        (paths.pipeline(Some(id)), paths.pipeline(Some(new))),
         (paths.setup_root(id), paths.setup_root(new)),
     ] {
         if fs::symlink_metadata(&to).is_ok() {
@@ -403,6 +404,8 @@ pub fn apply_rename(paths: &Paths, plan: &RenamePlan) -> Result<RenameDone, Proj
         }
     };
     moved(&paths.recipe(id), &paths.recipe(new), &mut problems);
+    let (from, to) = (paths.pipeline(Some(id)), paths.pipeline(Some(new)));
+    moved(&from, &to, &mut problems);
     moved(&paths.setup_root(id), &paths.setup_root(new), &mut problems);
     if let Err(e) = edit_recipe(&paths.recipe(new), &old_dir, &new_dir, plan.name.as_deref()) {
         problems.push(format!("the recipe was not updated: {e}"));

@@ -350,7 +350,7 @@ impl Core {
                             text.replace(&format!("`{was}`"), &format!("`{}`", prepared.branch));
                     }
                     // A reviewer is new, and is told where the work is.
-                    if moved && job.stage != Some(Stage::Review) {
+                    if moved && !job.is_reviewed() {
                         *text = prompts::moved(&prepared.path, &prepared.branch, text);
                     }
                 }

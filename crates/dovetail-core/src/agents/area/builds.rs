@@ -12,7 +12,8 @@ use dovetail_api::activity::ActivityKind;
 use dovetail_api::activity::inbox::{InboxKind, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::area::{
-    Area, AreaId, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult, area_agent,
+    Area, AreaId, Job, JobId, JobSize, JobState, PassedStage, SizeStages, Stage, StageResult,
+    area_agent,
 };
 use dovetail_api::code::worktree::{PrLookup, PrState};
 use dovetail_api::effort::{
@@ -240,7 +241,7 @@ impl Core {
         if length > PLAN_MAX {
             return Err(AreaError::LongPlan(length));
         }
-        let build = Build {
+        let mut build = Build {
             id: before.as_ref().map_or(BuildId(0), |b| b.id),
             jobs,
             // What an earlier plan of it landed there stays part of it.
@@ -248,11 +249,10 @@ impl Core {
             place: 0,
             started: false,
             // The user's choice outlives a new plan, unless the work turned out bigger.
-            size: before
-                .as_ref()
-                .filter(|_| !again)
-                .map_or(JobSize::Medium, |b| b.size),
-            try_first: self.landing(&repo) != Landing::Main,
+            size: JobSize::MEDIUM,
+            stages: Vec::new(),
+            tried: true,
+            try_first: false,
             repo: Some(repo.id).filter(|r| r.0 > 0),
             plan: text,
             stage: BuildStage::Shape,
@@ -260,14 +260,16 @@ impl Core {
             built: None,
             asked: None,
         };
-        let build = Build {
-            size: if build.is_large() {
-                JobSize::Medium
-            } else {
-                build.size
-            },
-            ..build
+        let kept = before.as_ref().filter(|b| {
+            // A size that is gone from the file, or `large` for what shrank to one job, is not.
+            !again && !b.is_large() && b.size != JobSize::LARGE && self.size(&b.size).is_ok()
+        });
+        let size = match propose.size {
+            Some(size) => size,
+            None if build.is_large() => JobSize::LARGE,
+            None => kept.map_or(JobSize::MEDIUM, |b| b.size.clone()),
         };
+        self.give_size(&mut build, &size)?;
         let effort = match before {
             Some(_) => self.db.save_build(build).await?,
             None => self.db.insert_build(id, build).await?,
@@ -443,10 +445,11 @@ impl Core {
                 }
                 format!(
                     "the user gave the go for the plan of effort {name}{}. {}{}",
-                    if build.is_tried() {
-                        ""
+                    if build.size == JobSize::MEDIUM || build.is_large() {
+                        String::new()
                     } else {
-                        ", and made it small: it is not reviewed"
+                        let stages = build.stage_names().join(", ");
+                        format!(", as {} work: {stages}", build.size)
                     },
                     how_to_start(&build),
                     if self.agents.areas.active().next().is_some() {
@@ -482,11 +485,44 @@ impl Core {
         if build.stage != BuildStage::Shape {
             return Err(AreaError::HasGo);
         }
-        if build.is_large() && size == JobSize::Small {
-            return Err(AreaError::NotSmall);
-        }
-        build.size = size;
+        self.give_size(&mut build, &size)?;
         self.put_build(build).await
+    }
+
+    /// Gives a plan the stages `size` has now. They stay with it, whatever the pipeline file says
+    /// later.
+    fn give_size(&self, build: &mut Build, size: &JobSize) -> Result<(), AreaError> {
+        if build.is_large() != (*size == JobSize::LARGE) {
+            return Err(AreaError::LargeOnly);
+        }
+        let lands = self
+            .tracking
+            .project
+            .repo(build.repo)
+            .map_or(Landing::Main, |repo| self.landing(&repo));
+        let size = self.size(size)?;
+        // Each job would stay on a branch of its own, where the next one does not have it.
+        if build.is_large() && lands != Landing::Main && size.try_first == Some(false) {
+            return Err(AreaError::LargeApart);
+        }
+        build.set_size(size, lands != Landing::Main);
+        Ok(())
+    }
+
+    fn size(&self, size: &JobSize) -> Result<&SizeStages, AreaError> {
+        let pipeline = &self.pipeline;
+        pipeline
+            .size(size)
+            .ok_or_else(|| AreaError::NoSize(size.to_string(), pipeline.names()))
+    }
+
+    /// The stages of work of `size` that starts without a plan.
+    pub(super) fn unplanned(&self, size: &JobSize) -> Result<Vec<Stage>, AreaError> {
+        let found = self.size(size)?;
+        if found.planned {
+            return Err(AreaError::NoPlan(size.clone()));
+        }
+        Ok(found.stages.clone())
     }
 
     // --- the queue ---
@@ -558,12 +594,11 @@ impl Core {
         self.put_build(build).await
     }
 
-    /// Whether `area` may start a job of `size` on `task` now, and for which build: planned work
-    /// needs the user's go, and only small work goes without a plan.
-    pub(super) async fn may_start(
+    /// The build for which `area` may start a job on `task` now, which needs the user's go;
+    /// `None` when nothing is planned for the task.
+    pub(super) async fn plan_for(
         &self,
         task: &Task,
-        size: JobSize,
         area: &Area,
     ) -> Result<Option<Build>, AreaError> {
         let effort = self.tracking.efforts.get(&task.effort);
@@ -571,8 +606,7 @@ impl Core {
             .and_then(|e| e.build.clone())
             .filter(|b| b.does(task.id) && b.is_open());
         match build {
-            None if size == JobSize::Small => Ok(None),
-            None => Err(AreaError::NoPlan),
+            None => Ok(None),
             Some(build) => match build.stage {
                 BuildStage::Shape => Err(AreaError::NoGo),
                 BuildStage::Build => {
@@ -641,7 +675,7 @@ impl Core {
             return Ok(());
         }
         let whole = done.find(|(j, _)| j.reviews_the_whole()).map(|(j, _)| j);
-        if building && whole.is_none() && build.is_large() {
+        if building && whole.is_none() && build.reviews_the_whole() {
             return self.review_whole(&build, last, run).await;
         }
         let found = whole.and_then(|w| Some((w.id, w.passed.last()?)));
@@ -699,8 +733,12 @@ impl Core {
                 );
             }
         }
+        // "Try" put after landing, where a pull request lands it: it is tried once merged.
+        let lands_first = build.tried && !build.try_first && last.stages != [Stage::Land];
         let next = match build.stage {
-            BuildStage::Build if build.is_tried() => BuildStage::Try,
+            _ if lands_first && run.merge == Some(Merge::Waits) => BuildStage::Land,
+            BuildStage::Build if build.tried => BuildStage::Try,
+            BuildStage::Land if lands_first => BuildStage::Try,
             _ if run.merge == Some(Merge::Waits) => BuildStage::Land,
             _ if has_landed(&build, last, run) => return self.finish_build(effort, build).await,
             // Its landing was given up, or refused.
@@ -783,7 +821,7 @@ impl Core {
             });
         }
         let onto = build.branch.as_deref();
-        prompts::review_whole(&self.paths, job, &build.plan, &parts, onto)
+        prompts::review_whole(self.prompts(), job, &build.plan, &parts, onto)
     }
 
     /// A build is done, and so are its task and, with nothing else open in it, its effort.
@@ -1147,7 +1185,7 @@ impl Core {
     /// The build an area's job is part of, if the user tries it when it is done.
     pub(super) fn tried_build_of(&self, job: &Job) -> Option<Build> {
         let (_, build) = self.build(job.build?).ok()?;
-        build.is_tried().then_some(build)
+        build.tried.then_some(build)
     }
 
     /// Whether `job` goes on in the chat its area has: one chat lasts for one build.

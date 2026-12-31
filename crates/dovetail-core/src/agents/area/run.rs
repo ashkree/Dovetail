@@ -74,7 +74,7 @@ impl Core {
         area.last_on_ms = Some(now_ms());
         let area = area.clone();
         job.state = JobState::Running;
-        job.stage = job.stages.first().copied();
+        job.stage = job.stages.first().cloned();
         let task = self.task(job.task).await;
         let found = self.repo_of_job(&run);
         let agent = area_agent(area.id);
@@ -90,12 +90,15 @@ impl Core {
                 worktree = Some(WorktreeRef { path: copy, branch });
             }
         }
-        run.pending = Some(match job.stage {
-            Some(Stage::Land) => prompts::land_good(&self.paths, &job, task.as_ref(), &area.notes),
+        run.pending = Some(match &job.stage {
             Some(Stage::Review) => self.whole_review_prompt(&job).await,
-            _ => prompts::build(
-                &self.paths,
+            None | Some(Stage::Land) => {
+                prompts::land_good(self.prompts(), &job, task.as_ref(), &area.notes)
+            }
+            Some(stage) => prompts::first(
+                self.prompts(),
                 &job,
+                stage,
                 task.as_ref(),
                 &self.session_name(COORDINATOR),
                 self.tried_build_of(&job).is_some(),
@@ -202,7 +205,7 @@ impl Core {
         let Some((job, run)) = self.job_and_run(id) else {
             return;
         };
-        let (Some(stage), Some(text)) = (job.stage, run.pending.clone()) else {
+        let (Some(stage), Some(text)) = (job.stage.clone(), run.pending.clone()) else {
             return;
         };
         if job.state != JobState::Running
@@ -215,7 +218,7 @@ impl Core {
         let agent = area_agent(job.area);
         let in_the_way = self.sessions_of(job.area).iter().any(|other| {
             let stopping = self.sessions.live.get(other).is_some_and(|l| l.stopping);
-            *other != agent || stopping || stage == Stage::Review
+            *other != agent || stopping || stage.is_review()
         });
         if in_the_way {
             return;
@@ -231,7 +234,7 @@ impl Core {
                 return self.prepare_copy(&job, &run, repo, copy);
             }
         }
-        let agent = if stage == Stage::Review {
+        let agent = if stage.is_review() {
             self.new_reviewer(&job, &run)
         } else {
             agent
@@ -384,7 +387,7 @@ impl Core {
         let (Some(folder), Some(base), true) = (
             folder,
             base,
-            stage != Stage::Review && finish.result == StageResult::Pass,
+            !stage.is_review() && finish.result == StageResult::Pass,
         ) else {
             let answer = self.end_stage(agent, id, finish, None).await;
             let _ = reply.send(answer);
@@ -431,11 +434,11 @@ impl Core {
             _ => self.agents.areas.of_agent(agent).and_then(Area::active_job),
         };
         let job = job.filter(|j| j.state.is_active()).ok_or(none)?;
-        let stage = job.stage.ok_or(none)?;
+        let stage = job.stage.clone().ok_or(none)?;
         let ending = self.sessions.live.get(agent).is_none_or(|l| l.stopping);
         let own = match row.agent.kind {
-            AgentKind::Area => stage != Stage::Review,
-            AgentKind::Reviewer => stage == Stage::Review,
+            AgentKind::Area => !stage.is_review(),
+            AgentKind::Reviewer => stage.is_review(),
             _ => false,
         };
         if !own || ending {
@@ -511,14 +514,14 @@ impl Core {
         let Some((mut job, mut run)) = self.job_and_run(id) else {
             return error("there is no such job any more: end your turn");
         };
-        let Some(stage) = job.stage else {
+        let Some(stage) = job.stage.clone() else {
             return error("you have no stage to end: end your turn");
         };
         let why = finish.why.trim().to_owned();
         let page = finish.page.trim().to_owned();
         let commit = commit.or_else(|| job.passed.iter().rev().find_map(|p| p.commit.clone()));
         let passed = PassedStage {
-            stage,
+            stage: stage.clone(),
             result: finish.result,
             why: why.clone(),
             page: page.clone(),
@@ -539,7 +542,7 @@ impl Core {
             .iter()
             .position(|s| *s == stage)
             .and_then(|at| job.stages.get(at + 1))
-            .copied();
+            .cloned();
         let mut area = None;
         let mut landing = None;
         // What the coordinator is told, and what the session is answered.
@@ -551,7 +554,7 @@ impl Core {
                 job.state = JobState::Waiting;
                 job.summary = why.clone();
                 told = Some(stopped(&job, &self.area_name_of(&job), &why, &page));
-                ends = stage == Stage::Review;
+                ends = stage.is_review();
                 if !ends {
                     answer = "The job waits for an answer, which arrives as a message. End your \
                               turn now."
@@ -576,7 +579,7 @@ impl Core {
                 let backs = job
                     .passed
                     .iter()
-                    .filter(|p| p.stage == Stage::Review && p.result == StageResult::Back)
+                    .filter(|p| p.stage.is_review() && p.result == StageResult::Back)
                     .count();
                 if backs >= MAX_SENT_BACK as usize {
                     job.state = JobState::Waiting;
@@ -585,30 +588,24 @@ impl Core {
                     told = Some(stopped(&job, &self.area_name_of(&job), &why, &page));
                 }
             }
-            (StageResult::Pass, Some(Stage::Review)) => {
-                job.stage = Some(Stage::Review);
-                run.pending = Some(self.review_prompt(&job, &run, task.as_ref()));
-                answer = "Your stage is over: a fresh reviewer checks the work now. End your \
-                          turn; you hear from Dovetail when that is done."
-                    .into();
+            (StageResult::Pass, Some(next)) if next.is_review() => {
+                run.pending = Some(self.review_prompt(&job, &next, &run, task.as_ref()));
+                job.stage = Some(next);
+                if !stage.is_review() {
+                    answer = "Your stage is over: a fresh reviewer checks the work now. End your \
+                              turn; you hear from Dovetail when that is done."
+                        .into();
+                }
             }
             (StageResult::Pass, Some(next)) => {
+                let does = self.work_prompt(&job, &next);
                 job.stage = Some(next);
-                let review = (stage == Stage::Review).then_some(page.as_str());
-                let notes = self
-                    .agents
-                    .areas
-                    .all
-                    .get(&job.area)
-                    .map_or("", |a| &a.notes);
-                let onto = self.lands_on(&job);
-                let land = prompts::land(&self.paths, &job, review, notes, onto.as_deref());
-                if stage == Stage::Review {
-                    run.pending = Some(land);
+                if stage.is_review() {
+                    run.pending = Some(format!("{}{does}", prompts::reviewed(&job)));
                 } else {
-                    // The same session goes on at once: a small job has no review.
+                    // The same session goes on at once.
                     ends = false;
-                    answer = land;
+                    answer = does;
                 }
             }
             (StageResult::Pass, None) => {
@@ -637,12 +634,12 @@ impl Core {
                         id.0,
                         self.area_name_of(&job),
                         job.task.0,
-                        if job.stages.contains(&Stage::Review) {
+                        if job.stages.iter().any(Stage::is_review) {
                             "A fresh reviewer passed it. "
                         } else if job.stages == [Stage::Land] {
                             ""
                         } else {
-                            "It was small, so nobody reviewed it. "
+                            "Its size has no review. "
                         },
                         job.branch.as_deref().unwrap_or("none"),
                     )
@@ -669,7 +666,7 @@ impl Core {
             format!(
                 "job {}: {} {}",
                 id.0,
-                stage.as_str(),
+                stage.name(),
                 match finish.result {
                     StageResult::Pass => "passed",
                     StageResult::Back => "sent it back",
@@ -718,9 +715,29 @@ impl Core {
         ok(answer)
     }
 
+    pub(crate) fn prompts(&self) -> prompts::Prompts<'_> {
+        prompts::Prompts {
+            paths: &self.paths,
+            pipeline: &self.pipeline,
+        }
+    }
+
+    /// What the area of `job` is told for `stage`, when it goes on with it.
+    fn work_prompt(&self, job: &Job, stage: &Stage) -> String {
+        if *stage != Stage::Land {
+            let tried = self.tried_build_of(job).is_some();
+            return prompts::work_stage(self.prompts(), stage, tried);
+        }
+        let area = self.agents.areas.all.get(&job.area);
+        let notes = area.map_or("", |a| &a.notes);
+        let onto = self.lands_on(job);
+        prompts::land(self.prompts(), job, notes, onto.as_deref())
+    }
+
     fn review_prompt(
         &self,
         job: &Job,
+        stage: &Stage,
         run: &JobRun,
         task: Option<&dovetail_api::task::Task>,
     ) -> String {
@@ -728,9 +745,16 @@ impl Core {
             .passed
             .iter()
             .rev()
-            .find(|p| p.stage == Stage::Review && p.result == StageResult::Back)
+            .find(|p| p.stage == *stage && p.result == StageResult::Back)
             .map(|p| p.page.as_str());
-        prompts::review(&self.paths, job, task, run.base.as_deref(), earlier)
+        prompts::review(
+            self.prompts(),
+            job,
+            stage,
+            task,
+            run.base.as_deref(),
+            earlier,
+        )
     }
 
     pub(super) fn area_name_of(&self, job: &Job) -> String {
@@ -799,6 +823,7 @@ impl Core {
         // The copy is looked at again, and asked about again if it still holds unsaved work.
         self.withdraw_copy_question(id, "the job goes on");
         let message = message.trim();
+        let reviewed = job.stage.clone().filter(Stage::is_review);
         let before = match run.pending.take() {
             Some(pending) => Some(pending),
             // The reviewer it had is gone: a fresh one starts over.
@@ -809,11 +834,13 @@ impl Core {
                     None => text,
                 })
             }
-            None if job.stage == Some(Stage::Review) => {
-                let task = self.task(job.task).await;
-                Some(self.review_prompt(&job, &run, task.as_ref()))
-            }
-            None => None,
+            None => match &reviewed {
+                Some(stage) => {
+                    let task = self.task(job.task).await;
+                    Some(self.review_prompt(&job, stage, &run, task.as_ref()))
+                }
+                None => None,
+            },
         };
         run.pending = Some(match before {
             Some(before) => format!("{before}\n\n# An answer for this job\n\n{message}"),
@@ -901,7 +928,7 @@ impl Core {
             .areas
             .of_agent(agent)
             .and_then(|a| a.active_job())
-            .is_some_and(|j| j.stage != Some(Stage::Review) && !self.lacks_copy(j))
+            .is_some_and(|j| !j.is_reviewed() && !self.lacks_copy(j))
     }
 
     /// Whether `agent` is an area that gave its code copy to another job, or gives it now.
@@ -922,9 +949,7 @@ impl Core {
         }
         let area = self.agents.areas.of_agent(agent);
         let waiting = area.and_then(Area::active_job);
-        let waiting = waiting
-            .filter(|j| j.stage != Some(Stage::Review))
-            .map(|j| j.id);
+        let waiting = waiting.filter(|j| !j.is_reviewed()).map(|j| j.id);
         let Some((mut job, mut run)) = waiting.and_then(|id| self.job_and_run(id)) else {
             return false;
         };
@@ -965,7 +990,7 @@ impl Core {
             return true;
         };
         let (id, state) = (job.id, job.state);
-        let reviewed = job.stage == Some(Stage::Review);
+        let reviewed = job.is_reviewed();
         let pending = self
             .agents
             .areas
@@ -1088,8 +1113,8 @@ impl Core {
             return self.area_off(area);
         };
         let own = match kind {
-            AgentKind::Reviewer => job.stage == Some(Stage::Review),
-            _ => job.stage != Some(Stage::Review),
+            AgentKind::Reviewer => job.is_reviewed(),
+            _ => !job.is_reviewed(),
         };
         if !expected && own && job.state == JobState::Running {
             self.stop_job(job.id, "its session ended unexpectedly", "");
@@ -1127,6 +1152,6 @@ fn stopped(job: &Job, area: &str, why: &str, page: &str) -> String {
          it with `areas_decide_job`; bring the user in if only they can say.",
         job.id.0,
         job.task.0,
-        job.stage.map_or("before the first", Stage::as_str),
+        job.stage.as_ref().map_or("before the first", Stage::name),
     )
 }

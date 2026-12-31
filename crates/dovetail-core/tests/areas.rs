@@ -23,7 +23,7 @@ fn a_job_is_built_reviewed_sent_back_and_landed() {
     let (_dir, mut h) = start(open_sessions());
     let (text, failed) = create(&h, "core", "Mind the lock order.");
     assert!(!failed, "{text}");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     wait_building(&mut h, 2);
     let area = area_id(&h, "core");
     let copy = copy_of(&h);
@@ -133,7 +133,7 @@ fn a_job_is_built_reviewed_sent_back_and_landed() {
 fn two_reviews_that_send_it_back_stop_the_job_until_somebody_decides() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     wait_building(&mut h, 2);
     let area = area_id(&h, "core");
     commit(&copy_of(&h), "a");
@@ -180,8 +180,8 @@ fn a_small_job_lands_in_the_same_session_and_the_next_one_waits_for_it() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
     create(&h, "screens", "");
-    start_job(&mut h, "core", JobSize::Small);
-    start_job(&mut h, "screens", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
+    start_job(&mut h, "screens", JobSize::SMALL);
     wait_building(&mut h, 2);
     let core = area_id(&h, "core");
     h.wait_for("the queue", |s| at(s, 2, JobState::Queued, None));
@@ -216,7 +216,7 @@ fn unsaved_work_in_the_code_copy_is_never_lost_without_a_yes() {
         &["worktree", "add", "-q", "--detach", copy.to_str().unwrap()],
     );
     std::fs::write(copy.join("precious"), "mine").unwrap();
-    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
     h.wait_for("the question", |s| {
         copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
     });
@@ -250,7 +250,7 @@ fn the_question_about_unsaved_work_outlives_a_restart_and_not_the_wait() {
     // Dovetail's own link is no unsaved work, whatever is recorded about it.
     std::fs::write(h.repo.join(".env"), "X=1").unwrap();
     std::os::unix::fs::symlink(h.repo.join(".env"), copy.join(".env")).unwrap();
-    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
     h.wait_for("the question", |s| {
         copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
     });
@@ -291,7 +291,7 @@ fn a_job_never_goes_on_with_a_branch_that_was_there_before() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
     git(&h.repo, &["branch", "dovetail/core-1"]);
-    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
     wait_building(&mut h, 2);
     h.wait_for("its own branch", |s| {
         job(s, 1).is_some_and(|j| j.branch.as_deref() == Some("dovetail/core-1-2"))
@@ -304,7 +304,7 @@ fn notes_changed_during_a_job_reach_its_landing() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "Old.");
     create(&h, "other", "Theirs.");
-    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
     wait_building(&mut h, 2);
     let (text, failed) = h.call(Tool::Area(AreaTool::Close(CloseArea {
         area: "other".into(),
@@ -343,7 +343,7 @@ fn notes_changed_during_a_job_reach_its_landing() {
 fn a_restart_stops_the_job_and_a_message_from_the_user_goes_on_with_it() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&mut h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::MEDIUM);
     wait_building(&mut h, 2);
     commit(&copy_of(&h), "a");
     let (paths, repo) = (h.paths.clone(), h.repo.clone());
@@ -370,7 +370,7 @@ fn a_restart_stops_the_job_and_a_message_from_the_user_goes_on_with_it() {
 fn a_dropped_job_keeps_its_work_and_frees_the_area() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::SMALL);
     wait_building(&mut h, 2);
     commit(&copy_of(&h), "a");
     h.send(Command::Area(AreaCommand::StopJob { job: JobId(1) }));

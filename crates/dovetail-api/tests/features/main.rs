@@ -113,6 +113,7 @@ fn hello_and_a_full_snapshot_roundtrip() {
         )],
         effort_limit: 4,
         to_try_limit: 5,
+        sizes: dovetail_api::area::SizeStages::standard(),
         trying: Some(Trying {
             build: BuildId(4),
             state: TryState::Waiting {
