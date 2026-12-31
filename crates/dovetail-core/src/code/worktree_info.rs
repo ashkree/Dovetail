@@ -684,6 +684,10 @@ impl Core {
             (TaskStatus::Review, PrStage::None) if closed => TaskStatus::InProgress,
             _ => return,
         };
+        // Planned work on the same task that waits for the user keeps it open.
+        if next == TaskStatus::Done && self.finish_by_hand(task).await.is_err() {
+            return;
+        }
         self.update_task(task, vec![TaskChange::Status(next)]).await;
     }
 

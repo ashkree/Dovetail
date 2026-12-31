@@ -92,6 +92,16 @@ fn job_question(s: &Snapshot) -> Option<InboxId> {
     })
 }
 
+fn allow_job(h: &mut Harness) {
+    h.wait_for("the job's question", |s| job_question(s).is_some());
+    let item = job_question(&h.snap).unwrap();
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for("the answer", |s| job_question(s) != Some(item));
+}
+
 fn try_state(s: &Snapshot) -> Option<TryState> {
     s.trying.as_ref().map(|t| t.state.clone())
 }
@@ -163,21 +173,21 @@ fn a_plan_that_did_not_fit_is_made_again_and_ends_with_its_task() {
         let mut agents = s.agents.iter();
         agents.any(|a| a.id.0 == "coordinator" && a.permission_mode == PermissionMode::Manual)
     });
-    // A small job was asked for before there was a plan: approved later, it does not start.
-    let (text, failed) = ask_for_job(&h, "core", JobSize::Small);
-    assert!(!failed && text.contains("pending"), "{text}");
+    // Small jobs were asked for before there was a plan: approved later, they do not start.
+    for _ in 0..2 {
+        let (text, failed) = ask_for_job(&h, "core", JobSize::Small);
+        assert!(!failed && text.contains("pending"), "{text}");
+    }
     propose(&mut h, "core");
-    h.wait_for("the job's question", |s| job_question(s).is_some());
-    let item = job_question(&h.snap).unwrap();
-    h.send(Command::Inbox(InboxCommand::AnswerPermission {
-        item,
-        answer: PermissionAnswer::Allow,
-    }));
+    allow_job(&mut h);
     h.wait_for_note("it could not start: its plan has no go");
     assert!(job(&h.snap, 1).is_none());
 
     answer_plan(&mut h, PermissionAnswer::Allow);
     h.wait_for("the go", |s| at_stage(s, BuildStage::Build));
+    allow_job(&mut h);
+    h.wait_for_note("a plan with the user's go by now");
+    assert!(job(&h.snap, 1).is_none());
     let (text, failed) = ask_for_job(&h, "core", JobSize::Medium);
     assert!(!failed, "{text}");
     wait_building(&mut h, 2);
@@ -349,6 +359,7 @@ fn where_a_pull_request_comes_nothing_lands_before_the_good() {
     end_latest(&h);
 
     h.send(Command::Effort(EffortCommand::Good { build: BUILD }));
+    h.wait_for_note("An earlier landing of this work was stopped");
     land(&mut h, 5, 9);
     h.wait_for("the landing", |s| {
         at(s, 5, JobState::Done, None) && at_stage(s, BuildStage::Land)

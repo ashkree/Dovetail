@@ -87,6 +87,8 @@ pub(crate) enum AreaError {
     NoPlan,
     #[error("its plan has no go from the user yet")]
     NoGo,
+    #[error("it has a plan with the user's go by now: call `areas_start_job` again")]
+    PlannedSince,
     #[error("its plan has the go already")]
     HasGo,
     #[error("its plan gives it to {0}")]
@@ -615,7 +617,10 @@ impl Core {
         let id = request.task;
         let task = self.task(id).await.ok_or(AreaError::NoTask(id.0))?;
         let area = self.agents.areas.all.get(&request.area);
-        self.may_start(&task, JobSize::Small, area.ok_or(AreaError::Gone)?)?;
+        let planned = self.may_start(&task, JobSize::Small, area.ok_or(AreaError::Gone)?)?;
+        if planned.is_some() {
+            return Err(AreaError::PlannedSince);
+        }
         self.add_job(request).await
     }
 

@@ -75,7 +75,7 @@ impl Core {
         }
     }
 
-    fn trying_changed(&mut self) {
+    pub(super) fn trying_changed(&mut self) {
         let now = self.agents.areas.trying();
         let can = self.can_try();
         self.agents.areas.can_try = can;

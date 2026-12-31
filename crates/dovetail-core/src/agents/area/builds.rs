@@ -454,7 +454,8 @@ impl Core {
             self.put_build(build).await?;
         }
         if moves && next == BuildStage::Try {
-            self.look_at_recipe();
+            // Whether it can be run may have changed since the clients were told.
+            self.trying_changed();
             self.build_activity(effort, "it waits for you to try it");
             let name = self.effort_name(effort);
             self.tell_coordinator(format!(
@@ -545,12 +546,18 @@ impl Core {
         };
         self.stop_trying_build(build.id);
         build.stage = BuildStage::Done;
-        let done = match self.forget_unmerged(build.id, Merge::Closed).await {
+        let id = build.id;
+        let done = match self.forget_unmerged(id, Merge::Closed).await {
             Ok(()) => self.put_build(build).await,
             Err(e) => Err(e),
         };
         if let Err(e) = done {
-            self.fail(e);
+            return self.fail(e);
+        }
+        let mut efforts = self.tracking.efforts.values();
+        let effort = efforts.find(|e| e.build.as_ref().is_some_and(|b| b.id == id));
+        if let Some(effort) = effort.cloned() {
+            self.offer_close_when_all_met(&effort);
         }
     }
 
@@ -573,7 +580,18 @@ impl Core {
         if has_landed(&last, &run) {
             return self.finish_build(effort, build).await;
         }
-        let request = self.next_job(&build, &last, &run, vec![Stage::Land], last.brief.clone())?;
+        let mut brief = last.brief.clone();
+        let jobs = self.db.jobs_of(id).await?;
+        let stopped = jobs.iter().rfind(|(j, _)| {
+            j.id > last.id && j.stages == [Stage::Land] && j.state == JobState::Dropped
+        });
+        if let Some(branch) = stopped.and_then(|(j, _)| j.branch.as_deref()) {
+            brief.push_str(&format!(
+                "\n\nAn earlier landing of this work was stopped, on branch `{branch}`. If it left \
+                 an open pull request from another branch than yours, close that one."
+            ));
+        }
+        let request = self.next_job(&build, &last, &run, vec![Stage::Land], brief)?;
         // The stage first: cut off in between, the build comes back to be tried.
         build.stage = BuildStage::Land;
         self.put_build(build).await?;
