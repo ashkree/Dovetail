@@ -29,7 +29,9 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **`registry.db`** | One small database for the whole machine: the list of projects. | `~/.local/share/dovetail/registry.db` |
 | **`state.db`** | One database per project: tasks, agents, chat, inbox, research. | `~/.local/share/dovetail/projects/<id>/state.db` |
 | **`usage.db`** | One database for the whole machine: what each finished turn used, how the account limits moved, which commands and tools are used, and what went wrong. Numbers and names only. | `~/.local/share/dovetail/usage.db` |
-| **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
+| **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, and areas share one, in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
+| **Area, job** | A lasting part of the project with its notes, and one piece of work it does through the stages build, review and land (ADR 0040). Dovetail moves the job on; the sessions only say how their stage ended. | [`agents/area/run.rs`](../crates/dovetail-core/src/agents/area/run.rs) |
+| **Code copy** | The worktree jobs work in, one per repo, kept between jobs: `<main checkout>/.worktrees/copy-1`. | [`code/copies.rs`](../crates/dovetail-core/src/code/copies.rs) |
 | **Hook** | A command Claude Code runs at a set moment. Dovetail's hook creates the worktree for Claude slices (`agy` slices create theirs in the core before launch). | [`hook.rs`](../crates/dovetail/src/hook.rs) |
 | **Recipe** | A per-project TOML file: how to set up a worktree, extra environment, which Claude profile. | [`settings/recipe.rs`](../crates/dovetail-core/src/settings/recipe.rs) |
 | **Inbox** | "Needs you": permission requests, questions, finished turns, errors. | [`activity/inbox.rs`](../crates/dovetail-core/src/activity/inbox.rs) |

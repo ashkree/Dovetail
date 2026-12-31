@@ -187,9 +187,13 @@ fn run_state(agent: &Agent, finished: &HashSet<&AgentId>) -> Option<RunState> {
 
 /// Agents that get rows of their own in Running now: the sessions working on the project's
 /// tasks and efforts. The coordinator is the main conversation and side chats have their own
-/// panel; subagents show through their parent.
+/// panel; subagents show through their parent. An area shows while it has a job.
 fn listed(agent: &Agent) -> bool {
-    matches!(agent.kind, AgentKind::Slice | AgentKind::EffortLead)
+    match agent.kind {
+        AgentKind::Slice | AgentKind::EffortLead => true,
+        AgentKind::Area | AgentKind::Reviewer => agent.task.is_some(),
+        _ => false,
+    }
 }
 
 /// The coordinator's subagents at work.

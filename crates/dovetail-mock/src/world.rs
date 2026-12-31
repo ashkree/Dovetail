@@ -2,6 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use dovetail_api::area::{
+    Area, AreaId, AreaPath, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult,
+    area_agent,
+};
 use dovetail_api::{
     Snapshot,
     activity::{ActivityItem, ActivityKind, AgentMessage},
@@ -151,6 +155,66 @@ pub(crate) fn tangent(task: TaskId, status: AgentStatus, now_ms: i64) -> Agent {
     agent.permission_mode = PermissionMode::Manual;
     agent.model = Some("claude-sonnet-5-5".into());
     agent
+}
+
+/// Two areas: one builds, the other is off.
+fn areas(now_ms: i64) -> Vec<Area> {
+    let area = |id, name: &str, path: &str, notes: &str| Area {
+        id: AreaId(id),
+        name: name.into(),
+        paths: vec![AreaPath {
+            repo: None,
+            path: path.into(),
+        }],
+        notes: notes.into(),
+        colour: id as u8 + 2,
+        last_on_ms: Some(now_ms - 40 * 60_000),
+        jobs: Vec::new(),
+    };
+    let mut storage = area(
+        1,
+        "storage",
+        "crates/dovetail-core/src/storage",
+        "One thread owns the database.\nMigrations only go forward.",
+    );
+    storage.jobs.push(Job {
+        id: JobId(1),
+        area: storage.id,
+        task: TaskId(4),
+        brief: "Keep the search index in step.".into(),
+        state: JobState::Running,
+        stages: JobSize::Medium.stages(),
+        stage: Some(Stage::Build),
+        branch: Some("dovetail/storage-1".into()),
+        summary: String::new(),
+        passed: vec![
+            PassedStage {
+                stage: Stage::Build,
+                result: StageResult::Pass,
+                why: "The index follows every write.".into(),
+                page: String::new(),
+                commit: None,
+                at_ms: now_ms - 20 * 60_000,
+            },
+            PassedStage {
+                stage: Stage::Review,
+                result: StageResult::Back,
+                why: "A deleted entry stays in the index.".into(),
+                page: "`delete_entry` never touches the index.".into(),
+                commit: None,
+                at_ms: now_ms - 12 * 60_000,
+            },
+        ],
+        created_ms: now_ms - 40 * 60_000,
+        finished_ms: None,
+    });
+    let screens = area(
+        2,
+        "screens",
+        "crates/dovetail-tui",
+        "Redraw only on change.",
+    );
+    vec![storage, screens]
 }
 
 pub(crate) fn worktree(name: &str) -> WorktreeRef {
@@ -374,6 +438,12 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
     inbox_keys.context_pct = Some(52);
     inbox_keys.cost_usd = 0.66;
     inbox_keys.permission_mode = PermissionMode::AcceptEdits;
+
+    let mut storage = session("storage", AgentKind::Area, AgentStatus::Working, now_ms);
+    storage.id = area_agent(AreaId(1));
+    storage.task = Some(TaskId(4));
+    storage.worktree = Some(worktree("copy-1"));
+    storage.status_line = "fixing what the review found".into();
 
     let mut picker = session("picker", AgentKind::Slice, AgentStatus::SettingUp, now_ms);
     picker.task = Some(TaskId(3));
@@ -606,6 +676,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         project: Some(project.clone()),
         projects: vec![project, other, research, crate::tangents::project()],
         efforts: efforts(),
+        areas: areas(now_ms),
         // Nor blocks or cards (ADR 0025): the terminal UI shows none.
         blocks: Vec::new(),
         cards: Vec::new(),
@@ -630,6 +701,7 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             tree,
             inbox_keys,
             picker,
+            storage,
             explore,
             side,
             tangent,

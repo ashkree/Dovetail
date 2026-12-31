@@ -1,5 +1,6 @@
 //! MCP `tools/list` definitions and JSON input schemas for Dovetail's tools.
 
+use dovetail_api::area::NOTES_MAX;
 use dovetail_tools::{Suite, ToolSpec, tools_in};
 use serde_json::{Value, json};
 
@@ -43,6 +44,15 @@ fn options_property() -> Value {
             "label": {"type": "string", "description": "The answer, in a few words."},
             "why": {"type": "string", "description": "One line on why, or what it means."}
         }, "required": ["label", "why"]}})
+}
+
+/// The files an area looks after.
+fn paths_property() -> Value {
+    json!({"type": "array", "description": "The files it looks after.", "items": {
+        "type": "object", "properties": {
+            "path": {"type": "string", "description": "A folder or glob, relative to the repo."},
+            "repo": {"type": "string", "description": "The repo, by name. Needed when the project has several."}
+        }, "required": ["path"]}})
 }
 
 struct ToolDef {
@@ -427,6 +437,99 @@ fn tool_defs() -> Vec<ToolDef> {
             },
         },
         ToolDef {
+            name: "coordination_finish_stage",
+            description: "End your stage of the job, for an area and the reviewer of its work. \
+                `pass`: the stage is done, and Dovetail starts the next one. `back` (reviewer \
+                only): something must be fixed; `page` lists it. `blocked`: you cannot go on \
+                without an answer. An area commits its work first; at the end of the job it also \
+                gives `notes`. Then end your turn, unless the answer gives you the next stage.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "result": {"type": "string", "enum": ["pass", "back", "blocked"], "description": "How the stage ended."},
+                    "why": {"type": "string", "description": "One line: what is done, or what is missing."},
+                    "page": {"type": "string", "description": "What the stage leaves: what you built and ran, what you found, or where it landed."},
+                    "notes": {"type": "string", "maxLength": NOTES_MAX, "description": "An area's whole notes, rewritten, at the end of a job: what the area looks after, what is unfinished, traps, and decisions that bind it."}
+                }, "required": ["result", "why"]})
+            },
+        },
+        ToolDef {
+            name: "areas_list",
+            description: "Every area of the project, on or off: its paths, notes and last job. \
+                Read it before you give work out, and reuse an area that fits.",
+            schema: || json!({"type": "object", "properties": {}}),
+        },
+        ToolDef {
+            name: "areas_create",
+            description: "Make an area: a part of the project that keeps one worker, whose notes \
+                last from job to job. Start with few and large ones. A project has at most six; \
+                the next is refused with the list, so close or merge one first. Tell the user.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "name": {"type": "string", "description": "One or two plain words, such as \"Core\"."},
+                    "paths": paths_property(),
+                    "notes": {"type": "string", "maxLength": NOTES_MAX, "description": "What it should know from the start."}
+                }, "required": ["name", "paths"]})
+            },
+        },
+        ToolDef {
+            name: "areas_update",
+            description: "Change an area's name, paths or notes. What you give replaces what was \
+                there. Refused for a new name while it has a job.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "area": {"type": "string", "description": "The area, by name."},
+                    "name": {"type": "string", "description": "Its new name."},
+                    "paths": paths_property(),
+                    "notes": {"type": "string", "maxLength": NOTES_MAX, "description": "Its whole notes now."}
+                }, "required": ["area"]})
+            },
+        },
+        ToolDef {
+            name: "areas_close",
+            description: "Close an area for good. With `into`, another area gets its paths and \
+                notes: that merges the two. Refused while it has a job.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "area": {"type": "string", "description": "The area, by name."},
+                    "into": {"type": "string", "description": "The area that gets its paths and notes."}
+                }, "required": ["area"]})
+            },
+        },
+        ToolDef {
+            name: "areas_start_job",
+            description: "Give an area a job on an existing task. Dovetail runs it: the area \
+                builds, a fresh reviewer checks, the area lands it and writes its notes. You get \
+                a message when it is finished or stops. One job runs at a time; more wait their \
+                turn (`queued`). Answers `pending` when the user must approve first. The brief is \
+                all the area and the reviewer get, so make it complete: goal, what done means, \
+                scope, files.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "title": title_property(),
+                    "area": {"type": "string", "description": "The area, by name."},
+                    "task": {"type": "integer", "description": "Id of an existing task."},
+                    "brief": {"type": "string", "description": "What to do and what done means."},
+                    "size": {"type": "string", "enum": ["small", "medium"], "description": "`small` skips the review: only for a clear job with no open choices. Left out: medium."},
+                    "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
+                    "model": {"type": "string", "description": "`haiku`, `sonnet` (default), `opus` or a full model id."},
+                    "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "Left out: Claude Code's default."}
+                }, "required": ["title", "area", "task", "brief"]})
+            },
+        },
+        ToolDef {
+            name: "areas_decide_job",
+            description: "Answer a job that stopped: blocked, sent back twice, or cut off by a \
+                restart. `continue` sends `message` and the job goes on where it stopped. `drop` \
+                gives it up; its branch stays.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "job": {"type": "integer", "description": "The job's number."},
+                    "decision": {"type": "string", "enum": ["continue", "drop"], "description": "Go on, or give up."},
+                    "message": {"type": "string", "description": "The answer, for `continue`."}
+                }, "required": ["job", "decision"]})
+            },
+        },
+        ToolDef {
             name: "canvas_add_block",
             description: "Add a block to an effort's canvas, to lay out what you found in a \
                 shape that shows the gaps. `question_tree`: a root question with sub-questions \
@@ -710,6 +813,7 @@ mod tests {
         // cannot require one only for a single question.
         let raising = [
             "project_start_slice",
+            "areas_start_job",
             "tasks_propose_done",
             "efforts_propose_close",
             "research_propose",

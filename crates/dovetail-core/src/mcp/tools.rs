@@ -151,6 +151,11 @@ impl Core {
             Tool::Coordination(CoordinationTool::ClaimCriterion(claim)) => {
                 self.claim_criterion_tool(&agent, claim).await
             }
+            Tool::Coordination(CoordinationTool::FinishStage(finish)) => {
+                self.finish_stage_tool(&agent, finish, reply).await;
+                return;
+            }
+            Tool::Area(tool) => self.handle_area_tool(&agent, tool).await,
             Tool::Canvas(tool) => self.handle_canvas_tool(&agent, tool).await,
             Tool::Design(tool) => self.handle_design_tool(&agent, tool).await,
             Tool::Research(tool) => self.handle_research_tool(&agent, tool).await,

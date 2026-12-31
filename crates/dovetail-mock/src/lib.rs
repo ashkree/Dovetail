@@ -18,6 +18,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use dovetail_api::area::{Area, AreaCommand, AreaEvent, area_agent};
 use dovetail_api::{
     ApplyResult, Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg, Snapshot,
     activity::{ActivityItem, ActivityKind, AgentMessage},
@@ -295,6 +296,33 @@ impl MockCore {
                 (step.action)(self);
             }
         }
+    }
+
+    /// A stopped job ends at once: the mock's areas have no queue.
+    fn change_area(&mut self, command: AreaCommand) {
+        let find = |areas: &[Area], command: &AreaCommand| {
+            let found = areas.iter().find(|a| match command {
+                AreaCommand::SetNotes { area, .. } | AreaCommand::Close { area } => a.id == *area,
+                AreaCommand::StopJob { job } => a.jobs.iter().any(|j| j.id == *job),
+            });
+            found.cloned()
+        };
+        let Some(mut area) = find(&self.state.areas, &command) else {
+            return self.fail("this area is gone".into());
+        };
+        match command {
+            AreaCommand::SetNotes { notes, .. } => area.notes = notes,
+            AreaCommand::StopJob { .. } => {
+                area.jobs.clear();
+                self.update_agent(&area_agent(area.id), |a| {
+                    a.status = AgentStatus::Idle;
+                    a.task = None;
+                    a.worktree = None;
+                });
+            }
+            AreaCommand::Close { area } => return self.emit(Event::Area(AreaEvent::Removed(area))),
+        }
+        self.emit(Event::Area(AreaEvent::Upserted(area)));
     }
 
     /// Carries out a command. Its effects are delivered before anything already scheduled.
@@ -985,6 +1013,7 @@ impl MockCore {
                     None => self.fail(format!("the mock has no such document: {what:?}")),
                 }
             }
+            Command::Area(command) => self.change_area(command),
             Command::Tangent(TangentCommand::New { question }) => self.new_tangent(question),
             Command::Tangent(TangentCommand::Attach { tangent, task }) => {
                 let Some(t) = self.task(task) else {

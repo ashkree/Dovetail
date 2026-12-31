@@ -27,12 +27,12 @@ pub struct BuiltinSkill {
 pub const BUILTIN_SKILLS: [BuiltinSkill; 6] = [
     BuiltinSkill {
         name: "land-on-main",
-        roles: &[Role::Slice],
+        roles: &[Role::Slice, Role::Area],
         load: Load::PerProject,
     },
     BuiltinSkill {
         name: "open-pull-request",
-        roles: &[Role::Slice],
+        roles: &[Role::Slice, Role::Area],
         load: Load::PerProject,
     },
     BuiltinSkill {

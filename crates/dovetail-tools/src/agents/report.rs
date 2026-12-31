@@ -50,6 +50,7 @@ impl ReportTool {
                     (
                         Role::Coordinator
                         | Role::EffortLead
+                        | Role::Reviewer
                         | Role::SideChat
                         | Role::Ask
                         | Role::Home,
@@ -58,7 +59,7 @@ impl ReportTool {
                         return Err(ToolError::DecisionNeedsTask);
                     }
                     (_, Some(task)) => task_id("task", task)?,
-                    (Role::Slice, None) => {}
+                    (Role::Slice | Role::Area, None) => {}
                 }
                 text("decision", &d.decision)
             }

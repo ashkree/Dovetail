@@ -127,6 +127,11 @@ pub enum AgentKind {
     EffortLead,
     /// A long-lived session with its own worktree.
     Slice,
+    /// An area's session (ADR 0038): it runs while the area has a job, in the project's code
+    /// copy. Its area is the one its id names ([`crate::area::area_agent`]).
+    Area,
+    /// A fresh read-only session that checks an area's work in the area's code copy (ADR 0040).
+    Reviewer,
     /// A read-only session the user opens for a question or research: no worktree, no task
     /// (ADR 0011).
     SideChat,
@@ -152,6 +157,15 @@ impl AgentKind {
     /// Whether the agent is its own Claude Code session rather than a subagent.
     pub fn is_session(self) -> bool {
         !matches!(self, AgentKind::Subagent { .. })
+    }
+
+    /// Whether it works on code in one of the project's repos: a slice in its worktree, an area
+    /// and its reviewer in a code copy.
+    pub fn works_in_repo(self) -> bool {
+        matches!(
+            self,
+            AgentKind::Slice | AgentKind::Area | AgentKind::Reviewer
+        )
     }
 }
 

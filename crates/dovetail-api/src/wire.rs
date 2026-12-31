@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{AgentCommand, AgentEvent};
 use crate::app::{AppCommand, AppEvent};
+use crate::area::{AreaCommand, AreaEvent};
 use crate::canvas::{CanvasCommand, CanvasEvent};
 use crate::conversation::{ConversationCommand, ConversationEvent};
 use crate::decision::{DecisionCommand, DecisionEvent};
@@ -81,6 +82,8 @@ pub enum Command {
     Decision(DecisionCommand),
     /// A command about agents and their to-do lists.
     Agent(AgentCommand),
+    /// A command about areas and their jobs.
+    Area(AreaCommand),
     /// A command about conversations and the chat bar.
     Conversation(ConversationCommand),
     /// A command about Needs you.
@@ -128,6 +131,8 @@ pub enum Event {
     Canvas(CanvasEvent),
     /// An event about agents and their to-do lists.
     Agent(AgentEvent),
+    /// An event about areas and their jobs.
+    Area(AreaEvent),
     /// An event about Needs you.
     Inbox(InboxEvent),
     /// An event about worktrees.

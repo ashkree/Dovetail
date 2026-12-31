@@ -12,6 +12,10 @@ pub enum Role {
     EffortLead,
     /// A slice: Core, Coordination and Design.
     Slice,
+    /// An area: what a slice gets (ADR 0038).
+    Area,
+    /// A reviewer of an area's work: it reads, and finishes its stage (ADR 0040).
+    Reviewer,
     /// A side chat: Core only (ADR 0011, ADR 0016).
     SideChat,
     /// Reading mode's Ask (ADR 0018): no suites; it reads the research files.
@@ -27,6 +31,8 @@ impl Role {
             Role::Coordinator => "coordinator",
             Role::EffortLead => "effort-lead",
             Role::Slice => "slice",
+            Role::Area => "area",
+            Role::Reviewer => "reviewer",
             Role::SideChat => "side-chat",
             Role::Ask => "ask",
             Role::Home => "home",
@@ -38,6 +44,8 @@ impl Role {
         match value {
             "coordinator" => Role::Coordinator,
             "effort-lead" => Role::EffortLead,
+            "area" => Role::Area,
+            "reviewer" => Role::Reviewer,
             "side-chat" => Role::SideChat,
             "ask" => Role::Ask,
             "home" => Role::Home,
@@ -53,6 +61,7 @@ impl Role {
                 Suite::Tasks,
                 Suite::Efforts,
                 Suite::Project,
+                Suite::Areas,
                 Suite::Coordination,
                 Suite::Research,
                 Suite::Canvas,
@@ -69,7 +78,8 @@ impl Role {
                 Suite::Canvas,
                 Suite::Config,
             ],
-            Role::Slice => &[Suite::Core, Suite::Coordination, Suite::Design],
+            Role::Slice | Role::Area => &[Suite::Core, Suite::Coordination, Suite::Design],
+            Role::Reviewer => &[Suite::Coordination],
             Role::SideChat => &[Suite::Core],
             Role::Ask => &[],
             Role::Home => &[Suite::Core, Suite::Home, Suite::Config],
@@ -90,6 +100,8 @@ pub enum Suite {
     Efforts,
     /// Slice lifecycle and project registration.
     Project,
+    /// Areas and their jobs (ADR 0038, ADR 0040).
+    Areas,
     /// What sessions tell each other through Dovetail: a slice's reports (ADR 0022). Claims
     /// and ordering come in v1.1.
     Coordination,
@@ -112,6 +124,7 @@ impl Suite {
         Suite::Tasks,
         Suite::Efforts,
         Suite::Project,
+        Suite::Areas,
         Suite::Coordination,
         Suite::Research,
         Suite::Canvas,
@@ -127,6 +140,7 @@ impl Suite {
             Suite::Tasks => "tasks",
             Suite::Efforts => "efforts",
             Suite::Project => "project",
+            Suite::Areas => "areas",
             Suite::Coordination => "coordination",
             Suite::Research => "research",
             Suite::Canvas => "canvas",
@@ -283,6 +297,36 @@ pub const TOOLS: &[ToolSpec] = &[
         old_name: Some("add_project"),
     },
     ToolSpec {
+        name: "areas_list",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "areas_create",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "areas_update",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "areas_close",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "areas_start_job",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "areas_decide_job",
+        suite: Suite::Areas,
+        old_name: None,
+    },
+    ToolSpec {
         name: "research_start_round",
         suite: Suite::Research,
         old_name: None,
@@ -309,6 +353,11 @@ pub const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "coordination_claim_criterion",
+        suite: Suite::Coordination,
+        old_name: None,
+    },
+    ToolSpec {
+        name: "coordination_finish_stage",
         suite: Suite::Coordination,
         old_name: None,
     },

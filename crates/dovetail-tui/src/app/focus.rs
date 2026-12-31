@@ -108,7 +108,9 @@ impl App {
     pub(super) fn focused_slice_worktree(&self) -> Option<std::path::PathBuf> {
         let id = self.focused_agent()?;
         let agent = self.snap.agents.iter().find(|a| a.id == id)?;
-        (agent.kind == AgentKind::Slice)
+        agent
+            .kind
+            .works_in_repo()
             .then(|| agent.worktree.as_ref().map(|w| w.path.clone()))
             .flatten()
     }

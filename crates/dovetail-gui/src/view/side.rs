@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, board, doing, page, report, tone};
+use super::{Shown, Tone, area, board, doing, page, report, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -22,6 +22,10 @@ pub struct Side {
     pub project: Option<String>,
     /// The running workers, in the order they started.
     pub workers: Vec<Worker>,
+    /// The areas that have a job.
+    pub areas: Vec<Worker>,
+    /// The areas that are off.
+    pub off: Vec<Worker>,
     /// Tasks that are started and have no worker now.
     pub started: Vec<Started>,
     /// The questions being researched.
@@ -174,6 +178,13 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     let taken: BTreeSet<TaskId> = running()
         .filter_map(|a| a.task)
         .chain(snap.slice_queue.iter().filter_map(|q| q.task))
+        .chain(
+            snap.areas
+                .iter()
+                .flat_map(|a| &a.jobs)
+                .filter(|j| j.state.is_open())
+                .map(|j| j.task),
+        )
         .chain(snap.tasks.iter().filter(|t| being_studied(t)).map(|t| t.id))
         .collect();
     let free = || snap.tasks.iter().filter(|t| !taken.contains(&t.id));
@@ -191,9 +202,13 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
         .collect();
     planned.sort_by_key(|t| (t.bucket.is_none(), t.bucket, t.order));
 
+    let (busy, off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| a.has_open_job());
+    let rows = |areas: Vec<_>| areas.into_iter().map(|a| area::row(snap, a)).collect();
     Side {
         project: snap.project.as_ref().map(|p| p.name.clone()),
         workers: running().filter_map(|a| worker(snap, a)).collect(),
+        areas: rows(busy),
+        off: rows(off),
         started: free()
             .filter(|t| matches!(t.status, TaskStatus::InProgress | TaskStatus::Review))
             .filter(|t| !is_finished(t))
@@ -249,12 +264,12 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     }
 }
 
-fn title(snap: &Snapshot, id: TaskId) -> Option<String> {
+pub(super) fn title(snap: &Snapshot, id: TaskId) -> Option<String> {
     let task = snap.tasks.iter().find(|t| t.id == id)?;
     Some(task.title.clone())
 }
 
-/// The row of `agent`; `None` once it is closed.
+/// The row of `agent`, not an area's (`area::row`); `None` once it is closed.
 pub fn worker(snap: &Snapshot, agent: &Agent) -> Option<Worker> {
     let said = agent.status_line.trim();
     let or_said = |text: &str| if said.is_empty() { text } else { said }.to_owned();

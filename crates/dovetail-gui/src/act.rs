@@ -1067,7 +1067,16 @@ mod tests {
                 agent: word(),
                 sure: true,
             },
-            Some(Direct::CloseWorker { .. }) => Direct::AddCriterion {
+            Some(Direct::CloseWorker { .. }) => Direct::AreaNotes {
+                area: 1,
+                notes: word(),
+            },
+            Some(Direct::AreaNotes { .. }) => Direct::StopJob { job: 1, sure: true },
+            Some(Direct::StopJob { .. }) => Direct::CloseArea {
+                area: 1,
+                sure: true,
+            },
+            Some(Direct::CloseArea { .. }) => Direct::AddCriterion {
                 goal: 1,
                 text: word(),
             },

@@ -526,7 +526,10 @@ impl Core {
             .agents
             .rows
             .values()
-            .filter(|r| r.agent.kind == AgentKind::Slice && r.agent.worktree.is_some())
+            .filter(|r| {
+                matches!(r.agent.kind, AgentKind::Slice | AgentKind::Area)
+                    && r.agent.worktree.is_some()
+            })
             .map(|r| r.agent.id.clone())
             .collect();
         self.gather_worktrees(&slices, Refresh::Full);
@@ -550,7 +553,7 @@ impl Core {
         let repo = self.repo_of(agent)?;
         let target = Target {
             agent: agent.clone(),
-            name: row.agent.name.clone(),
+            name: crate::worktree::name_of(&row.agent),
             key: self.worktree_key(&row.agent),
             path: worktree.path.clone(),
             branch: worktree.branch.clone(),
@@ -568,7 +571,7 @@ impl Core {
         // Grouped by repo (ADR 0021): each repo's base branch is looked up once.
         let mut by_repo: BTreeMap<PathBuf, Vec<Target>> = BTreeMap::new();
         for r in agents.iter().filter_map(|id| self.agents.rows.get(id)) {
-            if r.agent.kind != AgentKind::Slice {
+            if !matches!(r.agent.kind, AgentKind::Slice | AgentKind::Area) {
                 continue;
             }
             if let Some((repo, target)) = self.worktree_target(&r.agent.id) {
@@ -635,7 +638,13 @@ impl Core {
             let agent = info.agent.clone();
             self.activity(ActivityKind::Pr, Some(&agent), text);
         }
-        let task = self.agents.rows.get(&info.agent).and_then(|r| r.agent.task);
+        // An area's task follows its job's stages, not its pull request (ADR 0040).
+        let task = self
+            .agents
+            .rows
+            .get(&info.agent)
+            .filter(|r| r.agent.kind == AgentKind::Slice)
+            .and_then(|r| r.agent.task);
         let (agent, pr) = (info.agent.clone(), info.pr.clone());
         self.emit(Event::Worktree(WorktreeEvent::Upserted(info)));
         if let Some(task) = task

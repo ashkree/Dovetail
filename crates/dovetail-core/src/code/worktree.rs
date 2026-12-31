@@ -91,7 +91,7 @@ pub enum WorktreeError {
 
 /// Parses the `--count` output of `git rev-list`. Garbage is an error, never 0: a 0 would make
 /// unsaved work look absent and let cleanup delete it.
-fn parse_count(output: &str) -> Result<usize, WorktreeError> {
+pub(crate) fn parse_count(output: &str) -> Result<usize, WorktreeError> {
     output
         .trim()
         .parse()
@@ -254,7 +254,7 @@ pub fn validate_name(name: &str) -> Result<(), WorktreeError> {
     }
 }
 
-fn git<I, S>(dir: &Path, args: I) -> Result<String, WorktreeError>
+pub(crate) fn git<I, S>(dir: &Path, args: I) -> Result<String, WorktreeError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -281,7 +281,7 @@ where
     }
 }
 
-fn git_ok<I, S>(dir: &Path, args: I) -> bool
+pub(crate) fn git_ok<I, S>(dir: &Path, args: I) -> bool
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -511,7 +511,7 @@ pub(crate) fn pid_alive(pid: u32) -> bool {
         })
 }
 
-fn branch_exists(repo: &Path, branch: &str) -> bool {
+pub(crate) fn branch_exists(repo: &Path, branch: &str) -> bool {
     git_ok(
         repo,
         [
@@ -545,11 +545,7 @@ pub fn create(paths: &Paths, req: &CreateRequest) -> Result<Created, WorktreeErr
     }
 
     if !path.join(".git").exists() {
-        crate::projects::ensure_git_exclude(&repo, crate::projects::WORKTREES_EXCLUDE)
-            .map_err(|e| WorktreeError::Exclude(e.to_string()))?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).map_err(io(format!("creating {}", dir.display())))?;
-        }
+        hide_worktrees(&repo, &path)?;
         git(&repo, ["worktree", "prune"])?;
         if branch_exists(&repo, &branch) {
             git(
@@ -596,6 +592,53 @@ pub fn create(paths: &Paths, req: &CreateRequest) -> Result<Created, WorktreeErr
             setup_log: None,
         })
     }
+}
+
+/// Before a worktree is made at `path`: its folder exists and git does not show it.
+pub(crate) fn hide_worktrees(repo: &Path, path: &Path) -> Result<(), WorktreeError> {
+    crate::projects::ensure_git_exclude(repo, crate::projects::WORKTREES_EXCLUDE)
+        .map_err(|e| WorktreeError::Exclude(e.to_string()))?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(io(format!("creating {}", dir.display())))?;
+    }
+    Ok(())
+}
+
+/// The recipe's links and setup for the code copy `name` at `wt`. Setup runs for every job, since
+/// what the last job left may be out of date; its commands are safe to run again.
+pub(crate) fn link_and_set_up(
+    paths: &Paths,
+    project: &str,
+    name: &str,
+    repo: &Path,
+    wt: &Path,
+    recipe: &Recipe,
+) -> Result<(), WorktreeError> {
+    let sp = state_paths(paths, project, name);
+    fs::create_dir_all(&sp.dir).map_err(io(format!("creating {}", sp.dir.display())))?;
+    let links = link_paths(repo, wt, &recipe.worktree.symlink)?;
+    let text: String = links.iter().map(|l| format!("{}\n", l.display())).collect();
+    fs::write(&sp.links, text).map_err(io("recording symlinks"))?;
+    if recipe.worktree.setup.is_empty() {
+        return Ok(());
+    }
+    match fs::remove_file(&sp.state) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(io("forgetting the last setup")(e));
+        }
+        _ => {}
+    }
+    run_setup(wt, recipe, &sp.state, &sp.log)
+}
+
+/// The folder name of an agent's worktree, which its recorded links and setup state go by. A
+/// slice's is the slice's own name; an area's and a reviewer's is the code copy's.
+pub(crate) fn name_of(agent: &dovetail_api::agents::agent::Agent) -> String {
+    agent
+        .worktree
+        .as_ref()
+        .and_then(|w| w.path.file_name())
+        .map_or_else(|| agent.name.clone(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Symlink each recipe path from the main checkout into the worktree. Returns the relative paths

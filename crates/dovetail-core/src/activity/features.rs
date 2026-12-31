@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use dovetail_api::agents::area::AreaCommand;
 use dovetail_api::agents::{
     agent::{AgentCommand, AgentId},
     conversation::ConversationCommand,
@@ -110,6 +111,11 @@ fn command_name(command: &Command) -> Option<&'static str> {
             AgentCommand::CloseSlice { .. } => "agent.close",
             AgentCommand::NewSideChat { .. } => "agent.new_side_chat",
             AgentCommand::StartEffortLead { .. } => "agent.start_effort_lead",
+        },
+        Command::Area(c) => match c {
+            AreaCommand::SetNotes { .. } => "area.set_notes",
+            AreaCommand::StopJob { .. } => "area.stop_job",
+            AreaCommand::Close { .. } => "area.close",
         },
         Command::Conversation(c) => match c {
             ConversationCommand::Prompt { .. } => "chat.prompt",

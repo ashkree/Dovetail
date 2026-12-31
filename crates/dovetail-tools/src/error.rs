@@ -36,6 +36,12 @@ pub enum ToolError {
     StatusIsSetByDovetail,
     /// `coordination_report` from a session that is not a slice.
     ReportFromNonSlice,
+    /// `areas_update` named no field to change.
+    NothingToUpdateArea,
+    /// `coordination_finish_stage` from a session that does no stage of a job.
+    FinishFromOtherRole,
+    /// A reviewer ended its stage as `back` without a page of findings, or an area as `back`.
+    BadFinish(&'static str),
     /// `coordination_claim_criterion` from a session that is neither a slice nor the
     /// coordinator.
     ClaimFromOtherRole,
@@ -102,6 +108,13 @@ impl std::fmt::Display for ToolError {
             ToolError::ReportFromNonSlice => {
                 f.write_str("`coordination_report` is for slices: it reports to the coordinator")
             }
+            ToolError::NothingToUpdateArea => {
+                f.write_str("give at least one field to change: `name`, `paths` or `notes`")
+            }
+            ToolError::FinishFromOtherRole => f.write_str(
+                "`coordination_finish_stage` is for an area and the reviewer of its work",
+            ),
+            ToolError::BadFinish(why) => f.write_str(why),
             ToolError::ClaimFromOtherRole => {
                 f.write_str("`coordination_claim_criterion` is for slices and the coordinator")
             }

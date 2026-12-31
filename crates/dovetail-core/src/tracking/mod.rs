@@ -525,6 +525,7 @@ impl Core {
         for slice in slices {
             self.close_slice(slice, false);
         }
+        self.drop_jobs_of(id).await;
         // The user was asked about an open or queued research round (the UI's confirmation); the
         // round closes with its findings kept, and queued ones are dropped.
         self.release_research_for_archive(id).await;

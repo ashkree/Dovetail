@@ -8,6 +8,10 @@
   .WorkerPage .job { font-weight: 600; overflow-wrap: anywhere; }
   .WorkerPage .job + p { margin-top: var(--s1); }
   .WorkerPage .asks, .WorkerPage .asks .TextLink { color: var(--waits); font-weight: 600; }
+  .WorkerPage .ways { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) 0; }
+  .WorkerPage .passed + .passed { padding-top: var(--s2); border-top: 1px solid var(--line); }
+  .WorkerPage .Notes { padding: var(--s3); }
+  .WorkerPage .Notes textarea { display: block; width: 100%; resize: vertical; font: var(--t2) / 1.6 var(--mono); }
   .WorkerPage .bad { color: var(--problem); }
   .WorkerPage section > * + * { margin-top: var(--s2); }
   .WorkerPage .ProgressStrip { display: block; max-width: 100%; }

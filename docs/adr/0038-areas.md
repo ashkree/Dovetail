@@ -1,6 +1,6 @@
 # Work belongs to areas, and an area outlives its jobs
 
-**Status: Accepted, not built.** Grilled with the user and approved by them on 2026-12-25. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
+**Status: Accepted; being built with the pipeline ([ADR 0040](0040-pipeline.md), which changes parts of it).** Grilled with the user and approved by them on 2026-12-25. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
 
 Replaces, once built (until then the running code follows the older decisions):
 - the **slice** as the standing worker (`docs/design-v2.md`, ADR 0004): one worker, one job, then archived;

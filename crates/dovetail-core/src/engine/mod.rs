@@ -355,6 +355,18 @@ pub(crate) enum Input {
         brief: String,
         result: Result<crate::worktree::Created, WorktreeError>,
     },
+    /// The code copy for a job was made ready, or could not be.
+    CopyPrepared {
+        job: dovetail_api::area::JobId,
+        result: Result<crate::code::copies::Prepared, WorktreeError>,
+    },
+    /// The code copy was removed for a job, or handed back after it.
+    CopyFreed {
+        job: dovetail_api::area::JobId,
+        result: Result<(), WorktreeError>,
+    },
+    /// The code copy of an area that says its stage is done was looked at.
+    StageChecked(Box<crate::agents::area::StageCheck>),
     /// Driver usage limits loaded concurrently on the runtime (`Command::LoadUsage`).
     /// `asker` is the screen that asked, if one did.
     UsageLoaded {
@@ -673,6 +685,7 @@ impl Core {
         self.watch_config();
         self.resume_upgrade();
         self.start_queued().await;
+        self.start_next_job().await;
         if self.tracking.project.registered().is_some()
             && let Some(prompt) = self.options.initial_prompt.take()
             && !prompt.trim().is_empty()
@@ -776,6 +789,9 @@ impl Core {
                     brief,
                     result,
                 } => self.on_agy_worktree_created(agent, brief, result),
+                Input::CopyPrepared { job, result } => self.on_copy_prepared(job, result),
+                Input::CopyFreed { job, result } => self.on_copy_freed(job, result),
+                Input::StageChecked(check) => self.on_stage_checked(*check).await,
                 Input::UsageLoaded { asker, reports } => self.on_usage_loaded(asker, reports),
                 Input::AgyModelsRefreshed(result) => self.on_agy_models_refreshed(result),
                 Input::WorktreeRemoved { agent, result } => {
@@ -853,6 +869,7 @@ impl Core {
             }
             if self.quitting.is_none() {
                 self.start_queued().await;
+                self.start_next_job().await;
             }
             self.refresh_totals();
             self.upgrade_check();
@@ -874,6 +891,7 @@ impl Core {
             Command::Effort(cmd) => self.handle_effort_command(cmd).await,
             Command::Decision(cmd) => self.handle_decision_command(cmd).await,
             Command::Agent(cmd) => self.handle_agent_command(cmd).await,
+            Command::Area(cmd) => self.handle_area_command(cmd).await,
             Command::Conversation(cmd) => self.handle_conversation_command(cmd).await,
             Command::Tangent(cmd) => self.handle_tangent_command(cmd).await,
             Command::Journal(cmd) => self.handle_journal_command(cmd),
@@ -930,6 +948,7 @@ impl Core {
         }
         // Queued starts survive a restart and run when a slot frees (decided 2026-11-06).
         self.agents.queue = self.db.load_queue().await?.into();
+        self.load_areas().await?;
         // Signals the coordinator missed while it could not be woken.
         self.agents.coordinator_notes = self.db.load_notes().await?;
         restored.inbox = self.db.load_open_inbox().await?;
@@ -1039,7 +1058,7 @@ impl Core {
         let checks = [
             startup::messaging(|v| std::env::var(v).ok()),
             startup::roles(
-                &["coordinator", "slice", "home"]
+                &["coordinator", "slice", "area", "reviewer", "home"]
                     .into_iter()
                     .filter(|r| !self.paths.role_prompt(r).exists())
                     .collect::<Vec<_>>(),
@@ -1128,6 +1147,7 @@ impl Core {
             research,
             decisions: self.db.load_decisions().await?,
             agents: self.agents.rows.values().map(|r| r.agent.clone()).collect(),
+            areas: self.agents.areas.all.values().cloned().collect(),
             inbox: self
                 .activity
                 .inbox

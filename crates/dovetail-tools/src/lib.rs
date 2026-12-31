@@ -13,7 +13,7 @@ pub mod visual;
 
 // Short paths: every feature module is also reachable at the crate root, so callers write
 // `dovetail_tools::task::ListTasks` as well as `dovetail_tools::tracking::task::ListTasks`.
-pub use agents::report;
+pub use agents::{area, report};
 pub use tracking::{coordination, effort, home, project, task};
 pub use visual::{canvas, design};
 
@@ -25,6 +25,7 @@ pub use socket::{SocketRequest, SocketRequestBody, SocketResponse, SocketRespons
 
 use serde::{Deserialize, Serialize};
 
+use area::AreaTool;
 use canvas::CanvasTool;
 use config::ConfigTool;
 use coordination::CoordinationTool;
@@ -52,6 +53,8 @@ pub enum Tool {
     Effort(EffortTool),
     /// Tools in the `project` suite.
     Project(ProjectTool),
+    /// Tools in the `areas` suite.
+    Area(AreaTool),
     /// Tools in the `coordination` suite.
     Coordination(CoordinationTool),
     /// Tools in the `research` suite.
@@ -74,6 +77,7 @@ impl Tool {
             Tool::Task(t) => t.name(),
             Tool::Effort(t) => t.name(),
             Tool::Project(t) => t.name(),
+            Tool::Area(t) => t.name(),
             Tool::Coordination(t) => t.name(),
             Tool::Research(t) => t.name(),
             Tool::Canvas(t) => t.name(),
@@ -135,6 +139,15 @@ impl Tool {
                 Tool::Project(ProjectTool::ArchiveSlice(args(name, arguments)?))
             }
             "project_add" => Tool::Project(ProjectTool::AddProject(args(name, arguments)?)),
+            "areas_list" => Tool::Area(AreaTool::List(args(name, arguments)?)),
+            "areas_create" => Tool::Area(AreaTool::Create(args(name, arguments)?)),
+            "areas_update" => Tool::Area(AreaTool::Update(args(name, arguments)?)),
+            "areas_close" => Tool::Area(AreaTool::Close(args(name, arguments)?)),
+            "areas_start_job" => Tool::Area(AreaTool::StartJob(args(name, arguments)?)),
+            "areas_decide_job" => Tool::Area(AreaTool::DecideJob(args(name, arguments)?)),
+            "coordination_finish_stage" => {
+                Tool::Coordination(CoordinationTool::FinishStage(args(name, arguments)?))
+            }
             "coordination_report" => {
                 Tool::Coordination(CoordinationTool::Report(args(name, arguments)?))
             }
@@ -180,6 +193,7 @@ impl Tool {
             Tool::Task(t) => t.validate(role),
             Tool::Effort(t) => t.validate(role),
             Tool::Project(t) => t.validate(role),
+            Tool::Area(t) => t.validate(role),
             Tool::Coordination(t) => t.validate(role),
             Tool::Research(t) => t.validate(role),
             Tool::Canvas(t) => t.validate(role),

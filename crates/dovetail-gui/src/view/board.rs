@@ -3,6 +3,7 @@
 
 use dovetail_api::agent::{Agent, AgentKind, AgentStatus, HOME_AGENT, PermissionMode};
 use dovetail_api::app::{AppCommand, AppEvent, Setting, Settings};
+use dovetail_api::area::{JobState, area_agent};
 use dovetail_api::effort::{CriterionState, EffortStatus, UNSORTED_EFFORT};
 use dovetail_api::model::{DriverKind, ModelOption, ReasoningEffort, model_option_index};
 use dovetail_api::project::ProjectKind;
@@ -11,6 +12,7 @@ use dovetail_api::task::{Bucket, TaskId, TaskStatus};
 use dovetail_api::{Command, Event, Snapshot};
 use serde::{Deserialize, Serialize};
 
+use super::area;
 use super::{Answer, Shown, home};
 use crate::act::{Act, Effect};
 use crate::direct::Direct;
@@ -276,7 +278,13 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
         a.kind == AgentKind::Slice && a.task == Some(id) && a.status != AgentStatus::Done
     });
     let queued = snap.slice_queue.iter().any(|q| q.task == Some(id));
+    let area = area::on_task(snap, id);
     let state = match (task.status, worker) {
+        _ if let Some((area, job)) = area => match job.state {
+            JobState::Queued => format!("{} does it when its turn comes", visible(&area.name)),
+            JobState::Waiting => format!("{} stopped on it", visible(&area.name)),
+            _ => format!("{} works on it", visible(&area.name)),
+        },
         (_, Some(worker)) => format!("{} works on it", worker.name),
         _ if queued => "Its worker waits for a free place".into(),
         (TaskStatus::Todo, _) => match task.bucket {
@@ -331,7 +339,7 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
         .project
         .as_ref()
         .is_some_and(|p| p.kind == ProjectKind::Research);
-    if !over && worker.is_none() && !queued && !research {
+    if !over && worker.is_none() && area.is_none() && !queued && !research {
         match repos {
             [] | [_] => offers.push(offer(
                 "Start a worker".into(),
@@ -367,7 +375,10 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
         id,
         title: visible(&task.title),
         state,
-        worker: worker.map(|w| w.id.0.clone()),
+        worker: match area {
+            Some((area, _)) => Some(area_agent(area.id).0),
+            None => worker.map(|w| w.id.0.clone()),
+        },
         notes: format::markdown(&task.notes),
         facts,
         offers,
@@ -802,7 +813,11 @@ pub fn runs(snap: &Snapshot, agent: &Agent) -> Option<Runs> {
             });
         }
     }
-    if matches!(agent.kind, AgentKind::Coordinator | AgentKind::Slice) && agent.id.0 != HOME_AGENT {
+    if matches!(
+        agent.kind,
+        AgentKind::Coordinator | AgentKind::Slice | AgentKind::Area
+    ) && agent.id.0 != HOME_AGENT
+    {
         for (mode, title, note) in MODES {
             let on = agent.permission_mode == mode;
             line.extend(on.then(|| title.to_lowercase()));

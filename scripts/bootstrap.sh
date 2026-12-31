@@ -40,7 +40,7 @@ install_file() {
 }
 
 echo "Directories"
-mkdir -p "$data/projects" "$config/roles" "$config/projects" "$config/skills" "$state"
+mkdir -p "$data/projects" "$config/roles" "$config/stages" "$config/projects" "$config/skills" "$state"
 ok "$data"
 ok "$config"
 ok "$state"
@@ -54,6 +54,11 @@ for f in "$repo_root"/config/roles/*.md; do
   if grep -qE '`(ask_user|report_status|log_decision|create_task|start_slice|add_project)`' "$dest"; then
     warn "$(basename "$f") still names the old tools (ADR 0016); run scripts/bootstrap.sh --force to install the renamed ones"
   fi
+done
+
+echo "Stage prompts"
+for f in "$repo_root"/config/stages/*.md; do
+  install_file "config/stages/$(basename "$f")" "$config/stages/$(basename "$f")" "$(basename "$f")"
 done
 
 echo "Built-in skills"

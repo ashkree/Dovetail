@@ -145,9 +145,11 @@ impl RoleSuites {
             Role::Coordinator => &self.coordinator,
             Role::EffortLead => &self.effort_lead,
             Role::Slice => &self.slice,
-            // Side chats, Ask and Home keep their defaults whatever `[suites]` says
-            // (ADR 0011, 0018, task #48).
-            Role::SideChat | Role::Ask | Role::Home => role.default_suites(),
+            // Side chats, Ask and Home keep their defaults whatever `[suites]` says (ADR 0011,
+            // 0018, task #48). So do areas and reviewers: without Coordination no stage ends.
+            Role::SideChat | Role::Ask | Role::Home | Role::Area | Role::Reviewer => {
+                role.default_suites()
+            }
         }
     }
 

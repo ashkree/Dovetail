@@ -80,6 +80,30 @@ _Avoid_: effort chat (the conversation, not the agent/role), sub-coordinator
 A long-lived session that owns one piece of work in exactly one repo, with exactly one worktree of its own. An effort may have slices in several repos.
 _Avoid_: worker, worker session
 
+**Area** (ADR 0038):
+A lasting part of the project with one worker: its paths, its colour and one page of notes. It is off unless it has a job. At most six per project.
+_Avoid_: slice, module, worker (in code)
+
+**Notes** (of an area):
+The one page an area rewrites at the end of each job, and starts the next one with. The user can read and change it.
+_Avoid_: memory, handoff
+
+**Job** (ADR 0040):
+One piece of work an area does on one task, from its brief to its landing. One runs at a time in a project; the others wait in order.
+_Avoid_: build (a stage), slice
+
+**Stage** (ADR 0040):
+A step of a job: build, review or land. Its session ends it with `coordination_finish_stage`; Dovetail decides what comes next.
+_Avoid_: phase, step
+
+**Reviewer** (ADR 0040):
+A fresh session that checks a job's work in the same code copy, and cannot change files. New for every review.
+_Avoid_: checker, review slice
+
+**Code copy**:
+A worktree that belongs to the repo rather than to a session, `<repo>/.worktrees/copy-1`. It stays between jobs with its build output; each job works in it on a new branch.
+_Avoid_: pool, slot
+
 **Side chat**:
 A session the user opens for a question or some research: it cannot change files and runs only read-only commands, works in the main checkout, with no worktree or task, and shows in the side panel (ADR 0011; side panel decided 2026-11-11).
 _Avoid_: scratch session, helper

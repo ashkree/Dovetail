@@ -399,6 +399,8 @@ fn role_name(kind: AgentKind) -> &'static str {
         AgentKind::Coordinator => "coordinator",
         AgentKind::EffortLead => "effort leads",
         AgentKind::Slice => "workers",
+        AgentKind::Area => "areas",
+        AgentKind::Reviewer => "reviewers",
         AgentKind::SideChat => "side chats",
         AgentKind::Ask => "questions on reports",
         AgentKind::Tangent => "tangents",

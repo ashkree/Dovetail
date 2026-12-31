@@ -3,6 +3,7 @@
 use crate::common::Case;
 
 mod agent;
+pub mod area;
 mod conversation;
 mod journal;
 mod mcp;
@@ -12,6 +13,7 @@ mod tangent;
 pub fn cases() -> Vec<Case> {
     [
         agent::cases(),
+        area::cases(),
         conversation::cases(),
         model::cases(),
         mcp::cases(),

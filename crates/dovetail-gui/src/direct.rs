@@ -3,6 +3,7 @@
 
 use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode};
 use dovetail_api::app::{AppCommand, Setting};
+use dovetail_api::area::{AreaCommand, AreaId, JobId};
 use dovetail_api::effort::{CriterionId, EffortCommand, EffortId};
 use dovetail_api::journal::JournalCommand;
 use dovetail_api::model::{DriverKind, ModelCommand, ReasoningEffort};
@@ -67,6 +68,30 @@ pub enum Direct {
     CloseWorker {
         /// The worker.
         agent: String,
+        /// See [`Direct`].
+        sure: bool,
+    },
+    /// Write an area's notes.
+    AreaNotes {
+        /// The area.
+        #[cfg_attr(test, ts(type = "number"))]
+        area: i64,
+        /// All of them.
+        notes: String,
+    },
+    /// Give up an area's job.
+    StopJob {
+        /// The job.
+        #[cfg_attr(test, ts(type = "number"))]
+        job: i64,
+        /// See [`Direct`].
+        sure: bool,
+    },
+    /// Close an area.
+    CloseArea {
+        /// The area.
+        #[cfg_attr(test, ts(type = "number"))]
+        area: i64,
         /// See [`Direct`].
         sure: bool,
     },
@@ -227,6 +252,16 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         Direct::CloseWorker { agent, .. } => Some(Command::Agent(AgentCommand::CloseSlice {
             agent: AgentId(agent),
         })),
+        Direct::AreaNotes { area, notes } => Some(Command::Area(AreaCommand::SetNotes {
+            area: AreaId(area),
+            notes,
+        })),
+        Direct::StopJob { job, .. } => {
+            Some(Command::Area(AreaCommand::StopJob { job: JobId(job) }))
+        }
+        Direct::CloseArea { area, .. } => {
+            Some(Command::Area(AreaCommand::Close { area: AreaId(area) }))
+        }
         Direct::AddCriterion { goal, text: said } => text(said).map(|text| {
             Command::Effort(EffortCommand::AddCriterion {
                 effort: EffortId(goal),
@@ -343,6 +378,29 @@ fn question(what: &Direct, snap: &Snapshot) -> Option<Question> {
                 "Close it",
                 Direct::CloseWorker {
                     agent: agent.clone(),
+                    sure: true,
+                },
+            ))
+        }
+        Direct::StopJob { job, sure: false } => Some(ask(
+            "Stop this job?".into(),
+            "The area stops, even in the middle of something. What it committed stays on its \
+             branch, and the job does not go on.",
+            "Stop it",
+            Direct::StopJob {
+                job: *job,
+                sure: true,
+            },
+        )),
+        Direct::CloseArea { area, sure: false } => {
+            let name = &snap.areas.iter().find(|a| a.id.0 == *area)?.name;
+            Some(ask(
+                format!("Close {name}?"),
+                "Its notes go with it. To keep them, ask the coordinator to merge it into another \
+                 area instead.",
+                "Close it",
+                Direct::CloseArea {
+                    area: *area,
                     sure: true,
                 },
             ))

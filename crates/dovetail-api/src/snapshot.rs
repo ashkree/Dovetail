@@ -2,6 +2,7 @@
 
 use crate::activity::{ActivityItem, AgentMessage};
 use crate::agent::{Agent, AgentId, QueuedSlice, SlashCommand, TodoItem};
+use crate::area::Area;
 use crate::canvas::{Block, Card, CardLink};
 use crate::conversation::ConversationTail;
 use crate::decision::Decision;
@@ -47,6 +48,9 @@ pub struct Snapshot {
     pub tasks: Vec<Task>,
     /// Every agent in the open project.
     pub agents: Vec<Agent>,
+    /// The open project's areas, each with its jobs, in id order.
+    #[serde(default)]
+    pub areas: Vec<Area>,
     /// To-do items from Claude's native lists.
     pub todos: Vec<TodoItem>,
     /// Slice starts waiting for a slot (`max_slices`), in the order they will start.

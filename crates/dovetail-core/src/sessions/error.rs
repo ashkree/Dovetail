@@ -17,6 +17,9 @@ pub enum SessionError {
     /// An Ask session starts with a question from reading mode (ADR 0018).
     #[error("{0} starts when you ask it something in reading mode")]
     AskNotStarted(String),
+    /// An area works only on a job, and not while a reviewer has its code copy (ADR 0040).
+    #[error("{0} has no work to do right now")]
+    AreaOff(String),
     /// Subagents run inside their parent's session.
     #[error("subagents have no session of their own")]
     Subagent,

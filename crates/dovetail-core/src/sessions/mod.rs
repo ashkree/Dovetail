@@ -299,6 +299,8 @@ impl Core {
             AgentKind::SideChat | AgentKind::Tangent => Role::SideChat,
             AgentKind::Ask => Role::Ask,
             AgentKind::Home => Role::Home,
+            AgentKind::Area => Role::Area,
+            AgentKind::Reviewer => Role::Reviewer,
             _ => Role::Slice,
         })
     }
@@ -399,19 +401,22 @@ impl Core {
         } else {
             Recipe::load(&self.paths.recipe(self.tracking.project.key())).unwrap_or_default()
         };
-        let repo = (row.agent.kind == AgentKind::Slice)
+        let repo = row
+            .agent
+            .kind
+            .works_in_repo()
             .then(|| self.repo_of(id))
             .flatten();
         let recipe = match &repo {
             Some(repo) => recipe.for_repo(&repo.name),
             None => recipe,
         };
-        let place = if row.agent.kind == AgentKind::Slice {
+        let place = if row.agent.kind.works_in_repo() {
             self.session_cwd(&row.agent)
         } else {
             cwd.clone()
         };
-        let mut env = if row.agent.kind == AgentKind::Slice {
+        let mut env = if row.agent.kind.works_in_repo() {
             let mut env: Vec<(String, String)> = recipe.env_for(&place).into_iter().collect();
             // The worktree hook applies the same repo's overrides.
             if let Some(repo) = repo {
@@ -433,12 +438,12 @@ impl Core {
                 )
             })
         } else {
-            None
+            self.about_area(id)
         };
         let portable =
             crate::portable::resolve_portable(role, &self.config, &recipe, &self.paths, &place);
-        // DontAsk read-only roles (SideChat / Ask) deny user MCP tool calls anyway.
-        let mcps = if matches!(role, Role::SideChat | Role::Ask) {
+        // DontAsk read-only roles (SideChat / Ask / Reviewer) deny user MCP tool calls anyway.
+        let mcps = if matches!(role, Role::SideChat | Role::Ask | Role::Reviewer) {
             Vec::new()
         } else {
             portable.mcps
@@ -832,6 +837,16 @@ impl Core {
                 }
                 Ok(())
             }
+            // It works only on its job, and starts fresh for each.
+            AgentKind::Area if self.area_may_run(id) => {
+                let cwd = self.session_cwd(&row.agent);
+                self.launch(id, cwd, None)
+            }
+            AgentKind::Area => Err(SessionError::AreaOff(row.agent.name)),
+            AgentKind::Reviewer => {
+                let cwd = self.session_cwd(&row.agent);
+                self.launch(id, cwd, None)
+            }
             AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent | AgentKind::EffortLead => {
                 if row.transcript_path.is_none() {
                     return Err(SessionError::NeverStarted(row.agent.name));
@@ -905,6 +920,7 @@ impl Core {
         live.turn.input_sent(tokio::time::Instant::now());
         self.add_entry_tagged(id, shown, shown_text, attachments, tag);
         self.refresh_status(id);
+        self.job_spoken_to(id);
         Ok(())
     }
 
@@ -931,6 +947,9 @@ impl Core {
             .is_some_and(|r| r.agent.kind == AgentKind::Ask)
         {
             self.ask(id, text, attachments).await;
+            return;
+        }
+        if self.prompt_area(id, &text, &attachments).await {
             return;
         }
         // It goes through at once. Questions the agent left open stay open (ADR 0007).
@@ -1134,7 +1153,11 @@ impl Core {
         // let the classifier approve other commands.
         if matches!(
             target_row.agent.kind,
-            AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent | AgentKind::Home
+            AgentKind::SideChat
+                | AgentKind::Ask
+                | AgentKind::Tangent
+                | AgentKind::Home
+                | AgentKind::Reviewer
         ) {
             self.fail(format!(
                 "{} is read-only, so its mode does not change",
@@ -1457,7 +1480,7 @@ impl Core {
                 // the downgrade check for agy.
                 if matches!(
                     row.agent.kind,
-                    AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent
+                    AgentKind::SideChat | AgentKind::Ask | AgentKind::Tangent | AgentKind::Reviewer
                 ) {
                     row.agent.permission_mode = dovetail_api::agents::agent::PermissionMode::Manual;
                 } else if driver == DriverKind::Claude
@@ -1733,7 +1756,8 @@ impl Core {
             self.closing_result(reply, ended.interrupted, ended.errored, last);
         }
         if last {
-            self.work_ended(agent, preview);
+            let clean = !ended.interrupted && !ended.errored;
+            self.work_ended(agent, preview, clean);
         }
     }
 
@@ -1745,11 +1769,14 @@ impl Core {
     }
 
     /// The session has nothing left to do: its last turn is over and no background task runs.
-    fn work_ended(&mut self, agent: &AgentId, preview: String) {
+    /// `clean`: that turn was neither interrupted nor ended by an error.
+    fn work_ended(&mut self, agent: &AgentId, preview: String, clean: bool) {
         if agent.0 == COORDINATOR {
             self.reattach_after_turn();
         }
-        self.finished_turn(agent, preview);
+        if !self.job_turn_ended(agent, clean) {
+            self.finished_turn(agent, preview);
+        }
         // The turn may have committed, pushed or opened a PR (worktree view, M12b): the pull
         // request is looked up too, since it moves the task (ADR 0024).
         self.refresh_worktree_after_turn(agent);
@@ -1838,6 +1865,7 @@ impl Core {
             .map_or(DriverKind::Claude, |r| r.agent.driver);
         // Before the subagents are marked stopped: an OOM kill lists the ones in flight.
         let oom = self.oom_at_exit(agent, &live, info.signal);
+        let killed_for_memory = oom.is_some();
         let in_flight = if oom == Some(crate::memory::OomKill::Session) {
             Some(self.in_flight(agent))
         } else {
@@ -1944,6 +1972,10 @@ impl Core {
         // Stopped for a take-over: native starts now (M14).
         self.takeover_headless_exited(agent);
         self.move_session_exited(agent);
+        // One killed for its memory is restarted, or reported, by `oom`.
+        if !killed_for_memory {
+            self.job_session_ended(agent, live.stopping);
+        }
         self.refresh_status(agent);
     }
 }

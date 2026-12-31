@@ -46,6 +46,13 @@ pub(crate) enum Waiter {
     /// A `project_start_slice` waiting for approval; the call already returned `pending`, and the
     /// answer goes to the coordinator as a message (ADR 0004).
     StartSlice { request: SliceRequest },
+    /// An `areas_start_job` waiting for approval, answered like [`Waiter::StartSlice`].
+    StartJob {
+        request: crate::agents::area::JobRequest,
+    },
+    /// Unsaved work in the code copy a job needs: `y` removes it, `d` keeps it and the job
+    /// waits.
+    DiscardCopy { job: dovetail_api::area::JobId },
     /// A slice archive waiting for confirmation that unsaved work may go.
     RemoveWorktree,
     /// A `core_ask_user` question from before a restart: its call is gone, so the answer goes to
@@ -465,6 +472,19 @@ impl Core {
                 };
                 self.tell_coordinator(text);
             }
+            Waiter::StartJob { request } => {
+                let denied = match answer {
+                    PermissionAnswer::Deny { message } => {
+                        Some(message.map(|m| format!(": {m}")).unwrap_or_default())
+                    }
+                    _ => None,
+                };
+                self.answer_start_job(request, denied).await;
+            }
+            Waiter::DiscardCopy { job } => {
+                let keep = matches!(answer, PermissionAnswer::Deny { .. });
+                self.answer_discard_copy(job, !keep);
+            }
             Waiter::RemoveWorktree => match answer {
                 PermissionAnswer::Deny { .. } => self.keep_slice(&agent),
                 _ => self.remove_worktree(&agent, true),
@@ -722,6 +742,11 @@ impl Core {
                     request.name
                 ));
             }
+            Waiter::StartJob { request } => {
+                let denied = Some(": they dismissed the request".to_owned());
+                self.answer_start_job(request, denied).await;
+            }
+            Waiter::DiscardCopy { job } => self.answer_discard_copy(job, false),
             Waiter::RemoveWorktree => self.keep_slice(&agent),
             Waiter::RemoveOrphan { found } => self.keep_orphan(found),
             Waiter::ReleaseLock => {}

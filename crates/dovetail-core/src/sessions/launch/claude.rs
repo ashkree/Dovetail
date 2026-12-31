@@ -126,13 +126,16 @@ pub(super) fn configure(
     spec.claude.settings_path = Some(settings_path);
     spec.claude.mcp_config_path = Some(mcp_path);
     spec.claude.allowed_tools = allowed_tools(&launch.suites);
-    if matches!(launch.role, Role::SideChat | Role::Ask) {
+    if matches!(launch.role, Role::SideChat | Role::Ask | Role::Reviewer) {
         spec.claude.allowed_tools.extend(side_chat_allowed());
     }
-    // Every role: no file edits under Dovetail's config folder. Side chats, Ask and Home also
+    // Every role: no file edits under Dovetail's config folder. Side chats, Ask, Home and reviewers also
     // cannot edit anything.
     let mut denied = config_dir_denied(&paths.config);
-    if matches!(launch.role, Role::SideChat | Role::Ask | Role::Home) {
+    if matches!(
+        launch.role,
+        Role::SideChat | Role::Ask | Role::Home | Role::Reviewer
+    ) {
         denied.extend(side_chat_disallowed());
     }
     spec.claude

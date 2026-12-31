@@ -206,7 +206,7 @@ const RULES: &[TableRule] = &[
         rows: Rows::FoldUnsorted,
         columns: &[
             ("id", Id),
-            ("name", With(effort_name)),
+            ("name", With(new_name)),
             ("kind", Keep),
             ("question_or_goal", Keep),
             ("status", Keep),
@@ -368,6 +368,59 @@ const RULES: &[TableRule] = &[
             ("to_agent", With(agent_id)),
             ("text", Keep),
             ("msg_id", Keep),
+        ],
+    },
+    // Every area comes over, also when that makes more than a project may make: no new one can
+    // be made until some are closed.
+    TableRule {
+        table: "areas",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("name", With(new_name)),
+            ("paths", Keep),
+            ("notes", Keep),
+            ("colour", Keep),
+            ("created_ms", Keep),
+            ("last_on_ms", Keep),
+            ("closed_ms", Keep),
+        ],
+    },
+    // A job that was not finished ends: its session is archived, and its branch stays.
+    TableRule {
+        table: "jobs",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("area_id", Ref("areas")),
+            ("task_id", Ref("tasks")),
+            ("repo_id", With(repo_id)),
+            ("brief", Keep),
+            ("model", Keep),
+            ("effort", Keep),
+            ("state", With(job_state)),
+            ("stages", Keep),
+            ("stage", With(job_stage)),
+            ("branch", Keep),
+            ("base", Keep),
+            ("pending", With(job_stage)),
+            ("summary", Keep),
+            ("created_ms", Keep),
+            ("finished_ms", With(closed_now)),
+        ],
+    },
+    TableRule {
+        table: "passed_stages",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("job_id", Ref("jobs")),
+            ("stage", Keep),
+            ("result", Keep),
+            ("why", Keep),
+            ("page", Keep),
+            ("commit_id", Keep),
+            ("at_ms", Keep),
         ],
     },
     TableRule {
@@ -613,8 +666,8 @@ struct Ctx {
     now: i64,
     /// Per table with an integer id: from id → into id (new, or the existing row's).
     ids: HashMap<&'static str, HashMap<i64, i64>>,
-    /// Imported efforts' names, by from id.
-    effort_names: HashMap<i64, String>,
+    /// Imported efforts' and areas' names, by table and from id.
+    names: HashMap<(&'static str, i64), String>,
     /// Added to every imported task's `sort_order`.
     sort_base: i64,
 }
@@ -729,7 +782,7 @@ fn import(conn: &mut Connection, opts: &MergeOptions) -> Result<MergeReport, Mer
         drop_repo_ids: opts.drop_repo_ids,
         now: now_ms(),
         ids: HashMap::new(),
-        effort_names: HashMap::new(),
+        names: HashMap::new(),
         sort_base: tx.query_row(
             "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM main.tasks",
             [],
@@ -765,7 +818,9 @@ fn import(conn: &mut Connection, opts: &MergeOptions) -> Result<MergeReport, Mer
         ctx.ids.insert(rule.table, map);
     }
     let mut notes = Vec::new();
-    name_efforts(&tx, &mut ctx, &data, &mut notes)?;
+    for named in [("efforts", "effort"), ("areas", "area")] {
+        name_rows(&tx, &mut ctx, &data, named, &mut notes)?;
+    }
 
     let mut report = MergeReport {
         dry_run: opts.dry_run,
@@ -1043,25 +1098,36 @@ fn foreign_key_violations(conn: &Connection) -> Result<BTreeMap<String, u64>, Me
     Ok(out)
 }
 
-/// Names every imported effort, adding `-<from>` (then a number) to one the into project has.
-fn name_efforts(
+/// Names every imported row of `table` (one `what` each), adding `-<from>` (then a number) to a
+/// name the into project has. A closed area's name is free.
+fn name_rows(
     conn: &Connection,
     ctx: &mut Ctx,
     data: &[Table],
+    (table, what): (&'static str, &str),
     notes: &mut Vec<String>,
 ) -> Result<(), MergeError> {
+    let open = if table == "areas" {
+        "WHERE closed_ms IS NULL"
+    } else {
+        ""
+    };
     let mut taken: HashSet<String> = conn
-        .prepare("SELECT name FROM main.efforts")?
+        .prepare(&format!("SELECT name FROM main.{table} {open}"))?
         .query_map([], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    let Some((_, rows, matched)) = data.iter().find(|(rule, ..)| rule.table == "efforts") else {
+    let Some((_, rows, matched)) = data.iter().find(|(rule, ..)| rule.table == table) else {
         return Ok(());
     };
     for (row, matched) in rows.iter().zip(matched) {
         let (Some(id), Some(name)) = (row.int("id"), row.text("name")) else {
-            return Err(corrupt("efforts", "name", "an effort with no id or name"));
+            return Err(corrupt(
+                table,
+                "name",
+                format!("an {what} with no id or name"),
+            ));
         };
-        if matched.is_some() {
+        if matched.is_some() || (table == "areas" && row.int("closed_ms").is_some()) {
             continue;
         }
         let mut new = name.to_owned();
@@ -1076,11 +1142,11 @@ fn name_efforts(
         }
         if new != name {
             notes.push(format!(
-                "effort {name} is named {new}: the into project has an effort called {name}"
+                "{what} {name} is named {new}: the into project has an {what} called {name}"
             ));
         }
         taken.insert(new.clone());
-        ctx.effort_names.insert(id, new);
+        ctx.names.insert((table, id), new);
     }
     Ok(())
 }
@@ -1249,6 +1315,19 @@ fn closed_now(ctx: &Ctx, _: &Row, value: &Value) -> Result<Value, MergeError> {
     })
 }
 
+/// An unfinished job is given up at the merge.
+fn job_state(_: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> {
+    Ok(match row.get("finished_ms") {
+        Value::Null => Value::Text("dropped".into()),
+        _ => value.clone(),
+    })
+}
+
+/// A job that is over is in no stage and has nothing to be told.
+fn job_stage(_: &Ctx, _: &Row, _: &Value) -> Result<Value, MergeError> {
+    Ok(Value::Null)
+}
+
 fn round_queued(_: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> {
     Ok(match row.get("closed_ms") {
         Value::Null => Value::Integer(0),
@@ -1256,10 +1335,10 @@ fn round_queued(_: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> 
     })
 }
 
-fn effort_name(ctx: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> {
+fn new_name(ctx: &Ctx, row: &Row, value: &Value) -> Result<Value, MergeError> {
     Ok(row
         .int("id")
-        .and_then(|id| ctx.effort_names.get(&id))
+        .and_then(|id| ctx.names.get(&(row.rule.table, id)))
         .map_or_else(|| value.clone(), |name| Value::Text(name.clone())))
 }
 
@@ -1589,7 +1668,7 @@ mod tests {
             drop_repo_ids: false,
             now: 7,
             ids,
-            effort_names: HashMap::new(),
+            names: HashMap::new(),
             sort_base: 0,
         }
     }

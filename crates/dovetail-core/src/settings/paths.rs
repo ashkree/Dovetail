@@ -137,6 +137,11 @@ impl Paths {
         self.config.join("roles").join(format!("{role}.md"))
     }
 
+    /// An installed stage prompt (ADR 0040), e.g. `build`.
+    pub fn stage_prompt(&self, stage: &str) -> PathBuf {
+        self.config.join("stages").join(format!("{stage}.md"))
+    }
+
     /// Shared skill library (`<config>/skills/`): each skill is `<name>/SKILL.md`.
     pub fn skills_dir(&self) -> PathBuf {
         self.config.join("skills")

@@ -119,7 +119,7 @@ pub(super) fn running_slices(snap: &Snapshot, tasks: &[&Task]) -> usize {
     let ids: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
     snap.agents
         .iter()
-        .filter(|a| a.kind == AgentKind::Slice && a.status != AgentStatus::Done)
+        .filter(|a| a.kind.works_in_repo() && a.status != AgentStatus::Done)
         .filter(|a| a.task.is_some_and(|t| ids.contains(&t)))
         .count()
 }

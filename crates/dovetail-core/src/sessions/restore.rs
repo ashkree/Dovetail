@@ -22,11 +22,12 @@ use dovetail_api::activity::{
     inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxEvent, InboxItem, InboxKind,
         RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-        START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
+        UPGRADE_READY_PERMISSION,
     },
 };
 use dovetail_api::agents::{
-    agent::{AgentId, AgentStatus},
+    agent::{AgentId, AgentKind, AgentStatus},
     conversation::EntryKind,
 };
 
@@ -200,6 +201,13 @@ impl Core {
                         ));
                         continue;
                     }
+                    if tool == START_JOB_PERMISSION {
+                        let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("?");
+                        self.tell_coordinator(format!(
+                            "areas_start_job {name} expired at restart; call it again if still needed"
+                        ));
+                        continue;
+                    }
                     // A hand edit of config.toml that was held: the restart read the file as it
                     // is, so there is nothing left to ask.
                     if tool == CONFIG_CHANGE_PERMISSION
@@ -315,6 +323,7 @@ impl Core {
         // Locks left by a crash, before anything can start a session (M14).
         self.reconcile_locks();
         self.sweep().await;
+        self.restore_jobs();
         self.profile_notices();
         let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
         for id in &ids {
@@ -412,6 +421,8 @@ impl Core {
             .agents
             .rows
             .values()
+            // A code copy that is gone is made again for its job (`agents::area`).
+            .filter(|r| r.agent.kind == AgentKind::Slice)
             .filter_map(|r| {
                 let w = r.agent.worktree.as_ref()?;
                 (!w.path.exists())
@@ -481,6 +492,10 @@ impl Core {
         for (entry, in_repo) in entries {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
+            // The project's code copies stay between jobs, with no agent on them.
+            if in_repo && crate::code::copies::is_copy(&name) {
+                continue;
+            }
             if !path.is_dir() || owned.contains(&path) || kept.contains(&path) {
                 continue;
             }

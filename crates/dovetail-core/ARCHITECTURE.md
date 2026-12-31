@@ -31,7 +31,8 @@ src/
   tracking/       projects, multi-repo registration, moving a repo (relocate.rs) and the other
                   project ops sharing project_ops.rs, home dir,
                   tasks, decisions, efforts, task read formatting, and tracking SQL (db/efforts.rs, db/tasks.rs)
-  agents/         slices, tangents, side chats, journal (handoff/fresh/driver-switch),
+  agents/         slices, areas and their jobs (area/: records in mod.rs, the stages in run.rs,
+                  prompts, SQL in db.rs), tangents, side chats, journal (handoff/fresh/driver-switch),
                   native to-do lists, attachments, @-completion, slice reports,
                   and agy model catalog
   activity/       inbox permissions/questions, activity feed, peer messages,
@@ -41,7 +42,7 @@ src/
   research/       research projects/tasks, findings, sources, rounds, ask/browse,
                   file exports, markdown doc images, research tools, and research SQL (db.rs)
   code/           git worktree lifecycle (create/inspect/remove, in `<repo>/.worktrees/`), worktree
-                  info polling, and the one-off migration from the data folder (`migrate`)
+                  info polling, the code copy that jobs work in (copies.rs), and the one-off migration from the data folder (`migrate`)
   app/            clipboard paste/copy, external editor, browser opener, and `:upgrade`
   settings/       config.toml, project recipes, MCP servers and skills, Claude profiles, and XDG paths
 ```

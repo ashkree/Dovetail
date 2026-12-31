@@ -48,6 +48,30 @@ agent: string,
 /**
  * See [`Direct`].
  */
+sure: boolean, } | { "is": "area_notes", 
+/**
+ * The area.
+ */
+area: number, 
+/**
+ * All of them.
+ */
+notes: string, } | { "is": "stop_job", 
+/**
+ * The job.
+ */
+job: number, 
+/**
+ * See [`Direct`].
+ */
+sure: boolean, } | { "is": "close_area", 
+/**
+ * The area.
+ */
+area: number, 
+/**
+ * See [`Direct`].
+ */
 sure: boolean, } | { "is": "add_criterion", 
 /**
  * The goal.

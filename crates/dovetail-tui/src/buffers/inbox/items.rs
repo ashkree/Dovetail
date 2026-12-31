@@ -6,8 +6,8 @@ use dovetail_api::{
     activity::inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
         PermissionAnswer, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-        REOPEN_EFFORT_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
-        UPGRADE_READY_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
+        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
     agents::agent::AgentId,
     agents::conversation::EntryKind,
@@ -35,7 +35,8 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
     match tool {
         "Bash" => field("command").map(str::to_string),
         "Edit" | "Write" | "Read" | "MultiEdit" => field("file_path").map(str::to_string),
-        START_SLICE_PERMISSION => Some(start_slice_summary(snap, input)),
+        START_SLICE_PERMISSION => Some(start_summary("start slice", snap, input)),
+        START_JOB_PERMISSION => Some(start_summary("job for", snap, input)),
         REMOVE_WORKTREE_PERMISSION => Some(remove_worktree_summary(input)),
         UPGRADE_READY_PERMISSION => Some(upgrade_summary(input)),
         // `demo-effort · All criteria met`
@@ -121,7 +122,7 @@ fn upgrade_summary(input: &serde_json::Value) -> String {
 }
 
 /// `start slice demo-1 on #1 demo`.
-fn start_slice_summary(snap: &Snapshot, input: &serde_json::Value) -> String {
+fn start_summary(what: &str, snap: &Snapshot, input: &serde_json::Value) -> String {
     let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("?");
     let task = input.get("task").and_then(|v| v.as_i64());
     match task {
@@ -132,9 +133,9 @@ fn start_slice_summary(snap: &Snapshot, input: &serde_json::Value) -> String {
                 .find(|t| t.id.0 == id)
                 .map(|t| format!(" {}", t.title))
                 .unwrap_or_default();
-            format!("start slice {name} on #{id}{title}")
+            format!("{what} {name} on #{id}{title}")
         }
-        None => format!("start slice {name}"),
+        None => format!("{what} {name}"),
     }
 }
 
@@ -185,6 +186,9 @@ pub(crate) fn item_label(item: &InboxItem) -> (&'static str, String) {
         InboxKind::Permission { tool, .. } if tool == START_SLICE_PERMISSION => {
             ("⚠", "Start slice".into())
         }
+        InboxKind::Permission { tool, .. } if tool == START_JOB_PERMISSION => {
+            ("⚠", "Start job".into())
+        }
         InboxKind::Permission { tool, .. } => ("⚠", tool.clone()),
         InboxKind::Question { .. } => ("?", "Question".into()),
         InboxKind::Proposal { kind, .. } => ("⚑", format!("Proposed {}", kind.as_str())),
@@ -223,7 +227,7 @@ pub(crate) fn row_title(snap: &Snapshot, item: &InboxItem) -> String {
         InboxKind::Permission { tool, input, .. } => {
             let summary = input_summary(snap, tool, input);
             let summary = fmt::first_line(summary.trim());
-            if tool == START_SLICE_PERMISSION {
+            if tool == START_SLICE_PERMISSION || tool == START_JOB_PERMISSION {
                 summary.to_string()
             } else {
                 format!("{tool} · {summary}")

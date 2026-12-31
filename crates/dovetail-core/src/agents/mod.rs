@@ -2,6 +2,7 @@
 //! attachments, completion, and agy model discovery.
 
 pub(crate) mod agy_models;
+pub(crate) mod area;
 pub(crate) mod attachments;
 pub(crate) mod completion;
 pub(crate) mod effort_lead;
@@ -65,6 +66,8 @@ pub(crate) struct AgentState {
     pub(crate) flush_at: Option<tokio::time::Instant>,
     /// Slice starts over the `max_slices` cap, oldest first (ADR 0004).
     pub(crate) queue: VecDeque<QueuedSlice>,
+    /// The project's areas and their jobs (ADR 0038, `area`).
+    pub(crate) areas: area::Areas,
     /// `project_archive_slice` / `tasks_archive` calls waiting for their slices' outcomes (task #9).
     pub(crate) archive_calls: Vec<slice::ArchiveCall>,
     /// Slices whose archive call returned `waiting_for_user`: the coordinator is told how the
@@ -112,6 +115,7 @@ impl Default for AgentState {
             deltas: BTreeMap::new(),
             flush_at: None,
             queue: VecDeque::new(),
+            areas: Default::default(),
             archive_calls: Vec::new(),
             archive_told: HashSet::new(),
             closed_slices: HashMap::new(),

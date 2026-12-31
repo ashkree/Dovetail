@@ -19,6 +19,14 @@ project: string | null,
  */
 workers: Array<Worker>, 
 /**
+ * The areas that have a job.
+ */
+areas: Array<Worker>, 
+/**
+ * The areas that are off.
+ */
+off: Array<Worker>, 
+/**
  * Tasks that are started and have no worker now.
  */
 started: Array<Started>, 

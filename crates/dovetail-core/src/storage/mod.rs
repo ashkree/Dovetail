@@ -114,6 +114,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0025_inbox_title.sql"),
     migration!("state", "0026_criterion_claim.sql"),
     migration!("state", "0027_notes_to_agents.sql"),
+    migration!("state", "0028_areas.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.

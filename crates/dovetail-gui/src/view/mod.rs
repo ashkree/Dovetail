@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::act::{Act, Way};
 use crate::format;
 
+pub mod area;
 pub mod board;
 pub mod chat;
 pub mod file;
@@ -297,10 +298,13 @@ pub enum Tone {
     Clay,
 }
 
-/// The colour of worker `id`; `None` for everybody else. Workers take turns in the order they
+/// The colour of worker or area `id`; `None` for everybody else. An area keeps its own. Workers take turns in the order they
 /// started, counting finished ones, so a colour never changes while its worker runs.
 pub fn tone(snap: &Snapshot, id: &AgentId) -> Option<Tone> {
     use Tone::{Clay, Lime, Rose, Sand, Sky, Teal};
+    if let Some(tone) = area::tone(snap, id) {
+        return Some(tone);
+    }
     let mut workers = snap.agents.iter().filter(|a| a.kind == AgentKind::Slice);
     let turn = workers.position(|a| a.id == *id)?;
     [Teal, Rose, Lime, Sand, Sky, Clay].get(turn % 6).copied()

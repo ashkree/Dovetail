@@ -22,7 +22,7 @@ use dovetail_api::agents::{
     agent::{AgentEvent, AgentId, AgentKind, AgentStatus, WorktreeRef},
     model::DriverKind,
 };
-use dovetail_api::tracking::task::{Bucket, TaskChange, TaskId, TaskStatus};
+use dovetail_api::tracking::task::{Bucket, Task, TaskChange, TaskId, TaskStatus};
 use dovetail_tools::SocketResponseBody;
 use serde_json::json;
 use tokio::sync::oneshot;
@@ -48,6 +48,9 @@ pub enum SliceError {
          worktrees, which skip setup"
     )]
     SubagentPrefix,
+    /// The name is a code copy's folder.
+    #[error("slice names may not be like `copy-1`: those folders are Dovetail's code copies")]
+    CopyName,
     /// The name is the coordinator's.
     #[error("`coordinator` is taken")]
     Reserved,
@@ -155,6 +158,11 @@ pub(crate) fn slice_id(name: &str) -> AgentId {
 }
 
 impl Core {
+    /// How many of the `max_slices` places are taken: the open slices, and a job of an area.
+    pub(crate) fn places_taken(&self) -> usize {
+        self.open_slices() + self.job_place()
+    }
+
     fn open_slices(&self) -> usize {
         self.agents
             .rows
@@ -201,6 +209,9 @@ impl Core {
         if name.starts_with(SUBAGENT_PREFIX) {
             return Err(SliceError::SubagentPrefix);
         }
+        if crate::code::copies::is_copy(name) {
+            return Err(SliceError::CopyName);
+        }
         if name == COORDINATOR {
             return Err(SliceError::Reserved);
         }
@@ -217,15 +228,35 @@ impl Core {
         if self.options.drivers.get(request.driver).is_none() {
             return Err(SessionError::NoDriver(request.driver).into());
         }
-        if let Some(choice) = &request.model_choice
-            && self.model_listed(request.driver, &choice.model) == Some(false)
-        {
+        if let Some(choice) = &request.model_choice {
+            self.check_model(request.driver, &choice.model)?;
+        }
+        Ok(())
+    }
+
+    /// Refuses a model the driver lists others of, but not this one.
+    pub(crate) fn check_model(&self, driver: DriverKind, model: &str) -> Result<(), SliceError> {
+        if self.model_listed(driver, model) == Some(false) {
             return Err(SliceError::UnknownModel {
-                model: choice.model.clone(),
-                known: self.model_catalog_names(request.driver),
+                model: model.to_owned(),
+                known: self.model_catalog_names(driver),
             });
         }
         Ok(())
+    }
+
+    /// Work on a task has started: it is in progress (B4) and in Now (task #7).
+    pub(crate) async fn task_started(&mut self, task: &Task) {
+        let mut patch = Vec::new();
+        if task.status == TaskStatus::Todo {
+            patch.push(TaskChange::Status(TaskStatus::InProgress));
+        }
+        if task.status != TaskStatus::Done && task.bucket != Some(Bucket::Now) {
+            patch.push(TaskChange::Bucket(Some(Bucket::Now)));
+        }
+        if !patch.is_empty() {
+            self.update_task(task.id, patch).await;
+        }
     }
 
     /// Starts a slice now, or queues it when `max_slices` are running (ADR 0004).
@@ -235,7 +266,7 @@ impl Core {
     ) -> Result<SliceStart, SliceError> {
         self.check_slice(&request).await?;
         let name = request.name.trim().to_owned();
-        if self.open_slices() >= self.config.max_slices as usize {
+        if self.places_taken() >= self.config.max_slices as usize {
             self.activity(
                 ActivityKind::Lifecycle,
                 None,
@@ -283,7 +314,7 @@ impl Core {
 
     /// Starts queued slices while there is room.
     pub(crate) async fn start_queued(&mut self) {
-        while self.open_slices() < self.config.max_slices as usize {
+        while self.places_taken() < self.config.max_slices as usize {
             let Some(queued) = self.agents.queue.pop_front() else {
                 return;
             };
@@ -382,18 +413,8 @@ impl Core {
         self.save_agent(&id);
 
         if let Some(task) = &task {
-            // Starting a slice starts the task (B4) and puts it in Now (task #7). Queued and
-            // approval-gated starts reach this point only when they actually start.
-            let mut patch = Vec::new();
-            if task.status == TaskStatus::Todo {
-                patch.push(TaskChange::Status(TaskStatus::InProgress));
-            }
-            if task.status != TaskStatus::Done && task.bucket != Some(Bucket::Now) {
-                patch.push(TaskChange::Bucket(Some(Bucket::Now)));
-            }
-            if !patch.is_empty() {
-                self.update_task(task.id, patch).await;
-            }
+            // Queued and approval-gated starts reach this point only when they actually start.
+            self.task_started(task).await;
         }
 
         match request.driver {
@@ -952,6 +973,8 @@ impl Core {
         let what = match row.agent.kind {
             AgentKind::SideChat => "side chat",
             AgentKind::Ask => "ask session",
+            AgentKind::Area => "area",
+            AgentKind::Reviewer => "reviewer",
             AgentKind::Tangent => "tangent",
             _ => "slice",
         };

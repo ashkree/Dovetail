@@ -1,13 +1,16 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { act } from "../bridge";
+import { doNow } from "../finder/modes";
 import { Log, type LogHandle } from "../chat/Log";
 import { type News, Writer } from "../chat/Writer";
 import type { ChangedFile } from "../gen/ChangedFile";
 import type { Chat } from "../gen/Chat";
+import type { AreaPart } from "../gen/AreaPart";
 import type { HostView } from "../gen/HostView";
 import type { WorkerPage as Shown } from "../gen/WorkerPage";
 import { AreaPicture } from "../parts/AreaPicture";
 import { Button } from "../parts/Button";
+import { Field } from "../parts/Field";
 import { Fold } from "../parts/Fold";
 import { Heading } from "../parts/Heading";
 import { Loading } from "../parts/Loading";
@@ -17,9 +20,10 @@ import { ProgressStrip, type Step } from "../parts/ProgressStrip";
 import { Steps } from "../parts/Steps";
 import { Tabs } from "../parts/Tabs";
 import { TextLink } from "../parts/TextLink";
+import { Words } from "../parts/Words";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
-import { intoBox, openFile, openItem, toBox } from "./open";
+import { intoBox, openFile, openItem, pressWords, toBox } from "./open";
 import { close, useKeysOn } from "./shared";
 import "./PagePane.css";
 import "./Worker.css";
@@ -41,7 +45,7 @@ type WorkerPageProps = {
   onNewsSeen(): void;
 };
 
-/** A worker on the page: its job and its steps, its chat, and what it changed. */
+/** A worker or an area on the page: its job and its steps, its chat, what it changed, and an area's notes. */
 export function WorkerPage({ worker, chat, project, host, news, onNewsSeen }: WorkerPageProps) {
   const page = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -54,7 +58,9 @@ export function WorkerPage({ worker, chat, project, host, news, onNewsSeen }: Wo
     return at;
   });
   const talk = chat?.agent === worker.id ? chat : null;
-  const tabs = ["Work", ...(talk ? ["Chat"] : []), "Changes"];
+  const { area } = worker;
+  // An area that is off has no copy of the code.
+  const tabs = ["Work", ...(talk ? ["Chat"] : []), ...(area && !worker.branch ? [] : ["Changes"]), ...(area ? ["Notes"] : [])];
   const [picked, setPicked] = useState(place.tab);
   const tab = tabs.includes(picked) ? picked : "Work";
   place.tab = picked;
@@ -94,7 +100,9 @@ export function WorkerPage({ worker, chat, project, host, news, onNewsSeen }: Wo
         ? <Talk key={key} chat={talk!} host={host} news={news} onNewsSeen={onNewsSeen} page={page} />
         : (
           <div className="body" data-scrolls ref={body} onScroll={() => (place.scroll[tab] = body.current!.scrollTop)}>
-            {tab === "Work" ? <Work worker={worker} /> : <Changed worker={worker} />}
+            {tab === "Work" ? <Work worker={worker} project={project} />
+              : tab === "Notes" ? <Notes key={key} area={area!} agent={worker.id} project={project} />
+              : <Changed worker={worker} />}
           </div>
         )}
     </aside>
@@ -115,15 +123,21 @@ function Talk({ chat, page, ...rest }: TalkProps) {
   );
 }
 
-function Work({ worker }: { worker: Shown }) {
-  const { at_work: at, branch, changes, todos } = worker;
-  return (
+function Work({ worker, project }: { worker: Shown; project: string }) {
+  const { area, at_work: at, branch, changes, todos } = worker;
+  const now = (
     <>
-      {worker.job && <p className="job">{worker.job}</p>}
-      {!at && <p className="quiet">This worker is closed.</p>}
+      {!at && <p className="quiet">It is closed.</p>}
       {at && (at.asks !== null
         ? <p className="asks"><TextLink onPress={() => openItem(at.asks!)}>{at.what}</TextLink></p>
         : <p className={at.state === "need" ? "asks" : at.state === "bad" ? "bad" : "quiet"}>{at.what}</p>)}
+    </>
+  );
+  return (
+    <>
+      {area && <Job area={area} now={now} />}
+      {!area && worker.job && <p className="job">{worker.job}</p>}
+      {!area && now}
       {todos.length > 0 && (
         <section>
           <Heading level={3}>Its steps</Heading>
@@ -131,7 +145,8 @@ function Work({ worker }: { worker: Shown }) {
           <Steps steps={todos.map((t, i) => ({ id: i, row: { state: MARK[t.step], title: t.title } }))} />
         </section>
       )}
-      {at && todos.length === 0 && <p className="quiet">It has not written down its steps.</p>}
+      {at && !area && todos.length === 0 && <p className="quiet">It has not written down its steps.</p>}
+      {area && <AreaFacts area={area} project={project} />}
       {branch && (
         <section>
           <Heading level={3}>Its branch</Heading>
@@ -147,6 +162,96 @@ function Work({ worker }: { worker: Shown }) {
           </table>
         </section>
       )}
+    </>
+  );
+}
+
+/** An area's job: its task, its stages, and what each left. */
+function Job({ area: { job, next }, now }: { area: AreaPart; now: ReactNode }) {
+  if (!job) return next.length > 0 ? <Next tasks={next} /> : <p className="quiet">It has had no job yet. The coordinator gives it one.</p>;
+  return (
+    <>
+      <p className="job">{job.task}</p>
+      <p className="quiet">{job.state}</p>
+      {job.open && now}
+      <Steps steps={job.stages.map((s, i) => ({ id: i, row: { state: MARK[s.step], title: s.name } }))} />
+      {job.passed.length > 0 && (
+        <section>
+          <Heading level={3}>What came of it so far</Heading>
+          {job.passed.map((p, i) => (
+            <div key={job.passed.length - i} className="passed">
+              <p><b>{p.title}.</b> {p.why}</p>
+              {p.page && <Words html={p.page} />}
+            </div>
+          ))}
+        </section>
+      )}
+      {next.length > 0 && <Next tasks={next} />}
+    </>
+  );
+}
+
+const Next = ({ tasks }: { tasks: string[] }) => (
+  <section>
+    <Heading level={3}>After that</Heading>
+    {tasks.map((t) => <p key={t}>{t}</p>)}
+  </section>
+);
+
+function AreaFacts({ area: { id, job, next, paths }, project }: { area: AreaPart; project: string }) {
+  const busy = job?.open || next.length > 0;
+  return (
+    <section>
+      <Heading level={3}>What it looks after</Heading>
+      {paths.length === 0 && <p className="quiet">Nothing is written down.</p>}
+      {paths.map((p) => <p key={p}><code>{p}</code></p>)}
+      <div className="ways">
+        {job?.open && <Button onPress={() => doNow(project, { is: "stop_job", job: job.id, sure: false })}>Stop its job</Button>}
+        {!busy && <Button onPress={() => doNow(project, { is: "close_area", area: id, sure: false })}>Close this area</Button>}
+      </div>
+    </section>
+  );
+}
+
+/** Notes being written, by area: they stay while you look at something else. */
+const drafts = new Map<string, string>();
+
+/** What an area knows, to read and to change. */
+function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: { area: AreaPart; agent: string; project: string }) {
+  const key = `${project}/${agent}`;
+  const [draft, setDraft] = useState(drafts.get(key));
+  const box = useRef<HTMLTextAreaElement>(null);
+  const editing = draft !== undefined;
+  useEffect(() => {
+    if (editing) box.current?.focus();
+  }, [editing]);
+  const write = (text?: string) => {
+    if (text === undefined) drafts.delete(key);
+    else drafts.set(key, text);
+    setDraft(text);
+  };
+  if (!editing) {
+    return (
+      <>
+        {notes ? <div onClick={(e) => pressWords(e.nativeEvent, agent)}><Words html={notes_html} /></div> : <p className="quiet">It has no notes yet. It writes them at the end of each job.</p>}
+        <Button onPress={() => write(notes)}>Change them</Button>
+      </>
+    );
+  }
+  const left = notes_max - [...draft].length;
+  return (
+    <>
+      <Field look="Notes">
+        <textarea ref={box} aria-label="Notes" value={draft} rows={18} onChange={(e) => write(e.target.value)} />
+      </Field>
+      {left < 0 && <p className="bad">{-left} characters too many: notes are one page.</p>}
+      <div className="ways">
+        <Button main off={left < 0} onPress={() => {
+          doNow(project, { is: "area_notes", area: id, notes: draft });
+          write();
+        }}>Keep them</Button>
+        <Button onPress={() => write()}>Leave them as they were</Button>
+      </div>
     </>
   );
 }

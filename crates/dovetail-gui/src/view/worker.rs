@@ -19,7 +19,7 @@ use serde::Serialize;
 
 use super::page::{Change, Line};
 use super::side::{self, Step, WorkerState};
-use super::{Tone, tone};
+use super::{Tone, area, tone};
 use crate::format::visible;
 
 /// Files open by themselves, from the first on, until they have this many lines together.
@@ -64,6 +64,8 @@ pub struct WorkerPage {
     pub branch: Option<Branch>,
     /// What it changed since its branch began.
     pub changes: Changes,
+    /// Its job and notes, when it is an area.
+    pub area: Option<area::AreaPart>,
 }
 
 /// What a worker does right now.
@@ -168,7 +170,11 @@ impl Looking {
     /// The page of `agent`, if there is such a worker.
     pub fn new(agent: AgentId, snap: &Snapshot) -> Option<Self> {
         let tone = tone(snap, &agent)?;
-        let name = snap.agents.iter().find(|a| a.id == agent)?.name.clone();
+        // An area that never had a job has no session yet.
+        let name = match area::of(snap, &agent) {
+            Some(area) => area.name.clone(),
+            None => snap.agents.iter().find(|a| a.id == agent)?.name.clone(),
+        };
         Some(Self {
             agent,
             known: (name, Some(tone)),
@@ -246,7 +252,11 @@ pub fn view(snap: &Snapshot, looking: &Looking) -> WorkerPage {
         .agents
         .iter()
         .find(|a| a.id == looking.agent && a.status != AgentStatus::Done);
-    let row = agent.and_then(|a| side::worker(snap, a));
+    let area = area::of(snap, &looking.agent);
+    let row = match area {
+        Some(area) => Some(area::row(snap, area)),
+        None => agent.and_then(|a| side::worker(snap, a)),
+    };
     let state = row.as_ref().map(|r| r.state);
     let todos = snap
         .todos
@@ -260,7 +270,8 @@ pub fn view(snap: &Snapshot, looking: &Looking) -> WorkerPage {
     let task = task.and_then(|id| snap.tasks.iter().find(|t| t.id == id));
     WorkerPage {
         id: looking.agent.0.clone(),
-        name: looking.known.0.clone(),
+        // An area can get another name while its page is open.
+        name: area.map_or_else(|| looking.known.0.clone(), |a| visible(&a.name)),
         tone: looking.known.1,
         at_work: row.map(|row| AtWork {
             state: row.state,
@@ -274,6 +285,7 @@ pub fn view(snap: &Snapshot, looking: &Looking) -> WorkerPage {
         job: task.map(|t| format!("#{} {}", t.id.0, visible(&t.title))),
         branch: agent.and_then(|a| branch(snap, a)),
         changes: changes(looking),
+        area: area.map(|a| area::part(snap, a)),
     }
 }
 

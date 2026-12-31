@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: the concept is settled with the user (2026-12-30). Nothing is built: the milestones and the choices under [Taken as recommended](#taken-as-recommended) still need their go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestone 1 is built (the user, 2026-12-30: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended)). Milestones 2 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -109,8 +109,8 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 **Storage.** One migration, `state/0028_areas.sql` (the number is taken when it lands):
 
-- `areas`: `id`, `name` (unique among open ones), `paths` (JSON, each with its repo), `notes`, `colour` (0 to 5), `agent_id`, `created_ms`, `last_on_ms`, `closed_ms`.
-- `jobs`: `id`, `area_id`, `task_id`, `repo_id`, `brief`, `model`, `effort`, `state` (`queued`, `running`, `waiting`, `done`, `dropped`), `stages` (the list it started with), `stage`, `branch`, `copy`, `summary`, times.
+- `areas`: `id`, `name` (unique among open ones), `paths` (JSON, each with its repo), `notes`, `colour` (0 to 5), `created_ms`, `last_on_ms`, `closed_ms`.
+- `jobs`: `id`, `area_id`, `task_id`, `repo_id`, `brief`, `model`, `effort`, `state` (`queued`, `running`, `waiting`, `done`, `dropped`), `stages` (the list it started with), `stage`, `branch`, `base`, `pending` (what the next session still has to be told), `summary`, times.
 - `passed_stages`: job or build, stage, who, result, page, commit, when.
 - All need rules in `storage/merge.rs`: a project merge refuses tables it does not know. If a merge leaves more than six areas, they all stay, and no new one can be made until some are closed.
 
@@ -124,11 +124,12 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 | `areas_create` | Name, paths, first notes. The seventh is refused, with the list |
 | `areas_update` | Name, paths, notes |
 | `areas_close` | Closes one. With `into`, its paths and notes go to another area: a merge |
-| `areas_start_job` | Area, task, brief, repo, model and effort. Queued while another job runs |
+| `areas_start_job` | Area, task, brief, size, repo, model and effort. Queued while another job runs |
+| `areas_decide_job` | Answers a job that stopped: go on with a message, or give it up |
 
 **One tool for the area and the reviewer:** `coordination_finish_stage`, with `pass`, `back` or `blocked`, a line of why, and the page the stage leaves. Only the session doing the stage may call it. An area ends its last stage with its new notes, which are required and limited to one page (6,000 characters).
 
-**A job, from start to end** (`dovetail-core/src/agents/area.rs`):
+**A job, from start to end** (`dovetail-core/src/agents/area/`):
 
 1. It waits for the code copy.
 2. The copy is prepared, on a blocking task: a new branch `dovetail/<area>-<job>` from the up-to-date default branch, links, the recipe's setup.
@@ -142,7 +143,7 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 
 **An area's chat lasts for one build.** Later jobs and fixes in the same build go on in it; the next build starts a fresh one with the area's notes. So notes are what an area is made of, and the chat only saves rereading within a build. Until milestone 2 brings builds, that means one job and its fixes. If a chat is too full for another job, the area starts fresh between jobs, never during one.
 
-**Stage prompts are files from the start**, in `~/.config/dovetail/stages/`: `build.md`, `review.md`, `land-on-main.md`, `open-pull-request.md`. The user can edit them. `scripts/bootstrap.sh` installs them without overwriting edits, and the project's recipe picks how work lands.
+**Stage prompts are files from the start**, in `~/.config/dovetail/stages/`: `build.md`, `review.md`, `land.md`. `land.md` uses the landing skill the recipe picks. The user can edit them. `scripts/bootstrap.sh` installs them without overwriting edits.
 
 **In the window:**
 

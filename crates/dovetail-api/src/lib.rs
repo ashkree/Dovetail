@@ -16,7 +16,7 @@ mod wire;
 // `dovetail_api::task::Task` as well as `dovetail_api::tracking::task::Task`. (The `research`
 // and `activity` domains re-export their namesake feature's items instead; see `research/mod.rs`.)
 pub use activity::{feed, inbox, status};
-pub use agents::{agent, conversation, journal, mcp, model, tangent};
+pub use agents::{agent, area, conversation, journal, mcp, model, tangent};
 pub use code::worktree;
 pub use research::library;
 pub use tracking::{decision, effort, project, task};

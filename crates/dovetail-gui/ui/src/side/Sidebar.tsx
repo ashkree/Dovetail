@@ -64,6 +64,20 @@ const WorkerRow = ({ worker, open, shown }: { worker: Worker; open: boolean; sho
   />
 );
 
+/** The areas without a job: a line, and the whole list when asked for. */
+function Off({ areas, open }: { areas: Worker[]; open?: string }) {
+  const [all, setAll] = useState(false);
+  const one = areas.length === 1;
+  return (
+    <>
+      {all && areas.map((a) => (
+        <SideRow key={a.id} area={a} lead={<AreaPicture area={a} state="off" />} title={a.name} right="off" open={a.id === open} onPress={() => openWorker(a.id)} />
+      ))}
+      <div className="more"><TextLink onPress={() => setAll(!all)}>{all ? "Hide the areas that are off" : `${areas.length} ${one ? "area" : "areas"}, off`}</TextLink></div>
+    </>
+  );
+}
+
 /** The first few of a long list, and the rest when asked for. */
 function Few<T>({ all, row }: { all: T[]; row(item: T): ReactNode }) {
   const [more, setMore] = useState(false);
@@ -108,11 +122,13 @@ export function Sidebar({ side, host, chat, worker, shown, reading, task, onFind
   return (
     <Frame label="Work" host={host} title={name} lead={<Box>{name.charAt(0).toUpperCase()}</Box>} onPress={() => void act({ do: "open_home" })} onFind={onFind}>
       <SideSection title="Building now" short="Now">
-        {side.workers.length + side.started.length === 0 && <p>Nothing. Say it in the chat.</p>}
+        {side.workers.length + side.areas.length + side.started.length === 0 && <p>Nothing. Say it in the chat.</p>}
+        {side.areas.map((a) => <WorkerRow key={a.id} worker={a} open={a.id === worker} shown={shown} />)}
         {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={worker ? w.id === worker : w.id === chat} shown={shown} />)}
         {side.started.map((t) => (
           <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} open={t.id === task} onPress={openTask(t.id)} />
         ))}
+        {side.off.length > 0 && <Off areas={side.off} open={worker} />}
       </SideSection>
       {side.claims > 0 && (
         <SideSection title="Goals" short="Goals">

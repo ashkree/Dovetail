@@ -54,6 +54,7 @@ fn hello_and_a_full_snapshot_roundtrip() {
         project: Some(project.clone()),
         projects: vec![project, research],
         efforts: vec![rich_effort()],
+        areas: vec![agents::area::area()],
         blocks: vec![Block {
             id: BlockId(4),
             effort: EffortId(7),

@@ -230,7 +230,7 @@ impl ProjectState {
                 (AgentKind::Subagent { .. }, Some(parent)) if *parent != row.agent.id => {
                     row = find(parent)?;
                 }
-                (AgentKind::Slice, _) => return self.repo(row.repo),
+                (kind, _) if kind.works_in_repo() => return self.repo(row.repo),
                 _ => return self.repo(None),
             }
         }
@@ -246,8 +246,8 @@ impl ProjectState {
         repo: impl FnOnce() -> Option<Repo>,
     ) -> PathBuf {
         match (agent.kind, &agent.worktree) {
-            (AgentKind::Slice, Some(w)) => w.path.clone(),
-            (AgentKind::Slice, None) => {
+            (kind, Some(w)) if kind.works_in_repo() => w.path.clone(),
+            (kind, None) if kind.works_in_repo() => {
                 repo().map_or_else(|| self.coordinator_folder(paths), |r| r.path)
             }
             (AgentKind::Tangent, _) => {
@@ -296,7 +296,8 @@ impl Core {
                 .agents
                 .rows
                 .values()
-                .filter(|r| r.agent.kind == AgentKind::Slice)
+                // An area is off between jobs; what it did last is no reason to keep a repo.
+                .filter(|r| r.agent.kind == AgentKind::Slice || self.area_may_run(&r.agent.id))
                 .filter(|r| self.repo_of(&r.agent.id).is_some_and(|x| x.id == *repo))
                 .map(|r| r.agent.name.clone())
                 .collect();
@@ -584,7 +585,8 @@ impl Core {
             .filter(|r| {
                 r.agent.kind == AgentKind::Coordinator
                     || plan.agents.iter().any(|a| a.agent == r.agent.id)
-                    || (matches!(r.agent.kind, AgentKind::Slice | AgentKind::Subagent { .. })
+                    || ((r.agent.kind.works_in_repo()
+                        || matches!(r.agent.kind, AgentKind::Subagent { .. }))
                         && self
                             .repo_of(&r.agent.id)
                             .is_some_and(|x| x.id == plan.repo.id))

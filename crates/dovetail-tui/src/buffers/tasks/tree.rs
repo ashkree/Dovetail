@@ -312,7 +312,9 @@ impl TreeView {
             return None;
         };
         let agent = snap.agents.iter().find(|a| a.id == id)?;
-        (agent.kind == AgentKind::Slice)
+        agent
+            .kind
+            .works_in_repo()
             .then(|| agent.worktree.as_ref().map(|w| w.path.clone()))
             .flatten()
     }
@@ -481,7 +483,7 @@ impl TreeView {
             .filter(|a| a.parent.as_ref() == Some(&agent.id))
             .collect();
         let branch_row =
-            detail == Detail::Compact && agent.worktree.is_some() && agent.kind == AgentKind::Slice;
+            detail == Detail::Compact && agent.worktree.is_some() && agent.kind.works_in_repo();
         let foldable = branch_row || !todos.is_empty() || !children.is_empty();
         let working = cx
             .activity
@@ -581,6 +583,8 @@ pub(super) fn task_title(task: &Task, theme: &Theme) -> Span<'static> {
 fn kind_word(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Slice => "slice",
+        AgentKind::Area => "area",
+        AgentKind::Reviewer => "reviewer",
         AgentKind::Subagent { .. } => "subagent",
         AgentKind::SideChat => "side chat",
         AgentKind::Coordinator => "coordinator",
@@ -793,7 +797,7 @@ fn agent_line(
     // Context fill shows for slices (Decision 22): plain, amber above 60 %, red above 80 %.
     let context = agent
         .context_pct
-        .filter(|_| agent.kind == AgentKind::Slice)
+        .filter(|_| agent.kind.works_in_repo())
         .map(|p| Span::styled(format!(" {p}%"), theme.context(p)));
     // A working slice or subagent shows the chat's spinner line in place of the status word; its
     // timer is the first thing a narrow pane drops. The coordinator keeps its word.

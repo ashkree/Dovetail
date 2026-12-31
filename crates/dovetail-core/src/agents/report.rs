@@ -36,6 +36,12 @@ impl Core {
         };
         let kind = row.agent.kind;
         let name = row.agent.name.clone();
+        if kind == AgentKind::Area && report.state != ReportState::Progress {
+            return error(
+                "an area reports only `progress`: end your stage with \
+                 `coordination_finish_stage`, `pass` or `blocked`",
+            );
+        }
         let own_effort = row.agent.effort_id;
         let task_id = row.agent.task;
 
@@ -75,7 +81,12 @@ impl Core {
             .map(|t| format!(" on task #{} {}", t.id.0, t.title))
             .unwrap_or_default();
         let effort_id = task.as_ref().map(|t| t.effort);
-        let text = format!("Report from slice {name}{about}: {body}");
+        let who = if kind == AgentKind::Area {
+            "area"
+        } else {
+            "slice"
+        };
+        let text = format!("Report from {who} {name}{about}: {body}");
         let shown = agent_message_text(&name, false, &body);
 
         let reply_target = if let Some(lead_id) = effort_id.and_then(|e| self.active_effort_lead(e))

@@ -6,7 +6,7 @@
 use crate::snapshot::Snapshot;
 use crate::wire::Event;
 use crate::{
-    agent, app, canvas, conversation, decision, design, effort, feed, inbox, journal, model,
+    agent, app, area, canvas, conversation, decision, design, effort, feed, inbox, journal, model,
     project, research, status, tangent, task, worktree,
 };
 
@@ -46,6 +46,7 @@ pub fn apply(state: &mut Snapshot, seq: u64, event: Event) -> ApplyResult {
         Event::Design(event) => design::apply(state, event),
         Event::Canvas(event) => canvas::apply(state, event),
         Event::Agent(event) => agent::apply(state, event),
+        Event::Area(event) => area::apply(state, event),
         Event::Inbox(event) => inbox::apply(state, event),
         Event::Worktree(event) => worktree::apply(state, event),
         Event::Activity(event) => feed::apply(state, event),

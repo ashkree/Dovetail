@@ -524,6 +524,8 @@ fn agent_preview(
         AgentKind::Coordinator => "coordinator",
         AgentKind::EffortLead => "effort lead",
         AgentKind::Slice => "slice",
+        AgentKind::Area => "area",
+        AgentKind::Reviewer => "reviewer",
         AgentKind::SideChat => "side chat",
         AgentKind::Ask => "ask",
         AgentKind::Tangent => "tangent",

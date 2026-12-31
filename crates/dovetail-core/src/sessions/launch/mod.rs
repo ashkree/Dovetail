@@ -174,9 +174,12 @@ pub fn spec(
     spec.name = Some(launch.name.clone());
     spec.model = launch.model.clone();
     spec.effort = launch.effort;
-    // A side chat, Ask, or Home reads and inspects; it never edits. In `dontAsk` mode anything
+    // A side chat, Ask, Home or a reviewer reads and inspects; it never edits. In `dontAsk` mode anything
     // not allowed is denied without asking (decided 2026-11-11).
-    spec.permission_mode = if matches!(launch.role, Role::SideChat | Role::Ask | Role::Home) {
+    spec.permission_mode = if matches!(
+        launch.role,
+        Role::SideChat | Role::Ask | Role::Home | Role::Reviewer
+    ) {
         CliMode::DontAsk
     } else {
         launch.mode
@@ -411,6 +414,7 @@ mod tests {
             &[
                 "coordination_report",
                 "coordination_claim_criterion",
+                "coordination_finish_stage",
                 "design_declare_variants",
             ],
             &core_old,
@@ -438,12 +442,19 @@ mod tests {
                 "project_start_slice",
                 "project_archive_slice",
                 "project_add",
+                "areas_list",
+                "areas_create",
+                "areas_update",
+                "areas_close",
+                "areas_start_job",
+                "areas_decide_job",
                 "research_start_round",
                 "research_write_report",
                 "research_propose",
                 "research_get",
                 "coordination_report",
                 "coordination_claim_criterion",
+                "coordination_finish_stage",
                 "canvas_add_block",
                 "canvas_add_card",
                 "canvas_link_cards",

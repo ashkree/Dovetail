@@ -24,7 +24,7 @@ impl DesignTool {
     pub(crate) fn validate(&self, role: Role) -> Result<(), ToolError> {
         match self {
             DesignTool::DeclareVariants(d) => {
-                if role != Role::Slice {
+                if !matches!(role, Role::Slice | Role::Area) {
                     return Err(ToolError::DeclareFromNonSlice);
                 }
                 d.check().map_err(|p| ToolError::BadVariants(p.join("; ")))

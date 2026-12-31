@@ -12,7 +12,7 @@ use dovetail_api::agent::{AgentId, AgentKind};
 use dovetail_api::inbox::{
     CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
     RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-    START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+    START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
 };
 use dovetail_api::task::TaskId;
 use serde::Serialize;
@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 
 use super::board::Board;
 use super::round::{self, Round};
-use super::{Shown, Tone, board, file, home, report, tone, worker};
+use super::{Shown, Tone, area, board, file, home, report, tone, worker};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
@@ -301,6 +301,7 @@ fn request(snap: &Snapshot, item: &InboxItem, host: &HostView) -> Request {
     let mut fields = Fields::new(input);
     let mut asks = match tool.as_str() {
         START_SLICE_PERMISSION => start_worker(snap, &mut fields),
+        START_JOB_PERMISSION => start_job(snap, &mut fields),
         REMOVE_WORKTREE_PERMISSION => remove_worktree(snap, item, &mut fields),
         RELEASE_TAKEOVER_PERMISSION => release_lock(&mut fields),
         UPGRADE_READY_PERMISSION => upgrade(&mut fields),
@@ -470,6 +471,22 @@ fn start_worker(snap: &Snapshot, fields: &mut Fields) -> Asks {
     asks
 }
 
+/// A job for an area: what a worker's start shows, and whether it is reviewed.
+fn start_job(snap: &Snapshot, fields: &mut Fields) -> Asks {
+    let area = fields.text("area").unwrap_or_default();
+    let mut asks = Asks {
+        title: format!("Give {} this job?", visible(&area)),
+        yes: "Give it the job",
+        no: "Do not",
+        ..start_worker(snap, fields)
+    };
+    if fields.text("size").as_deref() == Some("small") {
+        asks.why
+            .push("The coordinator calls it small, so nobody reviews it before it lands.".into());
+    }
+    asks
+}
+
 fn remove_worktree(snap: &Snapshot, item: &InboxItem, fields: &mut Fields) -> Asks {
     let folder = fields.text("worktree");
     let mut asks = Asks {
@@ -498,6 +515,10 @@ fn remove_worktree(snap: &Snapshot, item: &InboxItem, fields: &mut Fields) -> As
         Some(files) => {
             asks.facts.push(fact("Files", &files.to_string()));
             "Delete this folder and its files?".into()
+        }
+        // Asked for a job, about work from before it.
+        None if area::of(snap, &item.agent).is_some() => {
+            "Remove the code copy and lose its unsaved work?".into()
         }
         None => format!(
             "Remove the worktree of {} and lose its unsaved work?",
