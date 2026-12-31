@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestones 1 to 4 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4"). Milestones 5 and 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestones 1 to 4 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4"), and 5 is approved ("Go for it"). Milestone 6 waits for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -265,9 +265,22 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 ## Milestone 5: ideas
 
 - A new kind of session, `AgentKind::Ideate`: it sees the project's notes and not its repos, and writes only in `.dovetail/ideas/`.
-- **A spike comes first:** where it can start without Claude Code reading the repo's `CLAUDE.md` files from the folders above it.
+- **It starts in Dovetail's data folder**, with the notes opened by permission rules and the code denied. It has no shell and no subagents ([spike](../spikes/ideate-folder.md)).
+- Its notes are the project folder without its repos. When the project folder is a repo, they are its `.dovetail/`.
 - "Send to coordinator" is a direct action. No other agent reads an idea page before that.
 - The page marks each point decided, suggested or unknown ([the draft](pipeline.md#the-idea-page)).
+
+**How it is built:**
+
+| Part | Where |
+|---|---|
+| The kind, and an idea with its name, page and whether it was sent | `AgentKind::Ideate` and `idea.rs` in `dovetail-api`; a migration for the ideas |
+| Start, send, close | `agents/ideas.rs` in the core, like `side_chat.rs` |
+| The launch rules above, `Role::Ideate`, only the tool to ask the user | `sessions/launch/`, `dovetail-tools` |
+| What it is told | `config/stages/ideate.md`, which the user can edit like the other stages |
+| What the coordinator does with a page | `config/stages/shape.md`: decided stays, suggested may change, unknown is looked up or asked |
+| Read pages only once sent | The coordinator's prompt and message. Its session can open any file of the project, so this rests on the prompt |
+| The window | A list of ideas, the chat, the page beside it, "Send to coordinator" |
 
 ## Milestone 6: tidy up
 
