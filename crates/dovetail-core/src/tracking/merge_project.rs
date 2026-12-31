@@ -6,11 +6,12 @@
 //! then does them in this order:
 //! 1. the state merge ([`merge_state`]), one transaction; a failure changes nothing;
 //! 2. Claude Code's `tasks/<list>` folders follow the renamed task lists, never overwriting;
-//! 3. the merged project's research files are rebuilt;
+//! 3. the merged project's research files are rebuilt, and idea pages in the from project's data
+//!    folder are copied over;
 //! 4. one registry transaction moves (or detaches) the from project's repos and deletes its row;
 //! 5. only then the from project's recipe, data folder and setup state are deleted.
 //!
-//! A failure in steps 2 or 4 stops before any delete: the from project is still registered and
+//! A failure in steps 2 or 4, or with an idea page, stops before any delete: the from project is still registered and
 //! complete ([`ProjectOpError::AfterCommit`] says what is left). Worktrees of the from project's
 //! agents are never removed: they are listed with how to remove them.
 
@@ -282,7 +283,8 @@ impl MergePlan {
         steps.push((Step::TaskLists, std::mem::take(&mut lines)));
         lines.push(format!(
             "3. post an Activity note in {into} with the task-number changes; write missing \
-             research files into {}",
+             research files into {}; copy {from}'s idea pages, if Dovetail's folder has any, to \
+             {into}'s notes",
             self.research_root.display()
         ));
         steps.push((Step::Research, std::mem::take(&mut lines)));
@@ -449,6 +451,16 @@ pub fn apply_merge(paths: &Paths, plan: &MergePlan) -> Result<MergeDone, Project
         Err(e) => problems.push(format!(
             "{into}'s database did not open for the Activity note and research files: {e}"
         )),
+    }
+
+    let kept = |e: AfterCommitCause| after("keeping the idea pages", Some(Step::TaskLists), e);
+    let pages = crate::agents::ideas::keep_pages(paths, &plan.from, &plan.into)
+        .map_err(|e| kept(AfterCommitCause::Pages(e)))?;
+    if let Some((old, new)) = pages {
+        let db = Db::open(paths, Some(into)).map_err(|e| kept(e.into()))?;
+        db.idea_pages_moved(old, new)
+            .wait()
+            .map_err(|e| kept(e.into()))?;
     }
 
     let registry_failed = |e: DbError| after("the registry", Some(Step::Research), e.into());

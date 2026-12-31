@@ -1000,6 +1000,10 @@ impl Core {
         shown: String,
         attachments: Vec<Attachment>,
     ) -> Result<(), SessionError> {
+        let (sent, shown, attachments) = match self.hold_for_idea(id, (sent, shown, attachments)) {
+            Ok(()) => return Ok(()),
+            Err(back) => back,
+        };
         if attachments.is_empty() {
             if self.say_later(id, &sent) {
                 self.add_entry(id, EntryKind::User, shown);
@@ -1826,6 +1830,7 @@ impl Core {
         if agent.0 == COORDINATOR {
             self.reattach_after_turn();
         }
+        self.end_stale_idea(agent);
         if !self.job_turn_ended(agent, clean) {
             self.finished_turn(agent, preview);
         }
@@ -2023,6 +2028,7 @@ impl Core {
         // Stopped for a take-over: native starts now (M14).
         self.takeover_headless_exited(agent);
         self.move_session_exited(agent);
+        self.idea_session_ended(agent);
         // One killed for its memory may be running again.
         if !self.sessions.live.contains_key(agent) {
             self.job_session_ended(agent, live.stopping);

@@ -191,7 +191,7 @@ pub fn at(s: &Snapshot, id: i64, state: JobState, stage: Option<Stage>) -> bool 
     job(s, id).is_some_and(|j| j.state == state && j.stage == stage)
 }
 
-fn exited() -> DriverEvent {
+pub fn exited() -> DriverEvent {
     DriverEvent::Exited(ExitInfo {
         code: Some(0),
         signal: None,

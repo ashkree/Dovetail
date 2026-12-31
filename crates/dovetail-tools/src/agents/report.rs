@@ -44,6 +44,7 @@ impl ReportTool {
             }
             ReportTool::WithdrawQuestion(_) => Ok(()),
             ReportTool::ReportStatus(r) => text("status", &r.status),
+            ReportTool::LogDecision(_) if role == Role::Ideate => Err(ToolError::DecisionOfIdea),
             ReportTool::LogDecision(d) => {
                 match (role, d.task) {
                     // Coordinators, effort leads, side chats, and Home have no task to default to.

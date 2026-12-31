@@ -9,6 +9,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use dovetail_api::agents::agent::AgentId;
+use dovetail_api::agents::agent::AgentKind;
 use dovetail_api::code::worktree::{FileError, MAX_VIEWED_BYTES};
 
 use crate::engine::{Core, Input};
@@ -28,7 +29,13 @@ impl Core {
         // Where the agent's session works, then each repo: agents name files from either.
         let row = self.agents.rows.get(&agent);
         let cwd = row.map(|r| self.session_cwd(&r.agent));
-        let starts: Vec<PathBuf> = cwd.into_iter().chain(repos.iter().cloned()).collect();
+        // An idea's chat starts elsewhere, and speaks of the project's folder.
+        let folder = self.tracking.project.coordinator_folder(&self.paths);
+        let folder = row
+            .is_some_and(|r| r.agent.kind == AgentKind::Ideate)
+            .then_some(folder);
+        let starts = cwd.into_iter().chain(folder).chain(repos.iter().cloned());
+        let starts: Vec<PathBuf> = starts.collect();
         let worktrees = self.agents.rows.values();
         let worktrees = worktrees.filter_map(|r| Some(r.agent.worktree.as_ref()?.path.clone()));
         let allowed: Vec<PathBuf> = repos
@@ -36,6 +43,7 @@ impl Core {
             .chain(worktrees)
             .chain([self.tracking.project.coordinator_folder(&self.paths)])
             .chain(self.research_root().ok())
+            .chain(self.idea_files())
             .collect();
         let inputs = self.inputs.clone();
         tokio::task::spawn_blocking(move || {

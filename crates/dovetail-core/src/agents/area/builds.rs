@@ -1151,7 +1151,16 @@ impl Core {
         match was.build {
             // Closed, it is the user's again.
             Some(build) => self.settle_build(build).await,
-            None if merged => self.finish_task(was.task).await,
+            None if merged => {
+                self.finish_task(was.task).await;
+                let remind = self.product_reminder();
+                if !remind.is_empty() {
+                    self.tell_coordinator(format!(
+                        "pull request {} of job {} on task #{} is merged.{remind}",
+                        pr.number, job.0, was.task.0
+                    ));
+                }
+            }
             None => {}
         }
     }

@@ -293,6 +293,20 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
         query::<String>(&p.usage_db(), sql)
     };
     let usage = || query::<String>(&p.usage_db(), "SELECT project FROM turns ORDER BY id");
+    // Ideas in Dovetail's own folders, which goes for alpha.
+    let (from, into) = (p.project_dir("alpha"), p.project_dir("beta"));
+    write(&from.join("ideas/undo.md"), "alpha's undo");
+    write(&from.join("product.md"), "alpha's product");
+    write(&into.join("ideas/undo.md"), "beta's undo");
+    write(&into.join("product.md"), "beta's product");
+    sql(
+        p,
+        "alpha",
+        &format!(
+            "INSERT INTO ideas (title, words, file, created_ms) VALUES ('Undo', 'undo', '{}', 1);",
+            from.join("ideas/undo.md").display()
+        ),
+    );
     let before = tree(&s.root, true);
     let plan = merge_project::plan_merge(p, "alpha", "beta", true).unwrap();
     let text = plan.describe().join("\n");
@@ -319,6 +333,22 @@ fn merge_with_dropped_repos_then_rename_id_keeps_everything_usable() {
         .find(|t| t.table == "tasks")
         .unwrap();
     assert_eq!((tasks.source, tasks.imported), (2, 2));
+    let kept = into.join("ideas/alpha/undo.md");
+    for (file, says) in [
+        (kept.clone(), "alpha's undo"),
+        (into.join("product-alpha.md"), "alpha's product"),
+        (into.join("ideas/undo.md"), "beta's undo"),
+        (into.join("product.md"), "beta's product"),
+    ] {
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            says,
+            "{}",
+            file.display()
+        );
+    }
+    let stored = query::<String>(&p.state_db("beta"), "SELECT file FROM ideas");
+    assert_eq!(stored, [kept.display().to_string()]);
     // alpha is gone: registry row, recipe, data folder, setup state.
     assert_eq!(registered(p), vec!["beta"]);
     assert_eq!(done.project.repos.len(), 1, "alpha's repo is detached");

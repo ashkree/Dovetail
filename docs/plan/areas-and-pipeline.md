@@ -297,7 +297,9 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - What is in the project's folder outside its repos counts as notes, and is open to read.
 - The lock on the code is a set of permission rules, made anew at each start of the chat. A file that is added to the top of a repo afterwards is closed by `dontAsk` alone until then.
 - `ideate` in the pipeline file takes another `prompt`, and is refused in a size: any size can start from an idea.
-- Merging two projects closes the ideas of the one that goes. Their pages stay where they are.
+- Merging two projects closes the ideas of the one that goes. Pages in a folder that goes with it are copied to the other project's notes first, over nothing.
+- When the project's folder or repos change, an idea's session ends after its turn, and starts again with new rules.
+- Its chat can ask the user and say what it is doing, and nothing else: it cannot log a decision.
 - The coordinator is reminded of the product page only once there is one, and is asked for it at the first idea.
 
 ## Milestone 6: tidy up

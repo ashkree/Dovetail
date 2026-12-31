@@ -219,4 +219,7 @@ pub enum AfterCommitCause {
     /// The registry failed.
     #[error(transparent)]
     Db(#[from] DbError),
+    /// An idea's page could not be copied.
+    #[error("an idea's page could not be copied: {0}")]
+    Pages(std::io::Error),
 }

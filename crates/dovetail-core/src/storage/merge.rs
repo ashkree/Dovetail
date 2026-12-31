@@ -462,13 +462,15 @@ const RULES: &[TableRule] = &[
             ("at_ms", Keep),
         ],
     },
-    // An open idea is closed at the merge, with its chat. Its page stays where it is.
+    // An open idea is closed at the merge, with its chat. Its page is kept
+    // (`agents::ideas::keep_pages`).
     TableRule {
         table: "ideas",
         rows: Rows::Import,
         columns: &[
             ("id", Id),
             ("title", Keep),
+            ("words", Keep),
             ("file", Keep),
             ("sent", Keep),
             ("sent_ms", Keep),

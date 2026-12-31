@@ -1376,6 +1376,29 @@ mod tests {
         assert_eq!(sent(&done(say(), &state, &mut shown)), [without]);
     }
 
+    /// The page says that a question is gone; closing it brings the idea's page back.
+    #[test]
+    fn a_question_that_is_gone_closes_at_once_beside_an_idea() {
+        let mut snap = asking();
+        let mut shown = Shown::default();
+        let idea = snap.ideas[0].id;
+        idea::open(idea, true, &snap, &mut shown);
+        done(
+            Act::OpenItem { item: 3 },
+            &state_of(snap.clone()),
+            &mut shown,
+        );
+        shown.chat = Some(dovetail_api::idea::idea_agent(idea));
+        shown.idea_away = false;
+        snap.inbox.clear();
+        let state = state_of(snap);
+        assert!(shown.round.is_some());
+        assert!(idea::on_page(state.snap(), &shown).is_none());
+        done(Act::ClosePage { talking: false }, &state, &mut shown);
+        assert!(shown.round.is_none());
+        assert!(idea::on_page(state.snap(), &shown).is_some());
+    }
+
     #[test]
     fn a_round_is_sent_as_one_message_after_talking_and_with_an_added_option() {
         let mut snap = asking();

@@ -13,7 +13,7 @@ impl Db {
     pub(super) fn load_ideas(&self) -> Pending<Vec<Kept>> {
         self.run(|c, _| {
             let mut found = c.state()?.prepare(
-                "SELECT id, title, file, sent, sent_ms FROM ideas \
+                "SELECT id, title, file, sent, sent_ms, words FROM ideas \
                  WHERE closed_ms IS NULL ORDER BY id",
             )?;
             let ideas = found.query_map([], |r| {
@@ -26,6 +26,7 @@ impl Db {
                         sent_ms: r.get(4)?,
                         changed: false,
                     },
+                    words: r.get(5)?,
                     sent: r.get(3)?,
                 })
             })?;
@@ -33,13 +34,13 @@ impl Db {
         })
     }
 
-    /// Stores a new idea (its `id` is ignored) and returns its id.
-    pub(super) fn insert_idea(&self, idea: Idea) -> Pending<IdeaId> {
+    /// Stores a new idea (its `id` is ignored), started with `words`, and returns its id.
+    pub(super) fn insert_idea(&self, idea: Idea, words: String) -> Pending<IdeaId> {
         self.run(move |c, now| {
             let c = c.state()?;
             c.execute(
-                "INSERT INTO ideas (title, file, created_ms) VALUES (?1, ?2, ?3)",
-                params![idea.title, idea.file.to_string_lossy(), now],
+                "INSERT INTO ideas (title, words, file, created_ms) VALUES (?1, ?2, ?3, ?4)",
+                params![idea.title, words, idea.file.to_string_lossy(), now],
             )?;
             Ok(IdeaId(c.last_insert_rowid()))
         })
@@ -51,6 +52,19 @@ impl Db {
             c.state()?.execute(
                 "UPDATE ideas SET sent = ?2, sent_ms = ?3 WHERE id = ?1",
                 params![id.0, page, at_ms],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The pages in folder `from` are in `to` now.
+    pub(crate) fn idea_pages_moved(&self, from: PathBuf, to: PathBuf) -> Pending<()> {
+        self.run(move |c, _| {
+            let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
+            c.state()?.execute(
+                "UPDATE ideas SET file = ?2 || substr(file, length(?1) + 1) \
+                 WHERE substr(file, 1, length(?1) + 1) = ?1 || '/'",
+                params![from, to],
             )?;
             Ok(())
         })

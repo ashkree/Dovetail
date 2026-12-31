@@ -406,6 +406,9 @@ impl Core {
             }
             self.reattach_coordinator(text);
         }
+        if working_dir_changed || old.repos != new.repos {
+            self.idea_places_changed();
+        }
     }
 
     /// `:project move` (ADR 0033 point 1): re-points a repo of the open project that the user
@@ -575,6 +578,7 @@ impl Core {
             report.from.display(),
             report.to.display()
         ));
+        self.idea_places_changed();
     }
 
     /// The live sessions a move must wait for, by name: the coordinator, the repo's slices and

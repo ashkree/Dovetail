@@ -149,6 +149,11 @@ pub(super) fn configure(
     ) {
         denied.extend(side_chat_disallowed());
     }
+    // Nothing about an idea is settled before the user sends it.
+    if launch.role == Role::Ideate {
+        let decide = ["core_log_decision", "log_decision"];
+        denied.extend(decide.map(|t| format!("mcp__dovetail__{t}")));
+    }
     spec.claude
         .extra_args
         .extend(["--disallowedTools".to_string(), denied.join(",")]);

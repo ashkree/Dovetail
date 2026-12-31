@@ -34,6 +34,8 @@ pub enum ToolError {
     BucketNow,
     /// The coordinator logged a decision without naming its task.
     DecisionNeedsTask,
+    /// The chat of an idea logged a decision.
+    DecisionOfIdea,
     /// `tasks_update` asked for `archived`, which is `tasks_archive`'s job.
     UpdateToArchived,
     /// `tasks_update` asked for a status: Dovetail sets task status itself (ADR 0024).
@@ -107,6 +109,9 @@ impl std::fmt::Display for ToolError {
             ToolError::DecisionNeedsTask => {
                 f.write_str("the coordinator must name the `task` this decision belongs to")
             }
+            ToolError::DecisionOfIdea => f.write_str(
+                "nothing about an idea is settled before the user sends it: write it on its page",
+            ),
             ToolError::UpdateToArchived => {
                 f.write_str("`status` cannot be set here: archive a task with `tasks_archive`")
             }

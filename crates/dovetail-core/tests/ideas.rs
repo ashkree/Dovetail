@@ -14,7 +14,7 @@ use dovetail_api::idea::{IdeaCommand, IdeaId, idea_agent};
 use dovetail_api::{Command, Snapshot};
 use dovetail_core::paths::Paths;
 use dovetail_core::projects::Project;
-use dovetail_driver::{PermissionMode as CliMode, SessionSpec};
+use dovetail_driver::{DriverEvent, PermissionMode as CliMode, SessionSpec, TurnResult};
 
 const FIRST: IdeaId = IdeaId(1);
 
@@ -104,7 +104,7 @@ fn an_idea_runs_away_from_the_code_with_only_the_notes_open() {
         "{allow:?}"
     );
     assert!(
-        allow.contains(&at("Read", notes.join("product.md"), "")),
+        allow.contains(&at("Read", notes.clone(), "/**")),
         "{allow:?}"
     );
     assert!(
@@ -115,7 +115,12 @@ fn an_idea_runs_away_from_the_code_with_only_the_notes_open() {
         deny.contains(&at("Read", h.repo.join("src"), "/**")),
         "{deny:?}"
     );
+    assert!(
+        flags.contains("mcp__dovetail__core_log_decision"),
+        "{flags}"
+    );
     let told = role_prompt(&spec);
+    assert!(told.contains("I lost one."), "{told}");
     assert!(told.contains("# Working out an idea"), "{told}");
     assert!(told.contains("undo-for-tasks-please.md"), "{told}");
     let excluded = std::fs::read_to_string(h.repo.join(".git/info/exclude")).unwrap();
@@ -165,14 +170,7 @@ fn a_restart_keeps_an_idea_and_closing_it_keeps_the_page() {
     assert_eq!(h.snap.ideas[0].page, "two");
     assert!(h.snap.ideas[0].changed && h.snap.ideas[0].sent_ms.is_some());
     // Its chat goes on when the user says something.
-    h.send(Command::Conversation(
-        dovetail_api::conversation::ConversationCommand::Prompt {
-            agent: idea_agent(FIRST),
-            text: "and what about goals?".into(),
-            attachments: Vec::new(),
-            effort: None,
-        },
-    ));
+    h.send(prompt_idea("and what about goals?"));
     h.wait_for_note("what about goals");
     assert_eq!(
         h.fake.started_specs().last().unwrap().cwd,
@@ -286,4 +284,174 @@ fn an_idea_stays_away_from_the_code_and_from_a_terminal() {
             .chain(h.returned.iter().flatten())
             .any(|f| f.contains("stays headless"))
     });
+}
+
+#[test]
+fn a_folder_without_repos_is_all_notes() {
+    let (dir, _repo, paths) = repo_with_slices(&[]);
+    let folder = dir.path().canonicalize().unwrap().join("company");
+    std::fs::create_dir_all(folder.join("customers")).unwrap();
+    let mut project = project(Some(folder.clone()), &folder);
+    project.repos.clear();
+    let mut h = open(&paths, project);
+    let spec = start(&mut h, "Undo", 2);
+    let read = |path: &Path| format!("Read(/{}/**)", path.display());
+    assert!(rules(&spec, "allow").contains(&read(&folder)));
+    let deny = rules(&spec, "deny");
+    assert!(!deny.iter().any(|r| r.starts_with("Read(")), "{deny:?}");
+}
+
+#[test]
+fn a_page_follows_a_move_and_its_chat_starts_again_with_new_rules() {
+    let (dir, repo, paths) = repo_with_slices(&[]);
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    let registry = dovetail_core::db::Db::open(&paths, None).unwrap();
+    let at = dovetail_core::projects::repo_at(&repo, None).unwrap();
+    let made = registry.create_project("p".into(), "work".into(), None, None, Some(at));
+    made.wait().unwrap();
+    let folder = registry.set_working_dir("p".into(), Some(repo));
+    let project = folder.wait().unwrap();
+    drop(registry);
+    let mut h = open(&paths, project);
+    std::fs::create_dir_all(h.repo.join(".dovetail")).unwrap();
+    std::fs::write(h.repo.join(".dovetail/product.md"), "It keeps tasks.").unwrap();
+    start(&mut h, "Undo", 2);
+    write(&mut h, "one");
+    // Its turn is over, and so is the coordinator's.
+    for n in [0, 1] {
+        h.fake.send_event_to(n, turn_over());
+    }
+    h.wait_for("both to be idle", |s| {
+        s.agents.iter().all(|a| a.status == AgentStatus::Idle)
+    });
+
+    let to = dir.path().canonicalize().unwrap().join("moved");
+    std::fs::rename(&h.repo, &to).unwrap();
+    h.send(Command::Project(
+        dovetail_api::project::ProjectCommand::MoveRepo {
+            project: dovetail_api::project::ProjectId("p".into()),
+            repo: None,
+            to: to.clone(),
+            force: true,
+        },
+    ));
+    poll_until(
+        "the coordinator to be stopped",
+        std::time::Duration::from_secs(5),
+        || common::areas::shutdowns(&h) > 0,
+    );
+    h.fake.send_event_to(0, common::areas::exited());
+    let page = to.join(".dovetail/ideas/undo.md");
+    let there = page.clone();
+    h.wait_for("the page in its new place", move |s| {
+        s.ideas[0].file == there
+    });
+    assert_eq!(h.snap.ideas[0].page, "one");
+    poll_until(
+        "the idea's session to be stopped",
+        std::time::Duration::from_secs(5),
+        || common::areas::shutdowns(&h) > 1,
+    );
+    // Written while it ends, a message waits for the next session.
+    h.send(prompt_idea("go on"));
+    h.drain(std::time::Duration::from_millis(100));
+    assert!(!sent_users(&h.fake).iter().any(|t| t == "go on"));
+    h.fake.send_event_to(1, common::areas::exited());
+    h.wait_for_note("go on");
+    let specs = h.fake.started_specs();
+    let again = specs.iter().rfind(|s| s.cwd.ends_with("ideate")).unwrap();
+    let edit = format!("Edit(/{}/**)", page.parent().unwrap().display());
+    assert!(rules(again, "allow").contains(&edit));
+    assert!(rules(again, "deny").contains(&format!("Read(/{}/**)", to.join("src").display())));
+}
+
+#[test]
+fn a_chat_that_could_not_start_keeps_the_users_words() {
+    let (_dir, mut h) = world();
+    // A file is in the way of what its session is started with.
+    let run = h.paths.run_dir("p", "idea-1");
+    std::fs::create_dir_all(run.parent().unwrap()).unwrap();
+    std::fs::write(&run, "").unwrap();
+    h.send(idea(IdeaCommand::Start {
+        text: "Undo\nand a long story".into(),
+    }));
+    h.wait_until("the failure", |h| !h.failures.is_empty());
+    h.wait_for("the words", |s| {
+        s.conversations
+            .get(&idea_agent(FIRST))
+            .is_some_and(|c| c.entries.iter().any(|e| e.text.contains("long story")))
+    });
+    std::fs::remove_file(&run).unwrap();
+    h.send(prompt_idea("are you there?"));
+    wait_specs(&h.fake, 2);
+    assert!(role_prompt(&h.fake.started_specs()[1]).contains("and a long story"));
+}
+
+#[test]
+fn a_merged_pull_request_of_small_work_reminds_of_the_product_page() {
+    use common::areas::*;
+    let dir = real_tempdir();
+    let (state, gh) = (dir.path().join("pr"), dir.path().join("gh"));
+    std::fs::write(&gh, format!("#!/bin/sh\ncat {}\n", state.display())).unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&gh, mode).unwrap();
+    let pr = |word: &str| {
+        let text = format!(r#"[{{"number":7,"state":"{word}","url":"https://x/7"}}]"#);
+        std::fs::write(&state, text).unwrap();
+    };
+    pr("OPEN");
+    GH.with(|g| *g.borrow_mut() = Some(gh));
+    let (_dir, mut h) = start_landing(open_sessions(), "open-pull-request", "");
+    let page = h.paths.project_dir("p").join("product.md");
+    std::fs::write(&page, "It keeps tasks.").unwrap();
+    create(&h, "core", "");
+    start_job(&mut h, "core", JobSize::SMALL);
+    wait_building(&mut h, 2);
+    commit(&copy_of(&h), "a");
+    let area = area_id(&h, "core");
+    let pass = dovetail_api::area::StageResult::Pass;
+    let (text, failed) = finish(&h, &area, pass, "built", "");
+    assert!(!failed, "{text}");
+    h.wait_for("landing", |s| {
+        at(s, 1, JobState::Running, Some(Stage::Land))
+    });
+    let (text, failed) = finish(&h, &area, pass, "opened", "notes");
+    assert!(!failed, "{text}");
+    end_latest(&h);
+    let told = h.wait_for_note("is finished");
+    assert!(!told.contains("product.md"), "{told}");
+    pr("MERGED");
+    h.send(Command::Worktree(
+        dovetail_api::worktree::WorktreeCommand::Refresh,
+    ));
+    let told = h.wait_for_note("is merged");
+    assert!(told.contains("product.md"), "{told}");
+}
+
+fn prompt_idea(text: &str) -> Command {
+    Command::Conversation(dovetail_api::conversation::ConversationCommand::Prompt {
+        agent: idea_agent(FIRST),
+        text: text.into(),
+        attachments: Vec::new(),
+        effort: None,
+    })
+}
+
+fn turn_over() -> DriverEvent {
+    DriverEvent::TurnResult(TurnResult {
+        subtype: "success".into(),
+        is_error: false,
+        result: Some("done".into()),
+        result_index: Some(1),
+        terminal_reason: None,
+        stop_reason: Some("end_turn".into()),
+        num_turns: None,
+        duration_ms: None,
+        total_cost_usd: None,
+        model_usage: vec![],
+        turn_usage: Some(vec![]),
+        permission_denials: vec![],
+        queued_turn_count: None,
+        raw: serde_json::Value::Null,
+    })
 }

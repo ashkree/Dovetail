@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::board::Offer;
 use super::side::{self, WorkerState};
-use super::{Shown, board, home, page, round};
+use super::{Shown, board, home, page};
 use crate::act::{Act, Effect};
 use crate::direct::Direct;
 use crate::format::{self, visible};
@@ -151,7 +151,8 @@ pub fn on_page<'a>(snap: &'a Snapshot, shown: &Shown) -> Option<&'a Idea> {
 /// Whether the request or question `id` is still something to show.
 fn asked(snap: &Snapshot, shown: &Shown, id: InboxId) -> bool {
     page::permission(snap, id).is_some()
-        || (shown.round.is_some() && round::question(snap, id).is_some())
+        // Also one that is answered or taken back: the page says so until it is closed.
+        || shown.round.is_some()
 }
 
 /// The page of `idea`.

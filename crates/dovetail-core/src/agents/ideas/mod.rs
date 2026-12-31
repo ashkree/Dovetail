@@ -6,18 +6,20 @@
 mod db;
 mod rules;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use dovetail_api::Event;
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::agents::agent::{AgentId, AgentKind, PermissionMode};
-use dovetail_api::agents::conversation::EntryKind;
+use dovetail_api::agents::conversation::{Attachment, EntryKind};
 use dovetail_api::agents::idea::{
     IDEA_PAGE_MAX, Idea, IdeaCommand, IdeaEvent, IdeaId, agent_idea, idea_agent,
 };
 
 use crate::engine::{Core, new_agent};
+use crate::paths::Paths;
+use crate::projects::Project;
 use crate::storage::{AgentRow, DbError, now_ms};
 
 pub(crate) use rules::Rules;
@@ -31,12 +33,22 @@ pub(crate) struct Ideas {
     all: BTreeMap<IdeaId, Kept>,
     /// The coordinator was asked for the page on the product since the start.
     asked_product: bool,
+    /// Sessions whose rules are out of date: each ends after its turn, and starts again with new
+    /// ones when the user writes.
+    stale: BTreeSet<AgentId>,
+    /// What the user wrote to a session while it ended.
+    held: Vec<(AgentId, Held)>,
 }
+
+/// A message that waits for its session to end: what is sent, what is shown, the attachments.
+type Held = (String, String, Vec<Attachment>);
 
 /// An idea, and what its page said when it was sent.
 #[derive(Debug, Clone)]
 pub(crate) struct Kept {
     idea: Idea,
+    /// The user's words that started it.
+    words: String,
     sent: Option<String>,
 }
 
@@ -102,10 +114,75 @@ impl Core {
     /// or its own.
     fn notes_folder(&self) -> Option<PathBuf> {
         let project = self.tracking.project.registered()?;
-        Some(match &project.working_dir {
-            Some(folder) => folder.join(".dovetail"),
-            None => self.paths.project_dir(&project.id),
-        })
+        Some(notes_of(&self.paths, project))
+    }
+
+    /// The ideas' pages and the page on the product: files a chat may name.
+    pub(crate) fn idea_files(&self) -> Vec<PathBuf> {
+        let ideas = self.agents.ideas.all().map(|i| i.file.clone());
+        let notes = self.notes_folder().map(|n| n.join("ideas"));
+        ideas.chain(notes).chain(self.product_page()).collect()
+    }
+
+    /// The project's folder or its repos changed: the pages may be elsewhere, and what a running
+    /// session may read is out of date.
+    pub(crate) fn idea_places_changed(&mut self) {
+        let ids: Vec<IdeaId> = self.agents.ideas.all.keys().copied().collect();
+        for id in ids {
+            let file = self.agents.ideas.all.get(&id).map(|k| k.idea.file.clone());
+            let Some(file) = file.map(|f| self.idea_file(&f)) else {
+                continue;
+            };
+            if let Some(kept) = self.agents.ideas.all.get_mut(&id)
+                && kept.idea.file != file
+            {
+                kept.idea.file = file;
+                read_page(kept);
+                self.idea_changed(id);
+            }
+            let agent = idea_agent(id);
+            if self.sessions.live.contains_key(&agent) {
+                self.agents.ideas.stale.insert(agent.clone());
+                self.end_stale_idea(&agent);
+            }
+        }
+    }
+
+    /// Ends `agent`'s session if its rules are out of date and no turn runs.
+    pub(crate) fn end_stale_idea(&mut self, agent: &AgentId) {
+        if self.agents.ideas.stale.contains(agent)
+            && let Some(live) = self.sessions.live.get_mut(agent)
+            && !live.turn.busy()
+            && !live.stopping
+        {
+            live.stopping = true;
+            live.session.shutdown(crate::engine::shutdown::QUIT_GRACE);
+        }
+    }
+
+    /// Keeps what the user wrote while the session of an idea ends; hands it back when none does.
+    pub(crate) fn hold_for_idea(&mut self, agent: &AgentId, held: Held) -> Result<(), Held> {
+        let ending = self.sessions.live.get(agent).is_some_and(|l| l.stopping);
+        if !ending || !self.agents.ideas.stale.contains(agent) {
+            return Err(held);
+        }
+        self.agents.ideas.held.push((agent.clone(), held));
+        Ok(())
+    }
+
+    /// A session ended: what waited for that goes to the next one.
+    pub(crate) fn idea_session_ended(&mut self, agent: &AgentId) {
+        if !self.agents.ideas.stale.remove(agent) {
+            return;
+        }
+        let held = std::mem::take(&mut self.agents.ideas.held);
+        let (mine, others): (Vec<_>, Vec<_>) = held.into_iter().partition(|(a, _)| a == agent);
+        self.agents.ideas.held = others;
+        for (_, (sent, shown, attachments)) in mine {
+            if let Err(e) = self.say(agent, sent, shown, attachments) {
+                self.fail(e);
+            }
+        }
     }
 
     /// Where an idea's page is now: a project that was moved or renamed took its pages along.
@@ -155,7 +232,7 @@ impl Core {
             sent_ms: None,
             changed: false,
         };
-        let id = self.db.insert_idea(idea.clone()).await?;
+        let id = self.db.insert_idea(idea.clone(), text.to_owned()).await?;
         let agent = idea_agent(id);
         let mut new = new_agent(agent.clone(), name.clone(), AgentKind::Ideate, None);
         // It runs in `dontAsk`, where nothing outside its rules runs.
@@ -174,6 +251,7 @@ impl Core {
         };
         let kept = Kept {
             idea: Idea { id, ..idea },
+            words: text.to_owned(),
             sent: None,
         };
         // The agent first: a client that opens the idea finds its chat.
@@ -188,6 +266,8 @@ impl Core {
         );
         self.ask_product_page();
         if let Err(e) = self.send_text(&agent, text, EntryKind::User, text.to_owned()) {
+            // The words stay in the chat, and the session that starts later is told them.
+            self.add_entry(&agent, EntryKind::User, text.to_owned());
             self.fail(e);
         }
         Ok(())
@@ -283,13 +363,19 @@ impl Core {
         else {
             return Rules::default();
         };
-        let mut open = vec![notes.join("ideas"), notes.join("product.md")];
+        let project = &self.tracking.project;
+        let folder = project.coordinator_folder(&self.paths);
+        // Without a folder of its own, a project's notes are among Dovetail's own files.
+        let mut open = match notes.starts_with(&folder) {
+            true => vec![notes.clone()],
+            false => vec![notes.join("ideas"), notes.join("product.md")],
+        };
         open.extend(idea.idea.file.parent().map(Path::to_owned));
         // A recipe that cannot be read is reported where research is.
         open.extend(self.research_root().ok());
-        let project = &self.tracking.project;
-        let code: Vec<PathBuf> = project.repos().into_iter().map(|r| r.path).collect();
-        let folder = project.coordinator_folder(&self.paths);
+        // A project without repos has its folder in place of one.
+        let code = project.repos().into_iter().filter(|r| !r.is_folder());
+        let code: Vec<PathBuf> = code.map(|r| r.path).collect();
         rules::ideate(&rules::Notes {
             pages: idea.idea.file.parent().unwrap_or(&notes),
             open: &open,
@@ -324,9 +410,10 @@ impl Core {
         Some(format!(
             "# Where things are\n\n- Your page: `{}`. It is the only file you write.\n{product}\
              {research}- The project's folder, with its notes: `{}`. Repos in it are closed to \
-             you.\n",
+             you.\n\n# How it started\n\nThe user's words:\n\n{}\n",
             kept.idea.file.display(),
-            folder.display()
+            folder.display(),
+            kept.words
         ))
     }
 
@@ -406,6 +493,72 @@ impl Core {
             self.emit(Event::Idea(IdeaEvent::Upserted(kept.idea.clone())));
         }
     }
+}
+
+/// The folder of `project`'s notes that Dovetail keeps.
+fn notes_of(paths: &Paths, project: &Project) -> PathBuf {
+    match &project.working_dir {
+        Some(folder) => folder.join(".dovetail"),
+        None => paths.project_dir(&project.id),
+    }
+}
+
+/// `from` is merged into `into`, and Dovetail's folder for it is deleted: copies the idea pages
+/// and the page on the product that are in it to the notes of `into`, over nothing. Returns the
+/// ideas' folder before and after, if there were any.
+pub(crate) fn keep_pages(
+    paths: &Paths,
+    from: &Project,
+    into: &Project,
+) -> std::io::Result<Option<(PathBuf, PathBuf)>> {
+    if from.working_dir.is_some() {
+        return Ok(None);
+    }
+    let (old, new) = (notes_of(paths, from), notes_of(paths, into));
+    let product = old.join("product.md");
+    if product.is_file() {
+        let to = free(|n| match n {
+            1 => new.join("product.md"),
+            2 => new.join(format!("product-{}.md", from.id)),
+            _ => new.join(format!("product-{}-{n}.md", from.id)),
+        });
+        std::fs::create_dir_all(&new)?;
+        std::fs::copy(product, to)?;
+    }
+    let ideas = old.join("ideas");
+    if !ideas.is_dir() {
+        return Ok(None);
+    }
+    let to = free(|n| match n {
+        1 => new.join("ideas").join(&from.id),
+        _ => new.join("ideas").join(format!("{}-{n}", from.id)),
+    });
+    copy_folder(&ideas, &to)?;
+    crate::research::ensure_exclude_for_root(into, &to);
+    Ok(Some((ideas, to)))
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let to = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &to)?;
+        } else {
+            std::fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
+/// The first of the paths `name` gives for 1, 2, … that is not taken.
+fn free(name: impl Fn(u32) -> PathBuf) -> PathBuf {
+    let mut n = 1;
+    while name(n).symlink_metadata().is_ok() {
+        n += 1;
+    }
+    name(n)
 }
 
 /// Takes in what the page says now. One that cannot be read stays as it was.
