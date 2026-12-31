@@ -84,6 +84,15 @@ pub struct Held {
 }
 
 impl Held {
+    /// What a copy holds that is not there yet.
+    pub fn nothing() -> Self {
+        Self {
+            uncommitted: Vec::new(),
+            commit: String::new(),
+            on_branch: true,
+        }
+    }
+
     /// Nothing would be lost if the copy went to another job.
     pub fn is_saved(&self) -> bool {
         self.uncommitted.is_empty() && self.on_branch

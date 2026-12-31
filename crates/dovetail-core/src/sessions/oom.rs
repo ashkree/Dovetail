@@ -94,10 +94,9 @@ fn new_watcher(
 
 /// The note a session gets when it is restarted after an OOM kill: one line, then the subagent
 /// work that was in flight, if any.
-fn restart_note(cap_gb: u32, work: &[String]) -> String {
-    let mut note = format!(
-        "You were killed for running out of memory (cap {cap_gb} GB) and have been restarted."
-    );
+fn restart_note(cap: &str, work: &[String]) -> String {
+    let mut note =
+        format!("You were killed for running out of memory (cap {cap}) and have been restarted.");
     if !work.is_empty() {
         note.push_str(
             "\nThis subagent work was in flight and stopped with you; restart what still \
@@ -279,11 +278,24 @@ impl Core {
         }
     }
 
+    /// The limits that hold session `id`: its own, and the one for all of them together where there
+    /// is one. The kernel does not say which was reached.
+    fn cap_words(&self, id: &AgentId) -> String {
+        let own = self.cap_gb(id);
+        match self.sessions.scopes {
+            memory::Scopes::Available { .. } => format!(
+                "{own} GB, and {} GB for all sessions together",
+                self.config.limits().total_gb
+            ),
+            _ => format!("{own} GB"),
+        }
+    }
+
     /// One of the session's tools was killed for memory; the session runs on.
     fn tool_oom(&mut self, id: &AgentId) {
-        let cap = self.cap_gb(id);
+        let cap = self.cap_words(id);
         let text = format!(
-            "Out of memory: {} killed a process {} ran (its cap is {cap} GB). The \
+            "Out of memory: {} killed a process {} ran (its cap is {cap}). The \
              session is still running; the tool call that started the process failed.",
             self.oom_killer(),
             self.name_of(id)
@@ -338,7 +350,7 @@ impl Core {
     /// `restartable`: nothing else (a quit, an archive) is about to end it anyway.
     pub(crate) fn session_oom(&mut self, id: &AgentId, work: Vec<String>, restartable: bool) {
         let name = self.name_of(id);
-        let cap = self.cap_gb(id);
+        let cap = self.cap_words(id);
         let minutes = memory::RESTART_WINDOW.as_secs() / 60;
         self.update_agent(id, |row| row.agent.status = AgentStatus::Error);
         self.activity(
@@ -347,7 +359,7 @@ impl Core {
             format!("{} ran out of memory", id.0),
         );
         let mut text = format!(
-            "Out of memory: {} killed {name}'s session (its cap is {cap} GB). ",
+            "Out of memory: {} killed {name}'s session (its cap is {cap}). ",
             self.oom_killer()
         );
         let restarted = if !restartable {
@@ -381,7 +393,7 @@ impl Core {
         if restarted {
             self.update_agent(id, |row| row.agent.status = AgentStatus::Idle);
             // Every automatic restart tells the session (PR #31, the user's answer to Q1).
-            self.send_note(id, &restart_note(cap, &work));
+            self.send_note(id, &restart_note(&cap, &work));
         }
         self.refresh_status(id);
     }
@@ -414,10 +426,10 @@ mod tests {
     #[test]
     fn every_restart_note_says_why_and_lists_work_only_when_there_is_some() {
         assert_eq!(
-            restart_note(3, &[]),
+            restart_note("3 GB", &[]),
             "You were killed for running out of memory (cap 3 GB) and have been restarted."
         );
-        let note = restart_note(4, &["- Survey (background)".into()]);
+        let note = restart_note("4 GB", &["- Survey (background)".into()]);
         let mut lines = note.lines();
         assert_eq!(
             lines.next(),

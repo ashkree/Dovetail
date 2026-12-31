@@ -5,7 +5,7 @@
 //! after one is given up, and at the start, so a build cut off between two steps comes right.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dovetail_api::activity::ActivityKind;
@@ -560,7 +560,7 @@ impl Core {
 
     /// Whether `area` may start a job of `size` on `task` now, and for which build: planned work
     /// needs the user's go, and only small work goes without a plan.
-    pub(super) fn may_start(
+    pub(super) async fn may_start(
         &self,
         task: &Task,
         size: JobSize,
@@ -587,7 +587,9 @@ impl Core {
                     match self.open_job_on(task.id) {
                         Some(job) => Err(AreaError::JobOpen(job.0, task.id.0)),
                         // Its part is done; what is left is Dovetail's to give.
-                        None if build.is_large() && task.status == TaskStatus::Review => {
+                        None if build.is_large()
+                            && self.part_is_done(build.id, task.id).await? =>
+                        {
                             Err(AreaError::PartDone(task.id.0))
                         }
                         None => Ok(Some(build)),
@@ -596,6 +598,16 @@ impl Core {
                 _ => Err(AreaError::WithTheUser),
             },
         }
+    }
+
+    /// Whether the build's own job on `task` is done. The task's status may be from other work.
+    pub(super) async fn part_is_done(
+        &self,
+        build: BuildId,
+        task: TaskId,
+    ) -> Result<bool, AreaError> {
+        let jobs = self.db.jobs_of(build).await?;
+        Ok(done_work(&jobs).iter().any(|(j, _)| j.task == task))
     }
 
     // --- where a build stands ---
@@ -622,28 +634,27 @@ impl Core {
             // Nothing is there yet: the coordinator starts it, again if need be.
             return Ok(());
         };
-        if build.stage == BuildStage::Build && build.is_large() {
-            if !build
-                .jobs
-                .iter()
-                .all(|p| done.clone().any(|(j, _)| j.task == p.task))
-            {
-                // Parts of it are missing: the coordinator starts them.
-                return Ok(());
-            }
-            let Some((whole, _)) = done.find(|(j, _)| j.reviews_the_whole()) else {
-                return self.review_whole(&build, last, run).await;
-            };
-            let found = whole
-                .passed
-                .last()
-                .filter(|p| p.result == StageResult::Back);
-            if let Some(found) = found
-                && !jobs.iter().any(|(j, _)| j.id > whole.id)
-            {
+        let building = build.stage == BuildStage::Build;
+        let is_done = |p: &PlannedJob| done.clone().any(|(j, _)| j.task == p.task);
+        if building && !build.jobs.iter().all(is_done) {
+            // Parts of it are missing: the coordinator starts them.
+            return Ok(());
+        }
+        let whole = done.find(|(j, _)| j.reviews_the_whole()).map(|(j, _)| j);
+        if building && whole.is_none() && build.is_large() {
+            return self.review_whole(&build, last, run).await;
+        }
+        let found = whole.and_then(|w| Some((w.id, w.passed.last()?)));
+        let mut open_finding = None;
+        if let Some((whole, found)) = found.filter(|(_, p)| p.result == StageResult::Back) {
+            if building && !jobs.iter().any(|(j, _)| j.id > whole) {
                 return self
                     .fix_whole(&build, last, run, &found.why, &found.page)
                     .await;
+            }
+            // The job that was to fix it was given up: the user has to know, until more is done.
+            if !work.iter().any(|(j, _)| j.id > whole) {
+                open_finding = Some(found);
             }
         }
         // What the build says is about work that is there, never about a job that was given up.
@@ -674,6 +685,19 @@ impl Core {
                 branch: build.branch.clone().or_else(|| last.branch.clone()),
                 commit: last_commit(last),
             });
+        }
+        if let Some(found) = open_finding {
+            build.to_try = format!(
+                "Not fixed, from the review of the whole: {}\n\n{}",
+                found.why, build.to_try
+            );
+            if let Some(built) = &mut build.built {
+                built.page = format!(
+                    "The review of the whole build found something, and the job to fix it was \
+                     given up: {}\n\n{}\n\n{}",
+                    found.why, found.page, built.page
+                );
+            }
         }
         let next = match build.stage {
             BuildStage::Build if build.is_tried() => BuildStage::Try,
@@ -737,7 +761,7 @@ impl Core {
     }
 
     /// What the reviewer of a whole build is given.
-    pub(super) async fn whole_review_prompt(&self, job: &Job, folder: &Path) -> String {
+    pub(super) async fn whole_review_prompt(&self, job: &Job) -> String {
         let Some((_, build)) = job.build.and_then(|id| self.build(id).ok()) else {
             return String::new();
         };
@@ -759,7 +783,7 @@ impl Core {
             });
         }
         let onto = build.branch.as_deref();
-        prompts::review_whole(&self.paths, job, folder, &build.plan, &parts, onto)
+        prompts::review_whole(&self.paths, job, &build.plan, &parts, onto)
     }
 
     /// A build is done, and so are its task and, with nothing else open in it, its effort.
@@ -872,6 +896,12 @@ impl Core {
         if let Err(e) = done {
             return self.fail(e);
         }
+        // Also the review of the whole, whichever task that is on.
+        while let Some(job) = self.open_job_of(id) {
+            if let Err(e) = self.drop_job(job, "dropped: its build was given up").await {
+                return self.fail(e);
+            }
+        }
         let mut efforts = self.tracking.efforts.values();
         let effort = efforts.find(|e| e.build.as_ref().is_some_and(|b| b.id == id));
         if let Some(effort) = effort.cloned() {
@@ -953,7 +983,7 @@ impl Core {
         Ok(())
     }
 
-    /// A job that follows `last` in the same area. Work that has not landed goes on where it is.
+    /// A job that follows `last` in the same area, or in one of the plan's when that is closed. Work that has not landed goes on where it is.
     fn next_job(
         &self,
         build: &Build,
@@ -962,12 +992,18 @@ impl Core {
         stages: Vec<Stage>,
         brief: String,
     ) -> Result<JobRequest, AreaError> {
-        let area = self
-            .agents
-            .areas
-            .all
+        let all = &self.agents.areas.all;
+        let planned = build.jobs.iter().rev();
+        let area = all
             .get(&last.area)
+            .or_else(|| planned.clone().find_map(|j| all.get(&j.area)))
             .ok_or(AreaError::Gone)?;
+        // The task of the last job may have left the plan.
+        let mut tasks = planned.map(|j| j.task);
+        let task = match tasks.next() {
+            Some(task) if !build.does(last.task) => task,
+            _ => last.task,
+        };
         let goes_on = match &build.branch {
             // Every job starts from the build's branch; the last one is that branch.
             Some(branch) if stages == [Stage::Land] => Some(branch.clone()),
@@ -978,7 +1014,7 @@ impl Core {
         Ok(JobRequest {
             area: area.id,
             name: area.name.clone(),
-            task: last.task,
+            task,
             build: Some(build.id),
             brief,
             stages,

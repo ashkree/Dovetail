@@ -18,6 +18,9 @@ use crate::projects::Repo;
 use crate::recipe::Recipe;
 use crate::worktree::WorktreeError;
 
+/// How many names the units of what is tried take turns with.
+const TRY_UNITS: u64 = 8;
+
 /// What the user is trying, or could not.
 pub(crate) struct Try {
     now: Trying,
@@ -186,7 +189,11 @@ impl Core {
             return;
         }
         match result {
-            Ok(copy) => self.run_try(copy),
+            Ok(copy) => {
+                self.agents.areas.unsaved.remove(&copy);
+                self.run_try(copy);
+            }
+            Err(WorktreeError::Unsafe(_)) if self.tries_elsewhere() => {}
             Err(WorktreeError::Unsafe(found)) => self.set_try_state(TryState::Failed {
                 output: format!(
                     "The code copy has work that is not saved on a branch, and it stays \
@@ -204,6 +211,24 @@ impl Core {
         }
     }
 
+    /// The copy holds unsaved work of an earlier job: the loop takes another one if it may.
+    fn tries_elsewhere(&mut self) -> bool {
+        let Some(t) = &mut self.agents.areas.trying else {
+            return false;
+        };
+        let (Some(copy), repo) = (t.copy.take(), t.repo.path.clone()) else {
+            return false;
+        };
+        self.agents.areas.unsaved.insert(copy);
+        let other = self.free_copy(&repo);
+        if !other.is_some_and(|c| !self.agents.areas.unsaved.contains(&c)) {
+            return false;
+        }
+        let on = self.copy_holder();
+        self.set_try_state(TryState::Waiting { on });
+        true
+    }
+
     fn run_try(&mut self, folder: PathBuf) {
         let Some(t) = &self.agents.areas.trying else {
             return;
@@ -217,7 +242,7 @@ impl Core {
         let gb = self.config.memory.slice_gb;
         let started = command::start(
             &self.sessions.scopes,
-            self.try_unit(),
+            self.try_unit(run),
             memory::cap_bytes(gb),
             &command,
             &folder,
@@ -302,15 +327,19 @@ impl Core {
         true
     }
 
-    fn try_unit(&self) -> String {
-        memory::unit_name(self.tracking.project.key(), "try")
+    /// The command's unit. The one before it may still be ending, so it has another name.
+    fn try_unit(&self, run: u64) -> String {
+        let name = format!("try-{}", run % TRY_UNITS);
+        memory::unit_name(self.tracking.project.key(), &name)
     }
 
     /// After a crash the command may still run in the copy.
     pub(super) fn clear_stale_try(&self) {
-        let unit = self.try_unit();
-        if let Some(cgroup) = self.sessions.scopes.cgroup(&unit) {
-            memory::clear_stale_scope(&cgroup, &unit);
+        for run in 0..TRY_UNITS {
+            let unit = self.try_unit(run);
+            if let Some(cgroup) = self.sessions.scopes.cgroup(&unit) {
+                memory::clear_stale_scope(&cgroup, &unit);
+            }
         }
     }
 }

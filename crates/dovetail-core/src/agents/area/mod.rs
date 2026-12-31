@@ -199,6 +199,8 @@ pub(crate) struct Areas {
     giving: BTreeMap<AreaId, pool::Giving>,
     /// What the user tries now.
     trying: Option<trying::Try>,
+    /// The code copies that were found to hold unsaved work of an earlier job.
+    unsaved: BTreeSet<PathBuf>,
     /// The code copy that is being made ready to try something in.
     showing: Option<PathBuf>,
     /// Counts what was tried.
@@ -553,7 +555,7 @@ impl Core {
         let Some(task) = self.task(start.task).await else {
             return Err(AreaError::NoTask(start.task.0));
         };
-        let build = self.may_start(&task, start.size, &area)?;
+        let build = self.may_start(&task, start.size, &area).await?;
         let repo = match &build {
             Some(build) => self
                 .tracking
@@ -645,8 +647,9 @@ impl Core {
     async fn add_approved_job(&mut self, request: JobRequest) -> Result<String, AreaError> {
         let id = request.task;
         let task = self.task(id).await.ok_or(AreaError::NoTask(id.0))?;
-        let area = self.agents.areas.all.get(&request.area);
-        let planned = self.may_start(&task, JobSize::Small, area.ok_or(AreaError::Gone)?)?;
+        let area = self.agents.areas.all.get(&request.area).cloned();
+        let area = area.ok_or(AreaError::Gone)?;
+        let planned = self.may_start(&task, JobSize::Small, &area).await?;
         if planned.is_some() {
             return Err(AreaError::PlannedSince);
         }

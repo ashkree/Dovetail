@@ -26,6 +26,10 @@ fn installed(paths: &Paths, name: &str, shipped: &str) -> String {
 /// Stands in a prompt for the commit the work starts after, until its code copy is ready.
 pub(super) const BASE: &str = "{base}";
 
+/// Stands in a prompt for the folder the work is in, until it is sent: a job can get another code
+/// copy before that.
+pub(super) const FOLDER: &str = "{the code copy}";
+
 /// What a job is told whose code is in another copy than before.
 pub(super) fn moved(folder: &Path, branch: &str, text: &str) -> String {
     format!(
@@ -49,7 +53,6 @@ pub(super) struct Part {
 pub(super) fn review_whole(
     paths: &Paths,
     job: &Job,
-    folder: &Path,
     plan: &str,
     parts: &[Part],
     onto: Option<&str>,
@@ -89,7 +92,7 @@ pub(super) fn review_whole(
         job.id.0,
         plan.trim(),
         list.join("\n\n"),
-        place(job, folder),
+        place(job),
         stage(paths, Stage::Review),
     )
 }
@@ -124,16 +127,12 @@ fn work(job: &Job, task: Option<&Task>) -> String {
 }
 
 /// Where the work is: the copy and its branch, or the shared folder.
-fn place(job: &Job, folder: &Path) -> String {
+fn place(job: &Job) -> String {
     match &job.branch {
-        Some(branch) => format!(
-            "The code is in `{}`, on branch `{branch}`.",
-            folder.display()
-        ),
+        Some(branch) => format!("The code is in `{FOLDER}`, on branch `{branch}`."),
         None => format!(
-            "The code is in `{}`. It has no git, so there is no branch and nothing to commit, \
-             and others may work in the same folder.",
-            folder.display()
+            "The code is in `{FOLDER}`. It has no git, so there is no branch and nothing to commit, \
+             and others may work in the same folder."
         ),
     }
 }
@@ -143,7 +142,6 @@ pub(super) fn build(
     paths: &Paths,
     job: &Job,
     task: Option<&Task>,
-    folder: &Path,
     coordinator: &str,
     tried: bool,
 ) -> String {
@@ -157,7 +155,7 @@ pub(super) fn build(
          that name when you message it.\n\n{}{tried}",
         job.id.0,
         work(job, task),
-        place(job, folder),
+        place(job),
         stage(paths, Stage::Build),
     )
 }
@@ -167,7 +165,6 @@ pub(super) fn review(
     paths: &Paths,
     job: &Job,
     task: Option<&Task>,
-    folder: &Path,
     base: Option<&str>,
     earlier: Option<&str>,
 ) -> String {
@@ -185,7 +182,7 @@ pub(super) fn review(
         "Review job {}.\n\n{}\n\n{}{commits}{earlier}\n\n{}",
         job.id.0,
         work(job, task),
-        place(job, folder),
+        place(job),
         stage(paths, Stage::Review),
     )
 }
@@ -230,17 +227,11 @@ pub(super) fn land(
 
 /// The user tried the work of an earlier job and it is good: this one only lands it. The area may
 /// have a fresh chat, so it is told what the work is.
-pub(super) fn land_good(
-    paths: &Paths,
-    job: &Job,
-    task: Option<&Task>,
-    folder: &Path,
-    notes: &str,
-) -> String {
+pub(super) fn land_good(paths: &Paths, job: &Job, task: Option<&Task>, notes: &str) -> String {
     format!(
         "The user tried this work and it is good. It was built and reviewed before.\n\n{}\n\n{}\n\n{}",
         work(job, task),
-        place(job, folder),
+        place(job),
         land(paths, job, None, notes, None),
     )
 }

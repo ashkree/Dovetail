@@ -236,6 +236,8 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - "An urgent fix" is small work without a plan. It starts as soon as there is room, before any build.
 - A build counts for `max_builds` while a job of it is under way. A job that waits for an answer counts too, and so does its area.
 - An area that cannot save its work keeps its copy, and the coordinator is told.
+- A copy that holds left-over work of a job that was given up is passed by while another may be used.
+- When the job that fixes what the review of the whole found is given up, "To try" says what is not fixed.
 - "To try" lists what every job of a large build says to try, the newest first.
 - Areas still take places from `max_slices`, until slices go in milestone 6.
 

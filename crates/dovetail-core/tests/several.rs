@@ -13,7 +13,7 @@ use dovetail_api::area::{AreaCommand, JobId, JobSize, JobState, Stage, StageResu
 use dovetail_api::conversation::ConversationCommand;
 use dovetail_api::effort::{Build, BuildStage, EffortCommand};
 use dovetail_api::inbox::PermissionAnswer;
-use dovetail_api::task::{TaskCommand, TaskId, TaskStatus};
+use dovetail_api::task::{TaskChange, TaskCommand, TaskId, TaskStatus};
 use dovetail_api::{Command, Snapshot};
 use dovetail_core::config::Config;
 use dovetail_driver::{DriverEvent, FakeDriver, ReplayOptions, TurnResult};
@@ -299,8 +299,8 @@ fn a_copy_with_unsaved_work_is_never_handed_on() {
     wait_at(&mut h, 1, Stage::Build);
 }
 
-/// A build of the effort `name` on `jobs`, with the user's go.
-/// The third of each job: the tasks it comes after.
+/// A build of the effort `name` on `jobs`, with the user's go. The third of each job: the tasks it
+/// comes after.
 fn planned(h: &mut Harness, name: &str, jobs: &[(i64, &str, &[i64])]) {
     let effort = create_effort(h, name, name);
     for (task, _, _) in jobs {
@@ -577,5 +577,154 @@ fn archiving_a_task_takes_its_job_out_of_the_build() {
     wait_at(&mut h, 3, Stage::Land);
     h.wait_for("what lands", |s| {
         job(s, 3).is_some_and(|j| j.branch.as_deref() == Some(onto.as_str()))
+    });
+}
+
+/// A task can wait for a review of other work; that says nothing about the build's part of it.
+#[test]
+fn a_part_is_done_by_the_builds_own_job_and_nothing_else() {
+    let (_dir, mut h) = world(open_sessions(), "open-pull-request", limits(1, 3, 2));
+    planned(&mut h, "big", &[(1, "core", &[]), (2, "screens", &[1])]);
+    h.send(Command::Task(TaskCommand::Update {
+        id: TaskId(1),
+        patch: vec![TaskChange::Status(TaskStatus::Review)],
+    }));
+    h.wait_for("the status", |s| {
+        task_status(s, 1) == Some(TaskStatus::Review)
+    });
+    for (task, area) in [(2, "screens"), (1, "core")] {
+        let (text, failed) = ask_for_job_on(&h, area, task, JobSize::Medium);
+        assert!(!failed, "{text}");
+    }
+    wait_at(&mut h, 2, Stage::Build);
+    h.drain(SHORT);
+    assert!(at(&h.snap, 1, JobState::Queued, None));
+}
+
+fn stop(h: &Harness, job: i64) {
+    h.send(Command::Area(AreaCommand::StopJob { job: JobId(job) }));
+}
+
+#[test]
+fn a_job_given_up_while_it_hands_its_copy_over_frees_it() {
+    let (_dir, mut h) = world(open_sessions(), "land-on-main", limits(2, 3, 1));
+    small(&h, "core", 1);
+    wait_at(&mut h, 1, Stage::Build);
+    wait_sessions(&h, "core", 1);
+    let copy = has_copy(&h.snap, "core").unwrap();
+    std::fs::write(copy.join("half"), "work").unwrap();
+    finish(&h, &area_id(&h, "core"), StageResult::Blocked, "", "");
+    end_turn(&h, "core");
+    small(&h, "screens", 2);
+    h.wait_for_note("another job needs your code copy");
+    commit(&copy, "more");
+    stop(&h, 1);
+    h.wait_for("the drop", |s| at(s, 1, JobState::Dropped, None));
+    end_of(&h, "core");
+    wait_at(&mut h, 2, Stage::Build);
+    assert_eq!(has_copy(&h.snap, "core"), None);
+}
+
+#[test]
+fn a_copy_with_left_over_work_is_passed_by_when_there_is_another() {
+    let (_dir, mut h) = world(open_sessions(), "land-on-main", limits(2, 3, 2));
+    small(&h, "core", 1);
+    wait_at(&mut h, 1, Stage::Build);
+    wait_sessions(&h, "core", 1);
+    let copy = has_copy(&h.snap, "core").unwrap();
+    std::fs::write(copy.join("half"), "work").unwrap();
+    stop(&h, 1);
+    h.wait_for("the drop", |s| at(s, 1, JobState::Dropped, None));
+    end_of(&h, "core");
+    h.wait_for("the area off", |s| has_copy(s, "core").is_none());
+    small(&h, "screens", 2);
+    wait_at(&mut h, 2, Stage::Build);
+    wait_sessions(&h, "screens", 1);
+    h.wait_for("the other copy", |s| {
+        has_copy(s, "screens").is_some_and(|c| c != copy)
+    });
+    let other = has_copy(&h.snap, "screens").unwrap();
+    let told = h.wait_for_note("Job 2 for you");
+    assert!(told.contains(&other.display().to_string()), "{told}");
+    assert!(copy.join("half").exists());
+}
+
+/// A review goes on in whatever copy the job gets, and its reviewer is told that one.
+#[test]
+fn a_new_reviewer_is_told_the_copy_the_work_is_in_now() {
+    let (_dir, mut h) = world(open_sessions(), "open-pull-request", limits(2, 3, 1));
+    planned(&mut h, "one", &[(1, "core", &[])]);
+    let (text, failed) = ask_for_job_on(&h, "core", 1, JobSize::Medium);
+    assert!(!failed, "{text}");
+    wait_at(&mut h, 1, Stage::Build);
+    wait_sessions(&h, "core", 1);
+    let copy = has_copy(&h.snap, "core").unwrap();
+    commit(&copy, "work");
+    pass(&h, &area_id(&h, "core"), "");
+    end_of(&h, "core");
+    let reviewer = reviewer_of(&mut h, 1);
+    wait_sessions(&h, "core review", 1);
+    finish(&h, &reviewer, StageResult::Blocked, "Which way?", "");
+    end_of(&h, "core review");
+    small(&h, "screens", 2);
+    wait_at(&mut h, 2, Stage::Build);
+    wait_sessions(&h, "screens", 1);
+    assert_eq!(has_copy(&h.snap, "core"), None);
+    let (text, failed) = h.call(Tool::Area(AreaTool::DecideJob(DecideJob {
+        job: JobId(1),
+        decision: JobDecision::Continue,
+        message: "The left one.".into(),
+    })));
+    assert!(!failed, "{text}");
+    stop(&h, 2);
+    end_of(&h, "screens");
+    let told = h.wait_for_note("The left one.");
+    assert!(told.starts_with("Review job 1."), "{told}");
+    let place = format!("The code is in `{}`", copy.display());
+    assert!(told.contains(&place), "{told}");
+}
+
+/// A build with two finished parts on the way to its review as a whole, job 3.
+fn reviewed_whole(h: &mut Harness) {
+    planned(h, "big", &[(1, "core", &[]), (2, "screens", &[1])]);
+    let onto = of(&h.snap, "big").branch.clone().unwrap();
+    for (job, area) in [(1, "core"), (2, "screens")] {
+        let (text, failed) = ask_for_job_on(h, area, job, JobSize::Medium);
+        assert!(!failed, "{text}");
+        build_and_review(h, job, area, 1);
+        land_on(h, area, &onto);
+    }
+    wait_at(h, 3, Stage::Review);
+    wait_sessions(h, "screens review", 2);
+}
+
+#[test]
+fn what_the_review_of_the_whole_found_is_said_when_nobody_fixes_it() {
+    let (_dir, mut h) = world(open_sessions(), "open-pull-request", limits(1, 3, 2));
+    reviewed_whole(&mut h);
+    let whole = reviewer_of(&mut h, 3);
+    finish(&h, &whole, StageResult::Back, "It loses data.", "");
+    end_of(&h, "screens review");
+    wait_at(&mut h, 4, Stage::Build);
+    wait_sessions(&h, "screens", 3);
+    stop(&h, 4);
+    h.wait_for("the try", |s| of(s, "big").stage == BuildStage::Try);
+    let build = of(&h.snap, "big");
+    assert!(build.to_try.starts_with("Not fixed"), "{}", build.to_try);
+}
+
+#[test]
+fn a_build_whose_tasks_are_all_archived_leaves_nothing_running() {
+    let (_dir, mut h) = world(open_sessions(), "open-pull-request", limits(1, 3, 2));
+    reviewed_whole(&mut h);
+    // The review is on task #2; without that it is given again, on what is left.
+    h.send(Command::Task(TaskCommand::Archive { id: TaskId(2) }));
+    h.wait_for("the drop", |s| at(s, 3, JobState::Dropped, None));
+    h.send(Command::Task(TaskCommand::Archive { id: TaskId(1) }));
+    h.wait_for("the end", |s| of(s, "big").stage == BuildStage::Done);
+    end_of(&h, "screens review");
+    h.wait_for("everything off", |s| {
+        let open = |a: &dovetail_api::area::Area| a.jobs.iter().any(|j| j.state.is_open());
+        !s.areas.iter().any(open) && has_copy(s, "screens").is_none()
     });
 }

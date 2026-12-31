@@ -13,11 +13,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use dovetail_api::activity::inbox::{InboxKind, REMOVE_WORKTREE_PERMISSION};
-use dovetail_api::agents::agent::{AgentId, AgentStatus};
+use dovetail_api::agents::agent::{AgentId, AgentStatus, WorktreeRef};
 use dovetail_api::agents::conversation::EntryKind;
 use dovetail_api::area::{Area, AreaId, Job, JobId, JobState, Stage, area_agent, reviewed_job};
 use dovetail_api::effort::BuildId;
-use dovetail_api::task::{TaskId, TaskStatus};
+use dovetail_api::task::TaskId;
 use serde_json::json;
 
 use super::run::GIVE_UP;
@@ -123,9 +123,14 @@ impl Core {
         if used.len() >= self.config.limits().copies {
             return None;
         }
-        (1..)
-            .map(|n| copies::copy_path(repo, n))
-            .find(|c| !used.contains(c))
+        let limit = self.config.limits().copies;
+        let free = |n: &usize| !used.contains(&copies::copy_path(repo, *n));
+        // One that holds unsaved work of an earlier job only when there is no other.
+        let clean = (1..=limit)
+            .filter(free)
+            .find(|n| !areas.unsaved.contains(&copies::copy_path(repo, *n)));
+        let n = clean.or_else(|| (1..).find(free))?;
+        Some(copies::copy_path(repo, n))
     }
 
     /// The repo a job works in, and whether it has git.
@@ -196,10 +201,14 @@ impl Core {
             return None;
         }
         for dep in self.task(job.task).await?.deps {
-            if build.does(dep)
-                && let Some(task) = self.task(dep).await
-                && matches!(task.status, TaskStatus::Todo | TaskStatus::InProgress)
-            {
+            if !build.does(dep) {
+                continue;
+            }
+            let done = self.part_is_done(build.id, dep).await;
+            if !done.unwrap_or_else(|e| {
+                tracing::warn!("reading the jobs of a build: {e}");
+                false
+            }) {
                 return Some(Turn::Task(dep));
             }
         }
@@ -340,10 +349,12 @@ impl Core {
                         *text =
                             text.replace(&format!("`{was}`"), &format!("`{}`", prepared.branch));
                     }
-                    if moved {
+                    // A reviewer is new, and is told where the work is.
+                    if moved && job.stage != Some(Stage::Review) {
                         *text = prompts::moved(&prepared.path, &prepared.branch, text);
                     }
                 }
+                self.agents.areas.unsaved.remove(&prepared.path);
                 run.base = Some(start);
                 run.placed = true;
                 job.branch = Some(prepared.branch.clone());
@@ -353,6 +364,9 @@ impl Core {
                     }
                 });
                 self.put_job(job, run, None);
+                self.advance(id);
+            }
+            Err(WorktreeError::Unsafe(_)) if self.takes_other_copy(&job, &run) => {
                 self.advance(id);
             }
             Err(WorktreeError::Unsafe(found)) => {
@@ -395,6 +409,28 @@ impl Core {
                 );
             }
         }
+    }
+
+    /// The copy `job` got holds unsaved work of an earlier job: it takes another one if it may.
+    fn takes_other_copy(&mut self, job: &Job, run: &JobRun) -> bool {
+        let agent = area_agent(job.area);
+        let (Some(copy), Some((repo, _))) = (self.copy_of(job.area), self.repo_of_job(run)) else {
+            return false;
+        };
+        let row = self.agents.rows.get(&agent);
+        let had = row.and_then(|r| r.agent.worktree.clone());
+        self.agents.areas.unsaved.insert(copy);
+        self.update_agent(&agent, |row| row.agent.worktree = None);
+        let other = self.free_copy(&repo.path);
+        let other = other.filter(|c| !self.agents.areas.unsaved.contains(c));
+        let found = other.is_some();
+        self.update_agent(&agent, |row| {
+            row.agent.worktree = had.map(|was| WorktreeRef {
+                path: other.unwrap_or(was.path),
+                branch: was.branch,
+            });
+        });
+        found
     }
 
     /// The user answered whether the unsaved work in the code copy may go.
@@ -503,7 +539,6 @@ impl Core {
         }
         let waiting = areas.active().find(|j| {
             j.state == JobState::Waiting
-                && areas.runs.get(&j.id).is_some_and(|r| r.placed)
                 && !areas.busy.contains(&j.area)
                 && !areas.giving.contains_key(&j.area)
                 && !self.locked(&area_agent(j.area))
@@ -522,7 +557,12 @@ impl Core {
         self.agents.areas.giving.insert(area, looking);
         let inputs = self.inputs.clone();
         tokio::task::spawn_blocking(move || {
-            let found = copies::held(&copy);
+            // One that could not be made has nothing in it.
+            let found = if copy.join(".git").exists() {
+                copies::held(&copy)
+            } else {
+                Ok(copies::Held::nothing())
+            };
             let _ = inputs.send(Input::CopyLooked { area, found });
         });
     }
@@ -555,6 +595,13 @@ impl Core {
                 self.end_session(&session, GIVE_UP);
             }
             return self.copy_given(area);
+        }
+        let runs = &self.agents.areas.runs;
+        let active = self.active_job_of(area).and_then(|id| runs.get(&id));
+        if !active.is_some_and(|r| r.placed) {
+            // What is in there is not its own, and the user is asked about it.
+            self.agents.areas.giving.insert(area, Giving::Kept);
+            return;
         }
         if !asked && found.is_ok() {
             let agent = area_agent(area);
@@ -624,7 +671,11 @@ impl Core {
         let job = record.active_job().or(record.jobs.first());
         let onto = job.and_then(|j| self.lands_on(j));
         // First: cut off here, the job has its copy made ready again.
-        self.set_placed(area, false);
+        let active = self.active_job_of(area).and_then(|id| self.job_and_run(id));
+        if let Some((job, mut run)) = active {
+            run.placed = false;
+            self.put_job(job, run, None);
+        }
         self.agents.areas.busy.insert(area);
         let inputs = self.inputs.clone();
         tokio::task::spawn_blocking(move || {
@@ -637,15 +688,6 @@ impl Core {
         });
     }
 
-    /// Notes whether the code copy of `area` is ready for the job it has.
-    fn set_placed(&mut self, area: AreaId, placed: bool) {
-        let active = self.active_job_of(area);
-        if let Some((job, mut run)) = active.and_then(|id| self.job_and_run(id)) {
-            run.placed = placed;
-            self.put_job(job, run, None);
-        }
-    }
-
     /// An area's code copy was handed back.
     pub(crate) fn on_copy_freed(&mut self, area: AreaId, result: Result<(), WorktreeError>) {
         self.agents.areas.busy.remove(&area);
@@ -654,8 +696,7 @@ impl Core {
             tracing::warn!("handing back a code copy: {e}");
         }
         if active.is_some() && result.is_err() {
-            // Its work is still in there.
-            self.set_placed(area, true);
+            // Its work is still in there, and the copy is made ready again.
             self.agents.areas.giving.insert(area, Giving::Kept);
         } else {
             // One that holds unsaved work is asked about before the next job gets it.

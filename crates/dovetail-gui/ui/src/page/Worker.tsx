@@ -216,8 +216,8 @@ function AreaFacts({ area: { id, job, next, paths }, project }: { area: AreaPart
 /** Notes being written, by area: they stay while you look at something else. */
 const drafts = new Map<string, Draft>();
 
-/** `from`: the notes it was written from. */
-type Draft = { text: string; from: string };
+/** `from`: the notes it was written from. `sent`: what was given to the area, until it has it. */
+type Draft = { text: string; from: string; sent?: string };
 
 /** What an area knows, to read and to change. */
 function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: { area: AreaPart; agent: string; project: string }) {
@@ -233,6 +233,13 @@ function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: {
     else drafts.set(key, next);
     setDraft(next);
   };
+  // It may be refused, so what you wrote stays until the area's notes are that.
+  const kept = draft?.sent === notes;
+  useEffect(() => {
+    if (!kept) return;
+    drafts.delete(key);
+    setDraft(undefined);
+  }, [kept, key]);
   if (!editing) {
     return (
       <>
@@ -246,7 +253,7 @@ function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: {
   return (
     <>
       <Field look="Notes">
-        <textarea ref={box} aria-label="Notes" value={draft.text} rows={18} onChange={(e) => write({ ...draft, text: e.target.value })} />
+        <textarea ref={box} aria-label="Notes" value={draft.text} rows={18} onChange={(e) => write({ text: e.target.value, from: draft.from })} />
       </Field>
       {left < 0 && <p className="bad">{-left} characters too many: notes are one page.</p>}
       {moved && (
@@ -257,8 +264,8 @@ function Notes({ area: { id, notes, notes_html, notes_max }, agent, project }: {
       )}
       <div className="ways">
         <Button main off={left < 0} onPress={() => {
-          doNow(project, { is: "area_notes", area: id, notes: draft.text, from: notes });
-          write();
+          write({ ...draft, sent: draft.text.trim() });
+          doNow(project, { is: "area_notes", area: id, notes: draft.text.trim(), from: notes });
         }}>{moved ? "Replace them with mine" : "Keep them"}</Button>
         <Button onPress={() => write()}>Leave them as they were</Button>
       </div>

@@ -79,32 +79,24 @@ impl Core {
         let found = self.repo_of_job(&run);
         let agent = area_agent(area.id);
         let mut worktree = None;
-        let mut folder = PathBuf::new();
-        if let Some((repo, git)) = &found {
-            folder.clone_from(&repo.path);
-            if *git {
-                let slug = projects::slug(&area.name);
-                let branch = job
-                    .branch
-                    .clone()
-                    .unwrap_or_else(|| worktree::branch_name(&format!("{slug}-{}", job.id.0)));
-                job.branch = Some(branch.clone());
-                if let Some(copy) = self.free_copy(&repo.path) {
-                    folder.clone_from(&copy);
-                    worktree = Some(WorktreeRef { path: copy, branch });
-                }
+        if let Some((repo, true)) = &found {
+            let slug = projects::slug(&area.name);
+            let branch = job
+                .branch
+                .clone()
+                .unwrap_or_else(|| worktree::branch_name(&format!("{slug}-{}", job.id.0)));
+            job.branch = Some(branch.clone());
+            if let Some(copy) = self.free_copy(&repo.path) {
+                worktree = Some(WorktreeRef { path: copy, branch });
             }
         }
         run.pending = Some(match job.stage {
-            Some(Stage::Land) => {
-                prompts::land_good(&self.paths, &job, task.as_ref(), &folder, &area.notes)
-            }
-            Some(Stage::Review) => self.whole_review_prompt(&job, &folder).await,
+            Some(Stage::Land) => prompts::land_good(&self.paths, &job, task.as_ref(), &area.notes),
+            Some(Stage::Review) => self.whole_review_prompt(&job).await,
             _ => prompts::build(
                 &self.paths,
                 &job,
                 task.as_ref(),
-                &folder,
                 &self.session_name(COORDINATOR),
                 self.tried_build_of(&job).is_some(),
             ),
@@ -250,6 +242,11 @@ impl Core {
                 row.agent.status = AgentStatus::Idle;
             }
         });
+        let folder = self.agents.rows.get(&area_agent(job.area));
+        let folder = folder
+            .map(|r| self.session_cwd(&r.agent))
+            .unwrap_or_default();
+        let text = text.replace(prompts::FOLDER, &folder.display().to_string());
         if let Err(e) = self.send_text(&agent, &text, EntryKind::ToAgent, text.clone()) {
             self.refresh_status(&agent);
             return self.stop_job(id, &format!("its session did not start: {e}"), "");
@@ -727,26 +724,13 @@ impl Core {
         run: &JobRun,
         task: Option<&dovetail_api::task::Task>,
     ) -> String {
-        let folder = self
-            .agents
-            .rows
-            .get(&area_agent(job.area))
-            .map(|r| self.session_cwd(&r.agent))
-            .unwrap_or_default();
         let earlier = job
             .passed
             .iter()
             .rev()
             .find(|p| p.stage == Stage::Review && p.result == StageResult::Back)
             .map(|p| p.page.as_str());
-        prompts::review(
-            &self.paths,
-            job,
-            task,
-            &folder,
-            run.base.as_deref(),
-            earlier,
-        )
+        prompts::review(&self.paths, job, task, run.base.as_deref(), earlier)
     }
 
     pub(super) fn area_name_of(&self, job: &Job) -> String {
@@ -819,8 +803,7 @@ impl Core {
             Some(pending) => Some(pending),
             // The reviewer it had is gone: a fresh one starts over.
             None if job.reviews_the_whole() => {
-                let folder = self.copy_of(job.area).unwrap_or_default();
-                let text = self.whole_review_prompt(&job, &folder).await;
+                let text = self.whole_review_prompt(&job).await;
                 Some(match &run.base {
                     Some(base) => text.replace(prompts::BASE, base),
                     None => text,
@@ -877,6 +860,8 @@ impl Core {
         let build = job.build;
         self.keep_job(job, run);
         if was_active {
+            // Its copy goes back the usual way now, once its session has ended.
+            self.agents.areas.giving.remove(&area);
             self.withdraw_copy_question(id, "the job was given up");
             for session in self.sessions_of(area) {
                 self.end_session(&session, GIVE_UP);
@@ -929,13 +914,17 @@ impl Core {
     }
 
     /// Keeps words for area `agent` until its job has a code copy again. Returns `false` when its
-    /// session can take them now.
+    /// session can take them now, or when a review is due: a reviewer is not told what the area
+    /// asked.
     pub(crate) fn say_later(&mut self, agent: &AgentId, text: &str) -> bool {
         if !self.area_lacks_copy(agent) {
             return false;
         }
         let area = self.agents.areas.of_agent(agent);
-        let waiting = area.and_then(Area::active_job).map(|j| j.id);
+        let waiting = area.and_then(Area::active_job);
+        let waiting = waiting
+            .filter(|j| j.stage != Some(Stage::Review))
+            .map(|j| j.id);
         let Some((mut job, mut run)) = waiting.and_then(|id| self.job_and_run(id)) else {
             return false;
         };
