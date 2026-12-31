@@ -192,6 +192,9 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - "Good" on work that waits to be merged means "it is merged", for pull requests Dovetail cannot see.
 - The effort closes with its build when it has no open task and every criterion is met.
 - Work that stays on its branch, because the project names no landing skill, is tried first too. "Good" on it then ends the build where it is.
+- What a job that was given up committed never lands: the next job goes on from the work the user tried, on a branch of its own if need be, and the old branch stays.
+- An effort does not close, and its task is not finished or moved by hand, while its build has work in it. Archiving the task gives the build up. A build with a go and no work in it ends when the user finishes the task, or is planned again.
+- Only the coordinator proposes plans.
 
 ## Milestone 3: several at once
 

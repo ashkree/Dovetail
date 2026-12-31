@@ -713,6 +713,11 @@ impl Core {
             TaskChange::Status(s) => Some(*s),
             _ => None,
         });
+        if status == Some(TaskStatus::Done)
+            && let Err(e) = self.finish_by_hand(id).await
+        {
+            return self.fail(e);
+        }
         if let Some(status) = status {
             let was = self.task(id).await.map(|t| t.status);
             if was == Some(TaskStatus::Review) && status == TaskStatus::InProgress {

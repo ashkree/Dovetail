@@ -5,7 +5,7 @@ mod build;
 mod command;
 mod event;
 pub(crate) use apply::apply;
-pub use build::{Build, BuildId, BuildStage, PLAN_MAX, TryState, Trying};
+pub use build::{Build, BuildId, BuildStage, Built, PLAN_MAX, TryState, Trying};
 pub use command::EffortCommand;
 pub use event::EffortEvent;
 

@@ -30,6 +30,7 @@ use dovetail_tools::SocketResponseBody;
 use dovetail_tools::area::{
     AreaTool, CloseArea, CreateArea, DecideJob, JobDecision, StartJob, UpdateArea,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{DEFAULT_SLICE_MODEL, SliceError};
@@ -70,6 +71,13 @@ pub(crate) enum AreaError {
     SmallJobOpen(i64, i64),
     #[error("job {0} is on task #{1} already")]
     JobOpen(i64, i64),
+    #[error("plans are the coordinator's: send it a message with what you would plan")]
+    NotYourPlan,
+    #[error(
+        "task #{0} has planned work that is not finished: say \"Good\" to it once it is built, or \
+         archive the task to give the work up"
+    )]
+    PlannedWork(i64),
     #[error("the plan has {0} characters; at most {PLAN_MAX}, one page")]
     LongPlan(usize),
     #[error(
@@ -131,12 +139,24 @@ pub(crate) struct JobRun {
     pub(crate) base: Option<String>,
     /// The commit it goes on from, when an earlier job of its build left work that has not landed.
     pub(crate) from: Option<String>,
-    /// It is done, and waits in a pull request for somebody to merge it.
-    pub(crate) unmerged: bool,
+    /// It is done, but its pull request was not merged.
+    pub(crate) merge: Option<Merge>,
+    /// What its area says the user should open and look for. The build gets it with the work.
+    pub(crate) to_try: String,
     /// What the session of its stage has to be told and was not yet.
     pub(crate) pending: Option<String>,
     /// The session ended a turn without ending its stage and was reminded. Not stored.
     pub(crate) nudged: bool,
+}
+
+/// What became of a pull request that was not merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Merge {
+    /// It waits for somebody to merge it.
+    Waits,
+    /// It was closed.
+    Closed,
 }
 
 /// The project's areas.
@@ -152,6 +172,8 @@ pub(crate) struct Areas {
     trying: Option<trying::Try>,
     /// Counts what was tried.
     last_try: u64,
+    /// Whether the clients know the recipe has something to try.
+    can_try: bool,
     /// The finished jobs whose pull request nobody merged yet.
     unmerged: Vec<builds::Unmerged>,
     /// When their pull requests were last looked at.
@@ -577,7 +599,7 @@ impl Core {
         );
         let text = match denied {
             Some(why) => format!("{what} denied by the user{why}"),
-            None => match self.add_job(request).await {
+            None => match self.add_approved_job(request).await {
                 Ok(text) => format!("{what} approved: {text}"),
                 Err(e) => {
                     self.fail(&e);
@@ -586,6 +608,15 @@ impl Core {
             },
         };
         self.tell_coordinator(text);
+    }
+
+    /// The task may have got a plan, or another job, while the question waited.
+    async fn add_approved_job(&mut self, request: JobRequest) -> Result<String, AreaError> {
+        let id = request.task;
+        let task = self.task(id).await.ok_or(AreaError::NoTask(id.0))?;
+        let area = self.agents.areas.all.get(&request.area);
+        self.may_start(&task, JobSize::Small, area.ok_or(AreaError::Gone)?)?;
+        self.add_job(request).await
     }
 
     /// Records a job; the loop starts it when its turn comes.
@@ -615,7 +646,8 @@ impl Core {
             model: request.model,
             base: None,
             from,
-            unmerged: false,
+            merge: None,
+            to_try: String::new(),
             pending: None,
             nudged: false,
         };

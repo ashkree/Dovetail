@@ -2,7 +2,7 @@
 
 use dovetail_api::area::AreaId;
 use dovetail_api::project::RepoId;
-use dovetail_api::tracking::effort::{Build, BuildId, Effort, EffortId};
+use dovetail_api::tracking::effort::{Build, BuildId, BuildStage, Effort, EffortId};
 use dovetail_api::tracking::task::TaskId;
 use rusqlite::{Connection, params};
 
@@ -17,7 +17,7 @@ pub(super) fn latest(
 ) -> Result<Vec<(EffortId, Build)>, DbError> {
     let mut stmt = conn.prepare(
         "SELECT effort_id, id, task_id, area_id, size, plan, stage, try_first, to_try, asked, \
-         repo_id FROM builds WHERE id IN (SELECT MAX(id) FROM builds GROUP BY effort_id) \
+         repo_id, built FROM builds WHERE id IN (SELECT MAX(id) FROM builds GROUP BY effort_id) \
          AND (?1 IS NULL OR effort_id = ?1)",
     )?;
     let mut rows = stmt.query([only])?;
@@ -34,10 +34,21 @@ pub(super) fn latest(
             try_first: r.get(7)?,
             to_try: r.get(8)?,
             asked: r.get(9)?,
+            built: r
+                .get::<_, Option<String>>(11)?
+                .map(|b| serde_json::from_str(&b))
+                .transpose()
+                .map_err(|e| DbError::Corrupt(format!("what was built: {e}")))?,
         };
         out.push((EffortId(r.get(0)?), build));
     }
     Ok(out)
+}
+
+fn built(build: &Build) -> Result<Option<String>, DbError> {
+    let text = build.built.as_ref().map(serde_json::to_string);
+    text.transpose()
+        .map_err(|e| DbError::Corrupt(e.to_string()))
 }
 
 /// Stores a new build of `effort` (its `id` is ignored). Resolves to the effort.
@@ -49,8 +60,8 @@ pub(crate) fn insert(
 ) -> Result<Effort, DbError> {
     conn.execute(
         "INSERT INTO builds (effort_id, task_id, area_id, size, plan, stage, try_first, to_try, \
-         asked, created_ms, updated_ms, repo_id) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
+         asked, created_ms, updated_ms, repo_id, built) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12)",
         params![
             effort.0,
             build.task.0,
@@ -63,6 +74,7 @@ pub(crate) fn insert(
             build.asked,
             now_ms,
             build.repo.map(|r| r.0),
+            built(build)?,
         ],
     )?;
     load_effort(conn, effort)
@@ -72,7 +84,8 @@ pub(crate) fn insert(
 pub(crate) fn save(conn: &Connection, build: &Build, now_ms: i64) -> Result<Effort, DbError> {
     let effort = conn.query_row(
         "UPDATE builds SET task_id = ?2, area_id = ?3, size = ?4, plan = ?5, stage = ?6, \
-         try_first = ?7, to_try = ?8, asked = ?9, updated_ms = ?10, repo_id = ?11 WHERE id = ?1 \
+         try_first = ?7, to_try = ?8, asked = ?9, updated_ms = ?10, repo_id = ?11, \
+         built = ?12 WHERE id = ?1 \
          RETURNING effort_id",
         params![
             build.id.0,
@@ -86,8 +99,23 @@ pub(crate) fn save(conn: &Connection, build: &Build, now_ms: i64) -> Result<Effo
             build.asked,
             now_ms,
             build.repo.map(|r| r.0),
+            built(build)?,
         ],
         |r| r.get(0),
     )?;
     load_effort(conn, EffortId(effort))
+}
+
+/// Whether a build that is not finished is on `task`.
+pub(super) fn is_open_on(conn: &Connection, task: TaskId) -> Result<bool, DbError> {
+    let done = to_text(&BuildStage::Done)?;
+    let mut stmt = conn.prepare("SELECT 1 FROM builds WHERE task_id = ?1 AND stage != ?2")?;
+    Ok(stmt.exists(params![task.0, done])?)
+}
+
+/// Whether `effort` has a build that is not finished.
+pub(super) fn is_open_in(conn: &Connection, effort: EffortId) -> Result<bool, DbError> {
+    let done = to_text(&BuildStage::Done)?;
+    let mut stmt = conn.prepare("SELECT 1 FROM builds WHERE effort_id = ?1 AND stage != ?2")?;
+    Ok(stmt.exists(params![effort.0, done])?)
 }

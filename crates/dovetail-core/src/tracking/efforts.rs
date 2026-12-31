@@ -303,7 +303,7 @@ impl Core {
         tool: EffortTool,
     ) -> SocketResponseBody {
         match tool {
-            EffortTool::ProposePlan(plan) => self.propose_plan_tool(plan).await,
+            EffortTool::ProposePlan(plan) => self.propose_plan_tool(agent, plan).await,
             EffortTool::ProposeClose(propose) => self.propose_effort_status(agent, propose),
             EffortTool::List(list) => match self.db.load_tasks().await {
                 Ok(tasks) => ok(read::effort_list(

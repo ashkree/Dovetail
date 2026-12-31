@@ -80,7 +80,7 @@ export const startWorker = (project: string, side: Side): Pick => ({
   name: "Start a worker",
   placeholder: "On which task?",
   empty: "Every task has a worker or is finished. Write down a new one first.",
-  offers: [...side.started, ...side.planned.filter((t) => t.asks === null)].map((t) => ({
+  offers: [...side.started, ...side.planned].filter((t) => !t.planned).map((t) => ({
     group: "Start a worker on",
     title: t.title,
     note: null,

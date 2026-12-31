@@ -23,7 +23,7 @@ use serde_json::json;
 use tokio::sync::oneshot;
 
 use super::builds::{Landing, Unmerged};
-use super::{AreaError, JobRun, check_notes, prompts};
+use super::{AreaError, JobRun, Merge, check_notes, prompts};
 use crate::activity::inbox::Waiter;
 use crate::agents::new_agent;
 use crate::code::copies;
@@ -385,7 +385,7 @@ impl Core {
                 .for_repo(&repo.name),
             repo: repo.path,
             branch,
-            first: run.base.is_none() && run.from.is_none(),
+            first: run.base.is_none(),
             from: run.from.clone(),
         };
         let (paths, inputs, job) = (self.paths.clone(), self.inputs.clone(), job.id);
@@ -767,11 +767,8 @@ impl Core {
         job.state = JobState::Running;
         job.summary = String::new();
         run.nudged = false;
-        if stage == Stage::Build
-            && finish.result == StageResult::Pass
-            && let Some(build) = self.tried_build_of(&job)
-        {
-            self.set_to_try(build, &finish.to_try).await;
+        if stage == Stage::Build && finish.result == StageResult::Pass {
+            run.to_try = finish.to_try.trim().to_owned();
         }
         let task = self.task(job.task).await;
         let next = job
@@ -849,7 +846,7 @@ impl Core {
                         a
                     });
                     landing = self.repo_of_job(&run).map(|(repo, _)| self.landing(&repo));
-                    run.unmerged = landing == Some(Landing::PullRequest);
+                    run.merge = (landing == Some(Landing::PullRequest)).then_some(Merge::Waits);
                 }
                 told = Some(format!(
                     "job {} of area {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: \
@@ -905,7 +902,7 @@ impl Core {
         self.agents
             .areas
             .unmerged
-            .extend(Unmerged::new(&job, &run).filter(|_| run.unmerged));
+            .extend(Unmerged::new(&job, &run).filter(|_| run.merge.is_some()));
         self.keep_job(job, run);
         if ends {
             self.end_session(agent, HAND_OVER);

@@ -8,10 +8,16 @@ use std::time::Duration;
 
 use common::areas::*;
 use common::*;
+use dovetail_api::agent::{AgentCommand, AgentId, PermissionMode};
 use dovetail_api::area::{JobId, JobSize, JobState, Stage, StageResult};
-use dovetail_api::effort::{BuildId, BuildStage, EffortCommand, EffortStatus, TryState};
-use dovetail_api::inbox::PermissionAnswer;
-use dovetail_api::task::TaskStatus;
+use dovetail_api::code::worktree::WorktreeCommand;
+use dovetail_api::effort::{
+    BuildId, BuildStage, EffortChange, EffortCommand, EffortStatus, TryState, UNSORTED_EFFORT,
+};
+use dovetail_api::inbox::{
+    InboxCommand, InboxId, InboxKind, PermissionAnswer, START_JOB_PERMISSION,
+};
+use dovetail_api::task::{TaskChange, TaskCommand, TaskId, TaskStatus};
 use dovetail_api::{Command, Snapshot};
 use dovetail_driver::ReplayOptions;
 use dovetail_tools::Tool;
@@ -64,6 +70,26 @@ fn branch_has(h: &Harness, branch: &str, file: &str) -> bool {
         .status()
         .unwrap()
         .success()
+}
+
+/// The core refused the last command, with these words.
+fn refused(h: &mut Harness, words: &str) {
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while !h.failures.iter().any(|f| f.contains(words)) {
+        assert!(
+            std::time::Instant::now() < until,
+            "{words}: {:?}",
+            h.failures
+        );
+        h.drain(Duration::from_millis(20));
+    }
+}
+
+fn job_question(s: &Snapshot) -> Option<InboxId> {
+    s.inbox.iter().find_map(|i| match &i.kind {
+        InboxKind::Permission { tool, .. } if tool == START_JOB_PERMISSION => Some(i.id),
+        _ => None,
+    })
 }
 
 fn try_state(s: &Snapshot) -> Option<TryState> {
@@ -123,6 +149,59 @@ fn nothing_starts_before_the_go() {
         into: None,
     })));
     assert!(failed, "{text}");
+}
+
+#[test]
+fn a_plan_that_did_not_fit_is_made_again_and_ends_with_its_task() {
+    let (_dir, mut h) = start(open_sessions());
+    create(&h, "core", "");
+    h.send(Command::Agent(AgentCommand::SetPermissionMode {
+        agent: AgentId("coordinator".into()),
+        mode: PermissionMode::Manual,
+    }));
+    h.wait_for("the mode", |s| {
+        let mut agents = s.agents.iter();
+        agents.any(|a| a.id.0 == "coordinator" && a.permission_mode == PermissionMode::Manual)
+    });
+    // A small job was asked for before there was a plan: approved later, it does not start.
+    let (text, failed) = ask_for_job(&h, "core", JobSize::Small);
+    assert!(!failed && text.contains("pending"), "{text}");
+    propose(&mut h, "core");
+    h.wait_for("the job's question", |s| job_question(s).is_some());
+    let item = job_question(&h.snap).unwrap();
+    h.send(Command::Inbox(InboxCommand::AnswerPermission {
+        item,
+        answer: PermissionAnswer::Allow,
+    }));
+    h.wait_for_note("it could not start: its plan has no go");
+    assert!(job(&h.snap, 1).is_none());
+
+    answer_plan(&mut h, PermissionAnswer::Allow);
+    h.wait_for("the go", |s| at_stage(s, BuildStage::Build));
+    let (text, failed) = ask_for_job(&h, "core", JobSize::Medium);
+    assert!(!failed, "{text}");
+    wait_building(&mut h, 2);
+    let (text, failed) = propose(&mut h, "core");
+    assert!(failed, "{text}");
+    h.send(Command::Area(dovetail_api::area::AreaCommand::StopJob {
+        job: JobId(1),
+    }));
+    end_latest(&h);
+    h.wait_for("the job to go", |s| at(s, 1, JobState::Dropped, None));
+    let (text, failed) = propose(&mut h, "core");
+    assert!(!failed, "{text}");
+    h.wait_for("the new plan", |s| plan_question(s).is_some());
+
+    // The user did it themselves.
+    h.send(Command::Task(TaskCommand::Update {
+        id: TaskId(1),
+        patch: vec![TaskChange::Status(TaskStatus::Done)],
+    }));
+    h.wait_for("the end", |s| {
+        at_stage(s, BuildStage::Done)
+            && plan_question(s).is_none()
+            && task_status(s, 1) == Some(TaskStatus::Done)
+    });
 }
 
 #[test]
@@ -212,22 +291,91 @@ fn where_a_pull_request_comes_nothing_lands_before_the_good() {
     assert!(branch_has(&h, "dovetail/core-1", "work1"));
     assert!(branch_has(&h, "dovetail/core-1", "work2"));
 
+    // A change that is given up leaves nothing behind in the work, nor in what is said about it.
+    h.send(Command::Effort(EffortCommand::ChangeBuild {
+        build: BUILD,
+        words: "Whisper it.".into(),
+    }));
+    h.wait_for_note("Whisper it.");
+    h.wait_for("the build", |s| {
+        at(s, 3, JobState::Running, Some(Stage::Build))
+    });
+    wait_specs(&h.fake, 6);
+    commit(&copy_of(&h), "given-up");
+    let core = area_id(&h, "core");
+    let (text, failed) = finish_saying(&h, &core, StageResult::Pass, "Listen closely.");
+    assert!(!failed, "{text}");
+    end_latest(&h);
+    wait_specs(&h.fake, 7);
+    h.wait_for("a reviewer", |s| reviewer(s).is_some());
+    h.send(Command::Area(dovetail_api::area::AreaCommand::StopJob {
+        job: JobId(3),
+    }));
+    end_latest(&h);
+    h.wait_for("the try again", |s| {
+        at_stage(s, BuildStage::Try) && reviewer(s).is_none()
+    });
+    assert_eq!(build(&h.snap).to_try, "Run greet and read what it says.");
+    let built = build(&h.snap).built.clone().unwrap();
+    assert_eq!(built.branch.as_deref(), Some("dovetail/core-1"));
+
+    // It is not lost by closing its effort, or by finishing or moving its task.
+    let effort = effort_named(&h.snap, "greeting").unwrap().id;
+    h.send(Command::Effort(EffortCommand::Update {
+        id: effort,
+        patch: vec![EffortChange::Status(EffortStatus::Closed)],
+    }));
+    refused(&mut h, "not finished");
+    h.send(Command::Task(TaskCommand::Update {
+        id: TaskId(1),
+        patch: vec![TaskChange::Status(TaskStatus::Done)],
+    }));
+    refused(&mut h, "say \"Good\"");
+    h.send(Command::Task(TaskCommand::Move {
+        id: TaskId(1),
+        effort: UNSORTED_EFFORT,
+        criterion: None,
+    }));
+    refused(&mut h, "stays there");
+    assert!(at_stage(&h.snap, BuildStage::Try));
+
     // A landing that is given up brings it back to the user.
     h.send(Command::Effort(EffortCommand::Good { build: BUILD }));
     h.wait_for_note("The user tried this work and it is good");
     h.send(Command::Area(dovetail_api::area::AreaCommand::StopJob {
-        job: JobId(3),
+        job: JobId(4),
     }));
     h.wait_for("the try again", |s| at_stage(s, BuildStage::Try));
     end_latest(&h);
 
     h.send(Command::Effort(EffortCommand::Good { build: BUILD }));
-    land(&mut h, 4, 7);
+    land(&mut h, 5, 9);
     h.wait_for("the landing", |s| {
-        at(s, 4, JobState::Done, None) && at_stage(s, BuildStage::Land)
+        at(s, 5, JobState::Done, None) && at_stage(s, BuildStage::Land)
     });
+    // Only what was tried is on the branch that lands; the rest is kept elsewhere.
+    let lands = "dovetail/core-1-2";
+    h.wait_for("the branch that lands", |s| {
+        build(s).built.as_ref().unwrap().branch.as_deref() == Some(lands)
+    });
+    assert!(branch_has(&h, "dovetail/core-1", "given-up"));
+    assert!(branch_has(&h, lands, "work2"));
+    assert!(!branch_has(&h, lands, "given-up"));
     h.drain(Duration::from_millis(200));
     assert_eq!(task_status(&h.snap, 1), Some(TaskStatus::Review));
+
+    // Closed without a merge, it is the user's again, and another "good" lands it again.
+    pr("CLOSED");
+    h.send(Command::Worktree(WorktreeCommand::Refresh));
+    h.wait_for("the try after the closing", |s| {
+        at_stage(s, BuildStage::Try)
+    });
+    pr("OPEN");
+    h.send(Command::Effort(EffortCommand::Good { build: BUILD }));
+    land(&mut h, 6, 10);
+    h.wait_for("the second landing", |s| {
+        at(s, 6, JobState::Done, None) && at_stage(s, BuildStage::Land)
+    });
 
     // It is finished once somebody merged it, also when Dovetail was closed meanwhile.
     let (paths, repo) = (h.paths.clone(), h.repo.clone());
@@ -257,6 +405,15 @@ fn trying_borrows_the_code_copy_and_gives_it_back() {
     build_and_review(&mut h, 1, 2);
     h.wait_for("the try", |s| at_stage(s, BuildStage::Try));
     assert!(h.snap.can_try);
+    // The recipe is looked at while work waits.
+    let file = h.paths.recipe("p");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, "").unwrap();
+    h.send(Command::Worktree(WorktreeCommand::Refresh));
+    h.wait_for("no way to try it", |s| !s.can_try);
+    std::fs::write(&file, text).unwrap();
+    h.send(Command::Worktree(WorktreeCommand::Refresh));
+    h.wait_for("a way to try it", |s| s.can_try);
     let copy = copy_of(&h);
     let go = Command::Effort(EffortCommand::TryBuild { build: BUILD });
 

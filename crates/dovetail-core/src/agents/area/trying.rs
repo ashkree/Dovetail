@@ -62,9 +62,23 @@ impl Core {
         self.whole_recipe().can_try()
     }
 
+    /// The user may write a way to try it into the recipe while finished work waits for them.
+    pub(crate) fn look_at_recipe(&mut self) {
+        let mut builds = self
+            .tracking
+            .efforts
+            .values()
+            .filter_map(|e| e.build.as_ref());
+        if builds.any(|b| b.stage == BuildStage::Try) && self.can_try() != self.agents.areas.can_try
+        {
+            self.trying_changed();
+        }
+    }
+
     fn trying_changed(&mut self) {
         let now = self.agents.areas.trying();
         let can = self.can_try();
+        self.agents.areas.can_try = can;
         self.emit(Event::Effort(EffortEvent::Trying { now, can }));
     }
 

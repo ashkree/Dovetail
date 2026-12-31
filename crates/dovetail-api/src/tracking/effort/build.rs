@@ -37,12 +37,30 @@ pub struct Build {
     pub try_first: bool,
     /// What the user opens to try it, and what to look for. Empty until it is built.
     pub to_try: String,
+    /// What was built; `None` until a job of it is done.
+    pub built: Option<Built>,
     /// The user wants the plan changed, in these words (which may be empty); `None` once there is
     /// a new plan.
     pub asked: Option<String>,
 }
 
+/// What the last finished job of a [`Build`] left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Built {
+    /// The words of the area that built it.
+    pub page: String,
+    /// Its branch; `None` without git.
+    pub branch: Option<String>,
+    /// The last commit; `None` without git.
+    pub commit: Option<String>,
+}
+
 impl Build {
+    /// Whether more is to come of it.
+    pub fn is_open(&self) -> bool {
+        self.stage != BuildStage::Done
+    }
+
     /// It has to be tried by the user before it is finished.
     pub fn is_tried(&self) -> bool {
         self.size != JobSize::Small

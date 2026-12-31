@@ -5,7 +5,7 @@ use dovetail_api::area::{
     AreaEvent, AreaId, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult,
 };
 use dovetail_api::effort::{
-    Build, BuildId, BuildStage, EffortCommand, EffortEvent, EffortId, TryState, Trying,
+    Build, BuildId, BuildStage, Built, EffortCommand, EffortEvent, EffortId, TryState, Trying,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_api::task::{TaskEvent, TaskId, TaskStatus};
@@ -31,6 +31,7 @@ fn build(id: i64, task: i64, area: i64, stage: BuildStage) -> Build {
         stage,
         try_first: false,
         to_try: String::new(),
+        built: None,
         asked: None,
     }
 }
@@ -46,6 +47,24 @@ pub(crate) fn seed(state: &mut Snapshot) {
     let mut landing = build(3, 12, 2, BuildStage::Land);
     landing.try_first = true;
     landing.to_try = "Start a sixth session: it waits for memory instead of failing.".into();
+    for (build, page, branch) in [
+        (
+            &mut to_try,
+            "Each area's rows have its colour.",
+            "dovetail/screens-12",
+        ),
+        (
+            &mut landing,
+            "A start waits for memory.",
+            "dovetail/screens-10",
+        ),
+    ] {
+        build.built = Some(Built {
+            page: format!("{page}\n\n- Rows without an area stay grey."),
+            branch: Some(branch.into()),
+            commit: Some("3f9c2d1".into()),
+        });
+    }
     let builds = [
         (EffortId(2), to_try),
         (EffortId(3), build(2, 5, 1, BuildStage::Shape)),

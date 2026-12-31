@@ -17,6 +17,10 @@ title: string,
  */
 note: string | null, 
 /**
+ * An area does it by its plan, so no worker starts on it.
+ */
+planned: boolean, 
+/**
  * The request for a go on its plan, for `Act`.
  */
 asks: number | null, };

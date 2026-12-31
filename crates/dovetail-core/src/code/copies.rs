@@ -91,7 +91,15 @@ pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, Worktree
     let mut branch = req.branch.clone();
     let mut exists = worktree::branch_exists(&repo, &branch);
     let mut n = 1;
-    while req.first && exists && !on(&branch) {
+    // Work goes on from `from`. What a job that was given up left after that is not part of it,
+    // and stays on its branch.
+    let left_over = |branch: &str| {
+        req.from.as_deref().is_some_and(|from| {
+            git(&repo, ["rev-parse", &format!("refs/heads/{branch}")])
+                .is_ok_and(|tip| tip.trim() != from)
+        })
+    };
+    while req.first && exists && (left_over(&branch) || req.from.is_none() && !on(&branch)) {
         n += 1;
         branch = format!("{}-{n}", req.branch);
         exists = worktree::branch_exists(&repo, &branch);
@@ -216,7 +224,10 @@ pub fn has_commits(path: &Path, base: &str) -> Result<bool, WorktreeError> {
 /// Hands the copy at `path` back: it lets go of its branch, and a `dovetail/` branch whose work
 /// is on the default branch goes. Refuses when it holds work that is not saved.
 pub fn release(path: &Path) -> Result<(), WorktreeError> {
-    is_missing(path)?;
+    // Without its `.git`, git would find the main checkout around it.
+    if is_missing(path)? {
+        return Ok(());
+    }
     let branch = git(path, ["rev-parse", "--abbrev-ref", "HEAD"])?;
     let branch = branch.trim();
     git(path, ["switch", "--detach"])?;
@@ -287,5 +298,25 @@ fn fetch(repo: &Path) {
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_without_its_git_file_leaves_the_main_checkout_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, ["init", "-q", "-b", "main"]).unwrap();
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "one"];
+        git(repo, who.into_iter().chain(commit)).unwrap();
+        let copy = worktree::worktree_path(repo, COPY_NAME);
+        std::fs::create_dir_all(&copy).unwrap();
+        release(&copy).unwrap();
+        let branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).unwrap();
+        assert_eq!(branch.trim(), "main");
     }
 }

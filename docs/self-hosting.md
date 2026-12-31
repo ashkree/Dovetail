@@ -44,7 +44,7 @@ Planned work comes back to you under "To try" in the window. "Try it" there runs
 try = "scripts/dev.sh --window"
 ```
 
-`{worktree}` is the copy, and the recipe's `[env]` is set, as for `setup`. The command runs until it ends or you press "Stop trying", and jobs wait for the copy meanwhile. Without the line there is no such button. **A project made before this needs the line once**, Dovetail's own too if you edited its recipe.
+`{worktree}` is the copy, and the recipe's `[env]` is set, as for `setup`. The command runs until it ends or you press "Stop trying", and jobs wait for the copy meanwhile. Without the line there is no such button; written while work waits, it shows a moment later. **A project made before this needs the line once**, Dovetail's own too if you edited its recipe.
 
 Once `to_try_limit` builds wait to be tried (5, in `config.toml`), a new plan says so and its button reads "Start anyway".
 

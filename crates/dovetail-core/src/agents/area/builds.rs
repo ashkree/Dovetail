@@ -10,10 +10,12 @@ use std::time::{Duration, Instant};
 use dovetail_api::activity::ActivityKind;
 use dovetail_api::activity::inbox::{InboxKind, PLAN_PERMISSION, PermissionAnswer};
 use dovetail_api::agents::agent::AgentId;
-use dovetail_api::area::{Area, AreaId, Job, JobId, JobSize, JobState, Stage, area_agent};
+use dovetail_api::area::{
+    Area, AreaId, Job, JobId, JobSize, JobState, Stage, StageResult, area_agent,
+};
 use dovetail_api::code::worktree::{PrLookup, PrState};
 use dovetail_api::effort::{
-    Build, BuildId, BuildStage, CriterionState, EffortChange, EffortCommand, EffortId,
+    Build, BuildId, BuildStage, Built, CriterionState, EffortChange, EffortCommand, EffortId,
     EffortStatus, PLAN_MAX, UNSORTED_EFFORT,
 };
 use dovetail_api::project::RepoId;
@@ -24,7 +26,7 @@ use dovetail_tools::effort::ProposePlan;
 use serde_json::json;
 
 use super::trying::last_commit;
-use super::{AreaError, JobRequest, JobRun};
+use super::{AreaError, JobRequest, JobRun, Merge};
 use crate::activity::inbox::Waiter;
 use crate::code::worktree_info::Context;
 use crate::engine::{COORDINATOR, Core, Input};
@@ -65,6 +67,11 @@ impl Unmerged {
             repo: run.repo,
         })
     }
+}
+
+/// Whether the work of a finished job is where the project's work belongs.
+fn has_landed(job: &Job, run: &JobRun) -> bool {
+    job.stages.contains(&Stage::Land) && run.merge.is_none()
 }
 
 fn is_open(task: &Task) -> bool {
@@ -161,8 +168,17 @@ impl Core {
 
     // --- the plan and the go ---
 
-    pub(crate) async fn propose_plan_tool(&mut self, plan: ProposePlan) -> SocketResponseBody {
-        match self.propose_plan(plan).await {
+    pub(crate) async fn propose_plan_tool(
+        &mut self,
+        agent: &AgentId,
+        plan: ProposePlan,
+    ) -> SocketResponseBody {
+        let done = if agent.0 == COORDINATOR {
+            self.propose_plan(plan).await
+        } else {
+            Err(AreaError::NotYourPlan)
+        };
+        match done {
             Ok(text) => ok(text),
             Err(e) => error(format!("denied: {e}")),
         }
@@ -182,12 +198,14 @@ impl Core {
         if effort.status == EffortStatus::Closed {
             return Err(AreaError::ClosedEffort(name));
         }
-        let before = effort.build.clone().filter(|b| b.stage != BuildStage::Done);
-        if before
-            .as_ref()
-            .is_some_and(|b| b.stage != BuildStage::Shape)
-        {
-            return Err(AreaError::BuildUnderWay(name));
+        let before = effort.build.clone().filter(Build::is_open);
+        // Work that turned out other than planned is planned again, once its job is given up.
+        let mut again = false;
+        if let Some(before) = before.as_ref().filter(|b| b.stage != BuildStage::Shape) {
+            again = before.stage == BuildStage::Build && before.task == propose.task;
+            if !again {
+                return Err(AreaError::BuildUnderWay(name));
+            }
         }
         let task = self.task(propose.task).await;
         let Some(task) = task.filter(|t| t.effort == id && is_open(t)) else {
@@ -207,13 +225,17 @@ impl Core {
             id: before.as_ref().map_or(BuildId(0), |b| b.id),
             task: task.id,
             area: area.id,
-            // The user's choice outlives a new plan.
-            size: before.as_ref().map_or(JobSize::Medium, |b| b.size),
+            // The user's choice outlives a new plan, unless the work turned out bigger.
+            size: before
+                .as_ref()
+                .filter(|_| !again)
+                .map_or(JobSize::Medium, |b| b.size),
             try_first: self.landing(&repo) != Landing::Main,
             repo: Some(repo.id).filter(|r| r.0 > 0),
             plan: text,
             stage: BuildStage::Shape,
             to_try: String::new(),
+            built: None,
             asked: None,
         };
         let effort = match before {
@@ -402,21 +424,37 @@ impl Core {
             // Nothing is there yet: the coordinator starts it, again if need be.
             return Ok(());
         };
-        let landed = last.stages.contains(&Stage::Land);
+        // What the build says is about work that is there, never about a job that was given up.
+        let passed = |j: &Job| {
+            let mut stages = j.passed.iter().rev();
+            stages
+                .find(|p| p.stage == Stage::Build && p.result == StageResult::Pass)
+                .cloned()
+        };
+        let mut done = jobs.iter().rev().filter(|(j, _)| j.state == JobState::Done);
+        if let Some((work, said)) = done.find_map(|(j, run)| Some((passed(j)?, &run.to_try))) {
+            build.to_try.clone_from(said);
+            build.built = Some(Built {
+                page: format!("{}\n\n{}", work.why, work.page).trim().to_owned(),
+                branch: last.branch.clone(),
+                commit: last_commit(last),
+            });
+        }
         let next = match build.stage {
             BuildStage::Build if build.is_tried() => BuildStage::Try,
-            // Its landing was given up.
-            _ if !landed => BuildStage::Try,
-            _ if run.unmerged => BuildStage::Land,
-            _ => return self.finish_build(effort, build).await,
+            _ if run.merge == Some(Merge::Waits) => BuildStage::Land,
+            _ if has_landed(last, run) => return self.finish_build(effort, build).await,
+            // Its landing was given up, or refused.
+            _ => BuildStage::Try,
         };
-        if next == build.stage {
-            return Ok(());
-        }
+        let moves = next != build.stage;
         build.stage = next;
         let to_try = build.to_try.clone();
-        self.put_build(build).await?;
-        if next == BuildStage::Try {
+        if self.build(id)?.1 != build {
+            self.put_build(build).await?;
+        }
+        if moves && next == BuildStage::Try {
+            self.look_at_recipe();
             self.build_activity(effort, "it waits for you to try it");
             let name = self.effort_name(effort);
             self.tell_coordinator(format!(
@@ -444,6 +482,8 @@ impl Core {
             let patch = vec![EffortChange::Status(EffortStatus::Closed)];
             let effort = self.db.update_effort(id, patch).await?;
             self.effort_upserted(effort);
+        } else if let Some(effort) = self.tracking.efforts.get(&id).cloned() {
+            self.offer_close_when_all_met(&effort);
         }
         self.build_activity(id, "its build is finished");
         let name = self.effort_name(id);
@@ -468,19 +508,49 @@ impl Core {
         }
     }
 
-    /// The task of a build is archived: nothing more comes of it.
-    pub(crate) async fn give_up_build(&mut self, task: TaskId) {
-        let found = self.tracking.efforts.values().find_map(|e| {
-            let build = e.build.clone();
-            build.filter(|b| b.task == task && b.stage != BuildStage::Done)
-        });
-        if let Some(mut build) = found {
-            self.stop_trying_build(build.id);
-            self.agents.areas.unmerged.retain(|u| u.task != task);
-            build.stage = BuildStage::Done;
-            if let Err(e) = self.put_build(build).await {
-                self.fail(e);
+    fn open_build_on(&self, task: TaskId) -> Option<Build> {
+        let mut builds = self
+            .tracking
+            .efforts
+            .values()
+            .filter_map(|e| e.build.as_ref());
+        builds.find(|b| b.task == task && b.is_open()).cloned()
+    }
+
+    /// Whether the user may call `task` done themselves: planned work that is being done, or that
+    /// is there, waits for their "good" instead.
+    pub(crate) fn may_finish(&self, task: TaskId) -> Result<(), AreaError> {
+        match self.open_build_on(task) {
+            Some(build)
+                if self.open_job_on(task).is_some()
+                    || matches!(build.stage, BuildStage::Try | BuildStage::Land) =>
+            {
+                Err(AreaError::PlannedWork(task.0))
             }
+            _ => Ok(()),
+        }
+    }
+
+    /// The user calls `task` done: a plan nobody works on ends with it.
+    pub(crate) async fn finish_by_hand(&mut self, task: TaskId) -> Result<(), AreaError> {
+        self.may_finish(task)?;
+        self.give_up_build(task).await;
+        Ok(())
+    }
+
+    /// Nothing more comes of the build on `task`.
+    pub(crate) async fn give_up_build(&mut self, task: TaskId) {
+        let Some(mut build) = self.open_build_on(task) else {
+            return;
+        };
+        self.stop_trying_build(build.id);
+        build.stage = BuildStage::Done;
+        let done = match self.forget_unmerged(build.id, Merge::Closed).await {
+            Ok(()) => self.put_build(build).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = done {
+            self.fail(e);
         }
     }
 
@@ -493,14 +563,14 @@ impl Core {
             BuildStage::Try => {}
             BuildStage::Land if self.open_job_on(build.task).is_none() => {
                 // They say it has landed.
-                self.forget_unmerged(id).await?;
+                self.forget_unmerged(id, None).await?;
                 return self.finish_build(effort, build).await;
             }
             _ => return Err(AreaError::NotToTry(self.effort_name(effort))),
         }
         let (last, run) = self.last_done_job(id).await?;
         self.stop_trying_build(id);
-        if last.stages.contains(&Stage::Land) {
+        if has_landed(&last, &run) {
             return self.finish_build(effort, build).await;
         }
         let request = self.next_job(&build, &last, &run, vec![Stage::Land], last.brief.clone())?;
@@ -558,7 +628,7 @@ impl Core {
             .all
             .get(&last.area)
             .ok_or(AreaError::Gone)?;
-        let landed = last.stages.contains(&Stage::Land);
+        let landed = has_landed(last, run);
         let goes_on = last.branch.clone().zip(last_commit(last));
         Ok(JobRequest {
             area: area.id,
@@ -575,7 +645,13 @@ impl Core {
 
     // --- pull requests ---
 
-    async fn forget_unmerged(&mut self, id: BuildId) -> Result<(), AreaError> {
+    /// Nobody waits any more for the pull requests of a build; `was` is what became of them.
+    async fn forget_unmerged(
+        &mut self,
+        id: BuildId,
+        was: impl Into<Option<Merge>>,
+    ) -> Result<(), AreaError> {
+        let was = was.into();
         let of = |u: &Unmerged| u.build == Some(id);
         let jobs: Vec<JobId> = self
             .agents
@@ -586,7 +662,7 @@ impl Core {
             .map(|u| u.job)
             .collect();
         for job in jobs {
-            self.db.job_merged(job).await?;
+            self.db.set_merge(job, was).await?;
         }
         self.agents.areas.unmerged.retain(|u| !of(u));
         Ok(())
@@ -595,6 +671,7 @@ impl Core {
     /// Looks whether the pull requests of finished jobs were merged. `now`: also when that was
     /// looked at a moment ago.
     pub(crate) fn look_for_merges(&mut self, now: bool) {
+        self.look_at_recipe();
         let areas = &mut self.agents.areas;
         let recent = areas
             .merges_seen
@@ -640,10 +717,11 @@ impl Core {
             return;
         };
         let was = areas.unmerged.remove(at);
-        if let Err(e) = self.db.job_merged(job).await {
+        let merged = pr.state == PrState::Merged;
+        let became = (!merged).then_some(Merge::Closed);
+        if let Err(e) = self.db.set_merge(job, became).await {
             return self.fail(e);
         }
-        let merged = pr.state == PrState::Merged;
         if !merged {
             self.tell_coordinator(format!(
                 "pull request {} of job {} on task #{} was closed without a merge: {}",
@@ -651,20 +729,8 @@ impl Core {
             ));
         }
         match was.build {
-            Some(build) if merged => self.settle_build(build).await,
-            Some(build) => {
-                let Ok((effort, mut build)) = self.build(build) else {
-                    return;
-                };
-                if build.stage != BuildStage::Land {
-                    return;
-                }
-                build.stage = BuildStage::Try;
-                if let Err(e) = self.put_build(build).await {
-                    return self.fail(e);
-                }
-                self.build_activity(effort, "its pull request was closed without a merge");
-            }
+            // Closed, it is the user's again.
+            Some(build) => self.settle_build(build).await,
             None if merged => self.finish_task(was.task).await,
             None => {}
         }
@@ -701,14 +767,6 @@ impl Core {
     pub(super) fn tried_build_of(&self, job: &Job) -> Option<Build> {
         let (_, build) = self.build(job.build?).ok()?;
         build.is_tried().then_some(build)
-    }
-
-    /// Keeps what the area says the user should open and look for.
-    pub(super) async fn set_to_try(&mut self, mut build: Build, to_try: &str) {
-        build.to_try = to_try.trim().to_owned();
-        if let Err(e) = self.put_build(build).await {
-            self.fail(e);
-        }
     }
 
     /// Whether `job` goes on in the chat its area has: one chat lasts for one build.

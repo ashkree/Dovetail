@@ -7,11 +7,11 @@ use dovetail_api::effort::BuildId;
 use dovetail_api::model::ReasoningEffort;
 use dovetail_api::project::RepoId;
 use dovetail_api::task::TaskId;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, Row, ToSql, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::JobRun;
+use super::{JobRun, Merge};
 use crate::storage::{Db, DbError, ModelChoice, Pending};
 
 /// What the open project holds: its open areas, and how each of their jobs runs.
@@ -103,7 +103,7 @@ impl Db {
             let tx = c.state()?.transaction()?;
             tx.execute(
                 "UPDATE jobs SET state = ?2, stage = ?3, branch = ?4, base = ?5, pending = ?6, \
-                 summary = ?7, finished_ms = ?8, unmerged = ?9 WHERE id = ?1",
+                 summary = ?7, finished_ms = ?8, merge = ?9, to_try = ?10 WHERE id = ?1",
                 params![
                     job.id.0,
                     word(&job.state)?,
@@ -113,7 +113,8 @@ impl Db {
                     run.pending,
                     job.summary,
                     job.finished_ms,
-                    run.unmerged,
+                    run.merge.as_ref().map(word).transpose()?,
+                    run.to_try,
                 ],
             )?;
             if let Some(p) = &passed {
@@ -145,14 +146,16 @@ impl Db {
 
     /// The jobs whose work nobody has merged yet.
     pub(crate) fn unmerged_jobs(&self) -> Pending<Vec<(Job, JobRun)>> {
-        self.run(|c, _| jobs_where(c.state()?, "unmerged = ?1 ORDER BY id", 1))
+        self.run(|c, _| jobs_where(c.state()?, "merge = ?1 ORDER BY id", word(&Merge::Waits)?))
     }
 
-    /// The work of a job is on the default branch, or nobody waits for that any more.
-    pub(crate) fn job_merged(&self, id: JobId) -> Pending<()> {
+    /// Stores what became of the pull request of a finished job; `None`: it was merged.
+    pub(crate) fn set_merge(&self, id: JobId, merge: Option<Merge>) -> Pending<()> {
         self.run(move |c, _| {
-            c.state()?
-                .execute("UPDATE jobs SET unmerged = 0 WHERE id = ?1", [id.0])?;
+            c.state()?.execute(
+                "UPDATE jobs SET merge = ?2 WHERE id = ?1",
+                params![id.0, merge.as_ref().map(word).transpose()?],
+            )?;
             Ok(())
         })
     }
@@ -224,10 +227,14 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
 /// What [`job`] reads.
 const JOBS: &str = "SELECT id, area_id, task_id, repo_id, brief, model, effort, state, stages, \
                     stage, branch, base, pending, summary, created_ms, finished_ms, build_id, \
-                    from_commit, unmerged FROM jobs";
+                    from_commit, merge, to_try FROM jobs";
 
 /// The jobs `rest` finds, a condition with one parameter and an order.
-fn jobs_where(c: &Connection, rest: &str, value: i64) -> Result<Vec<(Job, JobRun)>, DbError> {
+fn jobs_where(
+    c: &Connection,
+    rest: &str,
+    value: impl ToSql,
+) -> Result<Vec<(Job, JobRun)>, DbError> {
     let mut stmt = c.prepare(&format!("{JOBS} WHERE {rest}"))?;
     let mut rows = stmt.query([value])?;
     let mut out = Vec::new();
@@ -278,7 +285,11 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         base: r.get(11)?,
         pending: r.get(12)?,
         from: r.get(17)?,
-        unmerged: r.get(18)?,
+        merge: r
+            .get::<_, Option<String>>(18)?
+            .map(|m| from_word("a job's merge", m))
+            .transpose()?,
+        to_try: r.get(19)?,
         nudged: false,
     };
     Ok((job, run))

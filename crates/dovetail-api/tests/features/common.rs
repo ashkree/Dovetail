@@ -10,7 +10,7 @@ use dovetail_api::canvas::{BlockId, Card, CardId, CardKind, CardRef, RefKind};
 use dovetail_api::conversation::{Attachment, ConversationEntry, EntryId, EntryKind, ImageType};
 use dovetail_api::decision::{Alternative, Decision, DecisionAuthor, DecisionId};
 use dovetail_api::effort::{
-    Build, BuildId, BuildStage, Criterion, CriterionId, CriterionState, Effort, EffortId,
+    Build, BuildId, BuildStage, Built, Criterion, CriterionId, CriterionState, Effort, EffortId,
     EffortKind, EffortStatus, WhereWasI,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion};
@@ -266,6 +266,11 @@ pub fn rich_effort() -> Effort {
             stage: BuildStage::Shape,
             try_first: true,
             to_try: String::new(),
+            built: Some(Built {
+                page: "A table of fees".into(),
+                branch: Some("dovetail/fees-3".into()),
+                commit: None,
+            }),
             asked: Some("Cheaper ones first".into()),
         }),
     }

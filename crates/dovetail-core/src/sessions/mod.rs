@@ -164,6 +164,7 @@ impl Core {
     /// scopes, this is also what holds sessions to their caps ([`memory::enforce`]).
     pub(crate) fn sample_memory(&mut self) {
         self.next_sample = tokio::time::Instant::now() + memory::SAMPLE_INTERVAL;
+        self.look_at_recipe();
         let fallback = self.table_fallback();
         let processes = if fallback && self.sessions.live.values().any(|l| l.pid.is_some()) {
             dovetail_platform::proc::table().unwrap_or_else(|e| {

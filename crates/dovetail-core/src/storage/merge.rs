@@ -401,6 +401,7 @@ const RULES: &[TableRule] = &[
             ("stage", Keep),
             ("try_first", Keep),
             ("to_try", Keep),
+            ("built", Keep),
             ("asked", Keep),
             ("created_ms", Keep),
             ("updated_ms", Keep),
@@ -429,7 +430,8 @@ const RULES: &[TableRule] = &[
             ("finished_ms", With(closed_now)),
             ("build_id", Ref("builds")),
             ("from_commit", Keep),
-            ("unmerged", Keep),
+            ("merge", Keep),
+            ("to_try", Keep),
         ],
     },
     TableRule {

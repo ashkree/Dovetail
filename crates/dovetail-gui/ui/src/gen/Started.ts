@@ -15,4 +15,8 @@ title: string,
 /**
  * Where it stands, in a few words.
  */
-note: string, };
+note: string, 
+/**
+ * An area does it by its plan, so no worker starts on it.
+ */
+planned: boolean, };

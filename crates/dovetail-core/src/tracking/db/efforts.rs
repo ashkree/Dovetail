@@ -196,6 +196,13 @@ pub(crate) fn update_effort(
                 if id == UNSORTED_EFFORT && status == EffortStatus::Closed {
                     return Err(DbError::Refused("Unsorted cannot be closed".into()));
                 }
+                if status == EffortStatus::Closed && super::builds::is_open_in(&tx, id)? {
+                    return Err(DbError::Refused(
+                        "it has planned work that is not finished: finish that, or archive its \
+                         task, first"
+                            .into(),
+                    ));
+                }
                 tx.execute(
                     "UPDATE efforts SET status = ?2 WHERE id = ?1",
                     params![id.0, to_text(&status)?],
@@ -446,6 +453,15 @@ pub(crate) fn move_task(
 ) -> Result<Vec<Task>, DbError> {
     let tx = conn.transaction()?;
     check_place(&tx, effort, criterion)?;
+    let elsewhere = tx
+        .prepare("SELECT 1 FROM tasks WHERE id = ?1 AND effort_id != ?2")?
+        .exists([id.0, effort.0])?;
+    if elsewhere && super::builds::is_open_on(&tx, id)? {
+        return Err(DbError::Refused(format!(
+            "task {} has a plan in its effort that is not finished: it stays there until then",
+            id.0
+        )));
+    }
     let changed = tx.execute(
         "UPDATE tasks SET effort_id = ?2, criterion_id = ?3, updated_ms = ?4 WHERE id = ?1",
         params![id.0, effort.0, criterion.map(|c| c.0), now_ms],

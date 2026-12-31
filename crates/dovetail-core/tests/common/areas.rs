@@ -134,13 +134,34 @@ pub fn finish(
     page: &str,
     notes: &str,
 ) -> (String, bool) {
+    end_stage(h, agent, finished(result, page, notes))
+}
+
+/// [`finish`], with other words for the user who tries it.
+pub fn finish_saying(
+    h: &Harness,
+    agent: &AgentId,
+    result: StageResult,
+    to_try: &str,
+) -> (String, bool) {
     let finish = FinishStage {
+        to_try: to_try.into(),
+        ..finished(result, "", "")
+    };
+    end_stage(h, agent, finish)
+}
+
+fn finished(result: StageResult, page: &str, notes: &str) -> FinishStage {
+    FinishStage {
         result,
         why: "because".into(),
         page: page.into(),
         notes: notes.into(),
         to_try: "Run greet and read what it says.".into(),
-    };
+    }
+}
+
+fn end_stage(h: &Harness, agent: &AgentId, finish: FinishStage) -> (String, bool) {
     result_text(socket_call(
         &h.socket(),
         tool(

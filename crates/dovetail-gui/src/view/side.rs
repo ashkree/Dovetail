@@ -106,6 +106,8 @@ pub struct Started {
     pub title: String,
     /// Where it stands, in a few words.
     pub note: String,
+    /// An area does it by its plan, so no worker starts on it.
+    pub planned: bool,
 }
 
 /// A question being researched.
@@ -149,6 +151,8 @@ pub struct TaskRow {
     pub title: String,
     /// Where its plan stands, when there is one.
     pub note: Option<String>,
+    /// An area does it by its plan, so no worker starts on it.
+    pub planned: bool,
     /// The request for a go on its plan, for `Act`.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub asks: Option<u64>,
@@ -236,6 +240,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                     (None, _) => "Begun, and nobody works on it now",
                 }
                 .into(),
+                planned: build::stands(snap, t.id).is_some(),
             })
             .collect(),
         trials: build::rows(snap),
@@ -271,6 +276,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                 id: t.id.0,
                 title: t.title.clone(),
                 note: build::stands(snap, t.id).map(Into::into),
+                planned: build::stands(snap, t.id).is_some(),
                 asks: build::asks_go(snap, t.id),
             })
             .collect(),

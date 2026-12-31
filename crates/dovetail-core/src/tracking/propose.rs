@@ -15,7 +15,9 @@ use dovetail_api::activity::{
 };
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::tracking::{
-    effort::{CriterionState, Effort, EffortChange, EffortId, EffortStatus, UNSORTED_EFFORT},
+    effort::{
+        Build, CriterionState, Effort, EffortChange, EffortId, EffortStatus, UNSORTED_EFFORT,
+    },
     task::{TaskChange, TaskId, TaskStatus},
 };
 use dovetail_tools::{SocketResponseBody, effort::ProposeClose, task::ProposeDone};
@@ -60,6 +62,11 @@ impl Core {
                 return error(format!("effort {name} is already closed"));
             }
             (EffortStatus::Open, true) => return error(format!("effort {name} is not closed")),
+            (EffortStatus::Open, false) if effort.build.as_ref().is_some_and(Build::is_open) => {
+                return error(format!(
+                    "effort {name} has planned work that is not finished: that comes first"
+                ));
+            }
             _ => {}
         }
         let what = if reopen { "reopening" } else { "closing" };
@@ -183,6 +190,8 @@ impl Core {
         if !all_met
             || effort.status != EffortStatus::Open
             || effort.id == UNSORTED_EFFORT
+            // It closes, or this is asked, when that is finished.
+            || effort.build.as_ref().is_some_and(Build::is_open)
             || self.effort_offer_pending(effort.id, false)
         {
             return;
@@ -219,6 +228,9 @@ impl Core {
                 ));
             }
             _ => {}
+        }
+        if let Err(e) = self.may_finish(id) {
+            return error(e.to_string());
         }
         if self.join_pending(
             agent,
@@ -337,6 +349,10 @@ impl Core {
     }
 
     async fn mark_task_done(&mut self, task: TaskId) -> String {
+        if let Err(e) = self.finish_by_hand(task).await {
+            self.fail(&e);
+            return format!("tasks_propose_done: the user approved, but {e}");
+        }
         match self
             .db
             .update_task(task, vec![TaskChange::Status(TaskStatus::Done)])

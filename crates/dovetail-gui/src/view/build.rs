@@ -2,7 +2,7 @@
 //! tries, and its row in the sidebar.
 
 use dovetail_api::Snapshot;
-use dovetail_api::area::{Job, JobSize, JobState, Stage, StageResult};
+use dovetail_api::area::JobSize;
 use dovetail_api::effort::{Build, BuildId, BuildStage, Effort, EffortStatus, TryState};
 use dovetail_api::inbox::{InboxKind, PLAN_PERMISSION};
 use dovetail_api::task::TaskId;
@@ -204,21 +204,12 @@ fn offer(snap: &Snapshot, title: &str, what: Direct) -> Offer {
     }
 }
 
-/// Its last job that finished: what is there to try.
-fn built(snap: &Snapshot, id: BuildId) -> Option<&Job> {
-    let jobs = snap.areas.iter().flat_map(|a| &a.jobs);
-    jobs.filter(|j| j.build == Some(id) && j.state == JobState::Done)
-        .max_by_key(|j| j.id)
-}
-
 /// The page of the build `id`; `None` once it does not wait any more.
 pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
     let build = trials(snap).find(|b| b.id == id)?;
     let to_be_tried = build.stage == BuildStage::Try;
     let area = snap.areas.iter().find(|a| a.id == build.area);
-    let job = built(snap, id);
-    let mut passed = job.into_iter().flat_map(|j| j.passed.iter().rev());
-    let work = passed.find(|p| p.stage == Stage::Build && p.result == StageResult::Pass);
+    let built = build.built.as_ref();
 
     let now = snap.trying.as_ref().filter(|t| t.build == id);
     let trying = now.map(|t| {
@@ -254,10 +245,10 @@ pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
     };
     let mut facts = Vec::new();
     facts.extend(area.map(|a| fact("Built by", visible(&a.name))));
-    if let Some(branch) = job.and_then(|j| j.branch.as_deref()) {
+    if let Some(branch) = built.and_then(|b| b.branch.as_deref()) {
         facts.push(fact("Branch", visible(branch)));
     }
-    if let Some(commit) = work.and_then(|p| p.commit.as_deref()) {
+    if let Some(commit) = built.and_then(|b| b.commit.as_deref()) {
         facts.push(fact(
             "Last commit",
             visible(commit.get(..10).unwrap_or(commit)),
@@ -274,9 +265,7 @@ pub fn page(snap: &Snapshot, id: BuildId) -> Option<BuildPage> {
         .into(),
         area: area.map(|a| dovetail_api::area::area_agent(a.id).0),
         to_try: format::markdown(&build.to_try),
-        built: work.map_or_else(String::new, |p| {
-            format::markdown(&format!("{}\n\n{}", p.why, p.page))
-        }),
+        built: built.map_or_else(String::new, |b| format::markdown(&b.page)),
         facts,
         plan: format::markdown(&build.plan),
         trying,
@@ -294,6 +283,7 @@ fn visible_lines(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dovetail_api::area::JobState;
     use dovetail_api::effort::Trying;
 
     fn world() -> Snapshot {
