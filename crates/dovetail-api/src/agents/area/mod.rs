@@ -11,6 +11,7 @@ pub use command::AreaCommand;
 pub use event::AreaEvent;
 
 use crate::agent::AgentId;
+use crate::effort::BuildId;
 use crate::task::TaskId;
 use serde::{Deserialize, Serialize};
 
@@ -79,6 +80,9 @@ pub struct Job {
     pub area: AreaId,
     /// The task it works on.
     pub task: TaskId,
+    /// The build it is part of; `None` for small work nobody planned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<BuildId>,
     /// What the area was asked, as the coordinator wrote it.
     pub brief: String,
     /// Where it stands.
@@ -162,10 +166,12 @@ pub enum JobSize {
 }
 
 impl JobSize {
-    /// The stages a job of this size goes through.
-    pub fn stages(self) -> Vec<Stage> {
+    /// The stages a job of this size goes through. `try_first`: the user tries it before it
+    /// lands, so landing is a job of its own, after their "good".
+    pub fn stages(self, try_first: bool) -> Vec<Stage> {
         match self {
             JobSize::Small => vec![Stage::Build, Stage::Land],
+            JobSize::Medium if try_first => vec![Stage::Build, Stage::Review],
             JobSize::Medium => vec![Stage::Build, Stage::Review, Stage::Land],
         }
     }

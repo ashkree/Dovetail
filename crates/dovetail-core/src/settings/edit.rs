@@ -249,6 +249,7 @@ pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applie
     check(old.extra_models != new.extra_models, "extra_models", Live);
     check(old.max_slices != new.max_slices, "max_slices", Live);
     check(old.max_efforts != new.max_efforts, "max_efforts", Live);
+    check(old.to_try_limit != new.to_try_limit, "to_try_limit", Live);
     check(old.memory != new.memory, "memory", Live);
     check(old.profiles != new.profiles, "profiles", NewProjects);
     check(
@@ -375,6 +376,7 @@ const SCALARS: &[&str] = &[
     "extra_models",
     "max_slices",
     "max_efforts",
+    "to_try_limit",
     "default_profile",
     "default_mcps",
     "default_skills",
@@ -401,7 +403,8 @@ fn applies_of(path: &[&str]) -> Applies {
         ["claude"] | ["home"] | ["home", "driver"] => Applies::Restart,
         ["default_profile" | "profiles", ..] => Applies::NewProjects,
         [
-            "reading_width" | "max_slices" | "max_efforts" | "extra_models" | "memory",
+            "reading_width" | "max_slices" | "max_efforts" | "to_try_limit" | "extra_models"
+            | "memory",
             ..,
         ] => Applies::Live,
         _ => Applies::NewSessions,

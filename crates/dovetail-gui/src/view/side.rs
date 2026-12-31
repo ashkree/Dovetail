@@ -8,7 +8,7 @@ use dovetail_api::inbox::{InboxItem, InboxKind};
 use dovetail_api::task::{Task, TaskId, TaskStatus};
 use serde::Serialize;
 
-use super::{Shown, Tone, area, board, doing, page, report, tone};
+use super::{Shown, Tone, area, board, build, doing, page, report, tone};
 use crate::state::State;
 
 /// The most rows of a section that only grows. The rest is for the finder.
@@ -28,6 +28,8 @@ pub struct Side {
     pub off: Vec<Worker>,
     /// Tasks that are started and have no worker now.
     pub started: Vec<Started>,
+    /// Work that waits to be tried, or to be merged.
+    pub trials: Vec<build::Trial>,
     /// The questions being researched.
     pub research: Vec<Study>,
     /// How many things about the goals wait for the user's yes.
@@ -102,8 +104,8 @@ pub struct Started {
     pub id: i64,
     /// Its title.
     pub title: String,
-    /// The work is done and waits to be checked.
-    pub review: bool,
+    /// Where it stands, in a few words.
+    pub note: String,
 }
 
 /// A question being researched.
@@ -145,6 +147,11 @@ pub struct TaskRow {
     pub id: i64,
     /// Its title.
     pub title: String,
+    /// Where its plan stands, when there is one.
+    pub note: Option<String>,
+    /// The request for a go on its plan, for `Act`.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub asks: Option<u64>,
 }
 
 /// A finished task, or a finished report.
@@ -174,7 +181,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     let being_studied = |t: &Task| {
         studied(t).is_some_and(|r| r.open_round().is_some() || r.queued_rounds().next().is_some())
     };
-    // A task shows once: with its worker, in the queue, or as research, before anywhere else.
+    // A task shows once: with its worker, in the queue, as research or to try, before anywhere else.
     let taken: BTreeSet<TaskId> = running()
         .filter_map(|a| a.task)
         .chain(snap.slice_queue.iter().filter_map(|q| q.task))
@@ -186,6 +193,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
                 .map(|j| j.task),
         )
         .chain(snap.tasks.iter().filter(|t| being_studied(t)).map(|t| t.id))
+        .chain(build::tasks(snap))
         .collect();
     let free = || snap.tasks.iter().filter(|t| !taken.contains(&t.id));
 
@@ -200,7 +208,14 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     let mut planned: Vec<_> = free()
         .filter(|t| t.status == TaskStatus::Todo && !is_finished(t))
         .collect();
-    planned.sort_by_key(|t| (t.bucket.is_none(), t.bucket, t.order));
+    planned.sort_by_key(|t| {
+        (
+            build::asks_go(snap, t.id).is_none(),
+            t.bucket.is_none(),
+            t.bucket,
+            t.order,
+        )
+    });
 
     let (busy, off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| a.has_open_job());
     let rows = |areas: Vec<_>| areas.into_iter().map(|a| area::row(snap, a)).collect();
@@ -215,9 +230,15 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
             .map(|t| Started {
                 id: t.id.0,
                 title: t.title.clone(),
-                review: t.status == TaskStatus::Review,
+                note: match (build::stands(snap, t.id), t.status) {
+                    (Some(stands), _) => stands,
+                    (None, TaskStatus::Review) => "Waits to be checked",
+                    (None, _) => "Begun, and nobody works on it now",
+                }
+                .into(),
             })
             .collect(),
+        trials: build::rows(snap),
         research: snap
             .tasks
             .iter()
@@ -249,6 +270,8 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
             .map(|t| TaskRow {
                 id: t.id.0,
                 title: t.title.clone(),
+                note: build::stands(snap, t.id).map(Into::into),
+                asks: build::asks_go(snap, t.id),
             })
             .collect(),
         finished: finished

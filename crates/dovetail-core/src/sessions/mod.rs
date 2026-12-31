@@ -437,6 +437,8 @@ impl Core {
                     launch_cwd.display()
                 )
             })
+        } else if role == Role::Coordinator {
+            Some(crate::agents::area::shape(&self.paths))
         } else {
             self.about_area(id)
         };

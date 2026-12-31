@@ -1,6 +1,7 @@
 //! MCP `tools/list` definitions and JSON input schemas for Dovetail's tools.
 
 use dovetail_api::area::NOTES_MAX;
+use dovetail_api::effort::PLAN_MAX;
 use dovetail_tools::{Suite, ToolSpec, tools_in};
 use serde_json::{Value, json};
 
@@ -405,6 +406,23 @@ fn tool_defs() -> Vec<ToolDef> {
             },
         },
         ToolDef {
+            name: "efforts_propose_plan",
+            description: "Show the user the plan of an effort's next build, for their go. An \
+                effort has one build at a time: one task, done by one area, with a fresh review; \
+                then the user tries it. Nothing starts before the go: `areas_start_job` is \
+                refused. Call it again to change a plan that has no go yet. The answer arrives \
+                as a message.",
+            schema: || {
+                json!({"type": "object", "properties": {
+                    "effort": {"type": "integer", "description": "The effort's id. Not Unsorted."},
+                    "task": {"type": "integer", "description": "The task it does: an existing one of this effort."},
+                    "area": {"type": "string", "description": "The area that does it, by name."},
+                    "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
+                    "plan": {"type": "string", "maxLength": PLAN_MAX, "description": "At most one page of Markdown, in the user's words: the goal, done when, how it is built, risks, what you took as recommended."}
+                }, "required": ["effort", "task", "area", "plan"]})
+            },
+        },
+        ToolDef {
             name: "coordination_report",
             description: "Report to the coordinator about your task. Use it instead of \
                 SendMessage for reports: when something worth knowing happened (`progress`), \
@@ -448,7 +466,8 @@ fn tool_defs() -> Vec<ToolDef> {
                     "result": {"type": "string", "enum": ["pass", "back", "blocked"], "description": "How the stage ended."},
                     "why": {"type": "string", "description": "One line: what is done, or what is missing."},
                     "page": {"type": "string", "description": "What the stage leaves: what you built and ran, what you found, or where it landed."},
-                    "notes": {"type": "string", "maxLength": NOTES_MAX, "description": "An area's whole notes, rewritten, at the end of a job: what the area looks after, what is unfinished, traps, and decisions that bind it."}
+                    "notes": {"type": "string", "maxLength": NOTES_MAX, "description": "An area's whole notes, rewritten, at the end of a job: what the area looks after, what is unfinished, traps, and decisions that bind it."},
+                    "to_try": {"type": "string", "description": "An area's build stage, when its message asks for it: in a line or two, what the user opens, what they do there and what to look for. If they have to install or update something first, begin with that."}
                 }, "required": ["result", "why"]})
             },
         },
@@ -509,7 +528,7 @@ fn tool_defs() -> Vec<ToolDef> {
                     "area": {"type": "string", "description": "The area, by name."},
                     "task": {"type": "integer", "description": "Id of an existing task."},
                     "brief": {"type": "string", "description": "What to do and what done means."},
-                    "size": {"type": "string", "enum": ["small", "medium"], "description": "`small` skips the review: only for a clear job with no open choices. Left out: medium."},
+                    "size": {"type": "string", "enum": ["small", "medium"], "description": "`small` skips the plan and the review: only for a clear job with no open choices. Everything else needs the user's go on a plan first (`efforts_propose_plan`). Left out: medium."},
                     "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
                     "model": {"type": "string", "description": "`haiku`, `sonnet` (default), `opus` or a full model id."},
                     "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "Left out: Claude Code's default."}

@@ -1,0 +1,236 @@
+//! Builds (ADR 0040) in the sample world: a plan that waits for the go, work to try, and work
+//! whose pull request is not merged. Only with [`MockConfig::builds`](crate::MockConfig).
+
+use dovetail_api::area::{
+    AreaEvent, AreaId, Job, JobId, JobSize, JobState, PassedStage, Stage, StageResult,
+};
+use dovetail_api::effort::{
+    Build, BuildId, BuildStage, EffortCommand, EffortEvent, EffortId, TryState, Trying,
+};
+use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, PLAN_PERMISSION, PermissionAnswer};
+use dovetail_api::task::{TaskEvent, TaskId, TaskStatus};
+use dovetail_api::{Event, Snapshot};
+use serde_json::json;
+
+use crate::world::{COORDINATOR, agent_id};
+use crate::{MockCore, world};
+
+const PLAN: &str = "Medium: it touches the parser and the screen, and you will want to see it.\n\n\
+## What you get\n\nTyping `!2 Fix the login` anywhere writes down a P2 task, without a form.\n\n\
+## How\n\n1. A parser for one line: priority, bucket, title.\n2. The capture box uses it, and shows \
+what it understood below the line.\n\n## Not in it\n\nDates and repeating tasks.";
+
+fn build(id: i64, task: i64, area: i64, stage: BuildStage) -> Build {
+    Build {
+        id: BuildId(id),
+        task: TaskId(task),
+        area: AreaId(area),
+        repo: None,
+        size: JobSize::Medium,
+        plan: PLAN.into(),
+        stage,
+        try_first: false,
+        to_try: String::new(),
+        asked: None,
+    }
+}
+
+/// Adds the builds to the starting world.
+pub(crate) fn seed(state: &mut Snapshot) {
+    let now_ms = state.now_ms;
+    let mut to_try = build(1, 11, 2, BuildStage::Try);
+    to_try.try_first = true;
+    to_try.to_try = "Not installed yet. Open the task list: each area's rows have its colour, \
+                     also after you sort them.\n\n“Try it” runs it on sample data."
+        .into();
+    let mut landing = build(3, 12, 2, BuildStage::Land);
+    landing.try_first = true;
+    landing.to_try = "Start a sixth session: it waits for memory instead of failing.".into();
+    let builds = [
+        (EffortId(2), to_try),
+        (EffortId(3), build(2, 5, 1, BuildStage::Shape)),
+        (EffortId(4), landing),
+    ];
+    for (id, title, effort) in [
+        (11, "Colour the rows of each area", 2),
+        (12, "Wait for free memory before a start", 4),
+    ] {
+        let mut task = world::task(id, title, TaskStatus::Review, None, None, 0);
+        task.effort = EffortId(effort);
+        state.tasks.push(task);
+    }
+    let done = |id: i64, build: i64, task: i64, branch: &str, why: &str| Job {
+        id: JobId(id),
+        area: AreaId(2),
+        task: TaskId(task),
+        build: Some(BuildId(build)),
+        brief: PLAN.into(),
+        state: JobState::Done,
+        stages: JobSize::Medium.stages(true),
+        stage: None,
+        branch: Some(branch.into()),
+        summary: why.into(),
+        passed: vec![PassedStage {
+            stage: Stage::Build,
+            result: StageResult::Pass,
+            why: why.into(),
+            page: "- Every row takes the colour of its area.\n- Rows without an area stay grey."
+                .into(),
+            commit: Some("3f9c2d1".into()),
+            at_ms: now_ms - 30 * 60_000,
+        }],
+        created_ms: now_ms - 90 * 60_000,
+        finished_ms: Some(now_ms - 20 * 60_000),
+    };
+    if let Some(screens) = state.areas.iter_mut().find(|a| a.id == AreaId(2)) {
+        screens.jobs = vec![
+            done(
+                12,
+                1,
+                11,
+                "dovetail/screens-12",
+                "Each area's rows have its colour.",
+            ),
+            done(
+                10,
+                3,
+                12,
+                "dovetail/screens-10",
+                "A start waits for memory.",
+            ),
+        ];
+    }
+    for (effort, build) in builds {
+        if let Some(effort) = state.efforts.iter_mut().find(|e| e.id == effort) {
+            if build.stage == BuildStage::Shape {
+                state.inbox.push(InboxItem {
+                    options: Vec::new(),
+                    round: None,
+                    title: None,
+                    id: InboxId(4),
+                    agent: agent_id(COORDINATOR),
+                    at_ms: now_ms - 30_000,
+                    kind: InboxKind::Permission {
+                        tool: PLAN_PERMISSION.into(),
+                        input: json!({
+                            "build": build.id.0,
+                            "effort": effort.id.0,
+                            "name": effort.name,
+                            "plan": build.plan,
+                        }),
+                        reason: None,
+                        suggestions: Vec::new(),
+                    },
+                });
+            }
+            effort.build = Some(build);
+        }
+    }
+    state.can_try = true;
+}
+
+impl MockCore {
+    /// The answer to a plan.
+    pub(crate) fn answer_plan(&mut self, id: BuildId, answer: &PermissionAnswer) {
+        self.change_build(id, |build| match answer {
+            PermissionAnswer::Deny { message } => {
+                build.asked = Some(message.clone().unwrap_or_default());
+            }
+            _ => build.stage = BuildStage::Build,
+        });
+    }
+
+    /// What the user does with a build.
+    pub(crate) fn handle_build(&mut self, command: EffortCommand) {
+        match command {
+            EffortCommand::SetBuildSize { build, size } => {
+                self.change_build(build, |b| b.size = size);
+            }
+            EffortCommand::Good { build } => {
+                self.stop_trying();
+                let Some(task) = self.change_build(build, |b| b.stage = BuildStage::Done) else {
+                    return;
+                };
+                if let Some(mut task) = self.state.tasks.iter().find(|t| t.id == task).cloned() {
+                    task.status = TaskStatus::Done;
+                    self.emit(Event::Task(TaskEvent::Upserted(task)));
+                }
+            }
+            EffortCommand::ChangeBuild { build, words } => {
+                self.stop_trying();
+                self.change_build(build, |b| b.stage = BuildStage::Build);
+                self.start_change(build, &words);
+            }
+            EffortCommand::TryBuild { build } => {
+                self.set_trying(Some(Trying {
+                    build,
+                    state: TryState::Preparing,
+                }));
+                self.after(1_500, move |core| {
+                    if core.state.trying.as_ref().is_some_and(|t| t.build == build) {
+                        core.set_trying(Some(Trying {
+                            build,
+                            state: TryState::Running,
+                        }));
+                    }
+                });
+            }
+            EffortCommand::StopTrying => self.stop_trying(),
+            _ => {}
+        }
+    }
+
+    fn stop_trying(&mut self) {
+        if self.state.trying.is_some() {
+            self.set_trying(None);
+        }
+    }
+
+    fn set_trying(&mut self, now: Option<Trying>) {
+        let can = self.state.can_try;
+        self.emit(Event::Effort(EffortEvent::Trying { now, can }));
+    }
+
+    /// The build's task, when there is such a build.
+    fn change_build(&mut self, id: BuildId, change: impl FnOnce(&mut Build)) -> Option<TaskId> {
+        let of = |b: &Build| b.id == id;
+        let mut efforts = self.state.efforts.iter();
+        let found = efforts.find(|e| e.build.as_ref().is_some_and(of)).cloned();
+        let Some(mut effort) = found else {
+            self.fail("this work is finished".into());
+            return None;
+        };
+        let build = effort.build.as_mut()?;
+        change(build);
+        let task = build.task;
+        self.emit(Event::Effort(EffortEvent::Upserted(effort)));
+        Some(task)
+    }
+
+    fn start_change(&mut self, id: BuildId, words: &str) {
+        let of = |j: &Job| j.build == Some(id);
+        let mut areas = self.state.areas.iter();
+        let Some(mut area) = areas.find(|a| a.jobs.iter().any(of)).cloned() else {
+            return;
+        };
+        let Some(mut job) = area.jobs.iter().find(|j| of(j)).cloned() else {
+            return;
+        };
+        job.id = JobId(area.jobs.iter().map(|j| j.id.0).max().unwrap_or(0) + 1);
+        (job.state, job.stage) = (JobState::Queued, None);
+        (job.brief, job.summary) = (words.to_owned(), String::new());
+        (job.passed, job.finished_ms) = (Vec::new(), None);
+        area.jobs.insert(0, job);
+        self.emit(Event::Area(AreaEvent::Upserted(area)));
+    }
+}
+
+/// The build a permission item is about, when it asks for a go.
+pub(crate) fn asked_for(kind: &InboxKind) -> Option<BuildId> {
+    match kind {
+        InboxKind::Permission { tool, input, .. } if tool == PLAN_PERMISSION => {
+            input.get("build")?.as_i64().map(BuildId)
+        }
+        _ => None,
+    }
+}

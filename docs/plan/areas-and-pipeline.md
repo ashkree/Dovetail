@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestone 1 is built (the user, 2026-12-30: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended)). Milestones 2 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: milestones 1 and 2 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2"). Milestones 3 to 6 each wait for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -182,6 +182,16 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - For Dovetail, `scripts/dev.sh` already runs the TUI on scratch data. The window needs the same.
 - At `to_try_limit` (5), new medium and large builds wait, with "start anyway". Small work goes through.
 - A merged pull request means landed. "Good" means done, or, where try comes first, that the build may land.
+
+**Settled while building:**
+
+- A build is a row of its own (`builds`), not columns of its effort, so an effort can have one build after the other. `position` and a list of stages wait for milestones 3 and 4; until then a build has one job at a time and keeps only whether it is tried first.
+- `shape.md` stands at the end of the coordinator's role prompt, because the coordinator plans in its own chat.
+- The go tells the coordinator, who starts the job without a second yes.
+- The limit is a word of caution on the plan's page, and its button then says "Start anyway". The core refuses nothing because of it.
+- "Good" on work that waits to be merged means "it is merged", for pull requests Dovetail cannot see.
+- The effort closes with its build when it has no open task and every criterion is met.
+- Work that stays on its branch, because the project names no landing skill, is tried first too. "Good" on it then ends the build where it is.
 
 ## Milestone 3: several at once
 

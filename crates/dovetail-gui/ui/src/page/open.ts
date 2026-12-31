@@ -47,9 +47,9 @@ export function openWorker(agent: string) {
 }
 
 /** What a board's page is known by. */
-export const boardKey = (board: Board) => (board.is === "task" ? `task ${board.task}` : board.is);
+export const boardKey = (board: Board) => (board.is === "task" ? `task ${board.task}` : board.is === "build" ? `build ${board.build}` : board.is);
 
-/** Shows a task, the goals, the usage limits or the settings on the page, and puts the keys on it. */
+/** Shows a task, work to try, the goals, the usage limits or the settings on the page, and puts the keys on it. */
 export function openBoard(board: Board) {
   const there = document.querySelector<HTMLElement>(`.Page[data-board="${boardKey(board)}"]`);
   if (there) return there.focus();

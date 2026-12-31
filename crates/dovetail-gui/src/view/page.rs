@@ -9,10 +9,12 @@ use std::collections::BTreeSet;
 
 use dovetail_api::Snapshot;
 use dovetail_api::agent::{AgentId, AgentKind};
+use dovetail_api::effort::BuildId;
 use dovetail_api::inbox::{
     CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
-    RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-    START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+    PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
+    REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
+    UPGRADE_READY_PERMISSION,
 };
 use dovetail_api::task::TaskId;
 use serde::Serialize;
@@ -20,14 +22,15 @@ use serde_json::{Map, Value};
 
 use super::board::Board;
 use super::round::{self, Round};
-use super::{Shown, Tone, area, board, file, home, report, tone, worker};
+use super::{Shown, Tone, area, board, build, file, home, report, tone, worker};
 use crate::format::visible;
 use crate::host::{HostView, Runner};
 use crate::state::State;
 
 /// The permission items that Dovetail raises itself. All others are a session that stopped in the
 /// middle of its turn, waiting to go on.
-const OWN: [&str; 9] = [
+const OWN: [&str; 10] = [
+    PLAN_PERMISSION,
     START_SLICE_PERMISSION,
     START_JOB_PERMISSION,
     REMOVE_WORKTREE_PERMISSION,
@@ -62,6 +65,8 @@ pub enum Page {
     Worker(Box<worker::WorkerPage>),
     /// A task.
     Task(Box<board::TaskPage>),
+    /// Work to try.
+    Build(Box<build::BuildPage>),
     /// The goals.
     Goals(Box<board::Goals>),
     /// The usage limits.
@@ -95,8 +100,12 @@ pub struct Request {
     pub why: Vec<String>,
     /// The command, the change or the text, whole.
     pub blocks: Vec<Block>,
+    /// A plan, as HTML; empty for anything else.
+    pub plan: String,
     /// Everything else it sent along.
     pub facts: Vec<Fact>,
+    /// What can be changed about it before the answer.
+    pub offers: Vec<board::Offer>,
     /// What "Always allow" adds; empty when there is no rule to add.
     pub always: Vec<String>,
     /// The word on the button for yes.
@@ -169,6 +178,9 @@ pub fn page(state: &State, shown: &Shown, host: &HostView) -> Page {
     if let Some(looking) = &shown.board {
         let page = match looking.board {
             Board::Task { task } => board::task(snap, TaskId(task)).map(|t| Page::Task(t.into())),
+            Board::Build { build } => {
+                build::page(snap, BuildId(build)).map(|b| Page::Build(b.into()))
+            }
             Board::Goals => Some(Page::Goals(board::goals(snap).into())),
             Board::Usage => Some(Page::Usage(board::usage(looking).into())),
             Board::Settings => Some(Page::Settings(board::settings(snap, looking).into())),
@@ -201,6 +213,11 @@ fn holds(item: &InboxItem) -> bool {
     matches!(&item.kind, InboxKind::Permission { tool, .. } if !OWN.contains(&tool.as_str()))
 }
 
+/// Whether `item` asks for the go of a plan.
+fn is_plan(item: &InboxItem) -> bool {
+    matches!(&item.kind, InboxKind::Permission { tool, .. } if tool == PLAN_PERMISSION)
+}
+
 /// The request that `agent` cannot go on without, the oldest first.
 pub fn asks(snap: &Snapshot, agent: &AgentId) -> Option<u64> {
     let items = snap.inbox.iter().filter(|i| i.agent == *agent && holds(i));
@@ -208,7 +225,7 @@ pub fn asks(snap: &Snapshot, agent: &AgentId) -> Option<u64> {
 }
 
 /// What the one the user talks to (the coordinator, and on Home the greeter) asks and has not
-/// been on the page yet: a request it cannot go on without first, then a question. Everybody
+/// been on the page yet: a request it cannot go on without first, then a question or a plan. Everybody
 /// else's waits until the user opens it.
 fn due<'a>(snap: &'a Snapshot, shown: &Shown) -> Option<&'a InboxItem> {
     let talks = if snap.started_at_home {
@@ -220,7 +237,7 @@ fn due<'a>(snap: &'a Snapshot, shown: &Shown) -> Option<&'a InboxItem> {
     let new = snap.inbox.iter().filter(|i| {
         i.agent == agent.id
             && !shown.seen.contains(&i.id)
-            && (holds(i) || matches!(i.kind, InboxKind::Question { .. }))
+            && (holds(i) || matches!(i.kind, InboxKind::Question { .. }) || is_plan(i))
     });
     new.min_by_key(|i| (!holds(i), i.id))
 }
@@ -280,7 +297,9 @@ struct Asks {
     cautions: Vec<String>,
     why: Vec<String>,
     blocks: Vec<Block>,
+    plan: String,
     facts: Vec<Fact>,
+    offers: Vec<board::Offer>,
     yes: &'static str,
     no: &'static str,
     /// No is safer: yes is not filled.
@@ -303,6 +322,7 @@ fn request(snap: &Snapshot, item: &InboxItem, host: &HostView) -> Request {
     let mut asks = match tool.as_str() {
         START_SLICE_PERMISSION => start_worker(snap, &mut fields),
         START_JOB_PERMISSION => start_job(snap, &mut fields),
+        PLAN_PERMISSION => plan(snap, &mut fields),
         REMOVE_WORKTREE_PERMISSION => remove_worktree(snap, item, &mut fields),
         RELEASE_TAKEOVER_PERMISSION => release_lock(&mut fields),
         UPGRADE_READY_PERMISSION => upgrade(&mut fields),
@@ -358,7 +378,9 @@ fn request(snap: &Snapshot, item: &InboxItem, host: &HostView) -> Request {
         cautions: asks.cautions,
         why: asks.why,
         blocks: asks.blocks,
+        plan: asks.plan,
         facts: asks.facts,
+        offers: asks.offers,
         always: suggestions.iter().map(|s| visible(&s.label)).collect(),
         yes: asks.yes.into(),
         no: asks.no.into(),
@@ -484,6 +506,33 @@ fn start_job(snap: &Snapshot, fields: &mut Fields) -> Asks {
     if fields.text("size").as_deref() == Some("small") {
         asks.why
             .push("The coordinator calls it small, so nobody reviews it before it lands.".into());
+    }
+    asks
+}
+
+/// The plan of an effort's work, which nothing starts before.
+fn plan(snap: &Snapshot, fields: &mut Fields) -> Asks {
+    let name = fields.text("name").unwrap_or_default();
+    let mut asks = Asks {
+        title: format!("{}: is this the plan?", visible(&board::goal_name(&name))),
+        yes: "Go",
+        no: "Change something",
+        ..Asks::default()
+    };
+    // Its number says nothing to the user.
+    fields.drop("effort");
+    if let Some(text) = fields.text("plan") {
+        asks.plan = crate::format::markdown(&text);
+    }
+    let build = fields.number("build").map(BuildId);
+    if let Some(go) = build.and_then(|id| build::go(snap, id)) {
+        let facts = go.facts.into_iter();
+        asks.facts = facts.map(|(name, value)| fact(name, &value)).collect();
+        asks.offers = go.offers;
+        if let Some(caution) = go.caution {
+            asks.cautions.push(caution);
+            asks.yes = "Start anyway";
+        }
     }
     asks
 }
@@ -967,6 +1016,14 @@ mod tests {
         assert_eq!(due(&snap, &shown), Some(2));
         shown.seen.insert(InboxId(2));
         assert_eq!(due(&snap, &shown), None);
+
+        // A plan comes by itself, after what holds up a turn.
+        let bash = snap.inbox[1].clone();
+        if let InboxKind::Permission { tool, .. } = &mut snap.inbox[1].kind {
+            *tool = PLAN_PERMISSION.into();
+        }
+        assert_eq!(due(&snap, &Shown::default()), Some(2));
+        snap.inbox[1] = bash;
 
         // A worker's stays quiet.
         let worker = snap.agents.iter().find(|a| a.kind == AgentKind::Slice);

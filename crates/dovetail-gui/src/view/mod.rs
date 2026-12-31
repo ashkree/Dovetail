@@ -17,6 +17,7 @@ use crate::format;
 
 pub mod area;
 pub mod board;
+pub mod build;
 pub mod chat;
 pub mod file;
 pub mod home;
@@ -49,7 +50,7 @@ pub struct Shown {
     pub report: Option<report::Reading>,
     /// The worker on the page.
     pub worker: Option<worker::Looking>,
-    /// The task, the goals, the usage limits or the settings on the page.
+    /// The task, the build, the goals, the usage limits or the settings on the page.
     pub board: Option<board::Looking>,
     /// The pictures beside each message box.
     pub pictures: BTreeMap<AgentId, Pictures>,

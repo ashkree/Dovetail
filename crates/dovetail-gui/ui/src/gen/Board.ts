@@ -7,4 +7,8 @@ export type Board = { "is": "task",
 /**
  * Its number.
  */
-task: number, } | { "is": "goals" } | { "is": "usage" } | { "is": "settings" };
+task: number, } | { "is": "build", 
+/**
+ * The build's id.
+ */
+build: number, } | { "is": "goals" } | { "is": "usage" } | { "is": "settings" };

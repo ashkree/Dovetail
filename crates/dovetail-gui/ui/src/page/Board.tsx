@@ -1,6 +1,7 @@
 import { type ReactNode, use, useLayoutEffect, useRef } from "react";
 import { act } from "../bridge";
-import { addCriterion, addRepo, doNow, editCriterion, OpenFinder, renameTask, returnCriterion, setTo } from "../finder/modes";
+import { addCriterion, addRepo, changeBuild, doNow, editCriterion, OpenFinder, renameTask, returnCriterion, setTo } from "../finder/modes";
+import type { BuildPage as Build } from "../gen/BuildPage";
 import type { Criterion } from "../gen/Criterion";
 import type { Fact } from "../gen/Fact";
 import type { Goals } from "../gen/Goals";
@@ -10,6 +11,7 @@ import type { TaskPage as Task } from "../gen/TaskPage";
 import type { Usage } from "../gen/Usage";
 import { ActionBar } from "../parts/ActionBar";
 import { Button } from "../parts/Button";
+import { CodeBlock } from "../parts/CodeBlock";
 import { Heading } from "../parts/Heading";
 import { Loading } from "../parts/Loading";
 import { Mark, type State } from "../parts/Mark";
@@ -19,7 +21,7 @@ import { Tabs } from "../parts/Tabs";
 import { TextLink } from "../parts/TextLink";
 import { Words } from "../parts/Words";
 import { openWorker, pressWords } from "./open";
-import { close, useKeysOn } from "./shared";
+import { close, copy, useKeysOn } from "./shared";
 import "./PagePane.css";
 import "./Board.css";
 
@@ -81,6 +83,48 @@ export function TaskPage({ task, project }: { task: Task; project: string }) {
       </p>
       {task.facts.length > 0 && <Facts facts={task.facts} />}
       {task.notes && <div onClick={(e) => pressWords(e.nativeEvent, "coordinator")}><Words html={task.notes} /></div>}
+    </Sheet>
+  );
+}
+
+/** Work that is built: how to try it, what it is, and what to say about it. */
+export function BuildPage({ build, project }: { build: Build; project: string }) {
+  const find = use(OpenFinder);
+  const [main, ...others] = build.offers;
+  const agent = build.area ?? "coordinator";
+  const words = (html: string) => <div onClick={(e) => pressWords(e.nativeEvent, agent)}><Words html={html} /></div>;
+  const failed = build.trying?.failed;
+  return (
+    <Sheet
+      board={`build ${build.id}`}
+      tab={build.changes ? "To try" : "To be merged"}
+      name={build.title}
+      footer={(
+        <ActionBar question="">
+          {main && <Button key={main.title} main={build.changes} onPress={() => void act(main.act)}>{main.title}</Button>}
+          {build.changes && <Button onPress={() => find(changeBuild(project, build.id))}>Change this</Button>}
+          {others.map((o) => <Button key={o.title} onPress={() => void act(o.act)}>{o.title}</Button>)}
+        </ActionBar>
+      )}
+    >
+      <Heading level={2}>{build.title}</Heading>
+      <p className="quiet">{build.state}</p>
+      {build.to_try && words(build.to_try)}
+      {build.trying && failed == null && <p className="now"><Mark state="run" />{build.trying.text}</p>}
+      {failed != null && (
+        <section>
+          <Problem title={build.trying!.text} text="This is what it said last." />
+          <CodeBlock name="What it said" lines={failed.split("\n").map((text) => ({ change: null, text }))} copy={failed} onCopy={copy} />
+        </section>
+      )}
+      {build.built && <section><Heading level={3}>What was built</Heading>{words(build.built)}</section>}
+      {build.facts.length > 0 && (
+        <section>
+          <Facts facts={build.facts} />
+          {build.area && <p><TextLink onPress={() => openWorker(build.area!)}>Show the area</TextLink></p>}
+        </section>
+      )}
+      <section><Heading level={3}>The plan</Heading>{words(build.plan)}</section>
     </Sheet>
   );
 }

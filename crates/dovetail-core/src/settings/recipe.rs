@@ -9,6 +9,7 @@
 //! setup = ["cargo fetch"]   # run in order in the new worktree; each must be safe to re-run (B5)
 //! [env]                     # set for the setup commands and for the slice's session
 //! preview = "npm run dev -- --port {port}"  # the slice's web preview (ADR 0026)
+//! try = "scripts/dev.sh"    # opens finished work for the user to try (ADR 0040)
 //! [repos.web]               # overrides for one repo of the project (ADR 0021)
 //! setup = ["npm ci"]        # replaces [worktree] setup for that repo's slices
 //! [repos.web.env]           # merged over [env]; its keys win
@@ -42,6 +43,10 @@ pub struct Recipe {
     /// 127.0.0.1. Run in the slice's worktree when the viewer first opens on the slice.
     #[serde(default)]
     pub preview: Option<String>,
+    /// The command that opens finished work for the user to try (ADR 0040), run in the code copy.
+    /// `{worktree}` and `{worktree_hash}` are filled in as in `[env]`.
+    #[serde(default, rename = "try")]
+    pub try_it: Option<String>,
     /// How slice worktrees are prepared.
     #[serde(default)]
     pub worktree: WorktreeRecipe,
@@ -75,6 +80,9 @@ pub struct RepoRecipe {
     /// Replaces the top-level `preview` when given.
     #[serde(default)]
     pub preview: Option<String>,
+    /// Replaces the top-level `try` when given.
+    #[serde(default, rename = "try")]
+    pub try_it: Option<String>,
     /// Merged over `[env]`; these keys win.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -137,6 +145,9 @@ impl Recipe {
             if let Some(preview) = &over.preview {
                 out.preview = Some(preview.clone());
             }
+            if let Some(try_it) = &over.try_it {
+                out.try_it = Some(try_it.clone());
+            }
             out.env
                 .extend(over.env.iter().map(|(k, v)| (k.clone(), v.clone())));
             out.mcps.extend(over.mcps.iter().cloned());
@@ -155,6 +166,19 @@ impl Recipe {
             .iter()
             .map(|(k, v)| (k.clone(), expand_worktree_placeholders(v, worktree, &hash)))
             .collect()
+    }
+
+    /// The `try` command for the code at `worktree`; `None` when the recipe has none.
+    pub fn try_command(&self, worktree: &Path) -> Option<String> {
+        let command = self.try_it.as_deref().filter(|c| !c.trim().is_empty())?;
+        let hash = worktree_hash(worktree);
+        Some(expand_worktree_placeholders(command, worktree, &hash))
+    }
+
+    /// Whether anything of the project can be tried from Dovetail.
+    pub fn can_try(&self) -> bool {
+        let over = self.repos.values().filter_map(|r| r.try_it.as_ref());
+        over.chain(&self.try_it).any(|c| !c.trim().is_empty())
     }
 
     /// Parse recipe text.
@@ -205,6 +229,10 @@ pub fn starter(name: &str, profiles: &[&str]) -> String {
          # The command that serves a slice's web preview in the viewer (ADR 0026); {{port}} is filled in.\n\
          # A [repos.<name>] table can set its own preview line.\n\
          # preview = \"npm run dev -- --port {{port}}\"\n\
+         \n\
+         # The command that opens finished work for you to try, run in the code copy; {{worktree}} is\n\
+         # its folder. A [repos.<name>] table can set its own.\n\
+         # try = \"npm start\"\n\
          \n\
          # Portable MCP servers (from config.toml [mcp.<name>]) and skills (from skills/<name>/).\n\
          # mcps = [\"context7\"]\n\
@@ -315,9 +343,9 @@ pub fn rename_repo_tables(text: &str, old: &str, new: &str) -> Option<(String, V
 }
 
 /// Recipe text with every path value that starts with `old` (the whole path, or `old` followed by
-/// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `preview`,
+/// `/`) moved to start with `new` (ADR 0033: a moved repo). Only `research_dir`, `preview`, `try`,
 /// `[env]`, `[worktree] setup` and the `[repos.*]` tables are read; in the shell commands
-/// (`preview`, `setup`) each word is checked, not only the first. Every other byte, comments
+/// (`preview`, `try`, `setup`) each word is checked, not only the first. Every other byte, comments
 /// included, stays as it was. A value
 /// written with `~` is compared with `~` expanded to `$HOME`, and keeps the `~` form when `new` is
 /// under `$HOME`. Returns the new text and the keys changed (`research_dir`, `env.KEY`,
@@ -378,14 +406,14 @@ fn rewrite_paths_with_home(
                 }
             },
         };
-        let top = table.is_empty() && (key == "research_dir" || key == "preview");
+        let top = table.is_empty() && matches!(key.as_str(), "research_dir" | "preview" | "try");
         let wanted = top
             || table == "env"
             || (table == "worktree" && key == "setup")
             || table == "repos"
             || table.starts_with("repos.");
         // Shell commands can name a path past their first word: each word is read.
-        let command = key == "preview" || key == "setup";
+        let command = matches!(key.as_str(), "preview" | "try" | "setup");
         let (value, depth, changed) = rewrite_strings(&line[value_at..], &paths, command);
         let depth = depth + open.as_ref().map_or(0, |(_, d)| *d);
         open = (depth > 0).then(|| (key.clone(), depth));
@@ -592,6 +620,12 @@ mod tests {
         let text = include_str!("../../../../config/projects/dovetail.toml");
         let recipe = Recipe::parse(text).unwrap();
         assert_eq!(recipe.research_dir, Some(PathBuf::from("docs/research")));
+        // "Try it" runs the script that keeps Dovetail's state in the copy.
+        let script = include_str!("../../../../scripts/dev.sh");
+        assert_eq!(recipe.try_it.as_deref(), Some("scripts/dev.sh --window"));
+        for dir in ["DATA", "CONFIG", "STATE", "RUNTIME"] {
+            assert!(script.contains(&format!("export DOVETAIL_{dir}_DIR=")));
+        }
     }
 
     #[test]

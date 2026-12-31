@@ -27,7 +27,7 @@ pub(crate) fn load_efforts(conn: &Connection) -> Result<Vec<Effort>, DbError> {
 }
 
 /// One effort with its criteria.
-fn load_effort(conn: &Connection, id: EffortId) -> Result<Effort, DbError> {
+pub(super) fn load_effort(conn: &Connection, id: EffortId) -> Result<Effort, DbError> {
     efforts_where(conn, Some(id))?
         .pop()
         .ok_or_else(|| no_effort(id))
@@ -62,6 +62,7 @@ fn efforts_where(conn: &Connection, only: Option<EffortId>) -> Result<Vec<Effort
             status: from_text("effort status", &status)?,
             where_was_i,
             criteria: Vec::new(),
+            build: None,
         });
     }
     let mut stmt = conn.prepare(
@@ -92,6 +93,11 @@ fn efforts_where(conn: &Connection, only: Option<EffortId>) -> Result<Vec<Effort
         };
         if let Some(owner) = efforts.iter_mut().find(|e| e.id.0 == effort) {
             owner.criteria.push(criterion);
+        }
+    }
+    for (effort, build) in super::builds::latest(conn, only)? {
+        if let Some(owner) = efforts.iter_mut().find(|e| e.id == effort) {
+            owner.build = Some(build);
         }
     }
     Ok(efforts)

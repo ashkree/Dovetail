@@ -483,7 +483,7 @@ impl Context {
         parse_count(&git(&self.repo, &worktree::unpushed_args(branch, has_upstream)).await?)
     }
 
-    async fn pr(&self, branch: &str) -> PrLookup {
+    pub(crate) async fn pr(&self, branch: &str) -> PrLookup {
         let args = [
             "pr",
             "list",
@@ -533,6 +533,7 @@ impl Core {
             .map(|r| r.agent.id.clone())
             .collect();
         self.gather_worktrees(&slices, Refresh::Full);
+        self.look_for_merges(true);
     }
 
     /// Gathers one slice's local git state afresh after an event; nothing for other agents.
@@ -544,6 +545,7 @@ impl Core {
     /// is archived; nothing for other agents.
     pub(crate) fn refresh_worktree_after_turn(&mut self, agent: &AgentId) {
         self.gather_worktrees(std::slice::from_ref(agent), Refresh::Turn);
+        self.look_for_merges(false);
     }
 
     /// `agent`'s worktree and the main checkout of its repo; `None` when it has no worktree.

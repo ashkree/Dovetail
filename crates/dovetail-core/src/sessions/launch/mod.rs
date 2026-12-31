@@ -439,6 +439,7 @@ mod tests {
                 "efforts_remove_criterion",
                 "efforts_set_where_was_i",
                 "efforts_propose_close",
+                "efforts_propose_plan",
                 "project_start_slice",
                 "project_archive_slice",
                 "project_add",

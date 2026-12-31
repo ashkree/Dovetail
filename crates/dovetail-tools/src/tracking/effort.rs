@@ -3,10 +3,11 @@
 //! agent can only propose a close, which waits in Needs you.
 
 use dovetail_api::effort::{CriterionId, EffortId, EffortKind};
+use dovetail_api::task::TaskId;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Role;
-use crate::error::{ToolError, criterion_id, effort_id, text};
+use crate::error::{ToolError, criterion_id, effort_id, task_id, text};
 
 /// Tools in the `efforts` suite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,8 @@ pub enum EffortTool {
     SetWhereWasI(SetWhereWasI),
     /// `efforts_propose_close`: ask the user to close (or reopen) an effort.
     ProposeClose(ProposeClose),
+    /// `efforts_propose_plan`: show the user a plan for their go.
+    ProposePlan(ProposePlan),
 }
 
 impl EffortTool {
@@ -41,6 +44,7 @@ impl EffortTool {
             EffortTool::RemoveCriterion(_) => "efforts_remove_criterion",
             EffortTool::SetWhereWasI(_) => "efforts_set_where_was_i",
             EffortTool::ProposeClose(_) => "efforts_propose_close",
+            EffortTool::ProposePlan(_) => "efforts_propose_plan",
         }
     }
 
@@ -70,6 +74,12 @@ impl EffortTool {
             EffortTool::ProposeClose(p) => {
                 effort_id("effort", p.effort)?;
                 text("why", &p.why)
+            }
+            EffortTool::ProposePlan(p) => {
+                effort_id("effort", p.effort)?;
+                task_id("task", p.task)?;
+                text("area", &p.area)?;
+                text("plan", &p.plan)
             }
             EffortTool::SetWhereWasI(s) => {
                 effort_id("effort", s.effort)?;
@@ -177,4 +187,21 @@ pub struct ProposeClose {
     /// Needs you list (task #69). Left out, the panel uses the first sentence instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+}
+
+/// `efforts_propose_plan`: the plan of an effort's next build. It waits for the user's go; nothing
+/// of it starts before that.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposePlan {
+    /// The effort.
+    pub effort: EffortId,
+    /// The task that is done, one of the effort's.
+    pub task: TaskId,
+    /// The area that does it, by name.
+    pub area: String,
+    /// The repo, by name; left out, the repo of the area's paths, or the project's only one.
+    #[serde(default)]
+    pub repo: Option<String>,
+    /// The plan: at most one page.
+    pub plan: String,
 }

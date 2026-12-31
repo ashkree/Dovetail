@@ -2,13 +2,16 @@
 //! build, review and land (ADR 0040).
 //!
 //! This file has the records: what the coordinator's `areas_*` tools and the user's commands
-//! change. [`run`] moves a job from stage to stage. One job is active in the whole project at a
+//! change. [`builds`] has planned work, [`trying`] what the user tries. [`run`] moves a job from stage to stage. One job is active in the whole project at a
 //! time; the others wait in the order they came.
 
+mod builds;
 mod db;
 mod prompts;
 mod run;
+mod trying;
 
+pub(crate) use prompts::shape;
 pub(crate) use run::StageCheck;
 
 use std::collections::BTreeMap;
@@ -18,8 +21,9 @@ use dovetail_api::activity::inbox::{InboxKind, START_JOB_PERMISSION};
 use dovetail_api::agents::agent::{AgentId, PermissionMode};
 use dovetail_api::area::{
     Area, AreaCommand, AreaEvent, AreaId, AreaPath, Job, JobId, JobSize, JobState, MAX_AREAS,
-    NOTES_MAX, area_agent,
+    NOTES_MAX, Stage, area_agent,
 };
+use dovetail_api::effort::{BuildId, PLAN_MAX};
 use dovetail_api::project::RepoId;
 use dovetail_api::task::TaskId;
 use dovetail_tools::SocketResponseBody;
@@ -52,6 +56,47 @@ pub(crate) enum AreaError {
     BadName,
     #[error("there is no area {0:?}; the areas are: {1}")]
     NoArea(String, String),
+    #[error("effort {1:?} has a build with {0} that is not finished")]
+    HasBuild(String, String),
+    #[error("name an effort: small tasks may be Unsorted, planned work may not")]
+    NoEffort,
+    #[error("effort {0} is closed: propose reopening it first")]
+    ClosedEffort(String),
+    #[error("effort {0} has a build under way; the next one is planned when it is finished")]
+    BuildUnderWay(String),
+    #[error("task #{0} is no open task of effort {1}")]
+    NotItsTask(i64, String),
+    #[error("job {0} is on task #{1} already: give it up with `areas_decide_job` first")]
+    SmallJobOpen(i64, i64),
+    #[error("job {0} is on task #{1} already")]
+    JobOpen(i64, i64),
+    #[error("the plan has {0} characters; at most {PLAN_MAX}, one page")]
+    LongPlan(usize),
+    #[error(
+        "work that is not small needs a plan with the user's go: put the task in an effort and \
+         call `efforts_propose_plan`"
+    )]
+    NoPlan,
+    #[error("its plan has no go from the user yet")]
+    NoGo,
+    #[error("its plan has the go already")]
+    HasGo,
+    #[error("its plan gives it to {0}")]
+    OtherArea(String),
+    #[error("its build is with the user now: they say \"Good\" or what to change")]
+    WithTheUser,
+    #[error("there is no such build any more")]
+    NoBuild,
+    #[error("the build has no finished work")]
+    NoWork,
+    #[error("effort {0} has nothing to try right now")]
+    NotToTry(String),
+    #[error("say what to change")]
+    NoWords,
+    #[error("its repo is not in the project any more")]
+    NoRepo,
+    #[error("the project's recipe has no `try` command")]
+    NothingToRun,
     #[error("this area is gone")]
     Gone,
     #[error("the notes have {0} characters; at most {NOTES_MAX}, one page")]
@@ -84,6 +129,10 @@ pub(crate) struct JobRun {
     pub(crate) model: ModelChoice,
     /// The commit its work starts after, once the code copy was made ready.
     pub(crate) base: Option<String>,
+    /// The commit it goes on from, when an earlier job of its build left work that has not landed.
+    pub(crate) from: Option<String>,
+    /// It is done, and waits in a pull request for somebody to merge it.
+    pub(crate) unmerged: bool,
     /// What the session of its stage has to be told and was not yet.
     pub(crate) pending: Option<String>,
     /// The session ended a turn without ending its stage and was reminded. Not stored.
@@ -99,6 +148,14 @@ pub(crate) struct Areas {
     pub(crate) runs: BTreeMap<JobId, JobRun>,
     /// The code copy is being made ready, checked or handed back, for this job.
     pub(crate) copy_busy: Option<JobId>,
+    /// What the user tries now.
+    trying: Option<trying::Try>,
+    /// Counts what was tried.
+    last_try: u64,
+    /// The finished jobs whose pull request nobody merged yet.
+    unmerged: Vec<builds::Unmerged>,
+    /// When their pull requests were last looked at.
+    merges_seen: Option<std::time::Instant>,
 }
 
 /// A job somebody asked for, checked.
@@ -107,8 +164,11 @@ pub(crate) struct JobRequest {
     pub(crate) area: AreaId,
     pub(crate) name: String,
     pub(crate) task: TaskId,
+    pub(crate) build: Option<BuildId>,
     pub(crate) brief: String,
-    pub(crate) size: JobSize,
+    pub(crate) stages: Vec<Stage>,
+    /// The branch it goes on with, and the commit that is on it.
+    pub(crate) goes_on: Option<(String, String)>,
     pub(crate) repo: Option<RepoId>,
     pub(crate) model: ModelChoice,
 }
@@ -374,6 +434,9 @@ impl Core {
         if area.has_open_job() || self.sessions.live.contains_key(&area_agent(id)) {
             return Err(AreaError::HasJob(area.name.clone()));
         }
+        if let Some(effort) = self.builds_on(id) {
+            return Err(AreaError::HasBuild(area.name.clone(), effort));
+        }
         let into = match into {
             Some(into) => {
                 let mut into = areas.get(&into).cloned().ok_or(AreaError::Gone)?;
@@ -434,10 +497,18 @@ impl Core {
         start: StartJob,
     ) -> Result<String, AreaError> {
         let area = self.agents.areas.named(&start.area)?.clone();
-        let repo = self.job_repo(&area, start.repo.as_deref())?;
-        if self.task(start.task).await.is_none() {
+        let Some(task) = self.task(start.task).await else {
             return Err(AreaError::NoTask(start.task.0));
-        }
+        };
+        let build = self.may_start(&task, start.size, &area)?;
+        let repo = match &build {
+            Some(build) => self
+                .tracking
+                .project
+                .repo(build.repo)
+                .ok_or(AreaError::NoRepo)?,
+            None => self.job_repo(&area, start.repo.as_deref())?,
+        };
         let model = start
             .model
             .map_or_else(|| DEFAULT_SLICE_MODEL.to_owned(), |m| m.trim().to_owned());
@@ -447,7 +518,12 @@ impl Core {
             name: area.name.clone(),
             task: start.task,
             brief: start.brief,
-            size: start.size,
+            build: build.as_ref().map(|b| b.id),
+            stages: match &build {
+                Some(build) => build.size.stages(build.try_first),
+                None => JobSize::Small.stages(false),
+            },
+            goes_on: None,
             repo: Some(repo.id).filter(|r| r.0 > 0),
             model: ModelChoice {
                 model,
@@ -459,7 +535,8 @@ impl Core {
             .rows
             .get(agent)
             .map_or(PermissionMode::Manual, |r| r.agent.permission_mode);
-        if mode == PermissionMode::Auto {
+        // Planned work has the user's go already.
+        if mode == PermissionMode::Auto || build.is_some() {
             return self.add_job(request).await;
         }
         // Approval follows the coordinator's permission mode, as for a slice (ADR 0004).
@@ -468,7 +545,7 @@ impl Core {
             "task": request.task.0,
             "name": request.name,
             "brief": request.brief,
-            "size": request.size,
+            "size": JobSize::Small,
             "repo": repo.name,
             "model": request.model.model,
             "effort": request.model.effort,
@@ -517,15 +594,17 @@ impl Core {
             return Err(AreaError::Gone);
         };
         let name = area.name.clone();
+        let (branch, from) = request.goes_on.unzip();
         let mut job = Job {
             id: JobId(0),
             area: request.area,
             task: request.task,
+            build: request.build,
             brief: request.brief.trim().to_owned(),
             state: JobState::Queued,
-            stages: request.size.stages(),
+            stages: request.stages,
             stage: None,
-            branch: None,
+            branch,
             summary: String::new(),
             passed: Vec::new(),
             created_ms: now_ms(),
@@ -535,6 +614,8 @@ impl Core {
             repo: request.repo,
             model: request.model,
             base: None,
+            from,
+            unmerged: false,
             pending: None,
             nudged: false,
         };

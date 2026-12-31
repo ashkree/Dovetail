@@ -46,7 +46,7 @@ pub(crate) fn agent_id(id: &str) -> AgentId {
     AgentId(id.into())
 }
 
-fn task(
+pub(crate) fn task(
     id: i64,
     title: &str,
     status: TaskStatus,
@@ -181,9 +181,10 @@ fn areas(now_ms: i64) -> Vec<Area> {
         id: JobId(1),
         area: storage.id,
         task: TaskId(4),
+        build: None,
         brief: "Keep the search index in step.".into(),
         state: JobState::Running,
-        stages: JobSize::Medium.stages(),
+        stages: JobSize::Medium.stages(false),
         stage: Some(Stage::Build),
         branch: Some("dovetail/storage-1".into()),
         summary: String::new(),
@@ -685,6 +686,9 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
         previews: Vec::new(),
         variants: Vec::new(),
         effort_limit: 4,
+        to_try_limit: 5,
+        trying: None,
+        can_try: false,
         reading_width: 0,
         // What Home lists besides the open project: one waiting item in `notes-site`.
         cross_project_needs_you: vec![CrossProjectNeedsYou {
@@ -762,6 +766,7 @@ fn efforts() -> Vec<Effort> {
         status: EffortStatus::Open,
         where_was_i: WhereWasI::default(),
         criteria,
+        build: None,
     };
     vec![
         effort(

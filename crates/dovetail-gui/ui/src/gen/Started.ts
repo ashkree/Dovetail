@@ -13,6 +13,6 @@ id: number,
  */
 title: string, 
 /**
- * The work is done and waits to be checked.
+ * Where it stands, in a few words.
  */
-review: boolean, };
+note: string, };

@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod areas;
+
 use std::io::{BufRead, BufReader, Write};
 
 use std::os::unix::net::UnixStream;
@@ -770,8 +772,12 @@ pub fn start_on(
 }
 
 pub fn make_task(h: &mut Harness) {
+    make_task_named(h, "t");
+}
+
+pub fn make_task_named(h: &mut Harness, title: &str) {
     h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "t".into(),
+        title: title.into(),
         p_level: None,
         bucket: None,
         notes: String::new(),
@@ -781,7 +787,7 @@ pub fn make_task(h: &mut Harness) {
         effort: Default::default(),
         criterion: None,
     })));
-    h.wait_for("the task", |s| !s.tasks.is_empty());
+    h.wait_for("the task", |s| s.tasks.iter().any(|t| t.title == title));
 }
 
 /// Polls `done` every 10 ms until it holds, for up to `timeout`; panics naming `what` otherwise.

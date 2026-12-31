@@ -1,6 +1,7 @@
 //! The `effort` feature's commands.
 
-use crate::effort::{CriterionId, EffortChange, EffortId, NewEffort, WhereWasI};
+use crate::area::JobSize;
+use crate::effort::{BuildId, CriterionId, EffortChange, EffortId, NewEffort, WhereWasI};
 use serde::{Deserialize, Serialize};
 
 /// Efforts: what the UI asks the core to do.
@@ -74,4 +75,31 @@ pub enum EffortCommand {
         /// Why, for the coordinator.
         reason: Option<String>,
     },
+    /// Change how big a build is, before its go.
+    SetBuildSize {
+        /// The build.
+        build: BuildId,
+        /// The size.
+        size: JobSize,
+    },
+    /// The user tried a build and it is good: it is finished, or may land now. For one that is
+    /// landing with no job left, that it has landed.
+    Good {
+        /// The build.
+        build: BuildId,
+    },
+    /// The user tried a build and wants something changed: one more job in the area that did it.
+    ChangeBuild {
+        /// The build.
+        build: BuildId,
+        /// What, in the user's words.
+        words: String,
+    },
+    /// Run the recipe's `try` command on a build, in the project's code copy.
+    TryBuild {
+        /// The build.
+        build: BuildId,
+    },
+    /// End what [`EffortCommand::TryBuild`] started.
+    StopTrying,
 }

@@ -1,0 +1,65 @@
+# Shaping work
+
+How you plan with the user, from what they ask to their go. It is for anything new or different that they would see, press or read, for work with open choices, and for work for more than one session. Nothing starts before the go: no job, no slice. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same turn.
+
+## 1. Look up the facts
+
+Read the code, docs, tasks and decision logs that bear on the request, yourself or in a subagent. A question is for what only the user can decide: what they want, where they will see it and how it behaves, what they give up for it, what is out of scope. Done when every question you have left is of that kind.
+
+## 2. Ask in rounds
+
+A round holds the questions that can be decided now. One that depends on another answer waits for a later round.
+
+Ask each round with one `core_ask_user` call, not as numbered questions in your reply: the questions in `questions`, each with its options. Then say in your reply that they are waiting, and end your turn.
+
+- Make each question stand on its own: the user reads it apart from your reply.
+- Give each option a short label and one line of why, your recommendation first.
+- When the user talks about a question, answer them; it stays open. An idea that comes up goes onto it with `core_add_option`.
+- Answers may arrive one at a time: wait for the rest. When the user answers only some in chat, take your recommendation for the others, say so in one line, and move on. Each question is asked once.
+- A chat message leaves questions open. Take back with `core_withdraw_question` each one the chat settled, you took your recommendation for, or that no longer matters.
+
+Done when no answer still missing would change the plan.
+
+## 3. Write the plan
+
+At most one page, 6,000 characters, in the user's words. It begins with one line that names the size and why:
+
+- **Small:** a clear change with no open choices that the user need not try. Built and landed, not reviewed.
+- **Medium:** everything else, and when in doubt. Built, reviewed by a fresh session, and tried by the user.
+
+Then:
+
+- **Goal:** what will be different for them.
+- **Done when:** what they or a reviewer can check. Name the command, the screen or the result.
+- **How:** the steps, where in the code, and what is reused.
+- **Not in it:** what someone could expect and will not get.
+- **Risks:** what could go wrong or is still unknown, and what you do about it.
+- **Taken as recommended:** the choices from step 2 the user passed over, so they can still object.
+
+## 4. Ask for the go
+
+One area's work, in one job: this is a build.
+
+1. The work needs an effort (`efforts_list`, `efforts_create`) and a task in it (`tasks_create`). Put the goal, its "done when" and what is out of scope in the task's `notes`.
+2. `efforts_propose_plan` with the effort, the task, the area and the plan. The user reads it on their page and answers **Go** or "Change something"; they can also change its size there. The answer arrives as a message.
+3. On changes: settle them, then propose the whole new plan again. An answer to a question is not the go.
+
+An effort has one build at a time. Work that needs several is planned one build after the other, each one something the user can try.
+
+Work outside every area's part, or that must run at the same time, goes to slices. Show that plan in the chat, with each piece, the order, and the model and effort of its slice, and ask for the go there.
+
+| Slice's work | `model` / `effort` |
+|---|---|
+| Mechanical: renames, doc edits, one-line fixes | `haiku` / `low` |
+| Everything else; also what a start without `model` gets | `sonnet` / `medium` |
+| Design-heavy or risky | `opus`, with the effort it needs |
+
+On `agy`, `model` is one of its own families, such as `gemini-3.8-flash`, and the slice cannot receive messages once it runs. Give it pieces whose brief can be complete from the start.
+
+## 5. Start
+
+1. `core_log_decision` on the task for each choice made in step 2, with the options that lost.
+2. A build: `areas_start_job` on its task, with the plan as the brief. It needs no second yes. Slices: `project_start_slice` for each piece that can start now.
+3. After its review the build waits under "To try" in the window. The user says "Good" or what to change, and Dovetail does the rest: it starts the job for a change and lands what is good. Do not start those yourself.
+
+Work that turns out bigger than its size stops: say why in one line, and shape it again one size up. If it needs something the plan rules out or never mentions, bring that one change to the user before going on.

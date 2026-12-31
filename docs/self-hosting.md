@@ -36,6 +36,18 @@ skills = ["land-on-main"]        # or: skills = ["open-pull-request"]
 
 `[repos.<name>] skills = [...]` adds one for a single repo. **A project made before this needs the line once.** It applies to sessions started or resumed after the change; a slice that is already running keeps the role prompt it started with.
 
+## Trying finished work
+
+Planned work comes back to you under "To try" in the window. "Try it" there runs one command in the code copy, on the work as it was built. Name it in the project's recipe, above the first `[table]`, or for one repo under `[repos.<name>]`:
+
+```toml
+try = "scripts/dev.sh --window"
+```
+
+`{worktree}` is the copy, and the recipe's `[env]` is set, as for `setup`. The command runs until it ends or you press "Stop trying", and jobs wait for the copy meanwhile. Without the line there is no such button. **A project made before this needs the line once**, Dovetail's own too if you edited its recipe.
+
+Once `to_try_limit` builds wait to be tried (5, in `config.toml`), a new plan says so and its button reads "Start anyway".
+
 ## Which sessions get which skills
 
 Skills live in `~/.config/dovetail/skills/`: the ones Dovetail ships and your own.
@@ -44,7 +56,6 @@ Skills live in `~/.config/dovetail/skills/`: the ones Dovetail ships and your ow
 |---|---|
 | `land-on-main`, `open-pull-request` | Slices, in projects that name it in `skills` |
 | `dovetail-mcp-skills` (changing MCP servers and skills) | The coordinator and Home, always |
-| `plan-with-me` (questions in rounds, then a one-page plan) | The coordinator, always |
 | `review-before-done` (a fresh reviewer checks finished work before you hear "done") | The coordinator, always |
 | `research-report` (findings with sources, then one recommendation) | The coordinator, always |
 | Your own, named in `default_skills` or a project's `skills` | Every session of the project, but not Home |
@@ -172,7 +183,7 @@ To make every project without a `profile` in its recipe use one named profile, s
 
 - **Edits to the file** apply when you save, except the sensitive settings: `claude`, `[mcp.*]`, `[profiles]`, `default_profile`, `[home]`'s `driver` and `profile`, `default_mcps`, `default_skills` and `[suites]`. Agents can write the file too, so a change to one of those is held: everything else in the edit applies, and Needs you asks "config.toml changed: apply these sensitive changes?" with the lines and warnings. `y` applies them; `d` leaves them for the next restart and does not ask again until they change. If the file does not parse, the running settings stay and the status bar says what is wrong until you fix it. Sessions cannot edit or write anything under `~/.config/dovetail/` (a `--disallowedTools` rule on every Claude Code launch; agy has no per-path rule, and Bash is not covered).
 - **Agents** (the coordinator, effort leads and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; Warnings mark what runs a program (`[mcp.*]`, `claude`, `[home].driver`, `default_mcps`), widens what sessions get (`[suites]`, `default_skills`) or changes the billed account. `y` writes the file, keeping your comments, and reloads it, but only if the file still gives the lines you saw: if it changed meanwhile, nothing is written and you are asked again with the new lines. `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
-- **Applies now:** `max_slices`, `max_efforts`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
+- **Applies now:** `max_slices`, `max_efforts`, `to_try_limit`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
 - **New or resumed sessions:** `default_model`, `side_chat_model`, `[suites]`, `default_mcps`, `default_skills`, `[mcp.*]`, and `[home]`'s model, effort and profile.
 - **Home and projects opened from now:** `[profiles]` and `default_profile`; this project's running sessions keep their account until a restart.
 - **Needs a restart:** `claude` and `[home].driver`.

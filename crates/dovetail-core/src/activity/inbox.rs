@@ -50,6 +50,11 @@ pub(crate) enum Waiter {
     StartJob {
         request: crate::agents::area::JobRequest,
     },
+    /// A build's plan (ADR 0040): `y` is the user's go, `d` asks for a change.
+    Plan {
+        effort: dovetail_api::effort::EffortId,
+        build: dovetail_api::effort::BuildId,
+    },
     /// Unsaved work in the code copy a job needs: `y` removes it, `d` keeps it and the job
     /// waits.
     DiscardCopy { job: dovetail_api::area::JobId },
@@ -481,6 +486,7 @@ impl Core {
                 };
                 self.answer_start_job(request, denied).await;
             }
+            Waiter::Plan { build, .. } => self.answer_plan(build, answer).await,
             Waiter::DiscardCopy { job } => {
                 let keep = matches!(answer, PermissionAnswer::Deny { .. });
                 self.answer_discard_copy(job, !keep);
@@ -745,6 +751,10 @@ impl Core {
             Waiter::StartJob { request } => {
                 let denied = Some(": they dismissed the request".to_owned());
                 self.answer_start_job(request, denied).await;
+            }
+            Waiter::Plan { build, .. } => {
+                self.answer_plan(build, PermissionAnswer::Deny { message: None })
+                    .await;
             }
             Waiter::DiscardCopy { job } => self.answer_discard_copy(job, false),
             Waiter::RemoveWorktree => self.keep_slice(&agent),

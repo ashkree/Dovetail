@@ -5,7 +5,7 @@ use dovetail_api::{
     Command, Snapshot,
     activity::inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
-        PermissionAnswer, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
+        PLAN_PERMISSION, PermissionAnswer, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
         REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
         TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
@@ -47,6 +47,13 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
                 .collect::<Vec<_>>()
                 .join(" · ")
         }),
+        PLAN_PERMISSION => {
+            let line = field("plan").and_then(|p| p.lines().find(|l| !l.trim().is_empty()));
+            field("name").map(|n| match line {
+                Some(line) => format!("{n} · {line}"),
+                None => n.to_owned(),
+            })
+        }
         // `#4 Fix the login · PR #12 merged`
         TASK_DONE_PERMISSION => input.get("task").and_then(|v| v.as_i64()).map(|id| {
             let mut text = format!("#{id}");
@@ -188,6 +195,9 @@ pub(crate) fn item_label(item: &InboxItem) -> (&'static str, String) {
         }
         InboxKind::Permission { tool, .. } if tool == START_JOB_PERMISSION => {
             ("⚠", "Start job".into())
+        }
+        InboxKind::Permission { tool, .. } if tool == PLAN_PERMISSION => {
+            ("⚑", "Plan, waits for your go".into())
         }
         InboxKind::Permission { tool, .. } => ("⚠", tool.clone()),
         InboxKind::Question { .. } => ("?", "Question".into()),

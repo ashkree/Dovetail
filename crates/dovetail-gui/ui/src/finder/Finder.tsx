@@ -12,7 +12,7 @@ import { Icon } from "../parts/Icon";
 import { openBoard, openReport, openWorker } from "../page/open";
 import { PICTURE } from "../side/Sidebar";
 import { useDoes } from "../useKeys";
-import { addCriterion, addRepo, closeWorker, doNow, type FinderMode, howItRuns, justHappens, newTask, renameTask, returnCriterion, setTo, startWorker } from "./modes";
+import { addCriterion, addRepo, changeBuild, closeWorker, doNow, type FinderMode, howItRuns, justHappens, newTask, renameTask, returnCriterion, setTo, startWorker } from "./modes";
 import "./Finder.css";
 
 type FinderProps = {
@@ -58,6 +58,10 @@ function doing({ open, chat, talk, page, onMode }: FinderProps): { here: Hit[]; 
   const here: Hit[] = [];
   if (open && page?.kind === "task") {
     here.push(...offered(page.offers), hit("This task", "Give it another title", () => onMode(renameTask(project, page.id, page.title)), { stays: true }));
+  }
+  if (open && page?.kind === "build") {
+    here.push(...offered(page.offers));
+    if (page.changes) here.push(hit("This work", "Change this", () => onMode(changeBuild(project, page.id)), { stays: true }));
   }
   if (open && page?.kind === "worker" && page.at_work) {
     const group = page.name;
@@ -121,6 +125,14 @@ function places(props: FinderProps): Hit[] {
       byNote: true,
       waits: w.state === "need",
       go: () => openWorker(w.id),
+    })),
+    ...(open?.side.trials ?? []).map((t): Hit => ({
+      group: "To try",
+      key: `build ${t.id}`,
+      lead: <Icon name="list" big />,
+      title: t.title,
+      waits: t.waits,
+      go: () => openBoard({ is: "build", build: t.id }),
     })),
     ...(open?.side.research ?? []).map((r): Hit => ({
       group: "Research",

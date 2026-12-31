@@ -129,4 +129,8 @@ pub struct FinishStage {
     /// The area's whole notes now; required with `pass` at the end of a job.
     #[serde(default)]
     pub notes: String,
+    /// What the user opens to try it, and what to look for; required with `pass` when the area
+    /// has built something the user tries.
+    #[serde(default)]
+    pub to_try: String,
 }

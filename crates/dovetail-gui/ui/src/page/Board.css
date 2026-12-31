@@ -2,10 +2,11 @@
   .Board .quiet { color: var(--quiet); overflow-wrap: anywhere; }
   .Board section > * + * { margin-top: var(--s2); }
   .Board > .body > section + section { margin-top: var(--s5); }
-  .Board ul { list-style: none; padding: 0; }
-  .Board li { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: 0 var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
-  .Board li > .Mark { margin-top: 3px; }
-  .Board li p { overflow-wrap: anywhere; }
+  .Board section > ul { list-style: none; padding: 0; }
+  .Board section > ul > li { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: 0 var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  .Board section > ul > li > .Mark { margin-top: 3px; }
+  .Board section > ul > li p { overflow-wrap: anywhere; }
+  .Board .now { display: flex; align-items: center; gap: var(--s2); }
   .Board .ways { display: flex; gap: var(--s2); padding: var(--s2) 0; }
   .Board .links { display: flex; gap: var(--s4); font-size: var(--t2); color: var(--quiet); }
   .Board .ActionBar > div { flex-wrap: wrap; }

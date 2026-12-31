@@ -34,6 +34,7 @@ fn effort(id: EffortId, name: &str, kind: EffortKind, goal: &str) -> Effort {
         status: EffortStatus::Open,
         where_was_i: WhereWasI::default(),
         criteria: vec![],
+        build: None,
     }
 }
 

@@ -11,6 +11,10 @@ name = "dovetail"
 # "open-pull-request" opens a pull request for the user to merge. Left out: work stays on its branch.
 skills = ["land-on-main"]
 
+# What "Try it" on finished work runs, in the copy of the code: the window, on scratch data. Its
+# first build in a copy takes a while. [env] below keeps it away from your live state.
+try = "scripts/dev.sh --window"
+
 # Research files (rounds, findings, cached sources; ADR 0015) go here, relative to the repo root,
 # so Dovetail's own research sits in the repo next to docs/adr/. The one opt-in exception to
 # "nothing in your repos": Dovetail writes only under this folder, and creates it only when the

@@ -3,12 +3,13 @@
 
 use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode};
 use dovetail_api::app::{AppCommand, Setting};
-use dovetail_api::area::{AreaCommand, AreaId, JobId};
-use dovetail_api::effort::{CriterionId, EffortCommand, EffortId};
+use dovetail_api::area::{AreaCommand, AreaId, JobId, JobSize};
+use dovetail_api::effort::{BuildId, CriterionId, EffortCommand, EffortId};
 use dovetail_api::journal::JournalCommand;
 use dovetail_api::model::{DriverKind, ModelCommand, ReasoningEffort};
 use dovetail_api::project::ProjectCommand;
 use dovetail_api::task::{NewTask, TaskChange, TaskCommand, TaskId, TaskStatus};
+use dovetail_api::worktree::WorktreeCommand;
 use dovetail_api::{Command, Snapshot};
 use serde::{Deserialize, Serialize};
 
@@ -97,6 +98,39 @@ pub enum Direct {
         /// See [`Direct`].
         sure: bool,
     },
+    /// Say how big planned work is, before the go.
+    BuildSize {
+        /// The build.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
+        /// The size.
+        #[cfg_attr(test, ts(type = "unknown"))]
+        size: JobSize,
+    },
+    /// Say that built work is good, or that it is merged.
+    Good {
+        /// The build.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
+    },
+    /// Have something about built work changed.
+    ChangeBuild {
+        /// The build.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
+        /// What.
+        words: String,
+    },
+    /// Run built work, to try it.
+    TryBuild {
+        /// The build.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
+    },
+    /// Stop what runs to be tried.
+    StopTrying,
+    /// Look whether the open pull requests are merged.
+    LookForMerge,
     /// Write down one more thing that must be true for a goal.
     AddCriterion {
         /// The goal.
@@ -265,6 +299,24 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
         Direct::CloseArea { area, .. } => {
             Some(Command::Area(AreaCommand::Close { area: AreaId(area) }))
         }
+        Direct::BuildSize { build, size } => Some(Command::Effort(EffortCommand::SetBuildSize {
+            build: BuildId(build),
+            size,
+        })),
+        Direct::Good { build } => Some(Command::Effort(EffortCommand::Good {
+            build: BuildId(build),
+        })),
+        Direct::ChangeBuild { build, words } => text(words).map(|words| {
+            Command::Effort(EffortCommand::ChangeBuild {
+                build: BuildId(build),
+                words,
+            })
+        }),
+        Direct::TryBuild { build } => Some(Command::Effort(EffortCommand::TryBuild {
+            build: BuildId(build),
+        })),
+        Direct::StopTrying => Some(Command::Effort(EffortCommand::StopTrying)),
+        Direct::LookForMerge => Some(Command::Worktree(WorktreeCommand::Refresh)),
         Direct::AddCriterion { goal, text: said } => text(said).map(|text| {
             Command::Effort(EffortCommand::AddCriterion {
                 effort: EffortId(goal),

@@ -4,6 +4,7 @@ use dovetail_api::area::{
     Area, AreaEvent, AreaId, AreaPath, Job, JobId, JobSize, JobState, PassedStage, Stage,
     StageResult,
 };
+use dovetail_api::effort::BuildId;
 use dovetail_api::task::TaskId;
 use dovetail_api::{Event, Snapshot};
 
@@ -24,9 +25,10 @@ pub fn area() -> Area {
             id: JobId(9),
             area: AreaId(3),
             task: TaskId(1),
+            build: Some(BuildId(4)),
             brief: "Make it retry".into(),
             state: JobState::Running,
-            stages: JobSize::Medium.stages(),
+            stages: JobSize::Medium.stages(false),
             stage: Some(Stage::Review),
             branch: Some("dovetail/core-9".into()),
             summary: String::new(),

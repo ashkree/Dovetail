@@ -11,4 +11,12 @@ id: number,
 /**
  * Its title.
  */
-title: string, };
+title: string, 
+/**
+ * Where its plan stands, when there is one.
+ */
+note: string | null, 
+/**
+ * The request for a go on its plan, for `Act`.
+ */
+asks: number | null, };

@@ -185,6 +185,11 @@ fn command_name(command: &Command) -> Option<&'static str> {
             EffortCommand::ClaimCriterion { .. } => "effort.claim_criterion",
             EffortCommand::ApproveCriterion { .. } => "effort.approve_criterion",
             EffortCommand::ReturnCriterion { .. } => "effort.return_criterion",
+            EffortCommand::SetBuildSize { .. } => "effort.set_build_size",
+            EffortCommand::Good { .. } => "effort.good",
+            EffortCommand::ChangeBuild { .. } => "effort.change_build",
+            EffortCommand::TryBuild { .. } => "effort.try_build",
+            EffortCommand::StopTrying => "effort.stop_trying",
         },
         Command::Worktree(c) => match c {
             WorktreeCommand::Remove { .. } => "worktree.remove",

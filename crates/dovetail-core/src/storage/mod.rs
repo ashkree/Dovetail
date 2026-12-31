@@ -24,7 +24,7 @@ pub(crate) mod sessions;
 
 pub use crate::research::db as research;
 pub use crate::tracking::db::CriterionStep;
-use crate::tracking::db::{efforts, tasks};
+use crate::tracking::db::{builds, efforts, tasks};
 pub use crate::visual::db::{CanvasState, USER};
 pub use sessions::{AgentFolder, AgentRow, ModelChoice, QueuedSlice};
 pub use usage::{
@@ -51,7 +51,7 @@ use dovetail_api::agents::{
 };
 use dovetail_api::tracking::{
     decision::{Decision, DecisionAuthor, NewDecision},
-    effort::{CriterionId, Effort, EffortChange, EffortId, NewEffort, WhereWasI},
+    effort::{Build, CriterionId, Effort, EffortChange, EffortId, NewEffort, WhereWasI},
     task::{NewTask, Task, TaskChange, TaskId},
 };
 use rusqlite::Connection;
@@ -115,6 +115,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0026_criterion_claim.sql"),
     migration!("state", "0027_notes_to_agents.sql"),
     migration!("state", "0028_areas.sql"),
+    migration!("state", "0029_builds.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.
@@ -655,6 +656,16 @@ impl Db {
     /// Applies a patch to an effort. Resolves to the effort as it is now.
     pub fn update_effort(&self, id: EffortId, patch: Vec<EffortChange>) -> Pending<Effort> {
         self.run(move |c, now| efforts::update_effort(c.state()?, id, patch, now))
+    }
+
+    /// Stores a new build of an effort (its `id` is ignored). Resolves to the effort.
+    pub(crate) fn insert_build(&self, effort: EffortId, build: Build) -> Pending<Effort> {
+        self.run(move |c, now| builds::insert(c.state()?, effort, &build, now))
+    }
+
+    /// Stores how a build is now. Resolves to its effort.
+    pub(crate) fn save_build(&self, build: Build) -> Pending<Effort> {
+        self.run(move |c, now| builds::save(c.state()?, &build, now))
     }
 
     /// Replaces an effort's "where was I" card.

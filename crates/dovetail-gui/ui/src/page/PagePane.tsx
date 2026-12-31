@@ -9,9 +9,12 @@ import { CodeBlock } from "../parts/CodeBlock";
 import { Heading } from "../parts/Heading";
 import { OwnAnswer } from "../parts/OwnAnswer";
 import { Tabs } from "../parts/Tabs";
+import { TextLink } from "../parts/TextLink";
 import { ToEnd } from "../parts/ToEnd";
+import { Words } from "../parts/Words";
 import { useDoes, usePlace } from "../useKeys";
 import { Questions } from "./Questions";
+import { pressWords } from "./open";
 import { close, copy, UNREAD, useKeysOn, useMore } from "./shared";
 import "./PagePane.css";
 
@@ -22,7 +25,7 @@ export function PagePane({ shown }: { shown: Extract<Shown, { kind: "request" | 
   useKeysOn(page, item);
 
   const questions = shown.kind === "round" ? shown.questions : [];
-  const tab = shown.kind === "request" ? "Request" : questions.length > 1 ? "Questions" : "Question";
+  const tab = shown.kind === "request" ? (shown.plan ? "Plan" : "Request") : questions.length > 1 ? "Questions" : "Question";
   const name = shown.kind === "request" ? shown.title : (questions.find((q) => q.item === item)?.title ?? tab);
 
   return (
@@ -71,6 +74,7 @@ function Asked({ request, page }: { request: Request; page: RefObject<HTMLElemen
         <Heading level={2}>{request.title}</Heading>
         {request.cautions.map((c) => <p key={c} className="caution">{c}</p>)}
         {request.why.map((w, i) => <p key={i} className="why">{w}</p>)}
+        {request.plan && <div onClick={(e) => pressWords(e.nativeEvent, "coordinator")}><Words html={request.plan} /></div>}
         {request.blocks.map((b, i) => <CodeBlock key={i} {...b} onCopy={copy} />)}
         {request.facts.length > 0 && (
           <table className="Table">
@@ -84,6 +88,7 @@ function Asked({ request, page }: { request: Request; page: RefObject<HTMLElemen
             </tbody>
           </table>
         )}
+        {request.offers.map((o) => <p key={o.title}><TextLink onPress={() => void act(o.act)}>{o.title}</TextLink></p>)}
       </div>
       {more && <ToEnd onPress={toEnd} />}
       <footer>
@@ -94,7 +99,7 @@ function Asked({ request, page }: { request: Request; page: RefObject<HTMLElemen
           </div>
         )}
         {request.blocked && <p className="blocked">{request.blocked}</p>}
-        {request.reason && <OwnAnswer ref={reason} value={why} placeholder="If not, say why (optional)" onChange={setWhy} />}
+        {request.reason && <OwnAnswer ref={reason} value={why} placeholder={request.plan ? "What should be different" : "If not, say why (optional)"} onChange={setWhy} />}
         <ActionBar question="">
           <Button shortcut="d" onPress={deny}>{request.no}</Button>
           {request.always.length > 0 && <Button shortcut="A" onPress={always}>Always allow</Button>}

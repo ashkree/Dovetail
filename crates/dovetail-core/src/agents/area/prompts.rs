@@ -8,24 +8,35 @@ use dovetail_api::task::Task;
 
 use crate::paths::Paths;
 
-/// A stage's prompt as installed (`<config>/stages/<stage>.md`), or as shipped.
+/// A stage's prompt as installed (`<config>/stages/<name>.md`), or as shipped.
+fn installed(paths: &Paths, name: &str, shipped: &str) -> String {
+    let path = paths.stage_prompt(name);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!("reading {}: {e}", path.display());
+            }
+            shipped.to_owned()
+        }
+    };
+    text.trim().to_owned()
+}
+
 fn stage(paths: &Paths, stage: Stage) -> String {
     let shipped = match stage {
         Stage::Build => include_str!("../../../../../config/stages/build.md"),
         Stage::Review => include_str!("../../../../../config/stages/review.md"),
         Stage::Land => include_str!("../../../../../config/stages/land.md"),
     };
-    let installed = paths.stage_prompt(stage.as_str());
-    let text = match std::fs::read_to_string(&installed) {
-        Ok(text) => text,
-        Err(e) => {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!("reading {}: {e}", installed.display());
-            }
-            shipped.to_owned()
-        }
-    };
-    text.trim().to_owned()
+    installed(paths, stage.as_str(), shipped)
+}
+
+/// How work is planned up to the go. It is the coordinator's stage, so it stands at the end of
+/// its role prompt.
+pub(crate) fn shape(paths: &Paths) -> String {
+    let shipped = include_str!("../../../../../config/stages/shape.md");
+    installed(paths, "shape", shipped)
 }
 
 /// The task and the brief: what both the area and the reviewer work from.
@@ -63,10 +74,16 @@ pub(super) fn build(
     task: Option<&Task>,
     folder: &Path,
     coordinator: &str,
+    tried: bool,
 ) -> String {
+    let tried = if tried {
+        "\n\nThe user tries this work when it is done: end the stage with `to_try`."
+    } else {
+        ""
+    };
     format!(
         "Job {} for you.\n\n{}\n\n{} The coordinator's session is named `{coordinator}`: use \
-         that name when you message it.\n\n{}",
+         that name when you message it.\n\n{}{tried}",
         job.id.0,
         work(job, task),
         place(job, folder),
@@ -115,6 +132,23 @@ pub(super) fn land(paths: &Paths, job: &Job, review: Option<&str>, notes: &str) 
         job.id.0,
         stage(paths, Stage::Land),
         if notes.is_empty() { "None yet." } else { notes },
+    )
+}
+
+/// The user tried the work of an earlier job and it is good: this one only lands it. The area may
+/// have a fresh chat, so it is told what the work is.
+pub(super) fn land_good(
+    paths: &Paths,
+    job: &Job,
+    task: Option<&Task>,
+    folder: &Path,
+    notes: &str,
+) -> String {
+    format!(
+        "The user tried this work and it is good. It was built and reviewed before.\n\n{}\n\n{}\n\n{}",
+        work(job, task),
+        place(job, folder),
+        land(paths, job, None, notes),
     )
 }
 

@@ -76,7 +76,31 @@ area: number,
 /**
  * See [`Direct`].
  */
-sure: boolean, } | { "is": "add_criterion", 
+sure: boolean, } | { "is": "build_size", 
+/**
+ * The build.
+ */
+build: number, 
+/**
+ * The size.
+ */
+size: unknown, } | { "is": "good", 
+/**
+ * The build.
+ */
+build: number, } | { "is": "change_build", 
+/**
+ * The build.
+ */
+build: number, 
+/**
+ * What.
+ */
+words: string, } | { "is": "try_build", 
+/**
+ * The build.
+ */
+build: number, } | { "is": "stop_trying" } | { "is": "look_for_merge" } | { "is": "add_criterion", 
 /**
  * The goal.
  */

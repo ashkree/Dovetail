@@ -10,9 +10,9 @@ use dovetail_api::{
     Command, Snapshot,
     activity::inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
-        RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-        START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
-        UPGRADE_READY_PERMISSION,
+        PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
+        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
     agents::agent::{Agent, AgentId, AgentStatus},
     tracking::effort::{CriterionState, Effort, EffortCommand, EffortId, UNSORTED_EFFORT_NAME},
@@ -440,6 +440,7 @@ pub(crate) fn item_kind(item: &InboxItem) -> String {
         InboxKind::Permission { tool, .. } => match tool.as_str() {
             START_SLICE_PERMISSION => "start slice".into(),
             START_JOB_PERMISSION => "start job".into(),
+            PLAN_PERMISSION => "plan".into(),
             TASK_DONE_PERMISSION => "task done".into(),
             CLOSE_EFFORT_PERMISSION => "close effort".into(),
             REOPEN_EFFORT_PERMISSION => "reopen effort".into(),

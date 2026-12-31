@@ -95,6 +95,7 @@ impl Core {
     pub(crate) fn effort_upserted(&mut self, effort: Effort) {
         self.tracking.efforts.insert(effort.id, effort.clone());
         self.drop_moot_effort_items(effort.id);
+        self.sync_plan_question(effort.id);
         self.emit(Event::Effort(EffortEvent::Upserted(effort)));
     }
 
@@ -104,6 +105,7 @@ impl Core {
             Ok(effort) => {
                 self.tracking.efforts.insert(effort.id, effort.clone());
                 self.drop_moot_effort_items(effort.id);
+                self.sync_plan_question(effort.id);
                 self.emit(Event::Effort(EffortEvent::Upserted(effort.clone())));
                 Some(effort)
             }
@@ -301,6 +303,7 @@ impl Core {
         tool: EffortTool,
     ) -> SocketResponseBody {
         match tool {
+            EffortTool::ProposePlan(plan) => self.propose_plan_tool(plan).await,
             EffortTool::ProposeClose(propose) => self.propose_effort_status(agent, propose),
             EffortTool::List(list) => match self.db.load_tasks().await {
                 Ok(tasks) => ok(read::effort_list(

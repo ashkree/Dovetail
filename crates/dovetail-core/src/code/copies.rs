@@ -38,6 +38,9 @@ pub struct PrepareRequest {
     /// The job has no work yet: a branch of that name is somebody else's, unless the copy is on it
     /// already (an earlier try got that far), and the job gets another name.
     pub first: bool,
+    /// Where a branch that is not there starts: the commit the job goes on from. `None`: the
+    /// default branch.
+    pub from: Option<String>,
     /// The project's recipe, for this repo.
     pub recipe: Recipe,
 }
@@ -77,20 +80,10 @@ impl Held {
 pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, WorktreeError> {
     let repo = worktree::main_checkout(&req.repo)?;
     let path = worktree::worktree_path(&repo, COPY_NAME);
-    let fresh = !path.join(".git").exists();
-    if !fresh {
-        let held = held(&path)?;
-        if !held.is_saved() {
-            return Err(WorktreeError::Unsafe(Box::new(worktree::Inspection {
-                exists: true,
-                uncommitted: held.uncommitted,
-                unpushed_commits: usize::from(!held.on_branch),
-                ..worktree::Inspection::default()
-            })));
-        }
-    }
+    let fresh = is_missing(&path)?;
     fetch(&repo);
     let start = start_point(&repo)?;
+    let from = req.from.as_deref().unwrap_or(&start);
     let on = |branch: &str| {
         !fresh
             && git(&path, ["rev-parse", "--abbrev-ref", "HEAD"]).is_ok_and(|b| b.trim() == branch)
@@ -117,20 +110,66 @@ pub fn prepare(paths: &Paths, req: &PrepareRequest) -> Result<Prepared, Worktree
                 "-b",
                 &branch,
                 &path_text,
-                &start,
+                from,
             ];
             git(&repo, args)?;
         }
     } else if exists {
         git(&path, ["switch", &branch])?;
     } else {
-        git(&path, ["switch", "--no-track", "-c", &branch, &start])?;
+        git(&path, ["switch", "--no-track", "-c", &branch, from])?;
     }
     worktree::link_and_set_up(paths, &req.project, COPY_NAME, &repo, &path, &req.recipe)?;
     let base = git(&path, ["merge-base", "HEAD", &start])?
         .trim()
         .to_owned();
     Ok(Prepared { path, branch, base })
+}
+
+/// Whether the copy at `path` still has to be made. Refuses with [`WorktreeError::Unsafe`] when it
+/// holds work that is not saved on a branch.
+fn is_missing(path: &Path) -> Result<bool, WorktreeError> {
+    if !path.join(".git").exists() {
+        return Ok(true);
+    }
+    let held = held(path)?;
+    if held.is_saved() {
+        return Ok(false);
+    }
+    Err(WorktreeError::Unsafe(Box::new(worktree::Inspection {
+        exists: true,
+        uncommitted: held.uncommitted,
+        unpushed_commits: usize::from(!held.on_branch),
+        ..worktree::Inspection::default()
+    })))
+}
+
+/// Puts finished work in the copy of `repo` for the user to try, on no branch: the default branch
+/// when `commit` is on it, else `commit`. Refuses as [`prepare`] does.
+pub fn show(
+    paths: &Paths,
+    project: &str,
+    repo: &Path,
+    commit: &str,
+    recipe: &Recipe,
+) -> Result<PathBuf, WorktreeError> {
+    let repo = worktree::main_checkout(repo)?;
+    let path = worktree::worktree_path(&repo, COPY_NAME);
+    let fresh = is_missing(&path)?;
+    fetch(&repo);
+    let main = start_point(&repo)?;
+    let landed = git_ok(&repo, ["merge-base", "--is-ancestor", commit, &main]);
+    let at = if landed { main.as_str() } else { commit };
+    if fresh {
+        worktree::hide_worktrees(&repo, &path)?;
+        git(&repo, ["worktree", "prune"])?;
+        let path_text = path.to_string_lossy();
+        git(&repo, ["worktree", "add", "--detach", &path_text, at])?;
+    } else {
+        git(&path, ["switch", "--detach", at])?;
+    }
+    worktree::link_and_set_up(paths, project, COPY_NAME, &repo, &path, recipe)?;
+    Ok(path)
 }
 
 /// What the copy at `path` holds now.
@@ -177,15 +216,7 @@ pub fn has_commits(path: &Path, base: &str) -> Result<bool, WorktreeError> {
 /// Hands the copy at `path` back: it lets go of its branch, and a `dovetail/` branch whose work
 /// is on the default branch goes. Refuses when it holds work that is not saved.
 pub fn release(path: &Path) -> Result<(), WorktreeError> {
-    let held = held(path)?;
-    if !held.is_saved() {
-        return Err(WorktreeError::Unsafe(Box::new(worktree::Inspection {
-            exists: true,
-            uncommitted: held.uncommitted,
-            unpushed_commits: usize::from(!held.on_branch),
-            ..worktree::Inspection::default()
-        })));
-    }
+    is_missing(path)?;
     let branch = git(path, ["rev-parse", "--abbrev-ref", "HEAD"])?;
     let branch = branch.trim();
     git(path, ["switch", "--detach"])?;

@@ -1,10 +1,10 @@
-//! The pages of what the user does directly: a task, the goals, the usage limits, the settings.
+//! The pages of what the user does directly: a task, work to try, the goals, the usage limits, the settings.
 //! Each comes with its choices: an [`Offer`] says in words what it does, and carries the act.
 
 use dovetail_api::agent::{Agent, AgentKind, AgentStatus, HOME_AGENT, PermissionMode};
 use dovetail_api::app::{AppCommand, AppEvent, Setting, Settings};
 use dovetail_api::area::{JobState, area_agent};
-use dovetail_api::effort::{CriterionState, EffortStatus, UNSORTED_EFFORT};
+use dovetail_api::effort::{BuildId, CriterionState, EffortStatus, UNSORTED_EFFORT};
 use dovetail_api::model::{DriverKind, ModelOption, ReasoningEffort, model_option_index};
 use dovetail_api::project::ProjectKind;
 use dovetail_api::status::{DriverUsage, StatusCommand, StatusEvent};
@@ -12,8 +12,8 @@ use dovetail_api::task::{Bucket, TaskId, TaskStatus};
 use dovetail_api::{Command, Event, Snapshot};
 use serde::{Deserialize, Serialize};
 
-use super::area;
 use super::{Answer, Shown, home};
+use super::{area, build};
 use crate::act::{Act, Effect};
 use crate::direct::Direct;
 use crate::format::{self, visible};
@@ -28,6 +28,12 @@ pub enum Board {
         /// Its number.
         #[cfg_attr(test, ts(type = "number"))]
         task: i64,
+    },
+    /// Work to try, or that waits to be merged.
+    Build {
+        /// The build's id.
+        #[cfg_attr(test, ts(type = "number"))]
+        build: i64,
     },
     /// The goals.
     Goals,
@@ -222,6 +228,13 @@ pub fn open(board: Board, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> {
             message: "That task is gone.".into(),
         })];
     }
+    if let Board::Build { build } = board
+        && build::page(snap, BuildId(build)).is_none()
+    {
+        return vec![Effect::Tell(Answer::Failed {
+            message: "That work does not wait for you any more.".into(),
+        })];
+    }
     (shown.page, shown.round, shown.aside) = (None, None, None);
     (shown.report, shown.worker, shown.file) = (None, None, None);
     shown.board = Some(Looking {
@@ -243,7 +256,7 @@ impl Looking {
         match self.board {
             Board::Usage => Some(Command::Status(StatusCommand::LoadUsage)),
             Board::Settings => Some(Command::App(AppCommand::LoadSettings)),
-            Board::Task { .. } | Board::Goals => None,
+            Board::Task { .. } | Board::Build { .. } | Board::Goals => None,
         }
     }
 
@@ -286,6 +299,7 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
             _ => format!("{} works on it", visible(&area.name)),
         },
         (_, Some(worker)) => format!("{} works on it", worker.name),
+        _ if let Some(stands) = build::stands(snap, id) => stands.into(),
         _ if queued => "Its worker waits for a free place".into(),
         (TaskStatus::Todo, _) => match task.bucket {
             Some(Bucket::Now) => "Not started. It is up next".into(),
@@ -339,7 +353,13 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
         .project
         .as_ref()
         .is_some_and(|p| p.kind == ProjectKind::Research);
-    if !over && worker.is_none() && area.is_none() && !queued && !research {
+    if !over
+        && worker.is_none()
+        && area.is_none()
+        && !queued
+        && !research
+        && build::stands(snap, task.id).is_none()
+    {
         match repos {
             [] | [_] => offers.push(offer(
                 "Start a worker".into(),
@@ -385,14 +405,14 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
     })
 }
 
-fn project(snap: &Snapshot) -> String {
+pub(super) fn project(snap: &Snapshot) -> String {
     snap.project
         .as_ref()
         .map_or_else(String::new, |p| p.id.0.clone())
 }
 
 /// `guest-checkout` as "Guest checkout".
-fn goal_name(name: &str) -> String {
+pub(super) fn goal_name(name: &str) -> String {
     capital(&visible(&name.replace('-', " ")))
 }
 

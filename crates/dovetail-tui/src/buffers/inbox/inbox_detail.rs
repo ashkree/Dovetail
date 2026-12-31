@@ -5,8 +5,8 @@ use dovetail_api::research::ProposalKind;
 use dovetail_api::{
     Snapshot,
     activity::inbox::{
-        CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind, START_JOB_PERMISSION,
-        START_SLICE_PERMISSION, numbered_options,
+        CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind, PLAN_PERMISSION,
+        START_JOB_PERMISSION, START_SLICE_PERMISSION, numbered_options,
     },
 };
 use ratatui::Frame;
@@ -145,6 +145,12 @@ fn lines(cx: &ViewCx, item: &InboxItem, width: usize) -> Vec<Line<'static>> {
                 &input_summary(cx.snap, tool, input),
                 theme.fg(theme.code),
             );
+            if tool == PLAN_PERMISSION
+                && let Some(plan) = input.get("plan").and_then(|v| v.as_str())
+            {
+                out.extend(markdown::render(plan, width, theme));
+                out.push(Line::default());
+            }
             // A slice's brief reads as text under its one-line summary.
             if (tool == START_SLICE_PERMISSION || tool == START_JOB_PERMISSION)
                 && let Some(brief) = input.get("brief").and_then(|v| v.as_str())

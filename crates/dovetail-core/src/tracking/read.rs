@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use dovetail_api::agents::agent::Agent;
 use dovetail_api::tracking::{
     decision::{Decision, DecisionAuthor},
-    effort::{Effort, EffortId, EffortStatus},
+    effort::{BuildStage, Effort, EffortId, EffortStatus},
     task::{Bucket, PLevel, Task, TaskId, TaskStatus},
 };
 use dovetail_tools::task::{BucketFilter, ListTasks};
@@ -295,6 +295,21 @@ pub(crate) fn effort_list(
                 let _ = writeln!(out, "- Next step: {}", w.next_step.trim());
             }
         }
+        if let Some(b) = &effort.build {
+            let _ = writeln!(
+                out,
+                "Build: task #{}, {}, stage {}{}",
+                b.task.0,
+                word(b.size),
+                word(b.stage),
+                match b.stage {
+                    BuildStage::Shape if b.waits_for_go() => ", waits for the user's go",
+                    BuildStage::Shape => ", the user wants another plan",
+                    BuildStage::Try => ", waits for the user to try it",
+                    _ => "",
+                }
+            );
+        }
         if !effort.criteria.is_empty() {
             out.push_str("Criteria:\n");
             for c in &effort.criteria {
@@ -364,6 +379,7 @@ mod tests {
                 status: EffortStatus::Open,
                 where_was_i: WhereWasI::default(),
                 criteria: Vec::new(),
+                build: None,
             },
         );
         map
@@ -479,6 +495,7 @@ mod tests {
                     state: CriterionState::Open,
                     evidence: None,
                 }],
+                build: None,
             },
         );
         let mut t = task(
@@ -581,6 +598,7 @@ mod tests {
                         evidence: None,
                     },
                 ],
+                build: None,
             },
         );
         efforts.insert(
@@ -593,6 +611,7 @@ mod tests {
                 status: EffortStatus::Closed,
                 where_was_i: WhereWasI::default(),
                 criteria: Vec::new(),
+                build: None,
             },
         );
         let mut t1 = task(10, Some(Bucket::Now), Some(PLevel::P1), TaskStatus::Todo);

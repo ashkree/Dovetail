@@ -90,7 +90,22 @@ _Avoid_: memory, handoff
 
 **Job** (ADR 0040):
 One piece of work an area does on one task, from its brief to its landing. One runs at a time in a project; the others wait in order.
-_Avoid_: build (a stage), slice
+_Avoid_: slice
+
+**Build** (ADR 0040):
+One piece of planned work of an effort, from its plan to the user's "good". Its work is done in jobs; the stage called build is a step of a job. An effort has one build at a time.
+_Avoid_: feature, epic, compile (as a name for it)
+
+**Go**:
+The user's yes to a build's plan. No job of the build starts before it, and only the user gives it.
+_Avoid_: approval (that is for tools), OK
+
+**To try**:
+Where a finished build waits for the user: before it lands where work lands by a pull request or stays on its branch, after it landed where work goes to the default branch. "Good" ends the wait, "Change this" gives the area one more job.
+_Avoid_: testing, acceptance, QA
+
+**Size** (of a job or a build):
+Small is built and landed. Medium is also planned with the user, reviewed and tried.
 
 **Stage** (ADR 0040):
 A step of a job: build, review or land. Its session ends it with `coordination_finish_stage`; Dovetail decides what comes next.

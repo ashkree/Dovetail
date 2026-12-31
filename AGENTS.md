@@ -24,7 +24,7 @@ The build in progress is the GUI's first version, step by step as in `docs/plan/
 Known conflicts, already resolved:
 - **Clients:** ADR 0039 supersedes ADR 0030 on the client and brings back ADR 0023: the Tauri window hosts the core in-process, as the TUI does today, or joins the core of a TUI that already has the project open. The old GUI (`gui/`) and the ts-rs types (under `shelved-from-main/2026-11-21/`) live on the `gui-shelved` branch, for reference only. The local web page is dropped; `dovetail serve` is parked.
 - **Layout:** Decision 15 (Layout B) binds the TUI as built; the mock settles the GUI's.
-- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built up to milestone 1 of `docs/plan/areas-and-pipeline.md`; slices stay next to them until its last milestone.
+- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built up to milestone 2 of `docs/plan/areas-and-pipeline.md`; slices stay next to them until its last milestone.
 - **Edition:** the workspace uses edition 2024 (already in `Cargo.toml`).
 
 ## Dogfooding: Dovetail builds Dovetail

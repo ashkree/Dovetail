@@ -28,6 +28,8 @@ type SidebarProps = {
   reading?: number;
   /** The task on the page. */
   task?: number;
+  /** The work to try on the page. */
+  trial?: number;
   onFind(): void;
 };
 
@@ -116,7 +118,7 @@ export const Frame = ({ label, host, title, lead, onPress, onFind, children }: F
 );
 
 /** A project's sidebar: who is working, what comes next and what is finished. */
-export function Sidebar({ side, host, chat, worker, shown, reading, task, onFind }: SidebarProps) {
+export function Sidebar({ side, host, chat, worker, shown, reading, task, trial, onFind }: SidebarProps) {
   const openTask = (id: number) => () => openBoard({ is: "task", task: id });
   const name = side.project ?? "Dovetail";
   return (
@@ -126,10 +128,17 @@ export function Sidebar({ side, host, chat, worker, shown, reading, task, onFind
         {side.areas.map((a) => <WorkerRow key={a.id} worker={a} open={a.id === worker} shown={shown} />)}
         {side.workers.map((w) => <WorkerRow key={w.id} worker={w} open={worker ? w.id === worker : w.id === chat} shown={shown} />)}
         {side.started.map((t) => (
-          <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.review ? "Waits to be checked" : "Begun, and nobody works on it now"} open={t.id === task} onPress={openTask(t.id)} />
+          <SideRow key={t.id} lead={<Mark state="wait" />} title={t.title} note={t.note} open={t.id === task} onPress={openTask(t.id)} />
         ))}
         {side.off.length > 0 && <Off areas={side.off} open={worker} />}
       </SideSection>
+      {side.trials.length > 0 && (
+        <SideSection title="To try" short="Try">
+          {side.trials.map((t) => (
+            <SideRow key={t.id} lead={<Mark state={t.waits ? "need" : "wait"} />} title={t.title} note={t.note} waits={t.waits} open={t.id === trial} onPress={() => openBoard({ is: "build", build: t.id })} />
+          ))}
+        </SideSection>
+      )}
       {side.claims > 0 && (
         <SideSection title="Goals" short="Goals">
           <SideRow lead={<Mark state="need" />} title={side.claims === 1 ? "Something is said to be met" : `${side.claims} things are said to be met`} note={PROPOSED} waits onPress={() => openBoard({ is: "goals" })} />
@@ -157,7 +166,17 @@ export function Sidebar({ side, host, chat, worker, shown, reading, task, onFind
       )}
       {side.planned.length > 0 && (
         <SideSection title="Being planned" short="Plans" note="not started">
-          <Few all={side.planned} row={(t) => <SideRow key={t.id} lead={<Mark state="plan" />} title={t.title} open={t.id === task} onPress={openTask(t.id)} />} />
+          <Few all={side.planned} row={(t) => (
+            <SideRow
+              key={t.id}
+              lead={<Mark state={t.asks === null ? "plan" : "need"} />}
+              title={t.title}
+              note={t.note ?? undefined}
+              waits={t.asks !== null}
+              open={t.asks === null ? t.id === task : t.asks === shown}
+              onPress={t.asks === null ? openTask(t.id) : () => openItem(t.asks!)}
+            />
+          )} />
         </SideSection>
       )}
       {side.finished.length > 0 && (

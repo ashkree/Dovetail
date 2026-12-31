@@ -22,6 +22,7 @@ use dovetail_tools::coordination::FinishStage;
 use serde_json::json;
 use tokio::sync::oneshot;
 
+use super::builds::{Landing, Unmerged};
 use super::{AreaError, JobRun, check_notes, prompts};
 use crate::activity::inbox::Waiter;
 use crate::agents::new_agent;
@@ -67,15 +68,19 @@ impl Core {
     /// Whether a job takes one of the `max_slices` places.
     pub(crate) fn job_place(&self) -> usize {
         let areas = &self.agents.areas;
-        let taken =
-            areas.active().is_some() || areas.copy_busy.is_some() || self.job_session_runs();
+        let taken = areas.active().is_some()
+            || areas.copy_busy.is_some()
+            || areas.copy_is_tried()
+            || self.job_session_runs();
         usize::from(taken)
     }
 
     /// What has to happen before another job can start; `None`: it can start now.
     pub(super) fn why_jobs_wait(&self) -> Option<&'static str> {
         let waiting = self.agents.areas.all.values().flat_map(|a| &a.jobs);
-        if self.job_place() > 0 || waiting.clone().any(|j| j.state == JobState::Queued) {
+        if self.agents.areas.copy_is_tried() {
+            Some("the user has finished trying a build in the code copy")
+        } else if self.job_place() > 0 || waiting.clone().any(|j| j.state == JobState::Queued) {
             Some("the jobs before it are finished")
         } else if self.places_taken() >= self.config.max_slices as usize {
             Some("a slice is archived: the most that may run at once are running")
@@ -104,7 +109,7 @@ impl Core {
     }
 
     /// The repo a job works in, and whether it has git.
-    fn repo_of_job(&self, run: &JobRun) -> Option<(Repo, bool)> {
+    pub(super) fn repo_of_job(&self, run: &JobRun) -> Option<(Repo, bool)> {
         let repo = self.tracking.project.repo(run.repo)?;
         let git = !repo.is_folder() && projects::has_git(&repo.path);
         Some((repo, git))
@@ -131,7 +136,10 @@ impl Core {
             folder.clone_from(&repo.path);
             if *git {
                 let slug = projects::slug(&area.name);
-                let branch = worktree::branch_name(&format!("{slug}-{}", job.id.0));
+                let branch = job
+                    .branch
+                    .clone()
+                    .unwrap_or_else(|| worktree::branch_name(&format!("{slug}-{}", job.id.0)));
                 folder = worktree::worktree_path(&repo.path, copies::COPY_NAME);
                 job.branch = Some(branch.clone());
                 worktree = Some(WorktreeRef {
@@ -140,15 +148,22 @@ impl Core {
                 });
             }
         }
-        run.pending = Some(prompts::build(
-            &self.paths,
-            &job,
-            task.as_ref(),
-            &folder,
-            &self.session_name(COORDINATOR),
-        ));
+        run.pending = Some(if job.stage == Some(Stage::Land) {
+            prompts::land_good(&self.paths, &job, task.as_ref(), &folder, &area.notes)
+        } else {
+            prompts::build(
+                &self.paths,
+                &job,
+                task.as_ref(),
+                &folder,
+                &self.session_name(COORDINATOR),
+                self.tried_build_of(&job).is_some(),
+            )
+        });
 
-        // A chat lasts for one job (ADR 0040): the area starts fresh, from its notes.
+        // A chat lasts for one build (ADR 0040): the area starts the next one fresh, from its
+        // notes.
+        let keeps_chat = self.keeps_chat(&job, &run);
         let mut row = self.agents.rows.get(&agent).cloned().unwrap_or(AgentRow {
             agent: new_agent(agent.clone(), area.name.clone(), AgentKind::Area, None),
             session_id: None,
@@ -162,22 +177,24 @@ impl Core {
             repo: None,
         });
         let had_chat = row.transcript_path.is_some();
-        row.session_id = Some(uuid::Uuid::new_v4().to_string());
-        row.transcript_path = None;
-        row.claude_home = None;
+        if !keeps_chat {
+            row.session_id = Some(uuid::Uuid::new_v4().to_string());
+            row.transcript_path = None;
+            row.claude_home = None;
+            row.agent.context_pct = None;
+        }
         row.task_list_id = Some(self.task_list_id(Some(job.task), &area.name));
         row.model_choice = Some(run.model.clone());
         row.repo = run.repo;
         row.agent.task = Some(job.task);
         row.agent.worktree = worktree;
-        row.agent.context_pct = None;
         row.agent.status_line = String::new();
         row.agent.status = AgentStatus::SettingUp;
         self.agents.rows.insert(agent.clone(), row);
         self.save_agent(&agent);
         // Its steps for the job before are not steps of this one.
         self.reassign_todos_of(&agent);
-        if had_chat {
+        if had_chat && !keeps_chat {
             self.notice(&agent, format!("Job {} starts a fresh chat", job.id.0));
         }
 
@@ -368,7 +385,8 @@ impl Core {
                 .for_repo(&repo.name),
             repo: repo.path,
             branch,
-            first: run.base.is_none(),
+            first: run.base.is_none() && run.from.is_none(),
+            from: run.from.clone(),
         };
         let (paths, inputs, job) = (self.paths.clone(), self.inputs.clone(), job.id);
         tokio::task::spawn_blocking(move || {
@@ -391,7 +409,7 @@ impl Core {
         self.refresh_status(&agent);
         match result {
             Ok(prepared) => {
-                run.base = Some(prepared.base);
+                run.base = Some(run.from.clone().unwrap_or(prepared.base));
                 if job.branch.as_ref() != Some(&prepared.branch) {
                     // Its name was taken: the area is told the one it has.
                     if let (Some(was), Some(text)) = (&job.branch, &mut run.pending) {
@@ -624,6 +642,18 @@ impl Core {
                 return;
             }
         }
+        if stage == Stage::Build
+            && finish.result == StageResult::Pass
+            && finish.to_try.trim().is_empty()
+            && let Some(job) = self.agents.areas.job(id)
+            && self.tried_build_of(job).is_some()
+        {
+            let _ = reply.send(error(
+                "give `to_try`: in a line or two, what the user opens to try this, what they do \
+                 there and what to look for",
+            ));
+            return;
+        }
         let base = self.agents.areas.runs.get(&id).and_then(|r| r.base.clone());
         let (Some(folder), Some(base), true) = (
             folder,
@@ -737,6 +767,12 @@ impl Core {
         job.state = JobState::Running;
         job.summary = String::new();
         run.nudged = false;
+        if stage == Stage::Build
+            && finish.result == StageResult::Pass
+            && let Some(build) = self.tried_build_of(&job)
+        {
+            self.set_to_try(build, &finish.to_try).await;
+        }
         let task = self.task(job.task).await;
         let next = job
             .stages
@@ -745,6 +781,7 @@ impl Core {
             .and_then(|at| job.stages.get(at + 1))
             .copied();
         let mut area = None;
+        let mut landing = None;
         // What the coordinator is told, and what the session is answered.
         let mut told = None;
         let mut answer = "Your stage is over. End your turn now.".to_owned();
@@ -806,10 +843,14 @@ impl Core {
                 job.state = JobState::Done;
                 job.summary = why.clone();
                 job.finished_ms = Some(now_ms());
-                area = self.agents.areas.all.get(&job.area).cloned().map(|mut a| {
-                    a.notes = finish.notes.trim().to_owned();
-                    a
-                });
+                if stage == Stage::Land {
+                    area = self.agents.areas.all.get(&job.area).cloned().map(|mut a| {
+                        a.notes = finish.notes.trim().to_owned();
+                        a
+                    });
+                    landing = self.repo_of_job(&run).map(|(repo, _)| self.landing(&repo));
+                    run.unmerged = landing == Some(Landing::PullRequest);
+                }
                 told = Some(format!(
                     "job {} of area {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: \
                      {}. The area is off again.",
@@ -818,12 +859,18 @@ impl Core {
                     job.task.0,
                     if job.stages.contains(&Stage::Review) {
                         "A fresh reviewer passed it. "
+                    } else if job.stages == [Stage::Land] {
+                        ""
                     } else {
                         "It was small, so nobody reviewed it. "
                     },
                     job.branch.as_deref().unwrap_or("none"),
                 ));
-                answer = "The job is finished and your notes are kept. End your turn now.".into();
+                answer = if stage == Stage::Land {
+                    "The job is finished and your notes are kept. End your turn now.".into()
+                } else {
+                    "The job is finished. End your turn now.".into()
+                };
             }
         }
         // Stored before anything follows from it: notes and findings are not said twice.
@@ -854,12 +901,17 @@ impl Core {
         {
             kept.notes = area.notes;
         }
+        let build = job.build;
+        self.agents
+            .areas
+            .unmerged
+            .extend(Unmerged::new(&job, &run).filter(|_| run.unmerged));
         self.keep_job(job, run);
         if ends {
             self.end_session(agent, HAND_OVER);
         }
         if done
-            && let Some(task) = task
+            && let Some(task) = &task
             && task.status == TaskStatus::InProgress
         {
             self.update_task(task.id, vec![TaskChange::Status(TaskStatus::Review)])
@@ -867,6 +919,18 @@ impl Core {
         }
         if let Some(told) = told {
             self.tell_coordinator(told);
+        }
+        if done {
+            match build {
+                Some(build) => self.settle_build(build).await,
+                // Small work is finished once it has landed; a pull request is waited for.
+                None if landing == Some(Landing::Main) => {
+                    if let Some(task) = task {
+                        self.finish_task(task.id).await;
+                    }
+                }
+                None => {}
+            }
         }
         ok(answer)
     }
@@ -899,7 +963,7 @@ impl Core {
         )
     }
 
-    fn area_name_of(&self, job: &Job) -> String {
+    pub(super) fn area_name_of(&self, job: &Job) -> String {
         self.agents
             .areas
             .all
@@ -1002,6 +1066,7 @@ impl Core {
             Some(&agent),
             format!("job {} {why}", id.0),
         );
+        let build = job.build;
         self.keep_job(job, run);
         if was_active {
             self.withdraw_copy_question(id, "the job was given up");
@@ -1020,6 +1085,9 @@ impl Core {
                 self.end_session(&session, GIVE_UP);
             }
             self.areas_off();
+        }
+        if let Some(build) = build {
+            self.settle_build(build).await;
         }
         Ok(())
     }

@@ -21,7 +21,7 @@ import { Icon } from "./parts/Icon";
 import { Loading } from "./parts/Loading";
 import { Problem } from "./parts/Problem";
 import { goNext, intoBox, openByItself, takeKeys } from "./page/open";
-import { GoalsPage, SettingsPage, TaskPage, UsagePage } from "./page/Board";
+import { BuildPage, GoalsPage, SettingsPage, TaskPage, UsagePage } from "./page/Board";
 import { FilePage } from "./page/File";
 import { PagePane } from "./page/PagePane";
 import { ReportPage } from "./page/Report";
@@ -214,7 +214,7 @@ export function App() {
       <div className="App">
         <div className={`window${open ? " has-page" : ""}${rail ? " rail" : ""}`} inert={over}>
           {showing && home.open && <Projects home={home} host={host} added={added} onFind={() => find("find")} onAdd={() => find("add")} />}
-          {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} task={open?.kind === "task" ? open.id : undefined} onFind={() => find("find")} />}
+          {showing && !home.open && <Sidebar side={side} host={host} chat={chat.agent} worker={open?.kind === "worker" ? open.id : undefined} shown={open?.kind === "request" ? open.item : undefined} reading={open?.kind === "report" ? open.task : undefined} task={open?.kind === "task" ? open.id : undefined} trial={open?.kind === "build" ? open.id : undefined} onFind={() => find("find")} />}
           {!showing && (
             <Frame
               label={name}
@@ -253,6 +253,7 @@ export function App() {
             : open?.kind === "file" ? <FilePage file={open} />
             : open?.kind === "worker" ? <WorkerPage key={`${chat!.project}/${open.id}`} worker={open} chat={talk} project={chat!.project} host={host} news={covers ? news : undefined} onNewsSeen={() => setNews(undefined)} />
             : open?.kind === "task" ? <TaskPage key={open.id} task={open} project={chat!.project} />
+            : open?.kind === "build" ? <BuildPage key={`build ${open.id}`} build={open} project={chat!.project} />
             : open?.kind === "goals" ? <GoalsPage goals={open} project={chat!.project} />
             : open?.kind === "usage" ? <UsagePage usage={open} />
             : open?.kind === "settings" ? <SettingsPage settings={open} project={chat!.project} />

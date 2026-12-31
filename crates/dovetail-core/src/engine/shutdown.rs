@@ -74,6 +74,7 @@ impl Core {
         }
         self.cancel_upgrade_build();
         self.stop_all_previews();
+        self.stop_trying();
         for live in self.sessions.live.values_mut() {
             live.stopping = true;
             live.session.shutdown(QUIT_GRACE);

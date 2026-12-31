@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use dovetail_api::area::{Area, AreaId, AreaPath, Job, JobId, JobState, PassedStage, Stage};
+use dovetail_api::effort::BuildId;
 use dovetail_api::model::ReasoningEffort;
 use dovetail_api::project::RepoId;
 use dovetail_api::task::TaskId;
@@ -67,7 +68,8 @@ impl Db {
             let c = c.state()?;
             c.execute(
                 "INSERT INTO jobs (area_id, task_id, repo_id, brief, model, effort, state, \
-                 stages, summary, created_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 stages, summary, created_ms, build_id, branch, from_commit) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     job.area.0,
                     job.task.0,
@@ -79,6 +81,9 @@ impl Db {
                     json(&job.stages)?,
                     job.summary,
                     job.created_ms,
+                    job.build.map(|b| b.0),
+                    job.branch,
+                    run.from,
                 ],
             )?;
             Ok(JobId(c.last_insert_rowid()))
@@ -98,7 +103,7 @@ impl Db {
             let tx = c.state()?.transaction()?;
             tx.execute(
                 "UPDATE jobs SET state = ?2, stage = ?3, branch = ?4, base = ?5, pending = ?6, \
-                 summary = ?7, finished_ms = ?8 WHERE id = ?1",
+                 summary = ?7, finished_ms = ?8, unmerged = ?9 WHERE id = ?1",
                 params![
                     job.id.0,
                     word(&job.state)?,
@@ -108,6 +113,7 @@ impl Db {
                     run.pending,
                     job.summary,
                     job.finished_ms,
+                    run.unmerged,
                 ],
             )?;
             if let Some(p) = &passed {
@@ -129,6 +135,25 @@ impl Db {
                 save_area(&tx, area)?;
             }
             Ok(tx.commit()?)
+        })
+    }
+
+    /// The jobs of a build, the first one first.
+    pub(crate) fn jobs_of(&self, build: BuildId) -> Pending<Vec<(Job, JobRun)>> {
+        self.run(move |c, _| jobs_where(c.state()?, "build_id = ?1 ORDER BY id", build.0))
+    }
+
+    /// The jobs whose work nobody has merged yet.
+    pub(crate) fn unmerged_jobs(&self) -> Pending<Vec<(Job, JobRun)>> {
+        self.run(|c, _| jobs_where(c.state()?, "unmerged = ?1 ORDER BY id", 1))
+    }
+
+    /// The work of a job is on the default branch, or nobody waits for that any more.
+    pub(crate) fn job_merged(&self, id: JobId) -> Pending<()> {
+        self.run(move |c, _| {
+            c.state()?
+                .execute("UPDATE jobs SET unmerged = 0 WHERE id = ?1", [id.0])?;
+            Ok(())
         })
     }
 }
@@ -177,19 +202,16 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
         })
         .collect::<Result<_, DbError>>()?;
     let mut runs = BTreeMap::new();
-    let mut jobs = c.prepare(
-        "SELECT id, area_id, task_id, repo_id, brief, model, effort, state, stages, stage, \
-         branch, base, pending, summary, created_ms, finished_ms FROM jobs \
-         WHERE area_id = ?1 AND (finished_ms IS NULL OR id = \
+    let mut jobs = c.prepare(&format!(
+        "{JOBS} WHERE area_id = ?1 AND (finished_ms IS NULL OR id = \
          (SELECT id FROM jobs WHERE area_id = ?1 AND finished_ms IS NOT NULL \
           ORDER BY finished_ms DESC, id DESC LIMIT 1)) \
          ORDER BY finished_ms IS NULL, id",
-    )?;
+    ))?;
     for area in &mut areas {
         let mut rows = jobs.query([area.id.0])?;
         while let Some(row) = rows.next()? {
-            let (mut job, run) = job(row)?;
-            job.passed = passed(c, job.id)?;
+            let (job, run) = whole_job(c, row)?;
             if job.state.is_open() {
                 runs.insert(job.id, run);
             }
@@ -197,6 +219,28 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
         }
     }
     Ok((areas, runs))
+}
+
+/// What [`job`] reads.
+const JOBS: &str = "SELECT id, area_id, task_id, repo_id, brief, model, effort, state, stages, \
+                    stage, branch, base, pending, summary, created_ms, finished_ms, build_id, \
+                    from_commit, unmerged FROM jobs";
+
+/// The jobs `rest` finds, a condition with one parameter and an order.
+fn jobs_where(c: &Connection, rest: &str, value: i64) -> Result<Vec<(Job, JobRun)>, DbError> {
+    let mut stmt = c.prepare(&format!("{JOBS} WHERE {rest}"))?;
+    let mut rows = stmt.query([value])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        out.push(whole_job(c, row)?);
+    }
+    Ok(out)
+}
+
+fn whole_job(c: &Connection, r: &Row) -> Result<(Job, JobRun), DbError> {
+    let (mut job, run) = job(r)?;
+    job.passed = passed(c, job.id)?;
+    Ok((job, run))
 }
 
 fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
@@ -211,6 +255,7 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         id: JobId(r.get(0)?),
         area: AreaId(r.get(1)?),
         task: TaskId(r.get(2)?),
+        build: r.get::<_, Option<i64>>(16)?.map(BuildId),
         brief: r.get(4)?,
         state: from_word::<JobState>("a job's state", state)?,
         stages: parse::<Vec<Stage>>("a job's stages", &r.get::<_, String>(8)?)?,
@@ -232,6 +277,8 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         },
         base: r.get(11)?,
         pending: r.get(12)?,
+        from: r.get(17)?,
+        unmerged: r.get(18)?,
         nudged: false,
     };
     Ok((job, run))

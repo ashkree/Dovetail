@@ -206,6 +206,7 @@ pub fn world() -> Snapshot {
             status: EffortStatus::Open,
             where_was_i: WhereWasI::default(),
             criteria: vec![],
+            build: None,
         },
         Effort {
             id: BUSINESS,
@@ -215,6 +216,7 @@ pub fn world() -> Snapshot {
             status: EffortStatus::Open,
             where_was_i: WhereWasI::default(),
             criteria: vec![],
+            build: None,
         },
     ];
 

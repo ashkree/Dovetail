@@ -3,156 +3,27 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
-
+use common::areas::*;
 use common::*;
 use dovetail_api::agents::area::{
-    AreaCommand, AreaPath, Job, JobId, JobSize, JobState, MAX_AREAS, NOTES_MAX, Stage, StageResult,
-    area_agent,
+    AreaCommand, JobId, JobSize, JobState, MAX_AREAS, NOTES_MAX, Stage, StageResult, area_agent,
 };
 use dovetail_api::{
     Command, Snapshot,
-    agent::{AgentId, AgentKind},
     conversation::ConversationCommand,
     inbox::{InboxCommand, InboxId, InboxKind, PermissionAnswer, REMOVE_WORKTREE_PERMISSION},
-    task::{TaskId, TaskStatus},
+    task::TaskStatus,
 };
 use dovetail_core::config::Config;
-use dovetail_driver::{DriverEvent, ExitInfo, FakeDriver, ReplayOptions, Sent};
 use dovetail_tools::Tool;
-use dovetail_tools::area::{
-    AreaTool, CloseArea, CreateArea, DecideJob, JobDecision, StartJob, UpdateArea,
-};
-use dovetail_tools::coordination::{CoordinationTool, FinishStage};
-
-/// Sessions that stay open until the test ends them.
-fn open_sessions() -> FakeDriver {
-    fixture("plain_turn").with_options(ReplayOptions {
-        pause_before: vec![0],
-        ..ReplayOptions::default()
-    })
-}
-
-/// A project on a real repo, its coordinator running, with task #1.
-fn start(driver: FakeDriver) -> (tempfile::TempDir, Harness) {
-    let (dir, repo, paths) = repo_with_slices(&[]);
-    let mut h = Harness::start_in(driver, paths, Some(repo));
-    prompt(&h, "hi");
-    wait_specs(&h.fake, 1);
-    make_task(&mut h);
-    (dir, h)
-}
-
-fn create(h: &Harness, name: &str, notes: &str) -> (String, bool) {
-    h.call(Tool::Area(AreaTool::Create(CreateArea {
-        name: name.into(),
-        paths: vec![AreaPath {
-            repo: None,
-            path: format!("crates/{name}"),
-        }],
-        notes: notes.into(),
-    })))
-}
-
-fn start_job(h: &Harness, area: &str, size: JobSize) {
-    let (text, failed) = h.call(Tool::Area(AreaTool::StartJob(StartJob {
-        area: area.into(),
-        title: None,
-        task: TaskId(1),
-        brief: "Make the greeting friendly.".into(),
-        size,
-        repo: None,
-        model: None,
-        effort: None,
-    })));
-    assert!(!failed, "{text}");
-}
-
-fn finish(
-    h: &Harness,
-    agent: &AgentId,
-    result: StageResult,
-    page: &str,
-    notes: &str,
-) -> (String, bool) {
-    let finish = FinishStage {
-        result,
-        why: "because".into(),
-        page: page.into(),
-        notes: notes.into(),
-    };
-    result_text(socket_call(
-        &h.socket(),
-        tool(
-            &agent.0,
-            Tool::Coordination(CoordinationTool::FinishStage(finish)),
-        ),
-    ))
-}
-
-fn job(s: &Snapshot, id: i64) -> Option<&Job> {
-    s.areas
-        .iter()
-        .flat_map(|a| &a.jobs)
-        .find(|j| j.id == JobId(id))
-}
-
-fn at(s: &Snapshot, id: i64, state: JobState, stage: Option<Stage>) -> bool {
-    job(s, id).is_some_and(|j| (j.state, j.stage) == (state, stage))
-}
-
-/// The session started last ends, as one does whose input was closed.
-fn end_latest(h: &Harness) {
-    h.fake.send_event(DriverEvent::Exited(ExitInfo {
-        code: Some(0),
-        signal: None,
-        success: true,
-        stderr_tail: Vec::new(),
-    }));
-}
-
-fn copy_of(h: &Harness) -> PathBuf {
-    h.repo.join(".worktrees/copy-1")
-}
-
-fn commit(copy: &Path, file: &str) {
-    std::fs::write(copy.join(file), "hello").unwrap();
-    git(copy, &["add", "."]);
-    git(copy, &["commit", "-qm", file]);
-}
-
-fn area_id(h: &Harness, name: &str) -> AgentId {
-    let area = h.snap.areas.iter().find(|a| a.name == name);
-    area_agent(area.expect("the area").id)
-}
-
-fn reviewer(s: &Snapshot) -> Option<AgentId> {
-    let found = s.agents.iter().find(|a| a.kind == AgentKind::Reviewer);
-    found.map(|a| a.id.clone())
-}
-
-fn shutdowns(h: &Harness) -> usize {
-    let sent = h.fake.sent();
-    sent.iter()
-        .filter(|s| matches!(s, Sent::Shutdown(_)))
-        .count()
-}
-
-/// The area `name` is at work on job 1: its session is session `n`.
-fn wait_building(h: &mut Harness, n: usize) {
-    h.wait_for("the build", |s| {
-        at(s, 1, JobState::Running, Some(Stage::Build))
-    });
-    wait_specs(&h.fake, n);
-    h.wait_for_note("Make the greeting friendly.");
-}
+use dovetail_tools::area::{AreaTool, CloseArea, DecideJob, JobDecision, UpdateArea};
 
 #[test]
 fn a_job_is_built_reviewed_sent_back_and_landed() {
     let (_dir, mut h) = start(open_sessions());
     let (text, failed) = create(&h, "core", "Mind the lock order.");
     assert!(!failed, "{text}");
-    start_job(&h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::Medium);
     wait_building(&mut h, 2);
     let area = area_id(&h, "core");
     let copy = copy_of(&h);
@@ -262,7 +133,7 @@ fn a_job_is_built_reviewed_sent_back_and_landed() {
 fn two_reviews_that_send_it_back_stop_the_job_until_somebody_decides() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::Medium);
     wait_building(&mut h, 2);
     let area = area_id(&h, "core");
     commit(&copy_of(&h), "a");
@@ -309,8 +180,8 @@ fn a_small_job_lands_in_the_same_session_and_the_next_one_waits_for_it() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
     create(&h, "screens", "");
-    start_job(&h, "core", JobSize::Small);
-    start_job(&h, "screens", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
+    start_job(&mut h, "screens", JobSize::Small);
     wait_building(&mut h, 2);
     let core = area_id(&h, "core");
     h.wait_for("the queue", |s| at(s, 2, JobState::Queued, None));
@@ -345,7 +216,7 @@ fn unsaved_work_in_the_code_copy_is_never_lost_without_a_yes() {
         &["worktree", "add", "-q", "--detach", copy.to_str().unwrap()],
     );
     std::fs::write(copy.join("precious"), "mine").unwrap();
-    start_job(&h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
     h.wait_for("the question", |s| {
         copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
     });
@@ -379,7 +250,7 @@ fn the_question_about_unsaved_work_outlives_a_restart_and_not_the_wait() {
     // Dovetail's own link is no unsaved work, whatever is recorded about it.
     std::fs::write(h.repo.join(".env"), "X=1").unwrap();
     std::os::unix::fs::symlink(h.repo.join(".env"), copy.join(".env")).unwrap();
-    start_job(&h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
     h.wait_for("the question", |s| {
         copy_question(s).is_some() && at(s, 1, JobState::Waiting, Some(Stage::Build))
     });
@@ -420,7 +291,7 @@ fn a_job_never_goes_on_with_a_branch_that_was_there_before() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
     git(&h.repo, &["branch", "dovetail/core-1"]);
-    start_job(&h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
     wait_building(&mut h, 2);
     h.wait_for("its own branch", |s| {
         job(s, 1).is_some_and(|j| j.branch.as_deref() == Some("dovetail/core-1-2"))
@@ -433,7 +304,7 @@ fn notes_changed_during_a_job_reach_its_landing() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "Old.");
     create(&h, "other", "Theirs.");
-    start_job(&h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
     wait_building(&mut h, 2);
     let (text, failed) = h.call(Tool::Area(AreaTool::Close(CloseArea {
         area: "other".into(),
@@ -472,7 +343,7 @@ fn notes_changed_during_a_job_reach_its_landing() {
 fn a_restart_stops_the_job_and_a_message_from_the_user_goes_on_with_it() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&h, "core", JobSize::Medium);
+    start_job(&mut h, "core", JobSize::Medium);
     wait_building(&mut h, 2);
     commit(&copy_of(&h), "a");
     let (paths, repo) = (h.paths.clone(), h.repo.clone());
@@ -499,7 +370,7 @@ fn a_restart_stops_the_job_and_a_message_from_the_user_goes_on_with_it() {
 fn a_dropped_job_keeps_its_work_and_frees_the_area() {
     let (_dir, mut h) = start(open_sessions());
     create(&h, "core", "");
-    start_job(&h, "core", JobSize::Small);
+    start_job(&mut h, "core", JobSize::Small);
     wait_building(&mut h, 2);
     commit(&copy_of(&h), "a");
     h.send(Command::Area(AreaCommand::StopJob { job: JobId(1) }));

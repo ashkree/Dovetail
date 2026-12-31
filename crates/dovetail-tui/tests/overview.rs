@@ -57,6 +57,7 @@ fn panel_world() -> Snapshot {
         task: Some(TaskId(7)),
     }];
     snap.efforts.push(Effort {
+        build: None,
         id: EVAL_KEYS,
         name: "eval-keys".into(),
         kind: EffortKind::Research,

@@ -119,6 +119,7 @@ impl Tool {
             "efforts_propose_close" => {
                 Tool::Effort(EffortTool::ProposeClose(args(name, arguments)?))
             }
+            "efforts_propose_plan" => Tool::Effort(EffortTool::ProposePlan(args(name, arguments)?)),
             "efforts_list" => Tool::Effort(EffortTool::List(args(name, arguments)?)),
             "efforts_create" => Tool::Effort(EffortTool::Create(args(name, arguments)?)),
             "efforts_update" => Tool::Effort(EffortTool::Update(args(name, arguments)?)),

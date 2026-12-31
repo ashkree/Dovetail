@@ -1,0 +1,100 @@
+//! Builds (ADR 0040): an effort's way from its plan to "good". Its work is done by an area, in
+//! jobs ([`crate::area::Job`]).
+
+use crate::area::{AreaId, JobSize};
+use crate::project::RepoId;
+use crate::task::TaskId;
+use serde::{Deserialize, Serialize};
+
+/// Most characters of a plan: one page.
+pub const PLAN_MAX: usize = 6_000;
+
+/// A build's id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct BuildId(pub i64);
+
+/// One piece of planned work of an effort. An effort has one at a time; the next one can be
+/// planned once it is done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Build {
+    /// Its id.
+    pub id: BuildId,
+    /// The task it does.
+    pub task: TaskId,
+    /// The area that does it.
+    pub area: AreaId,
+    /// The repo it is done in; `None` in a folder that is not a stored repo.
+    pub repo: Option<RepoId>,
+    /// How big it is; the user can change it before the go.
+    pub size: JobSize,
+    /// The plan, one page of at most [`PLAN_MAX`] characters.
+    pub plan: String,
+    /// Where it stands.
+    pub stage: BuildStage,
+    /// The user tries it before it lands, not after. It follows how the project lands its work
+    /// and is fixed with the plan.
+    pub try_first: bool,
+    /// What the user opens to try it, and what to look for. Empty until it is built.
+    pub to_try: String,
+    /// The user wants the plan changed, in these words (which may be empty); `None` once there is
+    /// a new plan.
+    pub asked: Option<String>,
+}
+
+impl Build {
+    /// It has to be tried by the user before it is finished.
+    pub fn is_tried(&self) -> bool {
+        self.size != JobSize::Small
+    }
+
+    /// Whether it waits for the user's go.
+    pub fn waits_for_go(&self) -> bool {
+        self.stage == BuildStage::Shape && self.asked.is_none()
+    }
+}
+
+/// Where a [`Build`] stands. Its review is a stage of its job, not of the build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildStage {
+    /// It is planned; nothing starts before the user's go.
+    Shape,
+    /// An area works on it.
+    Build,
+    /// It waits for the user to try it.
+    Try,
+    /// The user said "good" (or it is small), and it is on its way to the default branch.
+    Land,
+    /// It is finished.
+    Done,
+}
+
+/// A build that is being tried on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trying {
+    /// The build.
+    pub build: BuildId,
+    /// How far that is.
+    pub state: TryState,
+}
+
+/// Where a [`Trying`] stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TryState {
+    /// The code copy is in use; it starts by itself after that.
+    Waiting {
+        /// The job that has the copy, in words.
+        on: String,
+    },
+    /// The code copy is being made ready.
+    Preparing,
+    /// The recipe's `try` command runs.
+    Running,
+    /// It could not start, or ended with an error.
+    Failed {
+        /// Why, and the last lines it printed.
+        output: String,
+    },
+}

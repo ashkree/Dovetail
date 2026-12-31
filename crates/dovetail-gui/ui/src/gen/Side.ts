@@ -4,6 +4,7 @@ import type { Queued } from "./Queued";
 import type { Started } from "./Started";
 import type { Study } from "./Study";
 import type { TaskRow } from "./TaskRow";
+import type { Trial } from "./Trial";
 import type { Worker } from "./Worker";
 
 /**
@@ -30,6 +31,10 @@ off: Array<Worker>,
  * Tasks that are started and have no worker now.
  */
 started: Array<Started>, 
+/**
+ * Work that waits to be tried, or to be merged.
+ */
+trials: Array<Trial>, 
 /**
  * The questions being researched.
  */

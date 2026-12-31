@@ -488,6 +488,7 @@ mod tests {
                     status: EffortStatus::Open,
                     where_was_i: WhereWasI::default(),
                     criteria: vec![],
+                    build: None,
                 }],
                 ..Snapshot::default()
             }));

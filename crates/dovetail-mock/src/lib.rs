@@ -8,6 +8,7 @@
 #![warn(missing_docs)]
 
 mod browse;
+mod builds;
 mod research;
 mod rng;
 mod tangents;
@@ -74,6 +75,8 @@ pub struct MockConfig {
     pub seed: u64,
     /// Virtual clock at the start, in Unix milliseconds.
     pub start_ms: i64,
+    /// Also a plan to give the go for, and work to try.
+    pub builds: bool,
 }
 
 impl Default for MockConfig {
@@ -82,6 +85,7 @@ impl Default for MockConfig {
             seed: 1,
             // 2026-11-01 09:00 UTC: a fixed time keeps output reproducible.
             start_ms: 1_793_523_600_000,
+            builds: false,
         }
     }
 }
@@ -143,7 +147,10 @@ const CONTEXT_WINDOW: u64 = 1_000_000;
 impl MockCore {
     /// A mock core with its starting world.
     pub fn new(config: MockConfig) -> Self {
-        let state = world::initial(config.start_ms);
+        let mut state = world::initial(config.start_ms);
+        if config.builds {
+            builds::seed(&mut state);
+        }
         let mut core = Self {
             rng: Rng::new(config.seed),
             next_task: state.tasks.iter().map(|t| t.id.0).max().unwrap_or(0) + 1,
@@ -425,6 +432,9 @@ impl MockCore {
                         ActivityKind::Permission,
                         format!("{tool}: {verdict}"),
                     );
+                }
+                if let Some(build) = builds::asked_for(&found.kind) {
+                    self.answer_plan(build, &answer);
                 }
                 let removal = matches!(&found.kind, InboxKind::Permission { tool, .. }
                     if tool == REMOVE_WORKTREE_PERMISSION);
@@ -905,6 +915,13 @@ impl MockCore {
             | Command::Model(ModelCommand::SwitchDriver { .. }) => {
                 self.fail("not available in the mock".into())
             }
+            Command::Effort(
+                command @ (EffortCommand::SetBuildSize { .. }
+                | EffortCommand::Good { .. }
+                | EffortCommand::ChangeBuild { .. }
+                | EffortCommand::TryBuild { .. }
+                | EffortCommand::StopTrying),
+            ) => self.handle_build(command),
             Command::Effort(EffortCommand::AddCriterion { effort, text }) => {
                 let last = self.state.efforts.iter().flat_map(|e| &e.criteria);
                 let id = CriterionId(last.map(|c| c.id.0).max().unwrap_or(0) + 1);

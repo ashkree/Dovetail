@@ -1091,7 +1091,19 @@ mod tests {
                 area: 1,
                 sure: true,
             },
-            Some(Direct::CloseArea { .. }) => Direct::AddCriterion {
+            Some(Direct::CloseArea { .. }) => Direct::BuildSize {
+                build: 1,
+                size: dovetail_api::area::JobSize::Small,
+            },
+            Some(Direct::BuildSize { .. }) => Direct::Good { build: 1 },
+            Some(Direct::Good { .. }) => Direct::ChangeBuild {
+                build: 1,
+                words: word(),
+            },
+            Some(Direct::ChangeBuild { .. }) => Direct::TryBuild { build: 1 },
+            Some(Direct::TryBuild { .. }) => Direct::StopTrying,
+            Some(Direct::StopTrying) => Direct::LookForMerge,
+            Some(Direct::LookForMerge) => Direct::AddCriterion {
                 goal: 1,
                 text: word(),
             },

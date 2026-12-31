@@ -1,9 +1,11 @@
 //! The `effort` feature: goals with acceptance criteria.
 
 mod apply;
+mod build;
 mod command;
 mod event;
 pub(crate) use apply::apply;
+pub use build::{Build, BuildId, BuildStage, PLAN_MAX, TryState, Trying};
 pub use command::EffortCommand;
 pub use event::EffortEvent;
 
@@ -52,6 +54,9 @@ pub struct Effort {
     /// Its acceptance criteria, in the order they were added.
     #[serde(default)]
     pub criteria: Vec<Criterion>,
+    /// Its latest build (ADR 0040); `None` when nothing was planned yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<Build>,
 }
 
 /// What sort of work an effort is.

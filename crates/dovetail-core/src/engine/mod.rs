@@ -365,6 +365,18 @@ pub(crate) enum Input {
         job: dovetail_api::area::JobId,
         result: Result<(), WorktreeError>,
     },
+    /// The code copy shows a build to try, or could not.
+    TryReady {
+        run: u64,
+        result: Result<PathBuf, WorktreeError>,
+    },
+    /// What the user tried ended by itself; with why, when that was a failure.
+    TryEnded { run: u64, failure: Option<String> },
+    /// The pull request of a finished job was looked up.
+    MergeSeen {
+        job: dovetail_api::area::JobId,
+        pr: dovetail_api::code::worktree::PrLookup,
+    },
     /// The code copy of an area that says its stage is done was looked at.
     StageChecked(Box<crate::agents::area::StageCheck>),
     /// Driver usage limits loaded concurrently on the runtime (`Command::LoadUsage`).
@@ -791,6 +803,9 @@ impl Core {
                 } => self.on_agy_worktree_created(agent, brief, result),
                 Input::CopyPrepared { job, result } => self.on_copy_prepared(job, result),
                 Input::CopyFreed { job, result } => self.on_copy_freed(job, result),
+                Input::TryReady { run, result } => self.on_try_ready(run, result),
+                Input::TryEnded { run, failure } => self.on_try_ended(run, failure),
+                Input::MergeSeen { job, pr } => self.on_merge_seen(job, pr).await,
                 Input::StageChecked(check) => self.on_stage_checked(*check).await,
                 Input::UsageLoaded { asker, reports } => self.on_usage_loaded(asker, reports),
                 Input::AgyModelsRefreshed(result) => self.on_agy_models_refreshed(result),
@@ -869,6 +884,7 @@ impl Core {
             }
             if self.quitting.is_none() {
                 self.start_queued().await;
+                self.start_next_try();
                 self.start_next_job().await;
             }
             self.refresh_totals();
@@ -1174,6 +1190,9 @@ impl Core {
             previews: self.visual.previews.list(),
             variants: self.db.load_variants().await?,
             effort_limit: self.config.max_efforts,
+            to_try_limit: self.config.to_try_limit,
+            trying: self.agents.areas.trying(),
+            can_try: self.can_try(),
             reading_width: self.config.reading_width,
             agy_usage: self.activity.agy_usage.clone(),
             cross_project_needs_you,

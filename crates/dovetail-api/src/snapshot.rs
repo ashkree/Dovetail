@@ -7,7 +7,7 @@ use crate::canvas::{Block, Card, CardLink};
 use crate::conversation::ConversationTail;
 use crate::decision::Decision;
 use crate::design::{Preview, VariantSet};
-use crate::effort::Effort;
+use crate::effort::{Effort, Trying};
 use crate::inbox::InboxItem;
 use crate::journal::JournalState;
 use crate::model::ModelOption;
@@ -130,6 +130,16 @@ pub struct Snapshot {
     /// running count, never enforced.
     #[serde(default)]
     pub effort_limit: u32,
+    /// How many builds may wait to be tried before a new one is worth a warning at its go, from
+    /// `config.toml`'s `to_try_limit`.
+    #[serde(default)]
+    pub to_try_limit: u32,
+    /// The build the user is trying now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trying: Option<Trying>,
+    /// The project's recipe names a `try` command.
+    #[serde(default)]
+    pub can_try: bool,
     /// Width of the conversation reading column, in terminal columns, from `config.toml`'s
     /// `reading_width` (0: the TUI's default).
     #[serde(default)]

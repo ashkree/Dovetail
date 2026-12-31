@@ -5,11 +5,13 @@ use dovetail_api::agent::{
     Agent, AgentId, AgentKind, PermissionMode, SessionLock, SubagentProgress, TodoItem, TodoListId,
     TodoStatus, WorktreeRef,
 };
+use dovetail_api::area::{AreaId, JobSize};
 use dovetail_api::canvas::{BlockId, Card, CardId, CardKind, CardRef, RefKind};
 use dovetail_api::conversation::{Attachment, ConversationEntry, EntryId, EntryKind, ImageType};
 use dovetail_api::decision::{Alternative, Decision, DecisionAuthor, DecisionId};
 use dovetail_api::effort::{
-    Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus, WhereWasI,
+    Build, BuildId, BuildStage, Criterion, CriterionId, CriterionState, Effort, EffortId,
+    EffortKind, EffortStatus, WhereWasI,
 };
 use dovetail_api::inbox::{InboxId, InboxItem, InboxKind, RuleSuggestion};
 use dovetail_api::model::ReasoningEffort;
@@ -218,6 +220,7 @@ pub fn effort(id: i64, name: &str) -> Effort {
         status: EffortStatus::Open,
         where_was_i: WhereWasI::default(),
         criteria: vec![],
+        build: None,
     }
 }
 
@@ -253,6 +256,18 @@ pub fn rich_effort() -> Effort {
                 evidence: None,
             },
         ],
+        build: Some(Build {
+            id: BuildId(4),
+            task: TaskId(12),
+            area: AreaId(2),
+            repo: None,
+            size: JobSize::Medium,
+            plan: "Compare the fees".into(),
+            stage: BuildStage::Shape,
+            try_first: true,
+            to_try: String::new(),
+            asked: Some("Cheaper ones first".into()),
+        }),
     }
 }
 

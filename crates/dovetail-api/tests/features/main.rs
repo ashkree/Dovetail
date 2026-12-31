@@ -22,7 +22,7 @@ use dovetail_api::canvas::{Block, BlockId, Card, CardId, CardKind, CardLink, Lay
 use dovetail_api::conversation::ConversationTail;
 use dovetail_api::decision::DecisionAuthor;
 use dovetail_api::design::{Preview, PreviewState, VariantLevel, VariantSet, VariantSlot};
-use dovetail_api::effort::EffortId;
+use dovetail_api::effort::{BuildId, EffortId, TryState, Trying};
 use dovetail_api::journal::JournalState;
 use dovetail_api::model::{DriverKind, ModelOption};
 use dovetail_api::project::{ProjectId, ProjectKind, ProjectSummary};
@@ -112,6 +112,14 @@ fn hello_and_a_full_snapshot_roundtrip() {
             &Default::default(),
         )],
         effort_limit: 4,
+        to_try_limit: 5,
+        trying: Some(Trying {
+            build: BuildId(4),
+            state: TryState::Waiting {
+                on: "#12 Retry".into(),
+            },
+        }),
+        can_try: true,
         reading_width: 100,
         cross_project_needs_you: vec![dovetail_api::project::CrossProjectNeedsYou {
             project_id: ProjectId("market-sizing".into()),

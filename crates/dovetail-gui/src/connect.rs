@@ -119,6 +119,7 @@ impl Connect for Cores {
 fn mock(seed: u64, speed: f64) -> Connection {
     let config = MockConfig {
         seed,
+        builds: true,
         ..MockConfig::default()
     };
     Connection {

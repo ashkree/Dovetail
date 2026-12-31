@@ -87,10 +87,10 @@ fn the_coordinator_runs_in_its_home_folder_with_its_role_prompt_and_resumes_afte
     assert_eq!(spec.cwd, home);
     assert!(home.is_dir());
     assert!(spec.add_dirs.is_empty());
-    assert_eq!(
-        spec.append_system_prompt_file.as_deref(),
-        Some(role.as_path())
-    );
+    // Its role prompt, and how work is shaped after it.
+    let prompt = std::fs::read_to_string(spec.append_system_prompt_file.unwrap()).unwrap();
+    assert!(prompt.starts_with(std::fs::read_to_string(&role).unwrap().trim()));
+    assert!(prompt.contains("# Shaping work"));
     assert!(spec.claude.worktree.is_none());
     app.quit();
 

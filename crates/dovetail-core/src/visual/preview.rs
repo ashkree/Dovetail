@@ -8,17 +8,15 @@
 //! the last lines it printed. Previews stop when their slice is archived and when the app quits.
 //! They are not restored after a restart: a process does not outlive the app.
 
-use std::collections::{HashMap, VecDeque};
-use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
 use std::time::Duration;
 
 use dovetail_api::Event;
 use dovetail_api::agents::agent::{AgentId, AgentKind};
-use dovetail_api::visual::design::{DesignEvent, OUTPUT_LINES, Preview, PreviewState};
-use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use dovetail_api::visual::design::{DesignEvent, Preview, PreviewState};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::code::command::{self, Handle, Tail};
 use crate::engine::{Core, Input};
 use crate::recipe::Recipe;
 
@@ -48,10 +46,7 @@ struct Run {
     run: u64,
     /// Asks the watcher to kill the process and reap it.
     stop: Option<oneshot::Sender<()>>,
-    /// The process, which leads its own process group.
-    pid: Option<u32>,
-    /// The capped scope's unit, when it runs in one.
-    unit: Option<String>,
+    handle: Handle,
     /// Where it will answer: `http://127.0.0.1:<port>/`.
     url: String,
 }
@@ -104,8 +99,7 @@ impl Core {
                 state,
                 run: self.visual.previews.next_run,
                 stop: None,
-                pid: None,
-                unit: None,
+                handle: Handle::default(),
                 url: String::new(),
             },
         );
@@ -143,7 +137,7 @@ impl Core {
         let Some(run) = self.visual.previews.runs.remove(agent) else {
             return;
         };
-        kill(&run);
+        run.handle.kill();
         if announce {
             self.announce_preview(agent);
         }
@@ -152,7 +146,7 @@ impl Core {
     /// Stops every preview, for the app to quit. Returns once the processes have been signalled.
     pub(crate) fn stop_all_previews(&mut self) {
         for (_, run) in self.visual.previews.runs.drain() {
-            kill(&run);
+            run.handle.kill();
         }
     }
 
@@ -182,47 +176,15 @@ impl Core {
             "{}-preview",
             crate::memory::unit_name(self.tracking.project.key(), &agent.0)
         );
-        let scope = self
-            .sessions
-            .scopes
-            .scope(&unit, crate::memory::cap_bytes(self.cap_gb(agent)));
-        let mut cmd = match &scope {
-            Some(scope) => {
-                if let Some(cgroup) = self.sessions.scopes.cgroup(&unit) {
-                    crate::memory::clear_stale_scope(&cgroup, &unit);
-                }
-                let mut c = tokio::process::Command::new("systemd-run");
-                c.args(scope.args())
-                    .arg("sh")
-                    .arg("-c")
-                    .arg(scope.escape(&command));
-                c
-            }
-            None => {
-                let mut c = tokio::process::Command::new("sh");
-                c.arg("-c").arg(&command);
-                c
-            }
-        };
-        dovetail_platform::window::keep_from(cmd.as_std_mut());
-        cmd.current_dir(&worktree)
-            .envs(recipe.env_for(&worktree))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| PreviewError(format!("starting `{command}`: {e}")))?;
-        let pid = child.id();
-        let tail = Arc::new(Mutex::new(VecDeque::new()));
-        if let Some(out) = child.stdout.take() {
-            tokio::spawn(read_lines(out, tail.clone()));
-        }
-        if let Some(err) = child.stderr.take() {
-            tokio::spawn(read_lines(err, tail.clone()));
-        }
+        let (child, handle, tail) = command::start(
+            &self.sessions.scopes,
+            unit,
+            crate::memory::cap_bytes(self.cap_gb(agent)),
+            &command,
+            &worktree,
+            recipe.env_for(&worktree),
+        )
+        .map_err(|e| PreviewError(format!("starting `{command}`: {e}")))?;
         let (stop, stopped) = oneshot::channel();
         let (report, mut reports) = mpsc::unbounded_channel();
         tokio::spawn(watch(child, port, stopped, tail, report));
@@ -240,13 +202,12 @@ impl Core {
                 }
             }
         });
-        tracing::info!(agent = %agent.0, port, capped = scope.is_some(), "starting preview");
+        tracing::info!(agent = %agent.0, port, capped = handle.is_capped(), "starting preview");
         Ok(Some(Run {
             state: PreviewState::Starting,
             run,
             stop: Some(stop),
-            pid,
-            unit: scope.map(|_| unit),
+            handle,
             url: format!("http://127.0.0.1:{port}/"),
         }))
     }
@@ -272,7 +233,7 @@ impl Core {
                 if let Some(r) = self.visual.previews.runs.get_mut(agent) {
                     r.state = PreviewState::Failed { output: why };
                     r.stop = None;
-                    kill_group(r.pid.take());
+                    r.handle.kill_group();
                 }
             }
         }
@@ -286,69 +247,13 @@ fn free_port() -> std::io::Result<u16> {
     Ok(listener.local_addr()?.port())
 }
 
-/// Signals the process group the preview leads, and stops its scope.
-fn kill(run: &Run) {
-    kill_group(run.pid);
-    if let Some(unit) = run.unit.clone() {
-        // Best effort: the group kill already ended what ran; this clears a scope kept alive by
-        // a process that left the group.
-        std::thread::spawn(move || {
-            for args in crate::memory::clear_scope_commands(&unit) {
-                let _ = std::process::Command::new("systemctl")
-                    .args(&args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
-        });
-    }
-}
-
-fn kill_group(pid: Option<u32>) {
-    let Some(pid) = pid else { return };
-    // `kill -KILL -- -PID` signals the whole group; the preview leads its own (unsafe is
-    // forbidden here, so the `kill` program does it).
-    let _ = std::process::Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-async fn read_lines(from: impl AsyncRead + Unpin, tail: Arc<Mutex<VecDeque<String>>>) {
-    let mut lines = BufReader::new(from).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        // A poisoned lock means another reader panicked; the tail is only for the user to read.
-        if let Ok(mut tail) = tail.lock() {
-            if tail.len() == OUTPUT_LINES {
-                tail.pop_front();
-            }
-            tail.push_back(line);
-        }
-    }
-}
-
-fn with_tail(why: String, tail: &Mutex<VecDeque<String>>) -> String {
-    let lines = tail
-        .lock()
-        .map(|t| t.iter().cloned().collect::<Vec<_>>().join("\n"))
-        .unwrap_or_default();
-    if lines.is_empty() {
-        why
-    } else {
-        format!("{why}\n{lines}")
-    }
-}
-
 /// Owns the process: waits for the port, then for the end, reporting both. A stop request kills
 /// and reaps it without a report.
 async fn watch(
     mut child: tokio::process::Child,
     port: u16,
     mut stopped: oneshot::Receiver<()>,
-    tail: Arc<Mutex<VecDeque<String>>>,
+    tail: Tail,
     report: mpsc::UnboundedSender<PreviewReport>,
 ) {
     let listening = wait_for_port(port);
@@ -365,7 +270,7 @@ async fn watch(
                         "nothing listened on port {port} within {} s",
                         READY_WITHIN.as_secs()
                     );
-                    let _ = report.send(PreviewReport::Ended { why: with_tail(why, &tail) });
+                    let _ = report.send(PreviewReport::Ended { why: tail.after(why) });
                     let _ = child.kill().await;
                     return;
                 }
@@ -378,7 +283,7 @@ async fn watch(
                     Ok(s) => format!("the preview exited before it listened ({s})"),
                     Err(e) => format!("waiting for the preview: {e}"),
                 };
-                let _ = report.send(PreviewReport::Ended { why: with_tail(why, &tail) });
+                let _ = report.send(PreviewReport::Ended { why: tail.after(why) });
                 return;
             }
             _ = &mut stopped => {

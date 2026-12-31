@@ -49,6 +49,11 @@ export const renameTask = (project: string, task: number, title: string) => writ
   (title) => `Call it “${title}”`, (title) => direct(project, { is: "rename_task", task, title }), { text: title },
 );
 
+export const changeBuild = (project: string, build: number) => write(
+  "Change this", "What should be different", "Type it as you would say it. The area that built it does this and nothing else, and it comes back to you after a review.",
+  (words) => `Have changed: “${words}”`, (words) => direct(project, { is: "change_build", build, words }),
+);
+
 export const addCriterion = (project: string, goal: number, name: string) => write(
   `For ${name}`, "What must be true", "Type one thing that must be true before this is reached.",
   (text) => `Add “${text}”`, (text) => direct(project, { is: "add_criterion", goal, text }),
@@ -75,7 +80,7 @@ export const startWorker = (project: string, side: Side): Pick => ({
   name: "Start a worker",
   placeholder: "On which task?",
   empty: "Every task has a worker or is finished. Write down a new one first.",
-  offers: [...side.started, ...side.planned].map((t) => ({
+  offers: [...side.started, ...side.planned.filter((t) => t.asks === null)].map((t) => ({
     group: "Start a worker on",
     title: t.title,
     note: null,

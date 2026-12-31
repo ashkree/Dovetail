@@ -8,6 +8,7 @@
 //! extra_models = ["claude-sonnet-5"] # offered by the model selector after the built-in ones
 //! max_slices = 3             # running slices at once
 //! max_efforts = 4            # soft limit on running efforts; shows, never blocks (design v2)
+//! to_try_limit = 5           # builds waiting to be tried before a new one's go asks "anyway?"
 //! [memory]
 //! coordinator_gb = 4         # memory cap for the coordinator session
 //! slice_gb = 3               # memory cap for each slice session
@@ -78,6 +79,9 @@ pub struct Config {
     /// The soft limit on running efforts (efforts with an open slice): the bottom bar warns
     /// above it and nothing is blocked (design v2 "Running efforts").
     pub max_efforts: u32,
+    /// How many builds may wait to be tried before the go for a new one warns; nothing is
+    /// blocked (ADR 0040).
+    pub to_try_limit: u32,
     /// Memory caps.
     pub memory: MemoryCaps,
     /// Claude Code config directories by profile name; a project picks one in its recipe.
@@ -193,6 +197,7 @@ impl Default for Config {
             extra_models: Vec::new(),
             max_slices: 3,
             max_efforts: 4,
+            to_try_limit: 5,
             memory: MemoryCaps::default(),
             profiles: BTreeMap::new(),
             default_profile: None,

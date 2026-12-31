@@ -386,6 +386,26 @@ const RULES: &[TableRule] = &[
             ("closed_ms", Keep),
         ],
     },
+    // A build whose job ends here is put right when the project opens (`Core::settle_builds`).
+    TableRule {
+        table: "builds",
+        rows: Rows::Import,
+        columns: &[
+            ("id", Id),
+            ("effort_id", Ref("efforts")),
+            ("task_id", Ref("tasks")),
+            ("area_id", Ref("areas")),
+            ("repo_id", With(repo_id)),
+            ("size", Keep),
+            ("plan", Keep),
+            ("stage", Keep),
+            ("try_first", Keep),
+            ("to_try", Keep),
+            ("asked", Keep),
+            ("created_ms", Keep),
+            ("updated_ms", Keep),
+        ],
+    },
     // A job that was not finished ends: its session is archived, and its branch stays.
     TableRule {
         table: "jobs",
@@ -407,6 +427,9 @@ const RULES: &[TableRule] = &[
             ("summary", Keep),
             ("created_ms", Keep),
             ("finished_ms", With(closed_now)),
+            ("build_id", Ref("builds")),
+            ("from_commit", Keep),
+            ("unmerged", Keep),
         ],
     },
     TableRule {

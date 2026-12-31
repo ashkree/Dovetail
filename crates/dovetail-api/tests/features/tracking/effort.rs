@@ -1,10 +1,11 @@
 //! Tests for the `effort` feature.
 
 use crate::common::{Case, effort, rich_effort, rich_task, roundtrip, run};
+use dovetail_api::area::JobSize;
 use dovetail_api::conversation::{ConversationCommand, ConversationEntry};
 use dovetail_api::effort::{
-    Criterion, CriterionId, CriterionState, EffortChange, EffortCommand, EffortEvent, EffortId,
-    EffortKind, EffortStatus, NewEffort, UNSORTED_EFFORT,
+    BuildId, Criterion, CriterionId, CriterionState, EffortChange, EffortCommand, EffortEvent,
+    EffortId, EffortKind, EffortStatus, NewEffort, TryState, Trying, UNSORTED_EFFORT,
 };
 use dovetail_api::task::Task;
 use dovetail_api::{Command, Event, ServerMsg, Snapshot};
@@ -14,7 +15,19 @@ pub fn cases() -> Vec<Case> {
     vec![Case::new(
         "effort",
         Snapshot::default(),
-        vec![(1, Event::Effort(EffortEvent::Upserted(rich_effort())))],
+        vec![
+            (1, Event::Effort(EffortEvent::Upserted(rich_effort()))),
+            (
+                2,
+                Event::Effort(EffortEvent::Trying {
+                    now: Some(Trying {
+                        build: BuildId(4),
+                        state: TryState::Running,
+                    }),
+                    can: true,
+                }),
+            ),
+        ],
     )]
 }
 
@@ -69,6 +82,17 @@ fn effort_commands_and_events_roundtrip() {
             id: CriterionId(3),
             reason: None,
         }),
+        Command::Effort(EffortCommand::SetBuildSize {
+            build: BuildId(4),
+            size: JobSize::Small,
+        }),
+        Command::Effort(EffortCommand::Good { build: BuildId(4) }),
+        Command::Effort(EffortCommand::ChangeBuild {
+            build: BuildId(4),
+            words: "Bigger, please".into(),
+        }),
+        Command::Effort(EffortCommand::TryBuild { build: BuildId(4) }),
+        Command::Effort(EffortCommand::StopTrying),
     ];
     for command in &commands {
         roundtrip(command);
@@ -155,4 +179,21 @@ fn an_effort_has_the_json_shape_the_page_reads() {
     assert_eq!(value["criteria"][0]["evidence"], json!("finding 41"));
     assert!(value["criteria"][1].get("evidence").is_none());
     roundtrip(&rich_effort());
+}
+
+#[test]
+fn what_is_being_tried_replaces_what_was() {
+    let mut state = Snapshot::default();
+    let now = Trying {
+        build: BuildId(4),
+        state: TryState::Running,
+    };
+    run(
+        &mut state,
+        vec![Event::Effort(EffortEvent::Trying {
+            now: Some(now.clone()),
+            can: true,
+        })],
+    );
+    assert_eq!((state.trying.as_ref(), state.can_try), (Some(&now), true));
 }

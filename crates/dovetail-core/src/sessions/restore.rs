@@ -21,9 +21,9 @@ use dovetail_api::activity::{
     ActivityKind,
     inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxEvent, InboxItem, InboxKind,
-        RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION, REOPEN_EFFORT_PERMISSION,
-        START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
-        UPGRADE_READY_PERMISSION,
+        PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
+        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
     },
 };
 use dovetail_api::agents::{
@@ -238,6 +238,10 @@ impl Core {
                     if tool == REMOVE_WORKTREE_PERMISSION || tool == RELEASE_TAKEOVER_PERMISSION {
                         continue;
                     }
+                    // `settle_builds` asks for the go again.
+                    if tool == PLAN_PERMISSION {
+                        continue;
+                    }
                     // A staged build is offered again by `resume_upgrade` (ADR 0014).
                     if tool == UPGRADE_READY_PERMISSION {
                         continue;
@@ -337,6 +341,7 @@ impl Core {
         self.reconcile_locks();
         self.sweep().await;
         self.restore_jobs();
+        self.settle_builds().await;
         self.profile_notices();
         let ids: Vec<AgentId> = self.agents.rows.keys().cloned().collect();
         for id in &ids {

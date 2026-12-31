@@ -183,6 +183,11 @@ impl Core {
             EffortCommand::ReturnCriterion { id, reason } => {
                 self.return_criterion(id, reason).await;
             }
+            EffortCommand::SetBuildSize { .. }
+            | EffortCommand::Good { .. }
+            | EffortCommand::ChangeBuild { .. }
+            | EffortCommand::TryBuild { .. }
+            | EffortCommand::StopTrying => self.handle_build_command(command).await,
         }
     }
 
@@ -526,6 +531,7 @@ impl Core {
             self.close_slice(slice, false);
         }
         self.drop_jobs_of(id).await;
+        self.give_up_build(id).await;
         // The user was asked about an open or queued research round (the UI's confirmation); the
         // round closes with its findings kept, and queued ones are dropped.
         self.release_research_for_archive(id).await;

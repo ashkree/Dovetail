@@ -1,6 +1,7 @@
 //! Code domain: git worktree lifecycle, read-only worktree status inspection, and the one-off
 //! worktree migration into `.worktrees/` (ADR 0034).
 
+pub(crate) mod command;
 pub mod copies;
 mod files;
 pub mod fingerprint;

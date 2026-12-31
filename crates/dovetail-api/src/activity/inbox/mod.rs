@@ -227,6 +227,11 @@ pub const START_SLICE_PERMISSION: &str = "start_slice";
 /// approval (ADR 0040). Its input is `{area, task, name, brief, size, repo, model, effort}`.
 pub const START_JOB_PERMISSION: &str = "start_job";
 
+/// The `tool` of the Permission item with a build's plan, raised by `efforts_propose_plan` (ADR
+/// 0040): `y` is the user's go, `d` with a message asks for a change. Its input is `{build, effort,
+/// name, plan}`; how the build is now is in [`crate::effort::Effort::build`].
+pub const PLAN_PERMISSION: &str = "Plan";
+
 /// The `tool` of the Permission item that asks before removing a slice worktree with unsaved
 /// work. Its input is `{worktree, branch, uncommitted: [..], unpushed_commits}`.
 pub const REMOVE_WORKTREE_PERMISSION: &str = "Remove worktree";

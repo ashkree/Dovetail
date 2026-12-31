@@ -445,6 +445,7 @@ mod tests {
 
     fn effort(id: i64, name: &str, status: EffortStatus) -> Effort {
         Effort {
+            build: None,
             id: EffortId(id),
             name: name.into(),
             kind: EffortKind::Feature,

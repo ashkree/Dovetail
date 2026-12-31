@@ -210,7 +210,11 @@ fn a_criterion_claim_is_for_slices_and_the_coordinator_with_evidence() {
 #[test]
 fn propose_tools_are_gated_by_suite_and_need_their_text() {
     use dovetail_tools::Tool as T;
-    for name in ["tasks_propose_done", "efforts_propose_close"] {
+    for name in [
+        "tasks_propose_done",
+        "efforts_propose_close",
+        "efforts_propose_plan",
+    ] {
         assert!(
             T::allowed(name, Role::Coordinator.default_suites()),
             "{name}"

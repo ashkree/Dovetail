@@ -282,6 +282,11 @@ pub const TOOLS: &[ToolSpec] = &[
         old_name: None,
     },
     ToolSpec {
+        name: "efforts_propose_plan",
+        suite: Suite::Efforts,
+        old_name: None,
+    },
+    ToolSpec {
         name: "project_start_slice",
         suite: Suite::Project,
         old_name: Some("start_slice"),
