@@ -103,7 +103,7 @@ fn memory_of(process: &sysinfo::Process) -> Option<u64> {
 
 /// The machine's memory in bytes.
 pub(super) fn total_memory() -> Option<u64> {
-    let mut system = System::new();
+    let mut system = System::new().ok()?;
     system.refresh_memory();
     Some(system.total_memory()).filter(|bytes| *bytes > 0)
 }
