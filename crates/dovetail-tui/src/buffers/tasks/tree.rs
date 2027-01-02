@@ -286,9 +286,6 @@ impl TreeView {
             RowKey::Task(id) => effort_of(id),
             RowKey::Agent(id) | RowKey::Branch(id) | RowKey::Todo(id, _) => {
                 let agent = snap.agents.iter().find(|a| a.id == id)?;
-                if let Some(effort) = agent.effort_id {
-                    return Some(effort);
-                }
                 let task = agent.task?;
                 effort_of(task)
             }
@@ -407,11 +404,7 @@ impl TreeView {
                         .agents
                         .iter()
                         .find(|a| {
-                            a.id == id
-                                && matches!(
-                                    a.kind,
-                                    AgentKind::Slice | AgentKind::SideChat | AgentKind::EffortLead
-                                )
+                            a.id == id && matches!(a.kind, AgentKind::Slice | AgentKind::SideChat)
                         })
                         .map(|a| a.id.clone()),
                     _ => None,
@@ -890,7 +883,6 @@ mod tests {
             kind: AgentKind::Subagent { background: true },
             parent: Some(AgentId("coordinator".into())),
             task: None,
-            effort_id: None,
             worktree: None,
             status,
             status_line: String::new(),

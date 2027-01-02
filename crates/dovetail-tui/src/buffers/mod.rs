@@ -87,9 +87,9 @@ pub enum InputTarget {
     /// A new title for a task.
     Title(TaskId),
     /// The name of a new slice (the first of two prompts).
-    SliceName,
+    HelperName,
     /// The brief of the slice named here (the second prompt).
-    SliceBrief(String),
+    HelperBrief(String),
     /// The question that opens a side chat.
     SideChatQuestion,
     /// The question of a tangent (ADR 0017).

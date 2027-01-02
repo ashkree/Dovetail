@@ -870,7 +870,6 @@ mod tests {
             },
             parent: parent.map(|p| AgentId(p.into())),
             task: None,
-            effort_id: None,
             worktree: None,
             status,
             status_line: String::new(),

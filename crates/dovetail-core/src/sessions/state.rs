@@ -375,8 +375,6 @@ pub fn task_status_terminal(status: &str) -> bool {
 /// What decides the status a session shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StatusInputs {
-    /// A slice waiting for its worktree.
-    pub setting_up: bool,
     /// An inbox item holds it (a permission request).
     pub needs_you: bool,
     /// In a turn, or with background tasks left.
@@ -388,9 +386,7 @@ pub struct StatusInputs {
 impl StatusInputs {
     /// The status, most urgent first.
     pub fn status(self) -> AgentStatus {
-        if self.setting_up {
-            AgentStatus::SettingUp
-        } else if self.needs_you {
+        if self.needs_you {
             AgentStatus::NeedsYou
         } else if self.busy {
             AgentStatus::Working

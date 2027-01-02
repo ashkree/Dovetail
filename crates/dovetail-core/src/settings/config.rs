@@ -1,4 +1,4 @@
-//! Global settings from `~/.config/dovetail/config.toml` (plan B10, `max_slices` from ADR 0004).
+//! Global settings from `~/.config/dovetail/config.toml` (plan B10).
 //!
 //! ```toml
 //! reading_width = 120        # columns of the conversation reading column
@@ -6,17 +6,17 @@
 //! default_model = "opus"     # default: whatever Claude Code picks
 //! side_chat_model = "sonnet" # model of side chats (ADR 0011); default: sonnet
 //! extra_models = ["claude-sonnet-5"] # offered by the model selector after the built-in ones
-//! max_slices = 3             # running slices at once
 //! max_efforts = 4            # soft limit on running efforts; shows, never blocks (design v2)
 //! to_try_limit = 5           # builds waiting to be tried before a new one's go asks "anyway?"
 //! max_builds = 2             # builds worked on at once; this and the next three follow the
 //!                            # machine's memory when left out (1 under 24 GB)
-//! max_areas_on = 3           # areas with a job under way at once (2 under 24 GB)
+//! max_areas_on = 3           # areas and helpers with a job under way at once (2 under 24 GB)
 //! code_copies = 2            # code copies in use at once in a project (1 under 24 GB)
 //! [memory]
 //! total_gb = 20              # everything Dovetail runs, together (9 under 24 GB); Linux only
 //! coordinator_gb = 4         # memory cap for the coordinator session
-//! slice_gb = 3               # memory cap for each slice session
+//! slice_gb = 3               # memory cap for each worker's session
+//! heavy_gb = 12              # memory cap for a heavy check (8 under 24 GB); Linux only
 //! default_profile = "maveron" # profile of projects (and Home) with none of their own; must be
 //!                            # listed under [profiles]; default: the default Claude home
 //! [profiles]                 # Claude Code accounts, by name (ADR 0009, `profile`)
@@ -79,8 +79,8 @@ pub struct Config {
     /// Models the model selector offers after [`dovetail_api::agents::model::BUILTIN_MODELS`] (task #39):
     /// Claude Code aliases or full model names.
     pub extra_models: Vec<String>,
-    /// Most slice sessions running at once.
-    pub max_slices: u32,
+    /// Was the most slices at once. Read only to say that it does nothing any more.
+    pub max_slices: Option<toml::Value>,
     /// The soft limit on running efforts (efforts with an open slice): the bottom bar warns
     /// above it and nothing is blocked (design v2 "Running efforts").
     pub max_efforts: u32,
@@ -91,7 +91,7 @@ pub struct Config {
     /// ([`Config::limits`]).
     #[serde(deserialize_with = "at_least_one")]
     pub max_builds: Option<u32>,
-    /// Most areas that are on at once.
+    /// Most areas and helpers that are on at once.
     #[serde(deserialize_with = "at_least_one")]
     pub max_areas_on: Option<u32>,
     /// Most code copies in use at once in a project.
@@ -137,8 +137,6 @@ pub struct HomeConfig {
 pub struct RoleSuites {
     /// The coordinator's suites.
     pub coordinator: Vec<Suite>,
-    /// Each effort lead's suites (ADR 0035).
-    pub effort_lead: Vec<Suite>,
     /// Each slice's suites.
     pub slice: Vec<Suite>,
     /// Each side chat's suites. Read, then ignored: a side chat gets the core suite whatever
@@ -150,7 +148,6 @@ impl Default for RoleSuites {
     fn default() -> Self {
         Self {
             coordinator: Role::Coordinator.default_suites().to_vec(),
-            effort_lead: Role::EffortLead.default_suites().to_vec(),
             slice: Role::Slice.default_suites().to_vec(),
             side_chat: Role::SideChat.default_suites().to_vec(),
         }
@@ -162,7 +159,6 @@ impl RoleSuites {
     pub fn for_role(&self, role: Role) -> &[Suite] {
         match role {
             Role::Coordinator => &self.coordinator,
-            Role::EffortLead => &self.effort_lead,
             Role::Slice => &self.slice,
             // Side chats, Ask and Home keep their defaults whatever `[suites]` says (ADR 0011,
             // 0018, task #48). So do areas and reviewers: without Coordination no stage ends.
@@ -195,6 +191,9 @@ pub struct MemoryCaps {
     /// Cap for everything Dovetail runs together, on Linux; `None`: what fits the machine.
     #[serde(deserialize_with = "at_least_one")]
     pub total_gb: Option<u32>,
+    /// Cap for a heavy check, on Linux; `None`: what fits the machine.
+    #[serde(deserialize_with = "at_least_one")]
+    pub heavy_gb: Option<u32>,
 }
 
 /// How much runs at once on this machine.
@@ -202,12 +201,14 @@ pub struct MemoryCaps {
 pub struct Limits {
     /// Builds worked on.
     pub builds: usize,
-    /// Areas with a job under way.
+    /// Areas and helpers with a job under way.
     pub areas_on: usize,
     /// Code copies in use in a project.
     pub copies: usize,
     /// Memory of everything together, in gigabytes.
     pub total_gb: u32,
+    /// Memory of one heavy check, in gigabytes.
+    pub heavy_gb: u32,
 }
 
 /// A machine with less memory than this gets the smaller limits.
@@ -223,6 +224,7 @@ impl Limits {
                 areas_on: 3,
                 copies: 2,
                 total_gb: 20,
+                heavy_gb: 12,
             }
         } else {
             Self {
@@ -230,6 +232,7 @@ impl Limits {
                 areas_on: 2,
                 copies: 1,
                 total_gb: 9,
+                heavy_gb: 8,
             }
         }
     }
@@ -264,7 +267,7 @@ impl Default for Config {
             default_model: None,
             side_chat_model: Some("sonnet".into()),
             extra_models: Vec::new(),
-            max_slices: 3,
+            max_slices: None,
             max_efforts: 4,
             to_try_limit: 5,
             max_builds: None,
@@ -296,6 +299,7 @@ impl Config {
             areas_on: set(self.max_areas_on, fits.areas_on),
             copies: set(self.code_copies, fits.copies),
             total_gb: self.memory.total_gb.unwrap_or(fits.total_gb),
+            heavy_gb: self.memory.heavy_gb.unwrap_or(fits.heavy_gb),
         }
     }
 
@@ -346,6 +350,7 @@ impl Default for MemoryCaps {
             coordinator_gb: 4,
             slice_gb: 3,
             total_gb: None,
+            heavy_gb: None,
         }
     }
 }
@@ -424,6 +429,10 @@ mod tests {
         let config = Config::parse("").unwrap();
         let small = config.limits_on(Some(16));
         assert_eq!((small.builds, small.areas_on, small.copies), (1, 2, 1));
+        assert_eq!(
+            (small.heavy_gb, Limits::of_machine(Some(32)).heavy_gb),
+            (8, 12)
+        );
         assert_eq!(small.total_gb, 9);
         assert_eq!(config.limits_on(None), small);
         let big = config.limits_on(Some(32));
@@ -439,7 +448,7 @@ mod tests {
     #[test]
     fn profiles_parse_by_name() {
         let config = Config::parse(
-            "max_slices = 2\n[profiles]\nwalid = \"~/.claude\"\nmaveron = \"/p/maveron\"\n",
+            "max_efforts = 2\n[profiles]\nwalid = \"~/.claude\"\nmaveron = \"/p/maveron\"\n",
         )
         .unwrap();
         assert_eq!(config.profiles["maveron"], "/p/maveron");
@@ -554,19 +563,19 @@ mod tests {
     fn sensitive_settings_are_copied_as_a_set() {
         let running = Config::default();
         let file = Config::parse(
-            "max_slices = 9\nclaude = \"/c\"\ndefault_mcps = [\"a\"]\n[home]\ndriver = \"agy\"\nmodel = \"m\"\n[mcp.a]\ncommand = \"x\"\n",
+            "max_efforts = 9\nclaude = \"/c\"\ndefault_mcps = [\"a\"]\n[home]\ndriver = \"agy\"\nmodel = \"m\"\n[mcp.a]\ncommand = \"x\"\n",
         )
         .unwrap();
         assert!(file.sensitive_differs(&running));
         let safe = file.clone().with_sensitive_from(&running);
         assert!(!safe.sensitive_differs(&running));
         assert_eq!(
-            (safe.max_slices, safe.home.model.as_deref()),
+            (safe.max_efforts, safe.home.model.as_deref()),
             (9, Some("m"))
         );
         assert!(safe.claude.is_none() && safe.mcp.is_empty() && safe.home.driver.is_none());
         assert!(
-            !Config::parse("max_slices = 9\n")
+            !Config::parse("max_efforts = 9\n")
                 .unwrap()
                 .sensitive_differs(&running)
         );

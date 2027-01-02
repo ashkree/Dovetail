@@ -1,6 +1,7 @@
 #![doc = include_str!("../ARCHITECTURE.md")]
 
 mod add;
+mod heavy;
 mod hook;
 mod logging;
 mod login;
@@ -73,6 +74,8 @@ enum Command {
     Worktrees(worktrees::Args),
     /// Open or manage a registered project (`dovetail project <id>`, or move/merge/rename-id/set-dir/rename-repo/add-repo).
     Project(project::Args),
+    /// Run a check that needs much memory or time when it is its turn on this machine.
+    Heavy(heavy::Args),
     /// Claude Code worktree hooks (internal).
     #[command(hide = true)]
     Hook(hook::Args),
@@ -138,6 +141,7 @@ fn main() -> Result<()> {
                     unreachable!("clap requires either a project id or a subcommand")
                 }
             }
+            Command::Heavy(args) => heavy::run(&args),
             Command::Hook(args) => hook::run(args),
         };
     }

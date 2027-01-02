@@ -102,8 +102,9 @@ fn dovetail_permission_items_read_as_plain_lines() {
     snap.inbox.push(item(
         1,
         "coordinator",
-        dovetail_api::activity::inbox::START_SLICE_PERMISSION,
-        serde_json::json!({"brief": "reply ok", "name": "demo-1", "task": 1}),
+        dovetail_api::activity::inbox::START_JOB_PERMISSION,
+        serde_json::json!({"brief": "reply ok", "name": "a helper", "task": 1,
+            "stages": "Build, Land"}),
         vec![],
     ));
     snap.inbox.push(item(
@@ -154,7 +155,7 @@ fn dovetail_permission_items_read_as_plain_lines() {
     }
     let all = views.join("\n----\n");
     assert!(!all.contains('{'), "no raw JSON:\n{all}");
-    assert!(all.contains("start slice demo-1"), "{all}");
+    assert!(all.contains("job for a helper on #1"), "{all}");
     assert!(all.contains("dovetail/demo-1 · 1 unpushed commit"), "{all}");
     assert!(all.contains("no uncommitted changes"), "{all}");
     assert!(all.contains("A → always allow: switch to"), "{all}");

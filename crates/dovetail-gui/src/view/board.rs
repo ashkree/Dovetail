@@ -290,7 +290,6 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
     let worker = snap.agents.iter().find(|a| {
         a.kind == AgentKind::Slice && a.task == Some(id) && a.status != AgentStatus::Done
     });
-    let queued = snap.slice_queue.iter().any(|q| q.task == Some(id));
     let area = area::on_task(snap, id);
     let state = match (task.status, worker) {
         _ if let Some((area, job)) = area => match job.state {
@@ -300,7 +299,6 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
         },
         (_, Some(worker)) => format!("{} works on it", worker.name),
         _ if let Some(stands) = build::stands(snap, id) => stands.into(),
-        _ if queued => "Its worker waits for a free place".into(),
         (TaskStatus::Todo, _) => match task.bucket {
             Some(Bucket::Now) => "Not started. It is up next".into(),
             _ => "Not started".into(),
@@ -356,7 +354,6 @@ pub fn task(snap: &Snapshot, id: TaskId) -> Option<TaskPage> {
     if !over
         && worker.is_none()
         && area.is_none()
-        && !queued
         && !research
         && build::stands(snap, task.id).is_none()
     {
@@ -578,11 +575,11 @@ pub fn settings(snap: &Snapshot, looking: &Looking) -> SettingsPage {
             number(
                 snap,
                 "Workers at once",
-                "More than this wait in the queue.",
-                now.max_slices,
+                "More than this wait for their turn.",
+                now.areas_on,
                 1..=8,
                 &|n| n.to_string(),
-                Setting::MaxSlices,
+                Setting::AreasOn,
             ),
             number(
                 snap,

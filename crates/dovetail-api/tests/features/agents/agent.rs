@@ -2,10 +2,11 @@
 
 use crate::common::{Case, agent, entry, id, roundtrip, run, subagent, todo};
 use dovetail_api::agent::{
-    Agent, AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, PermissionMode, QueuedSlice,
-    SessionLock, SlashCommand, TodoItem, TodoListId, TodoStatus,
+    Agent, AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, PermissionMode, SessionLock,
+    SlashCommand, TodoItem, TodoListId, TodoStatus,
 };
 use dovetail_api::app::AppEvent;
+use dovetail_api::area::AreaCommand;
 use dovetail_api::conversation::EntryKind;
 use dovetail_api::inbox::{InboxEvent, InboxId, InboxItem, InboxKind};
 use dovetail_api::status::{Warning, WarningId};
@@ -19,7 +20,6 @@ fn sample_agent(name: &str) -> Agent {
         kind: AgentKind::Slice,
         parent: None,
         task: Some(TaskId(1)),
-        effort_id: None,
         worktree: None,
         status: AgentStatus::Working,
         status_line: String::new(),
@@ -95,13 +95,6 @@ pub fn cases() -> Vec<Case> {
                     }),
                 ),
                 (4, Event::Agent(AgentEvent::Removed(a))),
-                (
-                    5,
-                    Event::Agent(AgentEvent::QueueChanged(vec![QueuedSlice {
-                        name: "parser".into(),
-                        task: Some(TaskId(12)),
-                    }])),
-                ),
             ],
         ),
         Case::new(
@@ -185,7 +178,7 @@ fn agent_commands_and_events_roundtrip() {
             agent: id("slice-a"),
             mode: PermissionMode::Manual,
         }),
-        Command::Agent(AgentCommand::NewSlice {
+        Command::Area(AreaCommand::StartHelper {
             task: Some(TaskId(3)),
             name: "tree-view".into(),
             brief: "Build the tree".into(),

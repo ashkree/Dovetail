@@ -11,8 +11,8 @@ use dovetail_api::{
     activity::inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
         PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
-        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, TASK_DONE_PERMISSION,
+        UPGRADE_READY_PERMISSION,
     },
     agents::agent::{Agent, AgentId, AgentStatus},
     tracking::effort::{CriterionState, Effort, EffortCommand, EffortId, UNSORTED_EFFORT_NAME},
@@ -114,7 +114,6 @@ impl OverviewBuffer {
         let rows = self.entries(snap);
         match self.selected(&rows)? {
             Entry::Agent { agent, .. } => agent.task,
-            Entry::QueuedSlice(q, _) => q.task,
             Entry::QueuedTask(t) => Some(t.id),
             Entry::Item(item) => snap.agents.iter().find(|a| a.id == item.agent)?.task,
             _ => None,
@@ -197,13 +196,7 @@ impl OverviewBuffer {
                     self.folded.remove(&id);
                 }
             }
-            Entry::QueuedSlice(_, Some(task)) | Entry::QueuedTask(task) => {
-                effects.push(Effect::OpenTask(task.id))
-            }
-            Entry::QueuedSlice(q, None) => effects.push(Effect::Note(format!(
-                "slice {} has no task; it starts when a slot is free",
-                q.name
-            ))),
+            Entry::QueuedTask(task) => effects.push(Effect::OpenTask(task.id)),
             Entry::IdleUnsorted(_) => effects.push(Effect::OpenEffort(
                 dovetail_api::tracking::effort::UNSORTED_EFFORT,
             )),
@@ -215,12 +208,8 @@ impl OverviewBuffer {
     fn start(&self, cx: &ViewCx, effects: &mut Vec<Effect>) {
         let rows = self.entries(cx.snap);
         effects.push(match self.selected(&rows) {
-            Some(Entry::QueuedTask(_)) => Effect::Run(Action::NewSlice),
-            Some(Entry::QueuedSlice(q, _)) => Effect::Note(format!(
-                "slice {} is queued already: it starts when a running slice is archived",
-                q.name
-            )),
-            _ => Effect::Note("s starts a slice on a queued task".into()),
+            Some(Entry::QueuedTask(_)) => Effect::Run(Action::StartHelper),
+            _ => Effect::Note("s starts a helper on a queued task".into()),
         });
     }
 
@@ -413,11 +402,6 @@ fn search_text(snap: &Snapshot, row: &Entry) -> String {
         Entry::Helpers { .. } => "coordinator helpers".into(),
         Entry::Effort { effort, .. } => effort_name(*effort).to_owned(),
         Entry::Agent { agent, task, .. } => format!("{} {}", agent_title(agent, *task), agent.name),
-        Entry::QueuedSlice(q, task) => format!(
-            "{} {}",
-            q.name,
-            task.map(|t| t.title.as_str()).unwrap_or_default()
-        ),
         Entry::QueuedTask(t) => format!("#{} {}", t.id.0, t.title),
         Entry::IdleEffort(e) => e.name.clone(),
         Entry::IdleUnsorted(_) => UNSORTED_EFFORT_NAME.into(),
@@ -438,7 +422,6 @@ pub(crate) fn item_title(snap: &Snapshot, item: &InboxItem) -> String {
 pub(crate) fn item_kind(item: &InboxItem) -> String {
     match &item.kind {
         InboxKind::Permission { tool, .. } => match tool.as_str() {
-            START_SLICE_PERMISSION => "start slice".into(),
             START_JOB_PERMISSION => "start job".into(),
             PLAN_PERMISSION => "plan".into(),
             TASK_DONE_PERMISSION => "task done".into(),
@@ -669,22 +652,6 @@ fn row_lines(
         }
         Entry::Agent { agent, task, state } => {
             agent_lines(cx, agent, *task, *state, width, working)
-        }
-        Entry::QueuedSlice(q, task) => {
-            let text = match task {
-                Some(t) => format!("#{} {}", t.id.0, t.title),
-                None => q.name.clone(),
-            };
-            let right = (width >= ELAPSED_MIN_WIDTH)
-                .then(|| Span::styled(format!("slot · {}", q.name), theme.dim()));
-            vec![line(
-                vec![
-                    Span::styled("○ ", theme.dim()),
-                    Span::styled(text, theme.body()),
-                ],
-                right.into_iter().collect(),
-                width,
-            )]
         }
         Entry::QueuedTask(t) => {
             let right = (width >= ELAPSED_MIN_WIDTH).then(|| Span::styled("now", theme.dim()));

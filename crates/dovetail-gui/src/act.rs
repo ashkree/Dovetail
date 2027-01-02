@@ -1172,7 +1172,7 @@ mod tests {
             Some(Direct::FreshStart { .. }) => Direct::AddRepo { path: word() },
             Some(Direct::AddRepo { .. }) => Direct::Account { name: None },
             Some(Direct::Account { .. }) => Direct::Set {
-                setting: Setting::MaxSlices(2),
+                setting: Setting::AreasOn(2),
             },
             Some(Direct::Set { .. }) => return None,
         })

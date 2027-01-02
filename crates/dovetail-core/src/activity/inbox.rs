@@ -27,7 +27,6 @@ use serde_json::Value;
 use crate::engine::{Core, InboxEntry};
 use crate::mcp::tools::{error, ok};
 use crate::sessions::SessionError;
-use crate::slice::{SliceRequest, SliceStart};
 use crate::storage::now_ms;
 
 /// What waits on an inbox item's answer.
@@ -43,10 +42,8 @@ pub(crate) enum Waiter {
     /// A `core_ask_user` question: it never blocks, and the answer goes to the session as a message
     /// (ADR 0007).
     Question { question: String },
-    /// A `project_start_slice` waiting for approval; the call already returned `pending`, and the
-    /// answer goes to the coordinator as a message (ADR 0004).
-    StartSlice { request: SliceRequest },
-    /// An `areas_start_job` waiting for approval, answered like [`Waiter::StartSlice`].
+    /// An `areas_start_job` waiting for approval; the call already returned
+    /// `pending`, and the answer goes to the coordinator as a message (ADR 0004).
     StartJob {
         request: crate::agents::area::JobRequest,
     },
@@ -457,32 +454,6 @@ impl Core {
                     self.fail(message);
                 }
             }
-            Waiter::StartSlice { request } => {
-                let name = request.name.clone();
-                let text = match answer {
-                    PermissionAnswer::Deny { message } => {
-                        let why = message.map(|m| format!(": {m}")).unwrap_or_default();
-                        format!("project_start_slice {name} denied by the user{why}")
-                    }
-                    _ => match self.request_slice(request).await {
-                        Ok(SliceStart::Started(_)) => format!(
-                            "project_start_slice {name} approved: it is setting up; wait for \"slice \
-                             {name} ready\" before you message it"
-                        ),
-                        Ok(SliceStart::Queued(_)) => format!(
-                            "project_start_slice {name} approved and queued: the maximum number of \
-                             slices is running; it starts when one is archived"
-                        ),
-                        Err(e) => {
-                            self.fail(format!("slice {name} could not start: {e}"));
-                            format!(
-                                "project_start_slice {name} approved, but it could not start: {e}"
-                            )
-                        }
-                    },
-                };
-                self.tell_coordinator(text);
-            }
             Waiter::StartJob { request } => {
                 let denied = match answer {
                     PermissionAnswer::Deny { message } => {
@@ -747,12 +718,6 @@ impl Core {
                         ControlAnswer::deny("The user dismissed this request."),
                     );
                 }
-            }
-            Waiter::StartSlice { request } => {
-                self.tell_coordinator(format!(
-                    "project_start_slice {} denied: the user dismissed the request",
-                    request.name
-                ));
             }
             Waiter::StartJob { request } => {
                 let denied = Some(": they dismissed the request".to_owned());

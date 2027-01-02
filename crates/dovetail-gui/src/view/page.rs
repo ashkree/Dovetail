@@ -13,8 +13,7 @@ use dovetail_api::effort::BuildId;
 use dovetail_api::inbox::{
     CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
     PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-    REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION, TASK_DONE_PERMISSION,
-    UPGRADE_READY_PERMISSION,
+    REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
 };
 use dovetail_api::task::TaskId;
 use serde::Serialize;
@@ -29,9 +28,8 @@ use crate::state::State;
 
 /// The permission items that Dovetail raises itself. All others are a session that stopped in the
 /// middle of its turn, waiting to go on.
-const OWN: [&str; 10] = [
+const OWN: [&str; 9] = [
     PLAN_PERMISSION,
-    START_SLICE_PERMISSION,
     START_JOB_PERMISSION,
     REMOVE_WORKTREE_PERMISSION,
     RELEASE_TAKEOVER_PERMISSION,
@@ -328,7 +326,6 @@ fn request(snap: &Snapshot, item: &InboxItem, host: &HostView) -> Request {
     };
     let mut fields = Fields::new(input);
     let mut asks = match tool.as_str() {
-        START_SLICE_PERMISSION => start_worker(snap, &mut fields),
         START_JOB_PERMISSION => start_job(snap, &mut fields),
         PLAN_PERMISSION => plan(snap, &mut fields),
         REMOVE_WORKTREE_PERMISSION => remove_worktree(snap, item, &mut fields),
@@ -473,13 +470,21 @@ fn from_claude(tool: &str, fields: &mut Fields) -> Asks {
     asks
 }
 
-fn start_worker(snap: &Snapshot, fields: &mut Fields) -> Asks {
-    let name = fields.text("name").unwrap_or_default();
-    let mut asks = Asks {
-        title: format!("Start a worker called {}?", visible(&name)),
-        yes: "Start it",
-        no: "Do not start it",
-        ..Asks::default()
+/// A job for an area, or for a helper that is made for it.
+fn start_job(snap: &Snapshot, fields: &mut Fields) -> Asks {
+    let mut asks = match fields.text("area") {
+        Some(area) => Asks {
+            title: format!("Give {} this job?", visible(&area)),
+            yes: "Give it the job",
+            no: "Do not",
+            ..Asks::default()
+        },
+        None => Asks {
+            title: "Start a helper on this job?".into(),
+            yes: "Start it",
+            no: "Do not start it",
+            ..Asks::default()
+        },
     };
     if let Some(task) = fields.number("task") {
         let title = snap.tasks.iter().find(|t| t.id.0 == task);
@@ -499,18 +504,6 @@ fn start_worker(snap: &Snapshot, fields: &mut Fields) -> Asks {
     if let Some(brief) = fields.text("brief") {
         asks.blocks.push(block("Its brief", &brief));
     }
-    asks
-}
-
-/// A job for an area: what a worker's start shows, and whether it is reviewed.
-fn start_job(snap: &Snapshot, fields: &mut Fields) -> Asks {
-    let area = fields.text("area").unwrap_or_default();
-    let mut asks = Asks {
-        title: format!("Give {} this job?", visible(&area)),
-        yes: "Give it the job",
-        no: "Do not",
-        ..start_worker(snap, fields)
-    };
     // The stages it was given when it was asked for: the pipeline file may say others by now.
     let reviewed = fields.flag("reviewed");
     if let (Some(size), Some(stages)) = (fields.text("size"), fields.text("stages")) {

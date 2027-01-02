@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/efforts_tree.rs
-assertion_line: 903
 expression: "render(&mut app, 140, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -8,7 +7,7 @@ expression: "render(&mut app, 140, 40)"
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ effort · business-surface ──────────────────────────────────────────────────────────┐┌ overview ─────────────────────────────────────────┐
 │ business-surface                                                                    ││ Needs you 4                                       │
-│ feature · open · 2 running slices                                                   ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo test -p    │
+│ feature · open · 2 at work                                                          ││ ⚠ Bash · FS_EVAL_VIRTUAL_KEY=dev cargo test -p    │
 │                                                                                     ││   api get_decision                                │
 │ Goal                                                                                ││   permission · Bash · slice-7                     │
 │                                                                                     ││ ? Which route prefix should the handler use?      │
@@ -29,16 +28,16 @@ expression: "render(&mut app, 140, 40)"
 │   evidence: PR #42 · schema diff green                                              ││ · eval-keys                                       │
 │ ○ No 500 on get_decision                                                            ││ · unsorted · 1 open task                          │
 │                                                                                     ││                                                   │
-│ Effort lead                                                                         ││                                                   │
-│                                                                                     ││                                                   │
-│ (no effort lead active · L to start)                                                ││                                                   │
-│                                                                                     ││                                                   │
 │ Tasks                                                                               ││                                                   │
 │                                                                                     ││                                                   │
 │ ⚠ #2 get_decision 500  in progress · P0  ⚑ no criterion                             ││                                                   │
 │     ⚠ slice-7  needs you  ⎇ dovetail/slice-7                                        ││                                                   │
 │ ⚠ #1 business surface  in progress · P1                                             ││                                                   │
 │     ◐ slice-4  working  ⎇ dovetail/slice-4                                          ││                                                   │
+│                                                                                     ││                                                   │
+│                                                                                     ││                                                   │
+│                                                                                     ││                                                   │
+│                                                                                     ││                                                   │
 │                                                                                     ││                                                   │
 │ j k move · ⏎/y approve · r return · c add · e goal · X O · esc back                 ││ ⏎ open · ⇥ section · o effort · y d r answer      │
 └─────────────────────────────────────────────────────────────────────────────────────┘└───────────────────────────────────────────────────┘

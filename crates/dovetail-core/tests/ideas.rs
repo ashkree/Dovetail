@@ -3,7 +3,6 @@
 
 mod common;
 
-use common::areas::open_sessions;
 use common::*;
 
 use std::path::{Path, PathBuf};

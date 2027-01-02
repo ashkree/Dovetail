@@ -93,7 +93,7 @@ Each skill is a single folder containing `SKILL.md` (with YAML frontmatter `name
 
 | Skill | Sessions that get it | When |
 | --- | --- | --- |
-| `land-on-main`, `open-pull-request` | Slices | Where `skills` or `default_skills` names it |
+| `land-on-main`, `open-pull-request` | Areas and helpers | Where `skills` or `default_skills` names it |
 | `dovetail-mcp-skills` | Coordinator, Home | Always, unless the project's `disable_skills` names it |
 | `review-before-done`, `research-report` | Coordinator | The same |
 
@@ -101,12 +101,12 @@ Listing a built-in skill never gives it to another role. The user's own skills g
 
 ### Landing skills
 
-Two built-in skills decide how a project's slices land finished work. Enable one in `projects/<id>.toml`, above the first `[table]`, or for one repo under `[repos.<name>]`:
+Two built-in skills decide how a project's finished work lands. Enable one in `projects/<id>.toml`, above the first `[table]`, or for one repo under `[repos.<name>]`:
 
 - `land-on-main`: pushes to the default branch.
-- `open-pull-request`: opens a pull request the user merges. It wins when a slice has both.
+- `open-pull-request`: opens a pull request the user merges. It wins when a worker has both.
 
-With neither, slices keep their work on their own branch and push nothing.
+With neither, work stays on its own branch and nothing is pushed.
 
 ## 4. Driver differences & runtime behavior
 

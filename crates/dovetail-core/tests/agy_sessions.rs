@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use dovetail_api::area::AreaCommand;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -10,17 +11,14 @@ use std::time::{Duration, Instant};
 use dovetail_api::{
     Command, Snapshot,
     agent::{AgentId, AgentKind, AgentStatus, PermissionMode},
-    task::{NewTask, TaskId},
+    task::NewTask,
 };
 use dovetail_api::{
-    agent::AgentCommand, app::AppCommand, model::ModelCommand, status::StatusCommand,
-    task::TaskCommand,
+    app::AppCommand, model::ModelCommand, status::StatusCommand, task::TaskCommand,
 };
 use dovetail_core::config::Config;
 use dovetail_core::paths::Paths;
 use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
-use dovetail_tools::project::ProjectTool;
-use dovetail_tools::{Tool, project::StartSlice};
 
 #[test]
 fn agy_coordinator_launches_with_settings_mcp_and_broken_claude_profile() {
@@ -384,7 +382,7 @@ fn switch_driver_with_handoff_falls_back_to_facts_when_old_session_errors() {
 }
 
 #[test]
-fn switch_driver_clean_start_and_refusal_for_slice() {
+fn switch_driver_clean_start_and_refusal_for_a_helper() {
     use dovetail_api::model::DriverKind;
 
     let dir = tempfile::tempdir().expect("tempdir");
@@ -407,17 +405,12 @@ fn switch_driver_clean_start_and_refusal_for_slice() {
     h.wait_for("first reply", |s| finished_turns(s) == 1);
 
     // Refused for a non-coordinator agent.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        task: None,
-        name: "work".into(),
-        brief: "go".into(),
-        repo: None,
-    }));
-    h.wait_for("slice created", |s| {
-        s.agents.iter().any(|a| a.name == "work")
+    start_helper(&h, None, "work");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
     });
     h.send(Command::Model(ModelCommand::SwitchDriver {
-        agent: AgentId("slice-work".into()),
+        agent: helper(1),
         driver: DriverKind::Agy,
         model: "gemini-3.8-flash".into(),
         effort: None,
@@ -588,7 +581,7 @@ fn agy_models_event_leaves_claude_options_untouched_and_adds_agy_options() {
             .any(|m| m.driver == DriverKind::Claude && m.name == "sonnet" && m.efforts.is_some())
     });
 
-    // Start an agy slice so agy emits its own DriverEvent::Models.
+    // Start an agy helper so agy emits its own DriverEvent::Models.
     h.send(Command::Task(TaskCommand::Create(NewTask {
         title: "t".into(),
         p_level: None,
@@ -601,19 +594,7 @@ fn agy_models_event_leaves_claude_options_untouched_and_adds_agy_options() {
         criterion: None,
     })));
     h.wait_for("task", |s| !s.tasks.is_empty());
-    let (text, is_error) = call_coordinator(
-        &h,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            task: TaskId(1),
-            name: "agy-slice".into(),
-            brief: "go".into(),
-            repo: None,
-            model: None,
-            effort: None,
-            driver: Some(DriverKind::Agy),
-        })),
-    );
+    let (text, is_error) = call_coordinator(&h, agy_job(Some("gemini-3.8-flash")));
     assert!(!is_error && text.starts_with("started"), "{text}");
     h.wait_for("agy models added", |s| {
         s.models.iter().any(|m| m.driver == DriverKind::Agy)
@@ -647,176 +628,92 @@ fn agy_models_event_leaves_claude_options_untouched_and_adds_agy_options() {
     h.quit();
 }
 
+/// A job for a helper that runs on agy.
+fn agy_job(model: Option<&str>) -> dovetail_tools::Tool {
+    give(dovetail_tools::area::StartJob {
+        driver: Some(dovetail_api::model::DriverKind::Agy),
+        brief: "work in the copy".into(),
+        ..helper_job(1, model, None)
+    })
+}
+
 #[test]
-fn project_start_slice_on_agy_creates_worktree_and_starts_agy_without_sonnet_default() {
+fn a_helper_on_agy_works_in_a_code_copy_and_needs_a_model() {
     use dovetail_api::model::DriverKind;
 
-    let dir = real_tempdir();
-    let repo = dir.path().join("repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    std::fs::write(repo.join("README"), "hi").unwrap();
-    git(&repo, &["add", "."]);
-    git(&repo, &["commit", "-qm", "init"]);
-
-    let paths = Paths {
-        data: dir.path().join("data"),
-        config: dir.path().join("config"),
-        state: dir.path().join("state"),
-        runtime: dir.path().join("run"),
-    };
+    let (_dir, repo, paths) = repo_with_slices(&[]);
     let claude_fake = fixture("plain_turn");
     let agy_fake = agy_fixture("plain_turn");
-    let config = Config {
-        default_model: Some("opus".into()),
-        ..Config::default()
-    };
     let mut h = Harness::start_both(
         claude_fake.clone(),
         agy_fake.clone(),
-        paths.clone(),
+        paths,
         Some(repo.clone()),
-        config,
+        Config::default(),
     );
     make_task(&mut h);
 
-    // Effort without model on agy is denied.
-    let (err_text, is_error) = call_coordinator(
-        &h,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            task: TaskId(1),
-            name: "bad".into(),
-            brief: "go".into(),
-            repo: None,
-            model: None,
-            effort: Some(dovetail_api::model::ReasoningEffort::High),
-            driver: Some(DriverKind::Agy),
-        })),
-    );
-    assert!(is_error && err_text.starts_with("denied"), "{err_text}");
+    // Agy has no model of its own to fall back on, and no area runs on it.
+    let (text, is_error) = call_coordinator(&h, agy_job(None));
+    assert!(is_error && text.contains("model"), "{text}");
+    assert!(h.snap.areas.is_empty(), "no helper is left behind");
 
-    let (text, is_error) = call_coordinator(
-        &h,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            task: TaskId(1),
-            name: "agy-wt".into(),
-            brief: "work in worktree".into(),
-            repo: None,
-            model: None,
-            effort: None,
-            driver: Some(DriverKind::Agy),
-        })),
-    );
+    let (text, is_error) = call_coordinator(&h, agy_job(Some("gemini-3.8-flash")));
     assert!(!is_error && text.starts_with("started"), "{text}");
-
     wait_specs(&agy_fake, 1);
-    h.wait_for("agy slice ready and answered", |s| {
-        s.agents.iter().any(|a| {
-            a.name == "agy-wt" && a.driver == DriverKind::Agy && a.status != AgentStatus::SettingUp
-        })
-    });
-
-    assert!(
-        !claude_fake
-            .started_specs()
+    h.wait_for("the helper on agy", |s| {
+        s.agents
             .iter()
-            .any(|s| s.name.as_deref() == Some("p.agy-wt")),
-        "agy slice must not launch on claude"
-    );
-    let expected_wt = repo.join(".worktrees/agy-wt");
-    assert!(expected_wt.join(".git").exists(), "worktree was created");
-    assert_eq!(agy_fake.started_specs().len(), 1);
+            .any(|a| a.id == helper(1) && a.driver == DriverKind::Agy)
+    });
     let spec = &agy_fake.started_specs()[0];
-    assert_eq!(spec.name.as_deref(), Some("p.agy-wt"));
-    assert_eq!(spec.cwd, expected_wt);
-    assert_eq!(spec.model, None, "must not default agy slice to sonnet");
-    assert_eq!(spec.claude.worktree, None);
+    assert_eq!(spec.name.as_deref(), Some("p.Helper 1"));
+    assert!(spec.cwd.starts_with(repo.join(".worktrees")), "{spec:?}");
+    assert!(spec.cwd.join(".git").exists(), "its copy is there");
+    assert_eq!(spec.model.as_deref(), Some("gemini-3.8-flash"));
     assert!(spec.agy.settings_dir.is_some());
+    wait_sent_containing(&agy_fake, "work in the copy");
+    let on_claude = claude_fake.started_specs();
     assert!(
-        agy_fake
-            .sent()
+        on_claude
             .iter()
-            .any(|s| matches!(s, Sent::User(text) if text.contains("work in worktree"))),
-        "brief sent to agy slice: {:?}",
-        agy_fake.sent()
+            .all(|s| s.name.as_deref() != Some("p.Helper 1")),
+        "{on_claude:?}"
     );
-    h.wait_for("coordinator notified of agy slice", |s| {
-        s.conversations
-            .get(&AgentId(COORDINATOR.into()))
-            .is_some_and(|t| {
-                t.entries.iter().any(|e| {
-                    e.text
-                        .contains("slice agy-wt ready (runs on agy; cannot receive SendMessage)")
-                })
-            })
-    });
     h.quit();
 }
 
 #[test]
-fn queued_agy_slice_preserves_driver_across_queue() {
+fn a_helper_that_waits_keeps_its_driver() {
     use dovetail_api::model::DriverKind;
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let paths = Paths {
-        data: dir.path().join("data"),
-        config: dir.path().join("config"),
-        state: dir.path().join("state"),
-        runtime: dir.path().join("run"),
-    };
-    let claude_fake = fixture("plain_turn");
     let agy_fake = agy_fixture("plain_turn");
-    let config = Config {
-        max_slices: 1,
-        ..Config::default()
-    };
-    let mut h = Harness::start_both(claude_fake.clone(), agy_fake.clone(), paths, None, config);
+    let mut h = Harness::start_both(
+        fixture("plain_turn"),
+        agy_fake.clone(),
+        test_paths(&dir),
+        None,
+        Config::default(),
+    );
     make_task(&mut h);
-
-    let (text, is_error) = call_coordinator(
-        &h,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            task: TaskId(1),
-            name: "first".into(),
-            brief: "go".into(),
-            repo: None,
-            model: None,
-            effort: None,
-            driver: None,
-        })),
-    );
-    assert!(!is_error && text.starts_with("started"), "{text}");
-
-    let (text, is_error) = call_coordinator(
-        &h,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            task: TaskId(1),
-            name: "second-agy".into(),
-            brief: "go agy".into(),
-            repo: None,
-            model: Some("gemini-3.8-flash".into()),
-            effort: None,
-            driver: Some(DriverKind::Agy),
-        })),
-    );
+    let (text, _) = call_coordinator(&h, give(helper_job(1, None, None)));
+    assert!(text.starts_with("started"), "{text}");
+    make_task_named(&mut h, "another");
+    let job = dovetail_tools::area::StartJob {
+        driver: Some(DriverKind::Agy),
+        ..helper_job(2, Some("gemini-3.8-flash"), None)
+    };
+    let (text, is_error) = call_coordinator(&h, give(job));
     assert!(!is_error && text.starts_with("queued"), "{text}");
     assert!(agy_fake.started_specs().is_empty());
 
-    h.send(Command::Agent(AgentCommand::CloseSlice {
-        agent: AgentId("slice-first".into()),
-    }));
+    h.wait_for("both helpers", |s| s.areas.len() == 2);
+    let first = h.snap.areas[0].jobs[0].id;
+    h.send(Command::Area(AreaCommand::StopJob { job: first }));
     wait_specs(&agy_fake, 1);
-    h.wait_for("queued agy slice started", |s| {
-        s.agents
-            .iter()
-            .any(|a| a.name == "second-agy" && a.driver == DriverKind::Agy)
-    });
     let spec = &agy_fake.started_specs()[0];
-    assert_eq!(spec.name.as_deref(), Some("p.second-agy"));
+    assert_eq!(spec.name.as_deref(), Some("p.Helper 2"));
     assert_eq!(spec.model.as_deref(), Some("gemini-3.8-flash"));
     h.quit();
 }

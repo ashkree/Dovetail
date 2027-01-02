@@ -11,12 +11,11 @@ use std::time::{Duration, Instant};
 
 use dovetail_api::{Command, Snapshot, agent::AgentId, conversation::EntryKind, task::NewTask};
 use dovetail_api::{
-    agent::AgentCommand, canvas::CanvasCommand, conversation::ConversationCommand,
-    design::DesignCommand, task::TaskCommand,
+    canvas::CanvasCommand, conversation::ConversationCommand, design::DesignCommand,
+    task::TaskCommand,
 };
 use dovetail_core::config::Config;
 use dovetail_tools::Tool;
-use dovetail_tools::project::archive_result::ARCHIVED;
 use dovetail_tools::{canvas::CanvasTool, design::DesignTool};
 use tempfile::TempDir;
 
@@ -635,14 +634,9 @@ fn a_preview_runs_in_the_worktree_serves_the_page_and_stops_with_the_slice() {
         Some(dovetail_api::design::PreviewState::Running { url: url.clone() })
     );
 
-    // Archiving the slice stops it.
-    let socket = h.socket();
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("web")),
-    ));
-    assert!(!is_error && text.starts_with(ARCHIVED), "{text}");
-    assert!(gone(&url), "the preview still answers after archive");
+    // Closing the slice stops it.
+    close_slice(&mut h, "web");
+    assert!(gone(&url), "the preview still answers after the close");
     h.wait_for("the slice and its preview to go", |s| {
         preview_of(s, "slice-web").is_none() && !s.agents.iter().any(|a| a.name == "web")
     });
@@ -755,13 +749,16 @@ fn a_repo_override_replaces_the_projects_preview_line() {
 #[test]
 fn a_slice_declares_variants_the_user_picks_and_keeps_and_the_slice_is_prompted() {
     use dovetail_api::design::VariantLevel::{Component, Global};
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "later".into(),
-        brief: "go".into(),
-    }));
+    let (_dir, paths) = folder_with_slices(0, &[("later", None)]);
+    let mut h = Harness::start_on(fixture("plain_turn"), paths);
+    h.send(Command::Conversation(
+        dovetail_api::conversation::ConversationCommand::Prompt {
+            agent: AgentId("slice-later".into()),
+            text: "go".into(),
+            attachments: Vec::new(),
+            effort: None,
+        },
+    ));
     h.wait_for("the slice to have run", |s| {
         s.conversations
             .get(&AgentId("slice-later".into()))
@@ -775,7 +772,7 @@ fn a_slice_declares_variants_the_user_picks_and_keeps_and_the_slice_is_prompted(
         &socket,
         tool(COORDINATOR, declare(vec![slot("theme", Global, &["a"])])),
     ));
-    assert!(is_error && text.contains("for slices"), "{text}");
+    assert!(is_error && text.contains("for workers"), "{text}");
     // The whole list is checked: every problem comes back.
     let (text, is_error) = result_text(socket_call(
         &socket,

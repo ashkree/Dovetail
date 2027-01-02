@@ -1,9 +1,8 @@
 //! One effort in full (ADR 0035): header, goal, "where was I" card, acceptance criteria (with
-//! approve / send-back / add actions), effort lead slot, and tasks.
+//! approve / send-back / add actions), and tasks.
 
 use dovetail_api::{
     Command, Snapshot,
-    agents::agent::AgentId,
     tracking::effort::{
         Criterion, CriterionId, CriterionState, EffortCommand, EffortId, EffortStatus,
         UNSORTED_EFFORT, UNSORTED_EFFORT_NAME, WhereWasI,
@@ -20,7 +19,7 @@ use super::super::{
     Buffer, Effect, InputTarget, ListCursor, ViewCx, body_height, footer, p_label, pane, scroll_to,
     status_glyph, status_label, status_word, title,
 };
-use super::efforts::{effort_lead, effort_tasks, kind_word, running_slices};
+use super::efforts::{at_work, effort_tasks, kind_word};
 use super::tree::{agents_waiting, task_glyph, task_sessions, task_title};
 use crate::fmt;
 use crate::keymap::action::Action;
@@ -28,11 +27,10 @@ use crate::layout::region::BufferKind;
 use crate::render::reading_column;
 use crate::theme::Theme;
 
-/// An interactive row in [`EffortDetailBuffer`]: a criterion, the active effort lead, or a task.
+/// An interactive row in [`EffortDetailBuffer`]: a criterion or a task.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum DetailItem {
     Criterion(CriterionId),
-    Lead(AgentId),
     Task(TaskId),
 }
 
@@ -60,7 +58,7 @@ fn build(snap: &Snapshot, effort_id: EffortId, width: usize, theme: &Theme) -> B
     let label = |text: &str| Line::from(Span::styled(text.to_string(), theme.accent()));
     let blank = Line::default;
 
-    // 1. Header: effort name, kind, status, running slice count.
+    // 1. Header: effort name, kind, status, how many work on it.
     let (name, is_closed) = match effort.filter(|_| effort_id != UNSORTED_EFFORT) {
         Some(e) => (e.name.clone(), e.status == EffortStatus::Closed),
         None => (UNSORTED_EFFORT_NAME.to_string(), false),
@@ -72,7 +70,7 @@ fn build(snap: &Snapshot, effort_id: EffortId, width: usize, theme: &Theme) -> B
     };
     out.push(Line::from(Span::styled(name, name_style)));
 
-    let running = running_slices(snap, &tasks);
+    let running = at_work(snap, &tasks);
     let mut meta: Vec<Span<'static>> = Vec::new();
     if let Some(e) = effort.filter(|_| effort_id != UNSORTED_EFFORT) {
         meta.push(Span::styled(kind_word(e.kind), theme.fg(theme.italic)));
@@ -83,18 +81,12 @@ fn build(snap: &Snapshot, effort_id: EffortId, width: usize, theme: &Theme) -> B
         meta.push(Span::styled("open", theme.dim()));
     }
     meta.push(Span::styled(" · ", theme.dim()));
-    let slice_style = if running > 0 {
+    let at_work_style = if running > 0 {
         theme.fg(theme.working)
     } else {
         theme.dim()
     };
-    meta.push(Span::styled(
-        format!(
-            "{running} running slice{}",
-            if running == 1 { "" } else { "s" }
-        ),
-        slice_style,
-    ));
+    meta.push(Span::styled(format!("{running} at work"), at_work_style));
     out.push(Line::from(meta));
 
     // 2. Goal.
@@ -169,13 +161,7 @@ fn build(snap: &Snapshot, effort_id: EffortId, width: usize, theme: &Theme) -> B
         }
     }
 
-    // 5. Effort lead slot.
-    out.push(blank());
-    out.push(label("Effort lead"));
-    out.push(blank());
-    render_lead_section(snap, effort_id, is_closed, theme, &mut out, &mut items);
-
-    // 6. Tasks.
+    // 5. Tasks.
     out.push(blank());
     out.push(label("Tasks"));
     out.push(blank());
@@ -312,52 +298,6 @@ fn render_criterion(c: &Criterion, width: usize, theme: &Theme, out: &mut Vec<Li
     }
 }
 
-/// Renders the effort lead section: the active effort lead (selectable with `Enter` to open its
-/// conversation), or a hint to start one with `L`.
-fn render_lead_section(
-    snap: &Snapshot,
-    effort_id: EffortId,
-    is_closed: bool,
-    theme: &Theme,
-    out: &mut Vec<Line<'static>>,
-    items: &mut Vec<ItemRow>,
-) {
-    if let Some(lead) = effort_lead(snap, effort_id) {
-        let first_line = out.len();
-        let (glyph, color) = status_glyph(lead.status, theme);
-        let mut spans = vec![
-            Span::styled(glyph, theme.fg(color)),
-            Span::raw(" "),
-            Span::styled(lead.name.clone(), theme.body().add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {}", status_word(lead.status)), theme.dim()),
-        ];
-        if let Some(pct) = lead.context_pct {
-            spans.push(Span::styled(format!(" · {pct}%"), theme.dim()));
-        }
-        let status_line = lead.status_line.trim();
-        if !status_line.is_empty() {
-            spans.push(Span::styled(format!("  {status_line}"), theme.dim()));
-        }
-        spans.push(Span::styled("  (⏎ open)", theme.dim()));
-        out.push(Line::from(spans));
-        let last_line = out.len().saturating_sub(1);
-        items.push(ItemRow {
-            item: DetailItem::Lead(lead.id.clone()),
-            first_line,
-            last_line,
-        });
-        return;
-    }
-    let text = if effort_id == UNSORTED_EFFORT {
-        "(Unsorted has no effort lead)"
-    } else if is_closed {
-        "(no effort lead active)"
-    } else {
-        "(no effort lead active · L to start)"
-    };
-    out.push(Line::from(Span::styled(text, theme.dim())));
-}
-
 /// Renders a task row with status, P-level, drift flag, and its running/open agents.
 fn render_task_row(
     snap: &Snapshot,
@@ -445,7 +385,7 @@ impl EffortDetailBuffer {
             .resolve(&built.items, |row, key| row.item == *key)?;
         match &built.items[idx].item {
             DetailItem::Task(id) => Some(*id),
-            DetailItem::Criterion(_) | DetailItem::Lead(_) => None,
+            DetailItem::Criterion(_) => None,
         }
     }
 
@@ -630,7 +570,6 @@ impl Buffer for EffortDetailBuffer {
             }
             Action::TreeOpen => match self.selected_item(&self.items) {
                 Some(DetailItem::Criterion(id)) => self.approve_criterion(cx.snap, id, effects),
-                Some(DetailItem::Lead(id)) => effects.push(Effect::OpenAgent(id)),
                 Some(DetailItem::Task(id)) => effects.push(Effect::OpenTask(id)),
                 None => {}
             },

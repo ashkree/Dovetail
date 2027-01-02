@@ -17,9 +17,10 @@ pub(crate) mod visual;
 // integration tests in `crates/dovetail-core/tests/` (docs/plan/core-by-domain.md, task #59).
 pub(crate) use activity::inbox;
 pub use agents::attachments::read_picture;
-pub(crate) use agents::{attachments, journal, slice, tangents};
+pub(crate) use agents::{attachments, journal, tangents};
 pub(crate) use app::clipboard;
 pub use app::upgrade;
+pub use code::heavy;
 pub(crate) use code::{worktree, worktree_info};
 pub use engine as service;
 pub(crate) use mcp::{socket, tools};

@@ -10,8 +10,11 @@
 //! [env]                     # set for the setup commands and for the slice's session
 //! preview = "npm run dev -- --port {port}"  # the slice's web preview (ADR 0026)
 //! try = "scripts/dev.sh"    # opens finished work for the user to try (ADR 0040)
+//! [checks]
+//! heavy = ["npm run typecheck"]  # checks that take turns on the machine (ADR 0040)
 //! [repos.web]               # overrides for one repo of the project (ADR 0021)
 //! setup = ["npm ci"]        # replaces [worktree] setup for that repo's slices
+//! heavy = []                # replaces [checks] heavy for that repo
 //! [repos.web.env]           # merged over [env]; its keys win
 //! ```
 //!
@@ -39,7 +42,7 @@ pub struct Recipe {
     /// writes only under this folder.
     #[serde(default)]
     pub research_dir: Option<PathBuf>,
-    /// The command that serves a slice's web preview (ADR 0026); `{port}` becomes a free port on
+    /// The command that serves a worker's web preview (ADR 0026); `{port}` becomes a free port on
     /// 127.0.0.1. Run in the slice's worktree when the viewer first opens on the slice.
     #[serde(default)]
     pub preview: Option<String>,
@@ -50,6 +53,9 @@ pub struct Recipe {
     /// How slice worktrees are prepared.
     #[serde(default)]
     pub worktree: WorktreeRecipe,
+    /// The project's checks.
+    #[serde(default)]
+    pub checks: Checks,
     /// Environment for setup commands and the slice session.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -83,6 +89,9 @@ pub struct RepoRecipe {
     /// Replaces the top-level `try` when given.
     #[serde(default, rename = "try")]
     pub try_it: Option<String>,
+    /// Replaces `[checks] heavy` when given.
+    #[serde(default)]
+    pub heavy: Option<Vec<String>>,
     /// Merged over `[env]`; these keys win.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -98,6 +107,16 @@ pub struct RepoRecipe {
     /// Skills disabled for this repo's slices.
     #[serde(default)]
     pub disable_skills: Vec<String>,
+}
+
+/// The `[checks]` table.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checks {
+    /// Commands that need much memory or time. Workers run them as `dovetail heavy -- <command>`,
+    /// one at a time on the machine.
+    #[serde(default)]
+    pub heavy: Vec<String>,
 }
 
 /// The `[worktree]` table.
@@ -147,6 +166,9 @@ impl Recipe {
             }
             if let Some(try_it) = &over.try_it {
                 out.try_it = Some(try_it.clone());
+            }
+            if let Some(heavy) = &over.heavy {
+                out.checks.heavy = heavy.clone();
             }
             out.env
                 .extend(over.env.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -226,7 +248,7 @@ pub fn starter(name: &str, profiles: &[&str]) -> String {
          # The Claude account (ADR 0009) from config.toml [profiles] ({listed}). Left out: ~/.claude.\n\
          {STARTER_PROFILE}{example}\"\n\
          \n\
-         # The command that serves a slice's web preview in the viewer (ADR 0026); {{port}} is filled in.\n\
+         # The command that serves a worker's web preview in the viewer (ADR 0026); {{port}} is filled in.\n\
          # A [repos.<name>] table can set its own preview line.\n\
          # preview = \"npm run dev -- --port {{port}}\"\n\
          \n\
@@ -248,6 +270,11 @@ pub fn starter(name: &str, profiles: &[&str]) -> String {
          # symlink = [\".env\"]\n\
          # Commands run in order in the new worktree before the slice's first prompt; safe to re-run.\n\
          # setup = [\"cargo fetch\"]\n\
+         \n\
+         # Checks that need much memory or time, such as a full type check. One runs at a time on this\n\
+         # machine, under a memory limit of its own. A [repos.<name>] table can set its own `heavy`.\n\
+         # [checks]\n\
+         # heavy = [\"npm run typecheck\"]\n\
          \n\
          # Set for the setup commands and the slice's session; {{worktree}} and {{worktree_hash}} are filled in.\n\
          # [env]\n\

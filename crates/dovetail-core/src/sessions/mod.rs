@@ -219,6 +219,9 @@ impl Core {
 /// The role prompt a tangent reads (`config/roles/tangent.md`, ADR 0017).
 pub(crate) const TANGENT_PROMPT: &str = "tangent";
 
+/// The role prompt of a helper, which has the tools of an area.
+const HELPER_PROMPT: &str = "helper";
+
 /// The agent id of the subagent that `parent`'s tool use `tool_use_id` launched: the
 /// `parent_tool_use_id` its events carry. Its tree node ([`subagent`]) and its to-do items
 /// share it.
@@ -247,10 +250,6 @@ pub(crate) struct Live {
     pub(crate) account: String,
     /// Dovetail asked it to stop, so its exit is no error.
     pub(crate) stopping: bool,
-    /// A slice waiting for its worktree hook; its brief is sent when the hook succeeds.
-    pub(crate) setting_up: bool,
-    /// The first prompt, held until setup succeeds.
-    pub(crate) brief: Option<String>,
     /// The model and effort the session was launched with (the row's `model_choice`), until
     /// Claude Code's start-up read confirms them or reports what it applied instead (task #42).
     pub(crate) launch_choice: Option<crate::storage::ModelChoice>,
@@ -261,8 +260,6 @@ pub(crate) struct Live {
     /// Archive the slice once the process has exited; `Some(true)` if the user already
     /// confirmed losing unsaved work.
     pub(crate) close_after: Option<bool>,
-    /// Dropped to stop the setup watcher.
-    pub(crate) setup_cancel: Option<tokio::sync::oneshot::Sender<()>>,
     /// Subagent task ids to the tool use that launched them (`task_updated` has only the id).
     pub(crate) subagent_tasks: HashMap<String, String>,
     /// Subagent tool use ids to Claude Code's agent id, which names its worktree `agent-<id>`.
@@ -295,7 +292,6 @@ impl Core {
     pub(crate) fn role_of(&self, id: &AgentId) -> Option<Role> {
         self.agents.rows.get(id).map(|r| match r.agent.kind {
             AgentKind::Coordinator => Role::Coordinator,
-            AgentKind::EffortLead => Role::EffortLead,
             // A tangent is read-only like a side chat, with the same tools (ADR 0017).
             AgentKind::SideChat | AgentKind::Tangent => Role::SideChat,
             AgentKind::Ask => Role::Ask,
@@ -378,7 +374,6 @@ impl Core {
         &mut self,
         id: &AgentId,
         cwd: PathBuf,
-        worktree: Option<String>,
         session_id: String,
         resume: bool,
     ) -> Result<dovetail_driver::SessionSpec, SessionError> {
@@ -424,6 +419,7 @@ impl Core {
             if let Some(repo) = repo {
                 env.push((dovetail_tools::env::REPO.into(), repo.name));
             }
+            env.extend(crate::code::heavy::session_env(&self.paths, &self.config));
             env
         } else {
             Vec::new()
@@ -460,7 +456,14 @@ impl Core {
                     .join("\n\n"),
             )
         } else {
-            self.about_area(id)
+            self.about_area(id).map(|about| {
+                let heavy = crate::code::heavy::about(&recipe.checks.heavy, &self.options.exe);
+                [Some(about), heavy]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
         };
         let portable =
             crate::portable::resolve_portable(role, &self.config, &recipe, &self.paths, &place);
@@ -486,12 +489,15 @@ impl Core {
             agent_id: id.0.clone(),
             name: self.session_name(&row.agent.name),
             role,
-            prompt: (row.agent.kind == AgentKind::Tangent).then_some(TANGENT_PROMPT),
+            prompt: match row.agent.kind {
+                AgentKind::Tangent => Some(TANGENT_PROMPT),
+                AgentKind::Area if self.is_helper(id) => Some(HELPER_PROMPT),
+                _ => None,
+            },
             suites: self.config.suites.for_role(role).to_vec(),
             session_id,
             resume,
             cwd,
-            worktree,
             add_dirs,
             mode: state::to_cli(row.agent.permission_mode),
             task_list_id: row
@@ -694,29 +700,19 @@ impl Core {
     /// Starts (or resumes, if it has run before) the session of agent `id` in `cwd`. Every
     /// headless start comes through here, so a session taken over (M14) never starts, and a
     /// start that fails is recorded once.
-    pub(crate) fn launch(
-        &mut self,
-        id: &AgentId,
-        cwd: PathBuf,
-        worktree: Option<String>,
-    ) -> Result<(), SessionError> {
+    pub(crate) fn launch(&mut self, id: &AgentId, cwd: PathBuf) -> Result<(), SessionError> {
         self.check_lock(id)?;
         if id.0 == HOME_AGENT {
             self.take_greeter()?;
         }
-        let started = self.start_process(id, cwd, worktree);
+        let started = self.start_process(id, cwd);
         if started.is_err() {
             self.record_problem(Some(id), ProblemKind::FailedToStart, None);
         }
         started
     }
 
-    fn start_process(
-        &mut self,
-        id: &AgentId,
-        cwd: PathBuf,
-        worktree: Option<String>,
-    ) -> Result<(), SessionError> {
+    fn start_process(&mut self, id: &AgentId, cwd: PathBuf) -> Result<(), SessionError> {
         let driver = self
             .agents
             .rows
@@ -745,7 +741,7 @@ impl Core {
             }
         }
         let (row, session_id, resume) = self.resume_plan(driver, id, &cwd)?;
-        let spec = self.session_spec(id, cwd, worktree, session_id, resume)?;
+        let spec = self.session_spec(id, cwd, session_id, resume)?;
         let account = match driver {
             DriverKind::Claude => self.claude_home_for(id)?.label().to_owned(),
             DriverKind::Agy => DEFAULT_ACCOUNT.to_owned(),
@@ -791,14 +787,11 @@ impl Core {
                 totals: turn_share::Totals::default(),
                 account,
                 stopping: false,
-                setting_up: false,
-                brief: None,
                 // Checked against the start-up read, on every start until it has run once.
                 launch_choice: row.model_choice.clone(),
                 inited: false,
                 sends: HashMap::new(),
                 close_after: None,
-                setup_cancel: None,
                 subagent_tasks: HashMap::new(),
                 subagent_keys: HashMap::new(),
                 cgroup,
@@ -855,7 +848,7 @@ impl Core {
         match row.agent.kind {
             AgentKind::Coordinator => {
                 let cwd = self.tracking.project.coordinator_folder(&self.paths);
-                self.launch(id, cwd, None)?;
+                self.launch(id, cwd)?;
                 // Signals held while it could not be woken, unless its last turn was cut off:
                 // then they wait for the user's next message (decision 1: never continue).
                 if !self.agents.notes_wait_for_user {
@@ -866,12 +859,12 @@ impl Core {
             // It works only on its job, and starts fresh for each.
             AgentKind::Area if self.area_may_run(id) => {
                 let cwd = self.session_cwd(&row.agent);
-                self.launch(id, cwd, None)
+                self.launch(id, cwd)
             }
             AgentKind::Area => Err(SessionError::AreaOff(row.agent.name)),
             AgentKind::Reviewer => {
                 let cwd = self.session_cwd(&row.agent);
-                self.launch(id, cwd, None)
+                self.launch(id, cwd)
             }
             // Its page has what a chat that never got far would have.
             AgentKind::Ideate => {
@@ -879,25 +872,27 @@ impl Core {
                 if let Err(e) = std::fs::create_dir_all(&cwd) {
                     tracing::warn!("creating {}: {e}", cwd.display());
                 }
-                self.launch(id, cwd, None)
+                self.launch(id, cwd)
             }
-            AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent | AgentKind::EffortLead => {
+            AgentKind::Slice | AgentKind::SideChat | AgentKind::Tangent => {
                 if row.transcript_path.is_none() {
                     return Err(SessionError::NeverStarted(row.agent.name));
                 }
                 // Resume where it ran: its worktree, or the shared folder (ADR 0005).
                 let cwd = self.session_cwd(&row.agent);
-                self.launch(id, cwd, None)
+                self.launch(id, cwd)
             }
             AgentKind::Home => {
                 let cwd = self.paths.home_dir();
                 if let Err(e) = std::fs::create_dir_all(&cwd) {
                     tracing::warn!("creating {}: {e}", cwd.display());
                 }
-                self.launch(id, cwd, None)
+                self.launch(id, cwd)
             }
             // Only a question starts it, in its task's research folder (`ask`).
             AgentKind::Ask => Err(SessionError::AskNotStarted(row.agent.name)),
+            // Only in old records.
+            AgentKind::EffortLead => Err(SessionError::NeverStarted(row.agent.name)),
             AgentKind::Subagent { .. } => Err(SessionError::Subagent),
         }
     }
@@ -966,10 +961,6 @@ impl Core {
         attachments: Vec<Attachment>,
         effort: Option<dovetail_api::tracking::effort::EffortId>,
     ) {
-        if self.sessions.live.get(id).is_some_and(|l| l.setting_up) {
-            self.fail("this slice is still setting up");
-            return;
-        }
         // The effort tag for this message and the replies to it.
         if !self.tag_prompt(id, effort) {
             return;
@@ -1498,7 +1489,6 @@ impl Core {
         }
         let first = !live.inited;
         live.inited = true;
-        let setting_up = live.setting_up;
         self.set_model(agent, init.model.as_deref());
         if driver == DriverKind::Agy {
             self.refresh_agy_usage();
@@ -1553,19 +1543,6 @@ impl Core {
                     text,
                 };
                 self.set_warning(warning);
-            }
-            // A slice whose init already runs in its worktree is set up.
-            if setting_up {
-                let expected = self
-                    .agents
-                    .rows
-                    .get(agent)
-                    .and_then(|r| r.agent.worktree.as_ref().map(|w| w.path.clone()));
-                if expected.is_some_and(|w| {
-                    Some(w.as_path()) == init.cwd.as_deref().map(std::path::Path::new)
-                }) {
-                    self.slice_ready(agent);
-                }
             }
         }
         self.refresh_status(agent);
@@ -1930,10 +1907,7 @@ impl Core {
         // A capped session killed by SIGKILL with no OOM kill seen yet: the watcher's count may
         // still be on its way, after the scope is gone. Its scope stays watched for it.
         let unexplained = live.cgroup.clone().filter(|_| {
-            oom.is_none()
-                && !live.stopping
-                && !live.setting_up
-                && info.signal == Some(crate::memory::SIGKILL)
+            oom.is_none() && !live.stopping && info.signal == Some(crate::memory::SIGKILL)
         });
         let unexplained_work = unexplained.as_ref().map(|_| self.in_flight(agent));
         if let Some(cgroup) = live.cgroup.as_deref()
@@ -1948,19 +1922,7 @@ impl Core {
         if self.quitting.is_none() {
             self.drop_session_items(agent);
         }
-        if live.setting_up {
-            let detail = info
-                .stderr_tail
-                .last()
-                .cloned()
-                .unwrap_or_else(|| exit_text(&info));
-            let hint = refused_model_hint(&live, driver);
-            self.record_problem(Some(agent), ProblemKind::FailedToStart, Some(&info));
-            self.setup_failed(
-                agent,
-                format!("the session exited during setup: {detail}{hint}"),
-            );
-        } else if let Some(work) = in_flight {
+        if let Some(work) = in_flight {
             let restartable = self.quitting.is_none() && live.close_after.is_none();
             self.record_problem(Some(agent), ProblemKind::OutOfMemory, Some(&info));
             self.session_oom(agent, work, restartable);

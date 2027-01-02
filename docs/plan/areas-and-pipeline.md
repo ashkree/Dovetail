@@ -1,6 +1,6 @@
 # Areas and the pipeline, in one build
 
-**Status: milestones 1 to 5 are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4", then "Go for it"). Milestone 6 waits for their own go.** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
+**Status: all six milestones are built (the user: "Start milestone 1", which also took the choices under [Taken as recommended](#taken-as-recommended), then "Start milestone 2", then "go with ml 3", then "Start milestone 4", then "Go for it", then "Start milestone 6").** Written 2026-12-30. The user: "I want this feature built already" (areas), then "i just recalled the pipeline work. Lets go back to that might as well bring it on in one go".
 
 - **Areas**, what and why: [ADR 0038](../adr/0038-areas.md) and [the grill record](area-system.md).
 - **The pipeline**, its stages, the idea page and the file: [the pipeline draft](pipeline.md).
@@ -309,6 +309,19 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 - Slices that still run at the update finish as they are, in their own worktrees. No new ones start.
 - **Heavy checks take turns:** the recipe lists them, `[checks] heavy = ["npm run typecheck"]`. An area runs them as `dovetail heavy -- <command>`, which waits for its turn on the machine and may use `[memory] heavy_gb` (12, or 8 on 16 GB). This rests on the prompt: a heavy check run without it is still held by the memory limit.
 - The role prompts, `GLOSSARY.md`, `AGENTS.md` and `docs/architecture.md` are kept in step in every milestone. Here `slice.md` goes, and ADR 0038 becomes built.
+
+**Settled while building:**
+
+- A helper is an `areas` row with `helper = 1` that lasts for one job. It is called "Helper 1", the lowest number that is free, counts toward `max_areas_on` and not toward the six areas, and closes once its job is over and its copy is handed back.
+- It starts with `areas_start_job` without `area`, with "Start a worker" in the window, and with `:spawn` or `<leader>sn` in the TUI. Work without a task gets one. What the user starts is small: built and landed, not reviewed.
+- A helper may run on `agy`, if a model is named. An area cannot, and a helper's reviewer is always on Claude Code.
+- `slice.md` became `helper.md`. An installed `slice.md` stays for the slices that still run.
+- Slices that waited in the queue at the update become helpers when the project opens, and the coordinator is told. An old slice at work takes one of the `max_areas_on` places. `tasks_archive` or the user closes it.
+- Effort leads that were open are closed by migration 0033, with what they still asked. The kind stays for old usage records.
+- `max_slices` in a `config.toml` is named once as doing nothing. "Workers at once" in the window's settings is `max_areas_on`.
+- There is one turn for heavy checks on the machine, across projects. The command keeps it when `dovetail heavy` itself is killed. `heavy_gb` holds for the check, apart from its session's limit; on a Mac there is no limit. A change of it reaches new sessions only.
+- An area or a helper can show a web preview, as slices could, until its copy is handed back.
+- A helper also works in a project folder without git: in the folder itself, one at a time.
 
 ## Taken as recommended
 

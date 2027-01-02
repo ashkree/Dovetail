@@ -22,8 +22,8 @@ use dovetail_api::activity::{
     inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxEvent, InboxItem, InboxKind,
         PLAN_PERMISSION, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
-        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, TASK_DONE_PERMISSION,
+        UPGRADE_READY_PERMISSION,
     },
 };
 use dovetail_api::agents::{
@@ -194,10 +194,12 @@ impl Core {
                     // Dovetail's own items: an approval the coordinator was told is `pending`
                     // gets an answer; a worktree question is simply asked again (by the sweep,
                     // or by archiving the slice again).
-                    if tool == START_SLICE_PERMISSION {
+                    if tool == "start_slice" {
                         let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("?");
                         self.tell_coordinator(format!(
-                            "project_start_slice {name} expired at restart; call it again if still needed"
+                            "the start of slice {name}, which waited for the user's yes, expired. \
+                             There are no new slices any more: call `areas_start_job` without \
+                             `area`, and a helper does it, if it is still needed"
                         ));
                         continue;
                     }
@@ -322,7 +324,9 @@ impl Core {
             }
             let name = self.name_of(&agent);
             let text = if status == AgentStatus::SettingUp {
-                format!("{name}'s setup was cut off by a restart; archive it and start it again")
+                format!(
+                    "{name}'s setup was cut off by a restart; close it, and start a helper on its work"
+                )
             } else {
                 let prompt = self.last_prompt(&agent);
                 match prompt {

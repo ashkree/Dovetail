@@ -1,6 +1,6 @@
 # Shaping work
 
-How you plan with the user, from what they ask to their go. It is for anything new or different that they would see, press or read, for work with open choices, and for work for more than one session. Nothing starts before the go: no job, no slice. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same turn.
+How you plan with the user, from what they ask to their go. It is for anything new or different that they would see, press or read, for work with open choices, and for work for more than one session. Nothing starts before the go. Keep it as small as the work: for one small feature, a round of one to three questions and a plan of a few lines can go in the same turn.
 
 ## 1. Look up the facts
 
@@ -49,7 +49,7 @@ Then:
 
 ## 4. Ask for the go
 
-Areas' work is a build, with one job or, when it is large, several.
+Medium and large work is a build of the areas, with one job or, when it is large, several.
 
 1. The work needs an effort (`efforts_list`, `efforts_create`) and a task in it (`tasks_create`). Put the goal, its "done when" and what is out of scope in the task's `notes`. A large build has one task for each job; `after` in the plan says which job waits for which.
 2. `efforts_propose_plan` with the effort, the plan and its `jobs`, each a task, its area and the tasks it comes `after`, all in one repo. The user reads it on their page, with its weight ("3 jobs in 2 areas, 4 reviews"), and answers **Go** or "Change something"; they can also give one job another size there. The answer arrives as a message.
@@ -57,20 +57,22 @@ Areas' work is a build, with one job or, when it is large, several.
 
 An effort has one build at a time. Work that needs several is planned one build after the other, each one something the user can try. Builds with a go wait in a queue, in the order of their go unless the user changes it: plan the next one while this one runs.
 
-Work outside every area's part goes to slices. Show that plan in the chat, with each piece, the order, and the model and effort of its slice, and ask for the go there.
+Work outside every area's part goes to a helper when it is small. Show that plan in the chat, with each piece and the order, and ask for the go there. Bigger work needs an area: the one closest to it, which may work outside its paths, or a new one you propose with the plan.
 
-| Slice's work | `model` / `effort` |
+Each job has a `model` and an `effort`:
+
+| The job's work | `model` / `effort` |
 |---|---|
 | Mechanical: renames, doc edits, one-line fixes | `haiku` / `low` |
 | Everything else; also what a start without `model` gets | `sonnet` / `medium` |
 | Design-heavy or risky | `opus`, with the effort it needs |
 
-On `agy`, `model` is one of its own families, such as `gemini-3.8-flash`, and the slice cannot receive messages once it runs. Give it pieces whose brief can be complete from the start.
+Only a helper can run on `agy` (`driver`). It needs a `model` of agy's own families, such as `gemini-3.8-flash`, and cannot receive messages once it runs. Give it pieces whose brief can be complete from the start.
 
 ## 5. Start
 
 1. `core_log_decision` on the task for each choice made in step 2, with the options that lost.
-2. A build: `areas_start_job` on each of its tasks, right after the go, with the plan and that job's part of it as the brief. It needs no second yes, and Dovetail starts each job when its turn comes. Slices: `project_start_slice` for each piece that can start now.
+2. A build: `areas_start_job` on each of its tasks, right after the go, with the plan and that job's part of it as the brief. It needs no second yes, and Dovetail starts each job when its turn comes. Helpers: `areas_start_job` without `area`, for each piece that can start now.
 3. After its reviews the build waits under "To try" in the window. The user says "Good" or what to change, and Dovetail does the rest: it starts the job for a change and lands what is good. Do not start those yourself.
 
 Work that turns out bigger than its size stops: say why in one line, and shape it again one size up. If it needs something the plan rules out or never mentions, bring that one change to the user before going on.

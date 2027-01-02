@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/discoverability.rs
-assertion_line: 119
 expression: "render(&mut app, 120, 40)"
 ---
 ┌ screens ─────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -36,7 +35,7 @@ expression: "render(&mut app, 120, 40)"
 │                                                                ┌ ␣s ─────────────────────────────────────────────────┐
 │                                                                │ Agents                                              │
 │                                                                │ s  switch agent                                     │
-│   ⠋ Mortising… 0s                                              │ n  start a slice (name, then brief)                 │
+│   ⠋ Mortising… 0s                                              │ n  start a helper (name, then brief)                │
 │                                                                │ q  ask a side question                              │
 └────────────────────────────────────────────────────────────────│ x  interrupt the agent's turn                       │
 ┌ chat › coordinator ────────────────────────────────────────────│ m  cycle permission mode: auto, acceptEdits, manual │

@@ -20,9 +20,9 @@ const MOST: usize = 60;
 pub struct Side {
     /// The open project's name; `None` on Home.
     pub project: Option<String>,
-    /// The running workers, in the order they started.
+    /// The workers from before helpers that still run, in the order they started.
     pub workers: Vec<Worker>,
-    /// The areas that have a job.
+    /// The areas that have a job, and the helpers.
     pub areas: Vec<Worker>,
     /// The areas that are off.
     pub off: Vec<Worker>,
@@ -36,7 +36,7 @@ pub struct Side {
     pub claims: u32,
     /// The ideas being worked out, the newest first.
     pub ideas: Vec<idea::IdeaRow>,
-    /// Builds waiting for their turn, the next one first, then workers waiting for a free place.
+    /// Builds waiting for their turn, the next one first.
     pub queue: Vec<Queued>,
     /// Tasks not started yet, in the order the user gave them.
     pub planned: Vec<TaskRow>,
@@ -129,13 +129,13 @@ pub struct Study {
     pub waits: bool,
 }
 
-/// A worker waiting for a free place, or a build waiting for its turn.
+/// A build waiting for its turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Queued {
-    /// Its name; for a build, the areas it needs.
+    /// The areas it needs.
     pub name: String,
-    /// Its job, when it has a task.
+    /// Its goal.
     pub job: Option<String>,
     /// The task's number.
     #[cfg_attr(test, ts(type = "number | null"))]
@@ -193,7 +193,6 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
     // A task shows once: with its worker, in the queue, as research or to try, before anywhere else.
     let taken: BTreeSet<TaskId> = running()
         .filter_map(|a| a.task)
-        .chain(snap.slice_queue.iter().filter_map(|q| q.task))
         .chain(
             snap.areas
                 .iter()
@@ -226,7 +225,9 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
         )
     });
 
-    let (busy, off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| area::is_busy(snap, a));
+    let (busy, mut off): (Vec<_>, Vec<_>) = snap.areas.iter().partition(|a| area::is_busy(snap, a));
+    // A helper goes once its job is over.
+    off.retain(|a| !a.helper);
     let rows = |areas: Vec<_>| areas.into_iter().map(|a| area::row(snap, a)).collect();
     Side {
         project: snap.project.as_ref().map(|p| p.name.clone()),
@@ -266,14 +267,7 @@ pub fn side(state: &State, _shown: &Shown) -> Side {
             .collect(),
         claims: board::claims(snap).try_into().unwrap_or(u32::MAX),
         ideas: idea::rows(snap),
-        queue: build::queue(snap)
-            .chain(snap.slice_queue.iter().map(|q| Queued {
-                name: q.name.clone(),
-                job: q.task.and_then(|id| title(snap, id)),
-                task: q.task.map(|id| id.0),
-                build: None,
-            }))
-            .collect(),
+        queue: build::queue(snap).collect(),
         planned: planned
             .into_iter()
             .take(MOST)

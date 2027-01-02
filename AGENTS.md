@@ -13,7 +13,7 @@ Instructions for any coding agent working in this repository. Read in this order
 
 ## What this is
 
-Dovetail is a keyboard-centric app for running many Claude Code agents across a **project**. Today it is a terminal UI (Rust, `ratatui`); a GUI (React in a Tauri window) will replace it (ADR 0039). A project has a **coordinator** session the user works with directly, **slice** sessions (one git worktree each, in one of the project's repos), and the **subagents** they spawn. Work is organised into **efforts** with goals and acceptance criteria; Dovetail tracks tasks and brings anything that needs the user into one inbox per project. Sessions run **headless** over Claude Code's NDJSON stream protocol; Dovetail serves its own tools to them over MCP (`dovetail mcp`). `dvtl` is a short name for the `dovetail` binary.
+Dovetail is a keyboard-centric app for running many Claude Code agents across a **project**. Today it is a terminal UI (Rust, `ratatui`); a GUI (React in a Tauri window) will replace it (ADR 0039). A project has a **coordinator** session the user works with directly, **areas** (lasting workers, each for a part of the project) and **helpers** (workers for one small job) that work in shared code copies, and the **subagents** they spawn. Work is organised into **efforts** with goals and acceptance criteria; Dovetail tracks tasks and brings anything that needs the user into one inbox per project. Sessions run **headless** over Claude Code's NDJSON stream protocol; Dovetail serves its own tools to them over MCP (`dovetail mcp`). `dvtl` is a short name for the `dovetail` binary.
 
 The design phase is finished. **All decisions are locked.** Do not reopen them; if something looks wrong, contradictory or under-specified, stop and ask.
 
@@ -24,19 +24,19 @@ The build in progress is the GUI's first version, step by step as in `docs/plan/
 Known conflicts, already resolved:
 - **Clients:** ADR 0039 supersedes ADR 0030 on the client and brings back ADR 0023: the Tauri window hosts the core in-process, as the TUI does today, or joins the core of a TUI that already has the project open. The old GUI (`gui/`) and the ts-rs types (under `shelved-from-main/2026-11-21/`) live on the `gui-shelved` branch, for reference only. The local web page is dropped; `dovetail serve` is parked.
 - **Layout:** Decision 15 (Layout B) binds the TUI as built; the mock settles the GUI's.
-- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built up to milestone 5 of `docs/plan/areas-and-pipeline.md`; slices stay next to them until its last milestone.
+- **Workers:** areas and their jobs (ADR 0038, ADR 0040) are built (`docs/plan/areas-and-pipeline.md`), with helpers for small work outside them. They replace slices and effort leads: slices open at the update finish as they are, and nothing new may be built on them.
 - **Edition:** the workspace uses edition 2024 (already in `Cargo.toml`).
 
 ## Dogfooding: Dovetail builds Dovetail
 
 Dovetail is built inside the TUI. The repo's own role prompts and recipe are used for real, so they must stay accurate. Sources of truth:
-- `config/roles/coordinator.md`, `config/roles/slice.md` — role prompts (keep each under ~20 lines, Decision 8c). Dovetail reads the installed copies in `~/.config/dovetail/roles/`.
+- `config/roles/coordinator.md`, `config/roles/helper.md` — role prompts (keep each under ~20 lines, Decision 8c). Dovetail reads the installed copies in `~/.config/dovetail/roles/`.
 - `config/roles/area.md`, `config/roles/reviewer.md` and `config/stages/*.md` — an area's and its reviewer's role prompts, and what each stage of a job, an idea's chat (`ideate.md`) and the coordinator when it plans (`shape.md`) are told (ADR 0040), installed the same way.
 - `config/pipeline.toml` — the sizes of work and their stages (ADR 0040), the same as Dovetail has without the file; a test holds them together.
 - `config/projects/dovetail.toml` — the worktree recipe for this repo; the core reads it.
 - `scripts/bootstrap.sh` — creates Dovetail's dirs, installs the prompts and recipe without overwriting user edits, and checks prerequisites (Claude Code ≥ 2.1.224, systemd-run caps, messaging blockers). Keep it in step with any path or format change.
 
-Self-hosting never weakens the rules: slices working on Dovetail still get their own worktree, and nothing is written into the repo at runtime beyond branches.
+Self-hosting never weakens the rules: workers on Dovetail still get a code copy apart from yours, and nothing is written into the repo at runtime beyond branches.
 
 ## How to work
 
@@ -62,7 +62,7 @@ Which skill when:
 - **Failures:** `diagnosing-bugs`.
 - **Research:** `research`.
 - **Context running low:** ask the user to run `:handoff`.
-- **Landing a slice's work:** the landing skill this project's recipe names, `config/skills/land-on-main` or `config/skills/open-pull-request`.
+- **Landing finished work:** the landing skill this project's recipe names, `config/skills/land-on-main` or `config/skills/open-pull-request`.
 
 `retro` is user-invoked: ask the user to run it. The user runs `:handoff` in Dovetail (its chat bar catches `/handoff` too).
 

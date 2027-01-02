@@ -397,8 +397,8 @@ impl Core {
         }
         if !lines.is_empty() {
             let text = format!(
-                "Dovetail: {}. Start slices with `project_start_slice` and name the repo with \
-                 `repo` when there are several.",
+                "Dovetail: {}. Name the repo with `repo` in `areas_start_job` when there are \
+                 several.",
                 lines.join("; ")
             );
             for line in &lines {

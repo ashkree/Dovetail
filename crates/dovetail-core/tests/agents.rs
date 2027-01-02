@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use dovetail_api::area::AreaCommand;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -21,8 +22,6 @@ use dovetail_api::{
 };
 use dovetail_core::config::Config;
 use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
-use dovetail_tools::project::ProjectTool;
-use dovetail_tools::{Tool, project::StartSlice};
 
 #[test]
 fn a_prompt_with_an_image_sends_an_image_block_and_keeps_the_path_after_a_restart() {
@@ -76,115 +75,26 @@ fn a_prompt_with_an_image_sends_an_image_block_and_keeps_the_path_after_a_restar
 }
 
 #[test]
-fn slices_cannot_call_coordinator_tools_and_bad_names_are_refused() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "t".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: vec![],
-        effort: Default::default(),
-        criterion: None,
-    })));
-    h.wait_for("the task", |s| !s.tasks.is_empty());
-    let socket = h.socket();
-    let start = |name: &str| {
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            title: None,
-            repo: None,
-            model: None,
-            effort: None,
-            driver: None,
-            task: TaskId(1),
-            name: name.into(),
-            brief: "go".into(),
-        }))
-    };
-    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, start("agent-x"))));
-    assert!(
-        is_error && text.starts_with("denied") && text.contains("agent-"),
-        "{text}"
-    );
-
-    // A folder without git: the slice shares it and is ready at once.
-    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, start("one"))));
+fn a_helper_cannot_call_coordinator_tools_and_works_in_a_folder_without_git() {
+    let mut h = Harness::start(open_sessions(), true, Config::default());
+    make_task(&mut h);
+    let (text, is_error) = call_coordinator(&h, give(helper_job(1, None, None)));
     assert!(!is_error && text.starts_with("started"), "{text}");
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "one"));
-    let (text, is_error) = result_text(socket_call(&socket, tool("slice-one", start("two"))));
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
+    let call = tool(&helper(1).0, give(helper_job(1, None, None)));
+    let (text, is_error) = result_text(socket_call(&h.socket(), call));
     assert!(
         is_error && text.contains("not in this session's tool suites"),
         "{text}"
     );
-    h.wait_for("the shared-folder brief", |s| {
-        s.conversations
-            .get(&AgentId("slice-one".into()))
-            .is_some_and(|t| {
-                t.entries
-                    .iter()
-                    .any(|e| e.text.contains("shared project folder"))
-            })
-    });
+    wait_sent_containing(&h.fake, "It has no git");
     h.quit();
 }
 
 #[test]
-fn slices_over_the_cap_queue_until_one_is_archived() {
-    let config = Config {
-        max_slices: 1,
-        ..Config::default()
-    };
-    let mut h = Harness::start(fixture("plain_turn"), true, config);
-    for name in ["first", "second"] {
-        h.send(Command::Agent(AgentCommand::NewSlice {
-            repo: None,
-            task: None,
-            name: name.into(),
-            brief: "go".into(),
-        }));
-    }
-    h.wait_for("the queue", |s| {
-        s.activity.iter().any(|a| a.text.contains("second queued"))
-    });
-    assert!(!h.snap.agents.iter().any(|a| a.name == "second"));
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "third".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the second queued start", |s| {
-        s.activity.iter().any(|a| a.text.contains("third queued"))
-    });
-    // The snapshot lists the queue, in start order (the side panel's Queued section, task #69).
-    let queued = |s: &dovetail_api::Snapshot| -> Vec<String> {
-        s.slice_queue.iter().map(|q| q.name.clone()).collect()
-    };
-    h.wait_for("the queue in the snapshot", |s| {
-        queued(s) == ["second", "third"]
-    });
-    h.send(Command::Agent(AgentCommand::CloseSlice {
-        agent: AgentId("slice-first".into()),
-    }));
-    h.wait_for("the queued slice", |s| {
-        s.agents.iter().any(|a| a.name == "second") && !s.agents.iter().any(|a| a.name == "first")
-    });
-    h.wait_for("the queue to shrink", |s| queued(s) == ["third"]);
-
-    // The queue survives a restart: `third` starts as soon as there is room (cap 3 here).
-    let paths = h.paths.clone();
-    let _state = h.quit();
-    let mut h = Harness::start_on(fixture("plain_turn"), paths);
-    h.wait_for("the slice queued before the restart", |s| {
-        s.agents.iter().any(|a| a.name == "third")
-    });
-    h.quit();
-}
-
-#[test]
-fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_message() {
+fn a_helpers_job_outside_auto_mode_is_pending_and_the_answer_comes_as_a_message() {
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     let coordinator = AgentId(COORDINATOR.into());
     // auto → acceptEdits: approval is needed now.
@@ -199,22 +109,10 @@ fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_messa
     let socket = h.socket();
     let (text, is_error) = result_text(socket_call(
         &socket,
-        tool(
-            COORDINATOR,
-            Tool::Project(ProjectTool::StartSlice(StartSlice {
-                title: None,
-                repo: None,
-                model: None,
-                effort: None,
-                driver: None,
-                task: TaskId(1),
-                name: "later".into(),
-                brief: "go".into(),
-            })),
-        ),
+        tool(COORDINATOR, give(helper_job(1, None, None))),
     ));
     // No task #1 yet: refused before anyone is asked.
-    assert!(is_error && text.starts_with("denied"), "{text}");
+    assert!(is_error && text.contains("no task #1"), "{text}");
     h.send(Command::Task(TaskCommand::Create(NewTask {
         title: "t".into(),
         p_level: None,
@@ -229,25 +127,13 @@ fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_messa
     h.wait_for("the task", |s| !s.tasks.is_empty());
     let (text, is_error) = result_text(socket_call(
         &socket,
-        tool(
-            COORDINATOR,
-            Tool::Project(ProjectTool::StartSlice(StartSlice {
-                title: None,
-                repo: None,
-                model: None,
-                effort: None,
-                driver: None,
-                task: TaskId(1),
-                name: "later".into(),
-                brief: "go".into(),
-            })),
-        ),
+        tool(COORDINATOR, give(helper_job(1, None, None))),
     ));
     assert!(!is_error && text.starts_with("pending"), "{text}");
     h.wait_for("the approval item", |s| {
         s.inbox
             .iter()
-            .any(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == dovetail_api::inbox::START_SLICE_PERMISSION))
+            .any(|i| matches!(&i.kind, InboxKind::Permission { tool, .. } if tool == dovetail_api::inbox::START_JOB_PERMISSION))
     });
     let id = h.snap.inbox[0].id;
     h.send(Command::Inbox(InboxCommand::AnswerPermission {
@@ -256,17 +142,20 @@ fn start_slice_outside_auto_mode_returns_pending_and_the_answer_comes_as_a_messa
     }));
     h.wait_for("the approval message", |s| {
         s.conversations.get(&coordinator).is_some_and(|t| {
-            t.entries
-                .iter()
-                .any(|e| e.text.contains("project_start_slice later approved"))
+            t.entries.iter().any(|e| {
+                e.text
+                    .contains("areas_start_job a helper (task #1) approved")
+            })
         })
     });
-    assert!(h.snap.agents.iter().any(|a| a.name == "later"));
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
     h.quit();
 }
 
 #[test]
-fn a_start_slice_approval_pending_at_quit_is_answered_after_reopen() {
+fn a_job_approval_pending_at_quit_is_answered_after_reopen() {
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     pending_start(&mut h);
     let paths = h.paths.clone();
@@ -485,31 +374,14 @@ fn a_todo_file_caught_mid_write_keeps_its_last_version_until_it_is_whole() {
 
 #[test]
 fn archiving_a_task_deletes_its_todo_list() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "t".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: vec![],
-        effort: Default::default(),
-        criterion: None,
-    })));
-    h.wait_for("the task", |s| !s.tasks.is_empty());
-    let id = h.snap.tasks[0].id;
-    let list = tasks_dir(&h.paths).join(format!("dovetail-p-task-{}", id.0));
+    let (_dir, paths) = folder_with_slices(1, &[("work", Some(1))]);
+    let id = TaskId(1);
+    let list = tasks_dir(&paths).join(format!("dovetail-p-task-{}", id.0));
     write_item(&list, "1", "alpha", "pending");
     // The coordinator's list is not the task's and stays.
-    let other = tasks_dir(&h.paths).join("dovetail-p-coordinator");
+    let other = tasks_dir(&paths).join("dovetail-p-coordinator");
     write_item(&other, "1", "keep", "pending");
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(id),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
+    let mut h = Harness::start_on(fixture("plain_turn"), paths);
     h.wait_for("the slice's list read", |s| {
         s.todos.iter().any(|t| t.subject == "alpha")
     });
@@ -1156,42 +1028,39 @@ fn a_stale_or_out_of_order_settings_answer_does_not_confirm_a_switch() {
 
 #[test]
 fn sessions_are_named_after_the_project_and_a_slice_reports_through_dovetail() {
-    use dovetail_api::task::NewTask;
     use dovetail_tools::coordination::ReportState;
 
+    let (_dir, paths) = folder_with_slices(1, &[("api", Some(1))]);
     let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
+    let mut h = Harness::start_on(fake.clone(), paths);
     let effort = create_effort(&mut h, "guest checkout", "guest-checkout");
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "API: guest order endpoint".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: Vec::new(),
-        effort: Some(effort),
+    h.send(Command::Task(TaskCommand::Move {
+        id: TaskId(1),
+        effort,
         criterion: None,
-    })));
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(TaskId(1)),
-        name: "api".into(),
-        brief: "build the endpoint".into(),
     }));
-    h.wait_for("the slice working on its task", |s| {
-        s.agents.iter().any(|a| a.name == "api")
-            && task_status(s, 1) == Some(TaskStatus::InProgress)
+    h.send(Command::Task(TaskCommand::Update {
+        id: TaskId(1),
+        patch: vec![dovetail_api::task::TaskChange::Status(
+            TaskStatus::InProgress,
+        )],
+    }));
+    h.wait_for("the task under way", |s| {
+        s.tasks[0].effort == effort && task_status(s, 1) == Some(TaskStatus::InProgress)
     });
-    // The slice is told the coordinator's session name, and its own carries the project.
-    wait_sent_containing(&fake, "The coordinator's session is named `p.coordinator`");
+    h.send(Command::Conversation(ConversationCommand::Prompt {
+        agent: AgentId("slice-api".into()),
+        text: "go on".into(),
+        attachments: Vec::new(),
+        effort: None,
+    }));
+    wait_specs(&fake, 1);
     let names: Vec<String> = fake
         .started_specs()
         .iter()
         .filter_map(|s| s.name.clone())
         .collect();
     assert!(names.contains(&"p.api".to_string()), "{names:?}");
-    wait_sent_containing(&fake, "slice api ready; its session is named `p.api`");
     assert!(names.iter().all(|n| n.starts_with("p.")), "{names:?}");
 
     let socket = h.socket();
@@ -1200,7 +1069,7 @@ fn sessions_are_named_after_the_project_and_a_slice_reports_through_dovetail() {
         &socket,
         tool(COORDINATOR, report(ReportState::Done, "all good", None)),
     ));
-    assert!(is_error && text.contains("is for slices"), "{text}");
+    assert!(is_error && text.contains("is for workers"), "{text}");
 
     let (text, is_error) = result_text(socket_call(
         &socket,
@@ -1247,52 +1116,50 @@ fn sessions_are_named_after_the_project_and_a_slice_reports_through_dovetail() {
     // And the coordinator's session got it as a message.
     wait_sent_containing(
         &fake,
-        "Report from slice api on task #1 API: guest order endpoint: [done] PR open, tests \
+        "Report from slice api on task #1 t1: [done] PR open, tests \
          pass (PR #41)",
     );
     h.quit();
 }
 
+/// The model and effort a job names, or Sonnet and no effort.
 #[test]
-fn a_slice_starts_on_the_model_and_effort_asked_for_and_defaults_when_left_out() {
-    use dovetail_api::model::ReasoningEffort;
+fn a_helper_starts_on_the_model_and_effort_asked_for_and_defaults_when_left_out() {
+    use dovetail_api::model::ReasoningEffort::{High, Low};
     let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    make_task(&mut h);
-    let (text, is_error) = call_coordinator(
-        &h,
-        start_on("cheap", Some("haiku"), Some(ReasoningEffort::Low)),
-    );
-    assert!(!is_error && text.starts_with("started"), "{text}");
-    let spec = wait_spec(&fake, "cheap");
-    assert_eq!(spec.model.as_deref(), Some("haiku"));
-    assert_eq!(spec.effort, Some(ReasoningEffort::Low));
-
-    let (text, is_error) = call_coordinator(&h, start_on("plain", None, None));
-    assert!(!is_error && text.starts_with("started"), "{text}");
-    // Left out, the model is Sonnet, passed explicitly.
-    let spec = wait_spec(&fake, "plain");
-    assert_eq!(spec.model.as_deref(), Some("sonnet"));
-    assert_eq!(spec.effort, None);
-
-    // An effort alone is accepted, on Sonnet.
-    let (text, is_error) =
-        call_coordinator(&h, start_on("hard", None, Some(ReasoningEffort::High)));
-    assert!(!is_error && text.starts_with("started"), "{text}");
-    let spec = wait_spec(&fake, "hard");
-    assert_eq!(spec.model.as_deref(), Some("sonnet"));
-    assert_eq!(spec.effort, Some(ReasoningEffort::High));
+    let (_dir, repo, paths) = repo_with_slices(&[]);
+    let config = Config {
+        code_copies: Some(3),
+        max_areas_on: Some(3),
+        ..Config::default()
+    };
+    let mut h = Harness::start_with(fake.clone(), paths, Some(repo), config);
+    for (n, (model, effort, starts_on)) in [
+        (Some("haiku"), Some(Low), "haiku"),
+        // Left out, the model is Sonnet, passed explicitly.
+        (None, None, "sonnet"),
+        // An effort alone is accepted, on Sonnet.
+        (None, Some(High), "sonnet"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = n as i64 + 1;
+        make_task_named(&mut h, &format!("t{n}"));
+        let (text, is_error) = call_coordinator(&h, give(helper_job(n, model, effort)));
+        assert!(!is_error && text.starts_with("started"), "{text}");
+        let spec = wait_spec(&fake, &format!("Helper {n}"));
+        assert_eq!(spec.model.as_deref(), Some(starts_on));
+        assert_eq!(spec.effort, effort);
+    }
     h.quit();
 }
 
 #[test]
-fn an_unknown_model_is_denied_once_models_are_listed() {
+fn an_unknown_model_is_refused_once_models_are_listed() {
     use dovetail_api::model::ReasoningEffort;
     use dovetail_driver::{DriverEvent, ModelInfo};
-    let fake = fixture("plain_turn").with_options(ReplayOptions {
-        pause_before: vec![0],
-        ..ReplayOptions::default()
-    });
+    let fake = open_sessions();
     let mut h = Harness::start(fake.clone(), true, Config::default());
     make_task(&mut h);
     prompt(&h, "hi");
@@ -1308,72 +1175,46 @@ fn an_unknown_model_is_denied_once_models_are_listed() {
             .iter()
             .any(|m| m.name == "sonnet" && m.efforts.is_some())
     });
-    let (text, is_error) = call_coordinator(&h, start_on("odd", Some("gpt-9"), None));
-    assert!(
-        is_error && text.starts_with("denied") && text.contains("sonnet"),
-        "{text}"
-    );
-    assert!(!h.snap.agents.iter().any(|a| a.name == "odd"));
+    let (text, is_error) = call_coordinator(&h, give(helper_job(1, Some("gpt-9"), None)));
+    assert!(is_error && text.contains("sonnet"), "{text}");
+    assert!(h.snap.areas.is_empty(), "no helper is left behind");
     // A full name Claude Code lists is fine.
-    let (text, is_error) = call_coordinator(&h, start_on("full", Some("claude-sonnet-5-5"), None));
+    let job = helper_job(1, Some("claude-sonnet-5-5"), None);
+    let (text, is_error) = call_coordinator(&h, give(job));
     assert!(!is_error && text.starts_with("started"), "{text}");
     h.quit();
 }
 
 #[test]
-fn a_queued_slice_keeps_its_model_and_effort_and_a_refused_effort_is_reported() {
+fn a_helper_that_waits_keeps_its_model_and_effort_and_a_refused_effort_is_reported() {
     use dovetail_api::model::ReasoningEffort;
     let fake = fixture("plain_turn");
     // Claude Code ignores the effort asked for and keeps `high`.
     fake.apply_at_start(None, Some(ReasoningEffort::High));
-    let config = Config {
-        max_slices: 1,
-        ..Config::default()
-    };
-    let mut h = Harness::start(fake.clone(), true, config);
-    make_task(&mut h);
-    let (text, _) = call_coordinator(&h, start_on("first", None, None));
+    let mut h = Harness::start(fake.clone(), true, Config::default());
+    for title in ["first", "second"] {
+        make_task_named(&mut h, title);
+    }
+    let (text, _) = call_coordinator(&h, give(helper_job(1, None, None)));
     assert!(text.starts_with("started"), "{text}");
-    let (text, is_error) = call_coordinator(
-        &h,
-        start_on("second", Some("haiku"), Some(ReasoningEffort::Low)),
-    );
+    let job = helper_job(2, Some("haiku"), Some(ReasoningEffort::Low));
+    let (text, is_error) = call_coordinator(&h, give(job));
     assert!(!is_error && text.starts_with("queued"), "{text}");
-    h.send(Command::Agent(AgentCommand::CloseSlice {
-        agent: AgentId("slice-first".into()),
+    h.wait_for("both helpers", |s| s.areas.len() == 2);
+    h.send(Command::Area(AreaCommand::StopJob {
+        job: h.snap.areas[0].jobs[0].id,
     }));
-    h.wait_for("the queued slice", |s| {
-        s.agents.iter().any(|a| a.name == "second")
-    });
-    // The coordinator is woken by "slice ready" and starts too: find the slice's own session.
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let spec = loop {
-        let found = fake
-            .started_specs()
-            .into_iter()
-            .find(|s| s.name.as_deref() == Some("p.second"));
-        if let Some(spec) = found {
-            break spec;
-        }
-        assert!(Instant::now() < deadline, "second never started");
-        std::thread::sleep(Duration::from_millis(10));
-    };
+    let spec = wait_spec(&fake, "Helper 2");
     assert_eq!(spec.model.as_deref(), Some("haiku"));
     assert_eq!(spec.effort, Some(ReasoningEffort::Low));
 
     h.wait_for("the applied effort", |s| {
         s.agents
             .iter()
-            .any(|a| a.name == "second" && a.effort == Some(ReasoningEffort::High))
+            .any(|a| a.id == helper(2) && a.effort == Some(ReasoningEffort::High))
     });
     h.wait_for("the notice", |s| {
-        s.conversations
-            .get(&AgentId("slice-second".into()))
-            .is_some_and(|t| {
-                t.entries
-                    .iter()
-                    .any(|e| e.text.contains("did not get what was asked for"))
-            })
+        notices_containing(s, &helper(2).0, "did not get what was asked for") == 1
     });
     h.quit();
 }
@@ -1384,19 +1225,27 @@ fn a_typo_accepted_while_models_are_unknown_is_reported_after_the_start_up_read(
     let fake = fixture("plain_turn");
     // No model list yet; Claude Code falls back to Sonnet and says so.
     fake.apply_at_start(Some("claude-sonnet-5-5"), Some(ReasoningEffort::Medium));
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    make_task(&mut h);
-    let (text, is_error) = call_coordinator(&h, start_on("typo", Some("opuss"), None));
+    let (_dir, repo, paths) = repo_with_slices(&[]);
+    let config = Config {
+        code_copies: Some(3),
+        max_areas_on: Some(3),
+        ..Config::default()
+    };
+    let mut h = Harness::start_with(fake.clone(), paths, Some(repo), config);
+    for title in ["typo", "fine"] {
+        make_task_named(&mut h, title);
+    }
+    let (text, is_error) = call_coordinator(&h, give(helper_job(1, Some("opuss"), None)));
     assert!(!is_error && text.starts_with("started"), "{text}");
     h.wait_for("the mismatch", |s| {
-        notices_containing(s, "slice-typo", "model opuss (it runs claude-sonnet-5-5)") == 1
+        notices_containing(s, &helper(1).0, "model opuss (it runs claude-sonnet-5-5)") == 1
     });
     // A correct alias is not a mismatch: the applied name contains it.
-    let (text, _) = call_coordinator(&h, start_on("fine", Some("sonnet"), None));
+    let (text, _) = call_coordinator(&h, give(helper_job(2, Some("sonnet"), None)));
     assert!(text.starts_with("started"), "{text}");
-    wait_specs(&fake, 2);
+    wait_spec(&fake, "Helper 2");
     h.drain(Duration::from_millis(300));
-    assert_eq!(notices_containing(&h.snap, "slice-fine", "did not get"), 0);
+    assert_eq!(notices_containing(&h.snap, &helper(2).0, "did not get"), 0);
     h.quit();
 }
 
@@ -1405,7 +1254,7 @@ fn a_model_claude_code_refuses_at_launch_is_named_in_the_failure() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start(fake.clone(), true, Config::default());
     make_task(&mut h);
-    let (text, is_error) = call_coordinator(&h, start_on("refused", Some("bogus-model"), None));
+    let (text, is_error) = call_coordinator(&h, give(helper_job(1, Some("bogus-model"), None)));
     assert!(!is_error && text.starts_with("started"), "{text}");
     h.wait_for("the failure", |s| {
         s.inbox.iter().any(|i| {
@@ -1422,25 +1271,29 @@ fn a_restart_before_the_start_up_read_still_checks_the_launch_choice_once() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start(fake.clone(), true, Config::default());
     make_task(&mut h);
-    let (text, _) = call_coordinator(&h, start_on("r", Some("haiku"), Some(ReasoningEffort::Low)));
+    let job = helper_job(1, Some("haiku"), Some(ReasoningEffort::Low));
+    let (text, _) = call_coordinator(&h, give(job));
     assert!(text.starts_with("started"), "{text}");
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "r"));
+    wait_spec(&fake, "Helper 1");
     // Quit before any start-up read arrived (the fake sends none): the row keeps the request.
     let paths = h.paths.clone();
     let _state = h.quit();
 
-    // Next run: the slice resumes, and Claude Code applies `high`. The check runs and says so.
+    let ask = |h: &Harness, text: &str| {
+        h.send(Command::Conversation(ConversationCommand::Prompt {
+            agent: helper(1),
+            text: text.into(),
+            attachments: Vec::new(),
+            effort: None,
+        }));
+    };
+    // Next run: the helper resumes, and Claude Code applies `high`. The check runs and says so.
     let fake = fixture("plain_turn");
     fake.apply_at_start(None, Some(ReasoningEffort::High));
     let mut h = Harness::start_on(fake.clone(), paths);
-    h.send(Command::Conversation(ConversationCommand::Prompt {
-        agent: AgentId("slice-r".into()),
-        text: "again".into(),
-        attachments: Vec::new(),
-        effort: None,
-    }));
+    ask(&h, "again");
     h.wait_for("the mismatch", |s| {
-        notices_containing(s, "slice-r", "effort low (it runs at high)") == 1
+        notices_containing(s, &helper(1).0, "effort low (it runs at high)") == 1
     });
     let paths = h.paths.clone();
     let _state = h.quit();
@@ -1449,15 +1302,11 @@ fn a_restart_before_the_start_up_read_still_checks_the_launch_choice_once() {
     let fake = fixture("plain_turn");
     fake.apply_at_start(None, Some(ReasoningEffort::High));
     let mut h = Harness::start_on(fake.clone(), paths);
-    h.send(Command::Conversation(ConversationCommand::Prompt {
-        agent: AgentId("slice-r".into()),
-        text: "once more".into(),
-        attachments: Vec::new(),
-        effort: None,
-    }));
-    assert_eq!(wait_spec(&fake, "r").effort, Some(ReasoningEffort::High));
+    ask(&h, "once more");
+    let spec = wait_spec(&fake, "Helper 1");
+    assert_eq!(spec.effort, Some(ReasoningEffort::High));
     h.drain(Duration::from_millis(300));
-    assert_eq!(notices_containing(&h.snap, "slice-r", "did not get"), 1);
+    assert_eq!(notices_containing(&h.snap, &helper(1).0, "did not get"), 1);
     h.quit();
 }
 

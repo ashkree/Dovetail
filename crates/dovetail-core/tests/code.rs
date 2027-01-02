@@ -5,16 +5,14 @@ mod common;
 
 use common::*;
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
+use dovetail_api::inbox::InboxCommand;
 use dovetail_api::{
     Command, Snapshot,
     agent::{AgentId, AgentKind, PermissionMode},
     inbox::{InboxKind, PermissionAnswer},
 };
-use dovetail_api::{agent::AgentCommand, inbox::InboxCommand};
-use dovetail_core::config::Config;
 use dovetail_core::paths::Paths;
 use dovetail_tools::project::archive_result::{ARCHIVED, WAITING_FOR_USER};
 
@@ -57,7 +55,6 @@ fn the_sweep_archives_lost_slices_and_asks_about_unowned_worktrees() {
             kind: AgentKind::Slice,
             parent: None,
             task: None,
-            effort_id: None,
             worktree: Some(dovetail_api::agent::WorktreeRef {
                 path: paths.worktrees("p").join(name),
                 branch: format!("dovetail/{name}"),
@@ -204,78 +201,34 @@ fn the_sweep_archives_lost_slices_and_asks_about_unowned_worktrees() {
 }
 
 #[test]
-fn archive_slice_removes_a_clean_worktree_and_branch_and_frees_the_queue() {
-    let (_dir, repo, paths) = repo_with_slices(&["done"]);
-    let config = Config {
-        max_slices: 1,
-        ..Config::default()
-    };
-    let mut h = Harness::start_with(
-        fixture("plain_turn"),
-        paths.clone(),
-        Some(repo.clone()),
-        config,
-    );
+fn archiving_a_task_removes_its_slices_clean_worktree_and_branch() {
+    let (_dir, repo, paths) = repo_with_task_slices(&["done"], false);
+    let mut h = Harness::start_in(fixture("plain_turn"), paths.clone(), Some(repo.clone()));
     h.wait_for("the restored slice", |s| {
         s.agents.iter().any(|a| a.name == "done")
     });
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "next".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the queued start", |s| {
-        s.activity.iter().any(|a| a.text.contains("next queued"))
-    });
     let socket = h.socket();
 
-    // A slice may not archive, not even itself.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool("slice-done", archive_slice("done")),
-    ));
-    assert!(
-        is_error && text.contains("not in this session's tool suites"),
-        "{text}"
-    );
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("coordinator")),
-    ));
-    assert!(is_error && text.contains("coordinator cannot"), "{text}");
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("nope")),
-    ));
-    assert!(is_error && text.contains("no slice named nope"), "{text}");
-
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("done")),
-    ));
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, archive_task(1))));
     assert!(!is_error && text.starts_with(ARCHIVED), "{text}");
     assert!(
         !paths.worktrees("p").join("done").exists(),
         "worktree removed"
     );
     assert!(!branch_exists(&repo, "dovetail/done"), "branch removed");
-    h.wait_for("the queued slice started in the freed place", |s| {
-        s.agents.iter().any(|a| a.name == "next") && !s.agents.iter().any(|a| a.name == "done")
+    h.wait_for("the slice gone", |s| {
+        !s.agents.iter().any(|a| a.name == "done")
     });
 
-    // Archived already: it is unknown now.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("done")),
-    ));
+    // Archived already: it is refused now.
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, archive_task(1))));
     assert!(is_error && text.contains("already archived"), "{text}");
     h.quit();
 }
 
 #[test]
-fn archive_slice_with_unpushed_work_asks_the_user_and_keeps_it() {
-    let (_dir, repo, paths) = repo_with_slices(&["wip"]);
+fn archiving_a_task_with_unpushed_work_asks_the_user_and_keeps_it() {
+    let (_dir, repo, paths) = repo_with_task_slices(&["wip"], false);
     let wt = paths.worktrees("p").join("wip");
     std::fs::write(wt.join("new.txt"), "x").unwrap();
     git(&wt, &["add", "."]);
@@ -286,10 +239,7 @@ fn archive_slice_with_unpushed_work_asks_the_user_and_keeps_it() {
     });
     let socket = h.socket();
 
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("wip")),
-    ));
+    let (text, is_error) = result_text(socket_call(&socket, tool(COORDINATOR, archive_task(1))));
     assert!(!is_error && text.starts_with(WAITING_FOR_USER), "{text}");
     let asked = |s: &Snapshot| {
         s.inbox
@@ -314,11 +264,11 @@ fn archive_slice_with_unpushed_work_asks_the_user_and_keeps_it() {
     assert!(h.snap.agents.iter().any(|a| a.name == "wip"));
 
     // Asking again does not raise a second item.
-    let (text, _) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("wip")),
+    h.send(Command::Agent(
+        dovetail_api::agent::AgentCommand::CloseSlice {
+            agent: AgentId("slice-wip".into()),
+        },
     ));
-    assert!(text.starts_with(WAITING_FOR_USER), "{text}");
     h.drain(Duration::from_millis(300));
     let items = h
         .snap
@@ -344,17 +294,6 @@ fn archive_slice_with_unpushed_work_asks_the_user_and_keeps_it() {
     }
     assert!(wt.exists());
     h.quit();
-}
-
-fn branch_exists(repo: &Path, branch: &str) -> bool {
-    std::process::Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["rev-parse", "--verify", "--quiet", branch])
-        .stdout(std::process::Stdio::null())
-        .status()
-        .expect("git")
-        .success()
 }
 
 /// `dovetail worktrees migrate`'s steps (ADR 0034) on two slices made under the data folder, one
@@ -510,11 +449,7 @@ fn legacy_worktrees_migrate_into_the_repo_and_archive_cleanly_afterwards() {
             .count()
             == 3
     });
-    let (text, is_error) = result_text(socket_call(
-        &h.socket(),
-        tool(COORDINATOR, archive_slice("clean")),
-    ));
-    assert!(!is_error && text.starts_with(ARCHIVED), "{text}");
+    close_slice(&mut h, "clean");
     assert!(!new("clean").exists(), "worktree removed");
     assert!(!branch_exists(&repo, "dovetail/clean"), "branch removed");
     assert!(new("dirty").exists());

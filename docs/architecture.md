@@ -17,7 +17,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **Command** | One request from the UI to the core ("send this prompt", "allow this"). | `enum Command` in [`wire.rs`](../crates/dovetail-api/src/wire.rs) |
 | **`apply()`** | The one function that folds an event into a snapshot. The UI's copy changes no other way. | [`apply.rs`](../crates/dovetail-api/src/apply.rs) |
 | **CoreLink** | The UI's end of the wire: a channel to send commands, a channel to receive the snapshot and events. | `struct CoreLink` in [`wire.rs`](../crates/dovetail-api/src/wire.rs) |
-| **Session** | One running agent CLI process (`claude` or `agy`) that Dovetail drives without a terminal. Coordinator and slices are sessions. | [`sessions/mod.rs`](../crates/dovetail-core/src/sessions/mod.rs) |
+| **Session** | One running agent CLI process (`claude` or `agy`) that Dovetail drives without a terminal. The coordinator, areas and helpers are sessions. | [`sessions/mod.rs`](../crates/dovetail-core/src/sessions/mod.rs) |
 | **Agent** | A row in the tree: a session, or a subagent running inside one. | `struct Agent` in [`agents/agent/mod.rs`](../crates/dovetail-api/src/agents/agent/mod.rs) |
 | **Driver** | The `SessionDriver` trait and its implementations (`ClaudeDriver` for Claude Code, `AgyDriver` for agy) held in the core's `Drivers` map. The core sees typed events, never JSON. | [`dovetail-driver`](../crates/dovetail-driver/src/lib.rs), [`sessions/drivers.rs`](../crates/dovetail-core/src/sessions/drivers.rs) |
 | **Stream** | What a session prints: one JSON object per line (Claude Code `stream-json` NDJSON, or `agy` ACP JSON-RPC 2.0). | [`claude/parse.rs`](../crates/dovetail-driver/src/claude/parse.rs), [`agy/conversation.rs`](../crates/dovetail-driver/src/agy/conversation.rs) |
@@ -29,7 +29,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | **`registry.db`** | One small database for the whole machine: the list of projects. | `~/.local/share/dovetail/registry.db` |
 | **`state.db`** | One database per project: tasks, agents, chat, inbox, research. | `~/.local/share/dovetail/projects/<id>/state.db` |
 | **`usage.db`** | One database for the whole machine: what each finished turn used, how the account limits moved, which commands and tools are used, and what went wrong. Numbers and names only. | `~/.local/share/dovetail/usage.db` |
-| **Worktree** | A second checkout of a repo on its own branch. Each slice gets one, and areas share one, in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
+| **Worktree** | A second checkout of a repo on its own branch. Areas and helpers borrow one for a job (a **code copy**), in `<main checkout>/.worktrees/<name>`, hidden from git through `.git/info/exclude` (ADR 0034). | [`code/worktree.rs`](../crates/dovetail-core/src/code/worktree.rs) |
 | **Area, job** | A lasting part of the project with its notes, and one piece of work it does through its stages, such as build, review and land (ADR 0040). Dovetail moves the job on; the sessions only say how their stage ended. | [`agents/area/run.rs`](../crates/dovetail-core/src/agents/area/run.rs) |
 | **Build** | An effort's planned work: the plan, the user's go, its jobs, and "To try" until the user says "good" (ADR 0040). Only the user moves it out of its plan and out of "To try"; the rest follows from its jobs. | [`agents/area/builds.rs`](../crates/dovetail-core/src/agents/area/builds.rs) |
 | **Idea** | A chat that sees the project's notes and not its code, and the page it writes (ADR 0040). It runs from Dovetail's data folder; the notes are opened and the code is closed by permission rules made at each start. Only the user's "Send to coordinator" makes the page known to another agent. | [`agents/ideas/mod.rs`](../crates/dovetail-core/src/agents/ideas/mod.rs) |
@@ -74,7 +74,7 @@ Every claim links to the file that proves it. Read the keywords first; the rest 
 | [`dovetail-tools`](../crates/dovetail-tools/src/lib.rs) | The agent-to-core vocabulary: the MCP tool catalogue, role/suite gating, input validation, and unix-socket messages. Data and validation only. | api |
 | [`dovetail-driver`](../crates/dovetail-driver/src/lib.rs) | Runs Claude Code (`stream-json`) and `agy` (ACP JSON-RPC) behind `SessionDriver`, turns output into typed `DriverEvent`s, writes requests back, and probes usage (`SessionDriver::usage`). A fake driver replays recorded streams for tests. | api, platform |
 | [`dovetail-platform`](../crates/dovetail-platform/src/lib.rs) | What differs between Linux and macOS: folders, process facts, clipboard, link opener (ADR 0037). | nothing else |
-| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, slices, worktrees, tool handlers. | api, tools, driver, platform |
+| [`dovetail-core`](../crates/dovetail-core/src/lib.rs) | The loop, the database, sessions, inbox, workers, worktrees, tool handlers. | api, tools, driver, platform |
 | [`dovetail-mock`](../crates/dovetail-mock/src/lib.rs) | A pretend core with scripted data. Hands out the same `CoreLink`, so the UI cannot tell. | api |
 | [`dovetail-tui`](../crates/dovetail-tui/src/lib.rs) | The terminal UI. Keeps its own snapshot, draws it, sends commands. Must not depend on `dovetail-tools`. | api only |
 | [`dovetail-gui`](../crates/dovetail-gui/src/main.rs) | The window, being built: a React page in Tauri. Rust keeps the snapshot and sends the page small views of it. Joins the core that runs the project, or starts one. | api, core, mock |
@@ -129,7 +129,7 @@ Step by step, with the real names:
 
 These look alike to the user but take different roads.
 
-### A Dovetail tool call (`core_report_status`, `tasks_create`, `project_start_slice`…)
+### A Dovetail tool call (`core_report_status`, `tasks_create`, `areas_start_job`…)
 
 ```
  session ──MCP (stdin/stdout)──► dovetail mcp ──unix socket──► core loop ──► handler
@@ -140,7 +140,7 @@ These look alike to the user but take different roads.
 2. When an agent calls `mcp__dovetail__core_report_status` (`mcp_dovetail_core_report_status` on `agy`), the bridge checks the arguments and sends `SocketRequestBody::ToolCall { agent, call, .. }` over the socket ([`mcp/mod.rs`](../crates/dovetail/src/mcp/mod.rs), [`socket.rs`](../crates/dovetail-tools/src/socket.rs)).
 3. The socket server turns it into `Input::Tool`; the loop calls `Core::tool` ([`mcp/tools.rs`](../crates/dovetail-core/src/mcp/tools.rs)), which checks the agent's role and tool suites, does the work, and replies.
 
-**Example.** A slice calls `core_report_status("writing tests")`. `Core::tool` sets `agent.status_line`, emits `AgentEvent::Upserted`, and answers "Status set." The tree shows the new line.
+**Example.** A helper calls `core_report_status("writing tests")`. `Core::tool` sets `agent.status_line`, emits `AgentEvent::Upserted`, and answers "Status set." The tree shows the new line.
 
 Tool calls never wait for you. `core_ask_user` puts a question in the inbox and returns at once; your answer arrives later as a normal message (ADR 0007).
 
@@ -196,7 +196,7 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
         ├─◄ task_related         (pairs)
         ├─◄ decisions ─◄ decision_evidence ─► findings / sources
         ├─◄ agents               (agents.task_id, may be empty)
-        ├─◄ slice_queue          (slice starts waiting for a free place)
+        ├─◄ slice_queue          (only read at open: slices that waited at the update)
         ├─◄ maps ─◄ map_versions   (legacy rows, unused since ADR 0032)
         ├─◄ research_rounds ─◄ findings ─◄ finding_sources ─► sources
         └─◄ reports
@@ -215,14 +215,14 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
 | Table | One row is | Written by |
 | --- | --- | --- |
 | `tasks` | One of your tasks: title, status, bucket, notes, PR number | [`tracking/db/tasks.rs`](../crates/dovetail-core/src/tracking/db/tasks.rs) |
-| `agents` | A coordinator, slice or subagent, with its driver, session id, transcript path, worktree, cost, status | [`storage/sessions.rs`](../crates/dovetail-core/src/storage/sessions.rs) |
+| `agents` | A coordinator, area, helper, old slice or subagent, with its driver, session id, transcript path, worktree, cost, status | [`storage/sessions.rs`](../crates/dovetail-core/src/storage/sessions.rs) |
 | `conversation_entries` | One chat line of one agent | [`storage/sessions.rs`](../crates/dovetail-core/src/storage/sessions.rs) |
 | `inbox_items` | One Needs-you item; `resolved_ms` is set when it is answered | [`storage/sessions.rs`](../crates/dovetail-core/src/storage/sessions.rs) |
 | `decisions` | One decision-log entry; never edited, only superseded | [`tracking/db/tasks.rs`](../crates/dovetail-core/src/tracking/db/tasks.rs) |
 | `research_rounds`, `findings`, `sources`, `reports` | Research: a round of subagents, what each reported, what each read, the written report | [`research/db.rs`](../crates/dovetail-core/src/research/db.rs) |
 | `maps`, `map_versions` | Legacy: maps drawn before ADR 0032 dropped them; kept, never read | migration `0012_maps.sql` |
 
-**Example: one slice's footprint.** Starting slice `api-guest` on task 52 writes: one `agents` row (`id = slice-api-guest`, `task_id = 52`, `branch = dovetail/api-guest`), one `conversation_entries` row for its brief, one `activity` row "slice api-guest started", and sets `tasks.status` of 52 to `in_progress`.
+**Example: one helper's footprint.** A small job on task 52 writes: one `areas` row with `helper = 1`, one `jobs` row (its stages, branch `dovetail/helper-1-9`, brief), one `agents` row (`id = area-7`, `task_id = 52`), `conversation_entries` for what it is told, and sets `tasks.status` of 52 to `in_progress`. When the job is over, `areas.closed_ms` and `agents.closed_ms` are set.
 
 **What is not in the database.** The full transcript (each CLI keeps its own; Dovetail stores its path), tool output (only one summary line per turn), memory use, and the Waiters.
 
@@ -239,7 +239,7 @@ This is the shape up to version 16. Version 17, added with this guide, puts `eff
    3. core thread: Core::load  → agents, chat tails, queue, open inbox items engine/mod.rs: load
    4. send Hello + Snapshot    → the UI can draw                              send_snapshot
    5. reconcile                → deal with what a previous run left behind    sessions/restore.rs
-   6. coordinator resumes; slices resume when first touched (ensure_live)
+   6. coordinator resumes; old slices resume when first touched (ensure_live)
 ```
 
 The first frame never waits for git, `systemd` or the CLI: those checks run after the snapshot.
@@ -259,7 +259,7 @@ Quitting stops every session; Dovetail waits up to 10 s for them to exit ([`engi
 
 Sessions resume with their driver's own resume: Claude Code uses the session id Dovetail chose at first start, while `agy` picks its conversation id on its first `Init` and resumes by that id via `session/resume`. Switching the coordinator between drivers (`ModelCommand::SwitchDriver`, confirmed in the grouped `/model` picker) runs through `:fresh` (`agents/journal/`), seeding the new session with the handoff (or Dovetail's facts and the old transcript path when the outgoing session cannot answer) or starting clean. agy's model list is saved in `registry.db` and refreshed in the background by `agy models` (`agents/agy_models.rs`), so the picker has agy rows at start. Usage limits for both drivers are probed on demand via `StatusCommand::LoadUsage` (`:usage` / `/usage`), which runs `SessionDriver::usage` concurrently and returns `StatusEvent::UsageLoaded` ([`activity/usage.rs`](../crates/dovetail-core/src/activity/usage.rs)).
 
-**Example.** You quit while slice `web-form` is mid-turn and a `git push` approval is waiting. Next open: "web-form's turn was cut off by a restart — Last prompt: …" in Needs you, and "web-form: Bash git push: request expired at restart" in Activity. You send web-form a message; `ensure_live` resumes its session and it carries on.
+**Example.** You quit while the area `web` is mid-turn and a `git push` approval is waiting. Next open: its job is stopped, with its branch and code copy kept, and the approval has expired, with a note in Activity. You send `web` a message; `ensure_live` resumes its session and the job goes on.
 
 ### Crash
 
@@ -282,7 +282,7 @@ Size: **S** = days, additive. **M** = about a week, touches existing paths. **L*
 | Process | One process: TUI and core | The same until `dovetail serve`, built last; clients then attach over the project socket | Socket carries commands and an update stream to several clients, a snapshot on attach, a core that outlives its clients | L | ADR 0020, ADR 0030 |
 | Project | A folder; one repo in the `projects` row | A name, 0..n repos, one account | New `repos` table; opening by id, not by folder. **Built.** | M | ADR 0021 |
 | Coordinator | Runs in the repo's main checkout | Runs in its own folder, every repo attached | New working folder means a fresh coordinator session once. **Built.** | M | ADR 0021 |
-| Slice | Worktree of *the* repo | Worktree of one named repo | `project_start_slice` gains `repo`; `agents.repo_id`. **Built.** | S | ADR 0021 |
+| Worker | Worktree of *the* repo | Code copy of one named repo | `areas_start_job` has `repo`; `jobs.repo_id`. **Built.** | S | ADR 0021 |
 | Work model | Tasks in buckets | Efforts → criteria → tasks; buckets dropped | New tables, types, commands. **Built in this change.** Dropping buckets comes with the TUI's v2 views. | M | this PR, ADR 0030 |
 | Chat | One conversation per agent, no tags | One coordinator chat; every line has an effort tag | `conversation_entries.effort_id`. **Built in this change.** | S | this PR |
 | Task status | Set by hand, except "in progress" on slice start | Dovetail sets all of it | New `review` status; PR state drives the transitions. **Built** (stacked PR). | M | ADR 0024 |
@@ -306,10 +306,10 @@ Size: **S** = days, additive. **M** = about a week, touches existing paths. **L*
        (exactly one repo, or none)       "Shopfront" → shopfront-api, shopfront-web
                                          "Market notes" → no repos
  coordinator cwd: the repo               coordinator cwd: projects/<id>/home/, repos attached
- slice: worktree of the repo             slice: worktree of ONE repo, named at start
+ worker: worktree of the repo            worker: code copy of ONE repo, named at start
 ```
 
-**Example.** Today, starting a slice needs only a task and a name, because there is one repo. In v2 the coordinator calls `project_start_slice { task: 12, name: "api-guest", repo: "shopfront-api" }`. With one repo the argument can be left out, so today's projects behave as before.
+**Example.** Today, starting a worker needs only a task, because there is one repo. In v2 the coordinator calls `areas_start_job { task: 12, brief: "…", size: "small", repo: "shopfront-api" }`. With one repo the argument can be left out, so today's projects behave as before.
 
 ### Work model
 
@@ -343,7 +343,7 @@ Nothing new is invented: `ServerMsg` and `Command` already have JSON forms, and 
  V2      todo ──agent starts──► in_progress ──PR open──► review ──PR merged──► done
 ```
 
-The first arrow exists today (`start_slice` in [`agents/slice.rs`](../crates/dovetail-core/src/agents/slice.rs)). The core already learns when a PR opens or merges (`on_worktree_gathered` in [`code/worktree_info.rs`](../crates/dovetail-core/src/code/worktree_info.rs)); v2 connects that to the task.
+The first arrow exists today (`start_next_job` in [`agents/area/pool.rs`](../crates/dovetail-core/src/agents/area/pool.rs)). The core already learns when a PR opens or merges (`on_worktree_gathered` in [`code/worktree_info.rs`](../crates/dovetail-core/src/code/worktree_info.rs)); v2 connects that to the task.
 
 ## What was built, and what waits
 

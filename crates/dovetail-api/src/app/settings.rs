@@ -15,8 +15,8 @@ pub struct Settings {
     pub side_chat_model: Option<String>,
     /// The model of Home's agent; `None` is `default_model`.
     pub home_model: Option<String>,
-    /// Most slices running at once.
-    pub max_slices: u32,
+    /// Most areas and helpers with a job under way at once.
+    pub areas_on: u32,
     /// How many running efforts are fine; more only warns.
     pub max_efforts: u32,
     /// The coordinator's memory cap, in gigabytes.
@@ -37,8 +37,8 @@ pub enum Setting {
     SideChatModel(Option<String>),
     /// [`Settings::home_model`].
     HomeModel(Option<String>),
-    /// [`Settings::max_slices`], at least 1.
-    MaxSlices(u32),
+    /// [`Settings::areas_on`], at least 1.
+    AreasOn(u32),
     /// [`Settings::max_efforts`], at least 1.
     MaxEfforts(u32),
     /// [`Settings::coordinator_gb`], at least 1.

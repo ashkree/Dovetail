@@ -1,7 +1,7 @@
 //! Tools of the `areas` suite (ADR 0038, ADR 0040): the coordinator's areas and their jobs.
 
 use dovetail_api::area::{AreaPath, JobId, JobSize};
-use dovetail_api::model::ReasoningEffort;
+use dovetail_api::model::{DriverKind, ReasoningEffort};
 use dovetail_api::task::TaskId;
 use serde::{Deserialize, Serialize};
 
@@ -51,7 +51,7 @@ impl AreaTool {
             }
             AreaTool::Close(a) => text("area", &a.area),
             AreaTool::StartJob(j) => {
-                text("area", &j.area)?;
+                j.area.as_deref().map_or(Ok(()), |a| text("area", a))?;
                 task_id("task", j.task)?;
                 text("brief", &j.brief)?;
                 j.model.as_deref().map_or(Ok(()), |m| text("model", m))
@@ -107,11 +107,12 @@ pub struct CloseArea {
     pub into: Option<String>,
 }
 
-/// `areas_start_job`: give an area a job.
+/// `areas_start_job`: give an area, or a helper, a job.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartJob {
-    /// The area, by name.
-    pub area: String,
+    /// The area, by name. Left out, a helper is made for the job.
+    #[serde(default)]
+    pub area: Option<String>,
     /// The gist the user reads first when the start waits for approval.
     #[serde(default)]
     pub title: Option<String>,
@@ -131,6 +132,9 @@ pub struct StartJob {
     /// The effort; left out, Claude Code's default.
     #[serde(default)]
     pub effort: Option<ReasoningEffort>,
+    /// What a helper runs on; left out, Claude Code. Areas always run on that.
+    #[serde(default)]
+    pub driver: Option<DriverKind>,
 }
 
 /// `areas_decide_job`: answer a job that stopped.

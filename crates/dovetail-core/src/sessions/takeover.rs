@@ -30,8 +30,8 @@
 //! under the session's agent id. None waits on the UI: `core_ask_user` raises its question and
 //! returns at once (ADR 0007), and the answer goes to the session as a message once headless
 //! is back (answering while the lock holds is refused and the question stays open);
-//! `project_start_slice` starts or queues the slice, or raises its approval and returns `pending`; the
-//! coordinator's signals (slice ready, approvals) are held and sent when headless resumes.
+//! `areas_start_job` starts or queues the job, or raises its approval and returns `pending`; the
+//! coordinator's signals (finished jobs, approvals) are held and sent when headless resumes.
 //!
 //! **Memory caps.** Native runs in the agent's own scope unit, so its cap holds there too
 //! (on macOS, which has no scopes, native runs uncapped). The OOM watcher only follows headless
@@ -377,9 +377,6 @@ impl Core {
         if row.takeover.is_some() {
             return Some(format!("{name} is already taken over in a native terminal"));
         }
-        if self.sessions.live.get(id).is_some_and(|l| l.setting_up) {
-            return Some(format!("{name} is still setting up"));
-        }
         // Being archived: its exit removes the worktree, which native would run in.
         if self.sessions.live.get(id).is_some_and(|l| l.stopping) {
             return Some(format!("{name} is stopping"));
@@ -520,7 +517,7 @@ impl Core {
             .session_id
             .clone()
             .ok_or_else(|| SessionError::NeverStarted(row.agent.name.clone()))?;
-        let spec = self.session_spec(id, cwd.clone(), None, session, true)?;
+        let spec = self.session_spec(id, cwd.clone(), session, true)?;
         let program = self
             .options
             .claude

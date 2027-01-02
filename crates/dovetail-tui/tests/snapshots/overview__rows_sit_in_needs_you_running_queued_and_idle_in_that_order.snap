@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/overview.rs
-assertion_line: 162
 expression: "lines.join(\"\\n\")"
 ---
 ┌ overview ─────────────────────────────────────────┐
@@ -23,13 +22,13 @@ expression: "lines.join(\"\\n\")"
 │   ⚠ #2 get_decision 500                           │
 │     slice-7 · waits on you                        │
 │                                                   │
-│ Queued 2                                          │
-│ ○ #7 parser rewrite                 slot · parser │
+│ Queued 1                                          │
 │ ○ #6 wire the CLI                             now │
 │                                                   │
 │ Idle 2                                            │
 │ · eval-keys                                   1/2 │
 │ · unsorted · 1 open task                          │
+│                                                   │
 │                                                   │
 │                                                   │
 │                                                   │

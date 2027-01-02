@@ -20,7 +20,7 @@ use dovetail_api::activity::{
 use dovetail_api::agents::agent::AgentId;
 use dovetail_api::app::{AppEvent, Setting, Settings};
 use dovetail_tools::{
-    Role, SocketResponseBody, Suite,
+    SocketResponseBody, Suite,
     config::{ConfigFile, ProposeConfig},
 };
 use serde_json::json;
@@ -53,7 +53,9 @@ pub(crate) struct ConfigWatch {
     /// The sensitive hand edit the user declined: not asked about again until it changes.
     declined: Option<Config>,
     /// Roles already told their `[suites]` list has no `config`.
-    suites_noticed: Vec<&'static str>,
+    suites_noticed: bool,
+    /// The user was told that `max_slices` does nothing any more.
+    slices_noticed: bool,
 }
 
 /// A hand edit of sensitive settings, waiting in Needs you.
@@ -302,7 +304,7 @@ impl Core {
             default_model: config.default_model.clone(),
             side_chat_model: config.side_chat_model.clone(),
             home_model: config.home.model.clone(),
-            max_slices: config.max_slices,
+            areas_on: u32::try_from(config.limits().areas_on).unwrap_or(u32::MAX),
             max_efforts: config.max_efforts,
             coordinator_gb: config.memory.coordinator_gb,
             slice_gb: config.memory.slice_gb,
@@ -324,7 +326,7 @@ impl Core {
             Setting::DefaultModel(model) => ("default_model", json!(model)),
             Setting::SideChatModel(model) => ("side_chat_model", json!(model)),
             Setting::HomeModel(model) => ("home.model", json!(model)),
-            Setting::MaxSlices(n) => ("max_slices", json!(n.max(1))),
+            Setting::AreasOn(n) => ("max_areas_on", json!(n.max(1))),
             Setting::MaxEfforts(n) => ("max_efforts", json!(n.max(1))),
             Setting::CoordinatorGb(n) => ("memory.coordinator_gb", json!(n.max(1))),
             Setting::SliceGb(n) => ("memory.slice_gb", json!(n.max(1))),
@@ -413,56 +415,44 @@ impl Core {
         text
     }
 
-    /// Makes `config` the running config: memory caps go to running sessions, freed slice places
-    /// start queued slices, and the UI gets a fresh snapshot. Returns notes for whoever asked.
+    /// Makes `config` the running config: memory caps go to running sessions, freed places
+    /// start queued jobs, and the UI gets a fresh snapshot. Returns notes for whoever asked.
     pub(crate) async fn apply_config(&mut self, config: Config) -> Vec<String> {
         let old = std::mem::replace(&mut self.config, config);
         let mut notes = Vec::new();
         if old.memory != self.config.memory {
             notes.push(self.recap_running_sessions().await);
         }
-        if self.config.max_slices > old.max_slices || self.config.limits() != old.limits() {
-            self.start_queued().await;
+        if self.config.limits() != old.limits() {
             self.start_next_job().await;
         }
-        self.notice_suites_without_config();
+        self.notice_settings();
         self.send_snapshot(To::All).await;
         notes
     }
 
-    /// Once per role: a `[suites]` list that leaves out `config` where the default has it, so
-    /// that role cannot call `config_propose`.
-    pub(crate) fn notice_suites_without_config(&mut self) {
-        let lists = [
-            (
-                "coordinator",
-                Role::Coordinator,
-                &self.config.suites.coordinator,
-            ),
-            (
-                "effort_lead",
-                Role::EffortLead,
-                &self.config.suites.effort_lead,
-            ),
-        ];
-        let missing: Vec<&'static str> = lists
-            .into_iter()
-            .filter(|(name, role, list)| {
-                role.default_suites().contains(&Suite::Config)
-                    && !list.contains(&Suite::Config)
-                    && !self.app.config_watch.suites_noticed.contains(name)
-            })
-            .map(|(name, ..)| name)
-            .collect();
-        for name in missing {
-            self.app.config_watch.suites_noticed.push(name);
+    /// Once each: a `[suites]` list for the coordinator that leaves out `config`, so that it cannot
+    /// call `config_propose`, and a limit that is gone.
+    pub(crate) fn notice_settings(&mut self) {
+        if self.config.max_slices.is_some()
+            && !std::mem::replace(&mut self.app.config_watch.slices_noticed, true)
+        {
             self.activity(
                 ActivityKind::Lifecycle,
                 None,
-                format!(
-                    "[suites] {name} has no \"config\": that role cannot propose changes to \
-                     config.toml. Add \"config\" to the list to allow it."
-                ),
+                "max_slices in config.toml does nothing any more: `max_areas_on` says how many \
+                 areas and helpers work at once."
+                    .into(),
+            );
+        }
+        let missing = !self.config.suites.coordinator.contains(&Suite::Config);
+        if missing && !std::mem::replace(&mut self.app.config_watch.suites_noticed, true) {
+            self.activity(
+                ActivityKind::Lifecycle,
+                None,
+                "[suites] coordinator has no \"config\": it cannot propose changes to \
+                 config.toml. Add \"config\" to the list to allow it."
+                    .into(),
             );
         }
     }
@@ -561,7 +551,7 @@ impl Core {
             Ok(text) if Config::parse(&text).is_ok_and(|c| c == self.config) => text,
             _ => String::new(),
         };
-        self.notice_suites_without_config();
+        self.notice_settings();
         let inputs = self.inputs.clone();
         let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             let Ok(event) = res else { return };

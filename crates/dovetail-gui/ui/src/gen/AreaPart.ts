@@ -10,6 +10,10 @@ export type AreaPart = {
  */
 id: number, 
 /**
+ * It is a helper: it goes when its job is over, and has no files and no notes.
+ */
+helper: boolean, 
+/**
  * The files it looks after.
  */
 paths: Array<string>, 

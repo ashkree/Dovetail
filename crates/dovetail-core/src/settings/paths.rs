@@ -73,6 +73,11 @@ impl Paths {
         ]
     }
 
+    /// The lock whose holder may run a heavy check (`code::heavy`), one for every project.
+    pub fn heavy_lock(&self) -> PathBuf {
+        self.runtime.join("heavy.lock")
+    }
+
     /// `attachments/`: images pasted into a chat bar, kept so a sent message can name its files.
     pub fn attachments(&self) -> PathBuf {
         self.data.join("attachments")

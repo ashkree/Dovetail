@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use dovetail_api::area::AreaCommand;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -18,8 +19,8 @@ use dovetail_api::{
     task::{Bucket, NewTask, PLevel, TaskId, TaskStatus},
 };
 use dovetail_api::{
-    agent::AgentCommand, conversation::ConversationCommand, effort::EffortCommand,
-    project::ProjectCommand, task::TaskCommand, worktree::WorktreeCommand,
+    conversation::ConversationCommand, effort::EffortCommand, project::ProjectCommand,
+    task::TaskCommand, worktree::WorktreeCommand,
 };
 use dovetail_core::config::Config;
 use dovetail_core::paths::Paths;
@@ -31,10 +32,9 @@ use dovetail_tools::{
     task::ListTasks, task::UpdateTask,
 };
 use dovetail_tools::{coordination::CoordinationTool, report::ReportTool, task::TaskTool};
-use tempfile::TempDir;
 
 #[test]
-fn starting_a_slice_on_a_next_task_moves_it_to_now_in_progress() {
+fn starting_a_helper_on_a_next_task_moves_it_to_now_in_progress() {
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     h.send(Command::Task(TaskCommand::Create(NewTask {
         title: "t".into(),
@@ -50,12 +50,7 @@ fn starting_a_slice_on_a_next_task_moves_it_to_now_in_progress() {
     h.wait_for("the task", |s| !s.tasks.is_empty());
     let id = h.snap.tasks[0].id;
     assert_eq!(h.snap.tasks[0].bucket, Some(Bucket::Next));
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(id),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
+    start_helper(&h, Some(id.0), "work");
     let started = |s: &Snapshot| {
         s.tasks.iter().any(|t| {
             t.id == id && t.status == TaskStatus::InProgress && t.bucket == Some(Bucket::Now)
@@ -118,16 +113,14 @@ fn an_unregistered_folder_keeps_nothing_until_added() {
         })
         .unwrap_or_default();
     assert_eq!(written, ["tangents"], "nothing written yet");
-    // A slice may start before the folder is a project (decided 2026-11-06).
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "early".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the early slice's brief", |s| {
+    // The coordinator keeps its list id only if its process runs when the folder is added.
+    prompt(&h, "hello");
+    h.wait_for("the coordinator's turn", |s| finished_turns(s) == 1);
+    // A helper may start before the folder is a project (decided 2026-11-06).
+    start_helper(&h, None, "early");
+    h.wait_for("the early helper's brief", |s| {
         s.conversations
-            .get(&AgentId("slice-early".into()))
+            .get(&helper(1))
             .is_some_and(|t| !t.entries.is_empty())
     });
     let path = h.repo.clone();
@@ -137,24 +130,30 @@ fn an_unregistered_folder_keeps_nothing_until_added() {
     });
     assert!(h.paths.state_db("work").exists());
 
+    // The helper from before is in the project's state.db, with the list id its process uses.
+    let db = dovetail_core::db::Db::open(&h.paths, Some("work")).expect("db");
+    let agents = db.load_agents().wait().expect("agents");
+    drop(db);
+    let early = agents.iter().find(|r| r.agent.id == helper(1));
+    let list = early.and_then(|r| r.task_list_id.clone()).expect("list id");
+    assert!(list.starts_with("dovetail-new-"), "{list}");
+
     // Regression: after registration everything is named after the project id, not `new-<pid>`.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(TaskId(1)),
-        name: "after".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the slice's brief", |s| {
+    let job = h.snap.areas[0].jobs[0].id;
+    h.send(Command::Area(AreaCommand::StopJob { job }));
+    h.wait_for("the early helper gone", |s| s.areas.is_empty());
+    start_helper(&h, Some(1), "");
+    h.wait_for("the next helper's brief", |s| {
         s.conversations
-            .get(&AgentId("slice-after".into()))
+            .get(&helper(2))
             .is_some_and(|t| !t.entries.is_empty())
     });
     let fake = h.fake.clone();
     let spec = fake
         .started_specs()
         .into_iter()
-        .find(|s| s.name.as_deref().is_some_and(|n| n.ends_with(".after")))
-        .expect("slice spec");
+        .rfind(|s| s.name.as_deref().is_some_and(|n| n.ends_with(".Helper 1")))
+        .expect("helper spec");
     let env = |key: &str| {
         spec.env
             .iter()
@@ -173,40 +172,22 @@ fn an_unregistered_folder_keeps_nothing_until_added() {
     );
     let paths = h.paths.clone();
     let _state = h.quit();
-    // The slice started before registration was written to the project's state.db.
     let db = dovetail_core::db::Db::open(&paths, Some("work")).expect("db");
     let agents = db.load_agents().wait().expect("agents");
-    assert!(agents.iter().any(|r| r.agent.name == "early"), "{agents:?}");
-    // Sessions that ran before registration keep the list id their process used.
-    for name in ["early", COORDINATOR] {
-        let row = agents.iter().find(|r| r.agent.name == name).expect("agent");
-        let list = row.task_list_id.as_deref().unwrap_or_default();
-        assert!(list.starts_with("dovetail-new-"), "{name}: {list}");
-    }
+    // The coordinator keeps the list id their process used.
+    let row = agents
+        .iter()
+        .find(|r| r.agent.name == COORDINATOR)
+        .expect("agent");
+    let list = row.task_list_id.as_deref().unwrap_or_default();
+    assert!(list.starts_with("dovetail-new-"), "{list}");
 }
 
 #[test]
 fn archive_task_archives_the_task_and_its_live_slice() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "t".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: vec![],
-        effort: Default::default(),
-        criterion: None,
-    })));
-    h.wait_for("the task", |s| !s.tasks.is_empty());
-    let id = h.snap.tasks[0].id;
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(id),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
+    let (_dir, paths) = folder_with_slices(1, &[("work", Some(1))]);
+    let mut h = Harness::start_on(fixture("plain_turn"), paths);
+    let id = TaskId(1);
     h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "work"));
     let socket = h.socket();
     let archive = Tool::Task(TaskTool::Archive(ArchiveTask { id }));
@@ -235,7 +216,7 @@ fn archive_task_archives_the_task_and_its_live_slice() {
 }
 
 #[test]
-fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_only() {
+fn list_tasks_and_get_task_read_tasks_workers_and_decisions_for_the_coordinator_only() {
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     for (title, bucket, p_level) in [
         ("later one", Some(Bucket::Later), Some(PLevel::P0)),
@@ -256,14 +237,11 @@ fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_o
         })));
     }
     h.wait_for("the tasks", |s| s.tasks.len() == 4);
-    // Task 3 gets a slice, which moves it to Now.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(TaskId(3)),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "work"));
+    // Task 3 gets a helper, which moves it to Now.
+    start_helper(&h, Some(3), "");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
     let socket = h.socket();
     let call = |agent: &str, t: Tool| result_text(socket_call(&socket, tool(agent, t)));
 
@@ -295,7 +273,7 @@ fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_o
         .collect();
     assert_eq!(ids, ["#3", "#4", "#2", "#1"], "{text}");
     assert!(
-        text.contains("#3 [in_progress · now · P2 · effort:unsorted] next one (slice work)"),
+        text.contains("#3 [in_progress · now · P2 · effort:unsorted] next one (worker Helper 1)"),
         "{text}"
     );
 
@@ -317,7 +295,7 @@ fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_o
     for want in [
         "# #3 next one",
         "notes for next one",
-        "- slice work:",
+        "- Helper 1:",
         "- D1 (agent coordinator): first [superseded by D2]",
         "  Why: why first",
         "  Rejected: other, because worse",
@@ -337,7 +315,7 @@ fn list_tasks_and_get_task_read_tasks_slices_and_decisions_for_the_coordinator_o
         Tool::Task(TaskTool::List(ListTasks::default())),
         Tool::Task(TaskTool::Get(GetTask { id: TaskId(3) })),
     ] {
-        let (text, is_error) = call("slice-work", refused);
+        let (text, is_error) = call(&helper(1).0, refused);
         assert!(
             is_error && text.contains("not in this session's tool suites"),
             "{text}"
@@ -363,14 +341,11 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
         })));
     }
     h.wait_for("the tasks", |s| s.tasks.len() == 2);
-    // Task 2 gets a slice, which moves it to Now.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(TaskId(2)),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "work"));
+    // Task 2 gets a helper, which moves it to Now.
+    start_helper(&h, Some(2), "");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
     let socket = h.socket();
     let call = |agent: &str, u: UpdateTask| {
         result_text(socket_call(
@@ -490,7 +465,7 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
         "a task already in Now was flagged again"
     );
 
-    // Out of Now is fine, and leaves the slice running.
+    // Out of Now is fine, and leaves the helper running.
     let (text, is_error) = call(
         COORDINATOR,
         UpdateTask {
@@ -501,11 +476,11 @@ fn update_task_changes_only_the_given_fields_and_may_move_into_now() {
     assert!(!is_error, "{text}");
     assert_eq!(
         text,
-        "#2 [in_progress · next · P2 · effort:unsorted] two (slice work)"
+        "#2 [in_progress · next · P2 · effort:unsorted] two (worker Helper 1)"
     );
 
     let (text, is_error) = call(
-        "slice-work",
+        &helper(1).0,
         UpdateTask {
             status: Some(TaskStatus::Done),
             ..update(2)
@@ -588,7 +563,7 @@ fn project_add_writes_a_starter_recipe_and_a_picked_profile_lands_in_it() {
 #[test]
 fn sessions_keep_their_launch_prefix_after_project_add() {
     // ADR 0022: a coordinator launched before `:project add` runs as `new-<pid>.coordinator`
-    // until the next start, so slices launched after it must name it so too.
+    // until the next start, so helpers launched after it must name it so too.
     let fake = fixture("plain_turn");
     let mut h = Harness::start(fake.clone(), false, Config::default());
     let path = h.repo.clone();
@@ -596,13 +571,10 @@ fn sessions_keep_their_launch_prefix_after_project_add() {
     h.wait_for("registration", |s| {
         s.warnings.iter().all(|w| w.id.0 != "unregistered")
     });
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "api".into(),
-        brief: "build the endpoint".into(),
-    }));
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "api"));
+    start_helper(&h, None, "api");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
     let prefix = format!("new-{}.", std::process::id());
     wait_sent_containing(
         &fake,
@@ -1062,7 +1034,7 @@ fn a_task_done_proposal_respects_a_live_slice() {
     };
 
     let (text, is_error) = result_text(socket_call(&socket, propose()));
-    assert!(is_error && text.contains("not reported done"), "{text}");
+    assert!(is_error && text.contains("not finished yet"), "{text}");
     assert!(item_of(&h.snap).is_none());
 
     h.send(Command::Task(TaskCommand::Update {
@@ -1093,7 +1065,7 @@ fn a_task_done_proposal_respects_a_live_slice() {
 }
 
 /// Task #60 fixes: a pending proposal goes when the status changes another way; a second
-/// proposer joins the item; reopen has its own wording; Unsorted is refused first.
+/// proposal joins the item; reopen has its own wording; Unsorted is refused first.
 #[test]
 fn effort_proposals_join_go_stale_and_refuse_unsorted() {
     use dovetail_api::effort::{EffortChange, EffortStatus, UNSORTED_EFFORT};
@@ -1102,17 +1074,10 @@ fn effort_proposals_join_go_stale_and_refuse_unsorted() {
 
     let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
     let effort = create_effort(&mut h, "providers", "providers");
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort,
-        brief: None,
-    }));
-    h.wait_for("the lead", |s| {
-        s.agents.iter().any(|a| a.id.0 == "effort-providers")
-    });
     let socket = h.socket();
-    let propose = |agent: &str, id, reopen: bool| {
+    let propose = |id, reopen: bool| {
         tool(
-            agent,
+            COORDINATOR,
             Tool::Effort(EffortTool::ProposeClose(ProposeClose {
                 title: None,
                 effort: id,
@@ -1128,22 +1093,13 @@ fn effort_proposals_join_go_stale_and_refuse_unsorted() {
             .count()
     };
 
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        propose(COORDINATOR, UNSORTED_EFFORT, false),
-    ));
+    let (text, is_error) = result_text(socket_call(&socket, propose(UNSORTED_EFFORT, false)));
     assert!(is_error && text.contains("Unsorted"), "{text}");
 
-    result_text(socket_call(&socket, propose(COORDINATOR, effort, false)));
+    result_text(socket_call(&socket, propose(effort, false)));
     h.wait_for("the item", |s| items(s, CLOSE_EFFORT_PERMISSION) == 1);
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        propose("effort-providers", effort, false),
-    ));
-    assert!(
-        !is_error && text.contains("Closing") && text.contains("message too"),
-        "{text}"
-    );
+    let (text, is_error) = result_text(socket_call(&socket, propose(effort, false)));
+    assert!(!is_error && text.contains("Closing"), "{text}");
     assert_eq!(items(&h.snap, CLOSE_EFFORT_PERMISSION), 1);
 
     // Closed by another route: the item goes.
@@ -1154,8 +1110,8 @@ fn effort_proposals_join_go_stale_and_refuse_unsorted() {
     h.wait_for("the item gone", |s| items(s, CLOSE_EFFORT_PERMISSION) == 0);
 
     // A reopen proposal says "Reopening" when repeated.
-    result_text(socket_call(&socket, propose(COORDINATOR, effort, true)));
-    let (text, _) = result_text(socket_call(&socket, propose(COORDINATOR, effort, true)));
+    result_text(socket_call(&socket, propose(effort, true)));
+    let (text, _) = result_text(socket_call(&socket, propose(effort, true)));
     assert!(text.starts_with("Reopening"), "{text}");
     h.quit();
 }
@@ -1416,21 +1372,16 @@ fn a_task_with_two_slices_follows_the_one_furthest_behind() {
     h.quit();
 }
 
-/// The coordinator merges and archives in one turn, so no slice turn ends in between: the
-/// lookup made as the slice is archived is what shows the merge.
+/// No slice turn may end between the merge and the slice's close: the lookup made as it is
+/// closed is what shows the merge.
 #[test]
-fn a_merge_is_seen_when_the_slice_is_archived() {
+fn a_merge_is_seen_when_the_slice_is_closed() {
     let (dir, repo, paths) = repo_with_task_slices(&["api"], false);
     GH.with(|g| *g.borrow_mut() = Some(fake_gh(dir.path())));
     let mut h = Harness::start_in(fixture("plain_turn"), paths, Some(repo));
     h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "api"));
     set_pr(dir.path(), "api", "MERGED");
-    let socket = h.socket();
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(COORDINATOR, archive_slice("api")),
-    ));
-    assert!(!is_error && text.starts_with(ARCHIVED), "{text}");
+    close_slice(&mut h, "api");
     h.wait_for("done, and the slice gone", |s| {
         task_status(s, 1) == Some(TaskStatus::Done) && !s.agents.iter().any(|a| a.name == "api")
     });
@@ -1438,7 +1389,7 @@ fn a_merge_is_seen_when_the_slice_is_archived() {
 }
 
 #[test]
-fn the_coordinator_attaches_every_repo_and_a_slice_names_its_repo() {
+fn the_coordinator_attaches_every_repo_and_a_helpers_work_names_its_repo() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (paths, repos) = registered_project(dir.path(), &["api", "web"]);
     let fake = fixture("plain_turn");
@@ -1458,31 +1409,34 @@ fn the_coordinator_attaches_every_repo_and_a_slice_names_its_repo() {
     assert_eq!(attached.len(), 2, "{args:?}");
     assert_eq!(h.snap.project.as_ref().map(|p| p.repos.len()), Some(2));
 
-    // Two repos: a slice must name one, and one the project has.
-    let slice = |repo: Option<&str>| {
-        Command::Agent(AgentCommand::NewSlice {
+    // Two repos: a helper's work must name one, and one the project has.
+    let start = |repo: Option<&str>| {
+        Command::Area(AreaCommand::StartHelper {
             task: None,
             name: "ui".into(),
             brief: "go".into(),
             repo: repo.map(Into::into),
         })
     };
-    h.send(slice(None));
-    h.send(slice(Some("docs")));
+    h.send(start(None));
+    h.send(start(Some("docs")));
     h.drain(Duration::from_millis(200));
     assert_eq!(h.failures.len(), 2, "{:?}", h.failures);
     assert!(h.failures[0].contains("several repos"), "{:?}", h.failures);
     assert!(h.failures[1].contains("no repo `docs`"), "{:?}", h.failures);
 
-    h.send(slice(Some("web")));
+    h.send(start(Some("web")));
     let deadline = Instant::now() + Duration::from_secs(5);
     while fake.started_specs().len() < 2 {
-        assert!(Instant::now() < deadline, "the slice never started");
+        assert!(Instant::now() < deadline, "the helper never started");
         std::thread::sleep(Duration::from_millis(10));
     }
     let spec = fake.started_specs()[1].clone();
-    assert_eq!(spec.cwd, repos[1]);
-    assert_eq!(spec.claude.worktree.as_deref(), Some("ui"));
+    assert!(
+        spec.cwd.starts_with(repos[1].join(".worktrees")),
+        "{:?}",
+        spec.cwd
+    );
     assert!(spec.add_dirs.is_empty());
     assert!(
         spec.env
@@ -1544,18 +1498,20 @@ fn adding_a_repo_restarts_the_coordinator_with_it_attached_after_its_turn() {
 }
 
 #[test]
-fn a_repo_with_an_open_slice_cannot_be_removed() {
+fn a_repo_somebody_works_in_cannot_be_removed() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (paths, _repos) = registered_project(dir.path(), &["api", "web"]);
     let fake = fixture("plain_turn");
     let mut h = Harness::start_on(fake.clone(), paths);
-    h.send(Command::Agent(AgentCommand::NewSlice {
+    h.send(Command::Area(AreaCommand::StartHelper {
         task: None,
         name: "ui".into(),
         brief: "go".into(),
         repo: Some("web".into()),
     }));
-    h.wait_for("the slice", |s| s.agents.iter().any(|a| a.name == "ui"));
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
     let project = h.snap.project.clone().expect("open project");
     let id = |name: &str| {
         project
@@ -1571,7 +1527,9 @@ fn a_repo_with_an_open_slice_cannot_be_removed() {
     }));
     h.drain(Duration::from_millis(200));
     assert!(
-        h.failures.iter().any(|f| f.contains("open slices (ui)")),
+        h.failures
+            .iter()
+            .any(|f| f.contains("works in this repo (Helper 1)")),
         "{:?}",
         h.failures
     );
@@ -1671,51 +1629,6 @@ fn set_pr(dir: &Path, slice: &str, state: &str) {
         "[{{\"number\": 42, \"state\": \"{state}\", \"url\": \"https://example.test/pr/42\"}}]"
     );
     std::fs::write(dir.join(format!("dovetail_{slice}.json")), text).expect("pr file");
-}
-
-/// Slices `names` in a git repo, each on its own task (ids from 1, in order), all in progress.
-/// With `shared`, every slice works on task 1.
-fn repo_with_task_slices(names: &[&str], shared: bool) -> (TempDir, PathBuf, Paths) {
-    use dovetail_api::task::{NewTask, TaskChange};
-    let (dir, repo, paths) = repo_with_slices(names);
-    let db = dovetail_core::db::Db::open(&paths, Some("p")).expect("db");
-    let mut rows = db.load_agents().wait().expect("agents");
-    for (index, name) in names.iter().enumerate() {
-        let task = if shared && index > 0 {
-            TaskId(1)
-        } else {
-            let created = db
-                .create_task(
-                    NewTask {
-                        title: format!("task for {name}"),
-                        p_level: None,
-                        bucket: None,
-                        notes: String::new(),
-                        follow_up_of: None,
-                        pr: None,
-                        related: Vec::new(),
-                        effort: None,
-                        criterion: None,
-                    },
-                    false,
-                )
-                .wait()
-                .expect("task");
-            let id = created[0].id;
-            db.update_task(id, vec![TaskChange::Status(TaskStatus::InProgress)])
-                .wait()
-                .expect("status");
-            id
-        };
-        let row = rows
-            .iter_mut()
-            .find(|r| r.agent.name == *name)
-            .expect("slice row");
-        row.agent.task = Some(task);
-        db.upsert_agent(row.clone()).wait().expect("agent");
-    }
-    drop(db);
-    (dir, repo, paths)
 }
 
 /// Project `p`, registered in the registry with a repo for each of `names`, and the paths
@@ -1931,9 +1844,9 @@ fn a_vanished_working_dir_stops_the_coordinator_from_starting() {
 }
 
 /// ADR 0031 amendment (transitional): a working directory without git and no repos is not a
-/// research project; its slices run in the folder itself, without a worktree.
+/// research project; its helpers run in the folder itself, without a worktree.
 #[test]
-fn a_non_git_working_dir_project_runs_slices_in_the_folder() {
+fn a_non_git_working_dir_project_runs_helpers_in_the_folder() {
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = test_paths(dir.path());
     let wd = dir.path().join("helix");
@@ -1953,17 +1866,12 @@ fn a_non_git_working_dir_project_runs_slices_in_the_folder() {
         h.snap.project.as_ref().map(|p| p.kind),
         Some(dovetail_api::project::ProjectKind::Code)
     );
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        task: None,
-        name: "ui".into(),
-        brief: "go".into(),
-        repo: None,
-    }));
+    start_helper(&h, None, "ui");
     let deadline = Instant::now() + Duration::from_secs(5);
     while fake.started_specs().is_empty() {
         assert!(
             Instant::now() < deadline,
-            "the slice never started: {:?}",
+            "the helper never started: {:?}",
             h.failures
         );
         h.drain(Duration::from_millis(20));
@@ -2016,412 +1924,6 @@ fn a_working_dir_set_mid_turn_restarts_the_coordinator_fresh_after_its_turn() {
     assert_eq!(again.cwd, wd);
     assert_eq!(again.add_dirs, repos);
     wait_sent_containing(&fake, "working directory changed from");
-    h.quit();
-}
-
-#[test]
-fn effort_lead_starts_with_priming_prompt_guards_defaults_and_closes_cleanly() {
-    use dovetail_api::decision::{DecisionCommand, NewDecision};
-    use dovetail_api::effort::{
-        CriterionState, EffortChange, EffortStatus, UNSORTED_EFFORT, WhereWasI,
-    };
-    use dovetail_api::task::NewTask;
-    use dovetail_tools::{
-        Tool,
-        coordination::ClaimCriterion,
-        coordination::CoordinationTool,
-        design::{DeclareVariants, DesignTool},
-        report::{LogDecision, ReportTool},
-        task::{CreateTask, TaskTool},
-    };
-
-    let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-
-    // Refuses Unsorted.
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort: UNSORTED_EFFORT,
-        brief: None,
-    }));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.failures.is_empty() && Instant::now() < deadline {
-        h.drain(Duration::from_millis(20));
-    }
-    assert!(
-        h.failures
-            .iter()
-            .any(|f| f.contains("cannot start an effort lead for Unsorted")),
-        "{:?}",
-        h.failures
-    );
-    h.failures.clear();
-
-    let effort = create_effort(&mut h, "providers", "providers");
-    h.send(Command::Effort(EffortCommand::Update {
-        id: effort,
-        patch: vec![EffortChange::QuestionOrGoal(
-            "Compare payment providers".into(),
-        )],
-    }));
-    h.send(Command::Effort(EffortCommand::AddCriterion {
-        effort,
-        text: "Fees compared".into(),
-    }));
-    h.send(Command::Effort(EffortCommand::SetWhereWasI {
-        id: effort,
-        where_was_i: WhereWasI {
-            last_done: "Listed candidates".into(),
-            waits_on_you: "Pick region".into(),
-            next_step: "Check Stripe fees".into(),
-        },
-    }));
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "Audit fees".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: Vec::new(),
-        effort: Some(effort),
-        criterion: None,
-    })));
-    h.wait_for("task and criterion", |s| {
-        !s.tasks.is_empty() && effort_named(s, "providers").is_some_and(|e| !e.criteria.is_empty())
-    });
-    let task_id = h.snap.tasks[0].id;
-    let criterion_id = effort_named(&h.snap, "providers").unwrap().criteria[0].id;
-    h.send(Command::Decision(DecisionCommand::Log(NewDecision {
-        task: task_id,
-        text: "Use EUR baseline".into(),
-        why: Some("Primary market".into()),
-        alternatives: Vec::new(),
-        supersedes: None,
-    })));
-    h.wait_for("decision logged", |s| !s.decisions.is_empty());
-
-    // Start the effort lead with a user brief.
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort,
-        brief: Some("Focus on EU SEPA first".into()),
-    }));
-    let lead_id = AgentId("effort-providers".into());
-    h.wait_for("effort lead started", |s| {
-        s.agents.iter().any(|a| {
-            a.id == lead_id && a.kind == AgentKind::EffortLead && a.effort_id == Some(effort)
-        })
-    });
-    wait_sent_containing(&fake, "Compare payment providers");
-    let sent_prompt = fake
-        .sent()
-        .into_iter()
-        .find_map(|s| match s {
-            Sent::User(t) if t.contains("Compare payment providers") => Some(t),
-            _ => None,
-        })
-        .expect("priming prompt sent");
-    for expected in [
-        "effort lead for `providers`",
-        "Compare payment providers",
-        "Fees compared",
-        "Listed candidates",
-        "Pick region",
-        "Check Stripe fees",
-        "Audit fees",
-        "Use EUR baseline",
-        "Focus on EU SEPA first",
-        ".coordinator",
-    ] {
-        assert!(
-            sent_prompt.contains(expected),
-            "priming prompt missing {expected:?}:\n{sent_prompt}"
-        );
-    }
-
-    // Duplicate effort lead is refused.
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort,
-        brief: None,
-    }));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.failures.is_empty() && Instant::now() < deadline {
-        h.drain(Duration::from_millis(20));
-    }
-    assert!(
-        h.failures
-            .iter()
-            .any(|f| f.contains("already has an active effort lead")),
-        "{:?}",
-        h.failures
-    );
-    h.failures.clear();
-
-    // MCP tool checks for Role::EffortLead.
-    let socket = h.socket();
-    // tasks_create defaults to the effort lead's effort_id.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Task(TaskTool::Create(CreateTask {
-                title: "Check Wise fees".into(),
-                p_level: None,
-                bucket: None,
-                notes: String::new(),
-                follow_up_of: None,
-                related: Vec::new(),
-                effort: None,
-                criterion: None,
-            })),
-        ),
-    ));
-    assert!(!is_error, "{text}");
-    h.wait_for("created task", |s| {
-        s.tasks.iter().any(|t| t.title == "Check Wise fees")
-    });
-    let created = h
-        .snap
-        .tasks
-        .iter()
-        .find(|t| t.title == "Check Wise fees")
-        .unwrap();
-    assert_eq!(created.effort, effort);
-
-    // coordination_claim_criterion is allowed.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Coordination(CoordinationTool::ClaimCriterion(ClaimCriterion {
-                title: None,
-                criterion: criterion_id,
-                evidence: "fee table".into(),
-            })),
-        ),
-    ));
-    assert!(!is_error, "{text}");
-    h.wait_for("criterion claimed", |s| {
-        effort_named(s, "providers").is_some_and(|e| e.criteria[0].state == CriterionState::Claimed)
-    });
-
-    // core_log_decision without task is refused (same as Coordinator); with task succeeds.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Report(ReportTool::LogDecision(LogDecision {
-                task: None,
-                decision: "No task".into(),
-                why: None,
-                alternatives: Vec::new(),
-                supersedes: None,
-            })),
-        ),
-    ));
-    assert!(is_error, "expected error without task, got: {text}");
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Report(ReportTool::LogDecision(LogDecision {
-                task: Some(task_id),
-                decision: "Pick SEPA instant".into(),
-                why: None,
-                alternatives: Vec::new(),
-                supersedes: None,
-            })),
-        ),
-    ));
-    assert!(!is_error, "{text}");
-
-    // design_declare_variants is NOT in EffortLead's suites.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Design(DesignTool::DeclareVariants(DeclareVariants {
-                slots: Vec::new(),
-            })),
-        ),
-    ));
-    assert!(
-        is_error && text.contains("not in this session's tool suites"),
-        "{text}"
-    );
-
-    // Close effort lead cleanly without affecting the effort's tasks.
-    let task_count = h.snap.tasks.len();
-    h.send(Command::Agent(AgentCommand::CloseSlice {
-        agent: lead_id.clone(),
-    }));
-    h.wait_for("effort lead closed", |s| {
-        !s.agents.iter().any(|a| a.id == lead_id)
-    });
-    assert_eq!(h.snap.tasks.len(), task_count);
-
-    // Closed effort refuses StartEffortLead.
-    h.send(Command::Effort(EffortCommand::Update {
-        id: effort,
-        patch: vec![EffortChange::Status(EffortStatus::Closed)],
-    }));
-    h.wait_for("effort closed", |s| {
-        effort_named(s, "providers").is_some_and(|e| e.status == EffortStatus::Closed)
-    });
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort,
-        brief: None,
-    }));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.failures.is_empty() && Instant::now() < deadline {
-        h.drain(Duration::from_millis(20));
-    }
-    assert!(
-        h.failures.iter().any(|f| f.contains("is closed")),
-        "{:?}",
-        h.failures
-    );
-    h.quit();
-}
-
-#[test]
-fn slice_report_wakes_active_effort_lead_and_mirrors_silently_to_coordinator() {
-    use dovetail_api::task::NewTask;
-    use dovetail_tools::{
-        Tool,
-        coordination::{CoordinationTool, Report, ReportState},
-    };
-
-    let fake = fixture("plain_turn");
-    let mut h = Harness::start(fake.clone(), true, Config::default());
-    let effort = create_effort(&mut h, "providers", "providers");
-    h.send(Command::Task(TaskCommand::Create(NewTask {
-        title: "Audit fees".into(),
-        p_level: None,
-        bucket: None,
-        notes: String::new(),
-        follow_up_of: None,
-        pr: None,
-        related: Vec::new(),
-        effort: Some(effort),
-        criterion: None,
-    })));
-    h.wait_for("task", |s| !s.tasks.is_empty());
-    let task_id = h.snap.tasks[0].id;
-
-    // Start an effort lead and a slice on that effort's task.
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort,
-        brief: None,
-    }));
-    let lead_id = AgentId("effort-providers".into());
-    h.wait_for("effort lead", |s| s.agents.iter().any(|a| a.id == lead_id));
-
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        task: Some(task_id),
-        name: "fees".into(),
-        brief: "check fees".into(),
-        repo: None,
-    }));
-    h.wait_for("slice ready", |s| s.agents.iter().any(|a| a.name == "fees"));
-    let slice_id = h
-        .snap
-        .agents
-        .iter()
-        .find(|a| a.name == "fees")
-        .unwrap()
-        .id
-        .clone();
-
-    // Wait for initial priming/brief turns to settle, then record coordinator conversation & specs.
-    h.drain(Duration::from_millis(150));
-    let coord_id = AgentId(COORDINATOR.into());
-    let coord_specs_before = fake
-        .started_specs()
-        .iter()
-        .filter(|s| {
-            s.name
-                .as_deref()
-                .is_some_and(|n| n.ends_with(".coordinator"))
-        })
-        .count();
-
-    // Slice reports progress -> wakes ONLY the effort lead, mirrors silent [effort] line to coordinator.
-    let socket = h.socket();
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            &slice_id.0,
-            Tool::Coordination(CoordinationTool::Report(Report {
-                state: ReportState::Progress,
-                summary: "Stripe fees verified".into(),
-                pr: None,
-            })),
-        ),
-    ));
-    assert!(!is_error, "{text}");
-    assert!(text.contains("effort-providers"), "{text}");
-
-    wait_sent_containing(&fake, "Stripe fees verified");
-    h.wait_for("mirrored to coordinator", |s| {
-        s.conversations.get(&coord_id).is_some_and(|c| {
-            c.entries.iter().any(|e| {
-                e.kind == EntryKind::AgentMessage
-                    && e.effort == Some(effort)
-                    && e.text.contains("Stripe fees verified")
-            })
-        })
-    });
-    // Coordinator was NOT woken (still no coordinator session started).
-    let coord_specs_after = fake
-        .started_specs()
-        .iter()
-        .filter(|s| {
-            s.name
-                .as_deref()
-                .is_some_and(|n| n.ends_with(".coordinator"))
-        })
-        .count();
-    assert_eq!(
-        coord_specs_before, coord_specs_after,
-        "project coordinator must not be woken when an effort lead is active"
-    );
-
-    // Effort lead reports milestone to project coordinator -> DOES wake coordinator with effort tag.
-    let (text, is_error) = result_text(socket_call(
-        &socket,
-        tool(
-            "effort-providers",
-            Tool::Coordination(CoordinationTool::Report(Report {
-                state: ReportState::Progress,
-                summary: "Milestone 1 complete".into(),
-                pr: None,
-            })),
-        ),
-    ));
-    assert!(!is_error, "{text}");
-    wait_sent_containing(&fake, "Report from effort lead effort-providers");
-    h.wait_for("coordinator woken with effort lead report", |s| {
-        s.conversations.get(&coord_id).is_some_and(|c| {
-            c.entries.iter().any(|e| {
-                e.kind == EntryKind::AgentMessage
-                    && e.effort == Some(effort)
-                    && e.text.contains("Milestone 1 complete")
-            })
-        })
-    });
-    let coord_specs_after_lead = fake
-        .started_specs()
-        .iter()
-        .filter(|s| {
-            s.name
-                .as_deref()
-                .is_some_and(|n| n.ends_with(".coordinator"))
-        })
-        .count();
-    assert!(
-        coord_specs_after_lead > coord_specs_before,
-        "effort lead report must wake the project coordinator"
-    );
     h.quit();
 }
 
@@ -2800,15 +2302,10 @@ fn efforts_mcp_tools_manage_efforts_criteria_where_was_i_and_tasks() {
             .any(|t| t.id == task_id && t.title == "Build receipt mailer")
     );
 
-    // Slice role is denied all efforts_* tools.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: Some(task_id),
-        name: "work".into(),
-        brief: "go".into(),
-    }));
-    h.wait_for("slice started", |s| {
-        s.agents.iter().any(|a| a.name == "work")
+    // A helper is denied all efforts_* tools.
+    start_helper(&h, Some(task_id.0), "");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
     });
     for denied in [
         Tool::Effort(EffortTool::List(ListEfforts::default())),
@@ -2840,37 +2337,12 @@ fn efforts_mcp_tools_manage_efforts_criteria_where_was_i_and_tasks() {
         })),
     ] {
         let name = denied.name();
-        let (text, is_error) = call("slice-work", denied);
+        let (text, is_error) = call(&helper(1).0, denied);
         assert!(
             is_error && text.contains("not in this session's tool suites"),
             "{name}: {text}"
         );
     }
-
-    // EffortLead IS allowed efforts_* tools.
-    h.send(Command::Agent(AgentCommand::StartEffortLead {
-        effort: effort_a,
-        brief: None,
-    }));
-    h.wait_for("effort lead started", |s| {
-        s.agents
-            .iter()
-            .any(|a| a.kind == AgentKind::EffortLead && a.effort_id == Some(effort_a))
-    });
-    let lead_id = h
-        .snap
-        .agents
-        .iter()
-        .find(|a| a.kind == AgentKind::EffortLead && a.effort_id == Some(effort_a))
-        .unwrap()
-        .id
-        .0
-        .clone();
-    let (text, is_error) = call(
-        &lead_id,
-        Tool::Effort(EffortTool::List(ListEfforts::default())),
-    );
-    assert!(!is_error && text.contains("guest-pay"), "{text}");
 
     // Unknown effort id on SetWhereWasI fails cleanly.
     let (text, is_error) = call(

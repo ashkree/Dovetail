@@ -1,5 +1,6 @@
 //! Areas: the project's lasting workers (ADR 0038), and the jobs they do through the stages
-//! build, review and land (ADR 0040).
+//! build, review and land (ADR 0040). A helper is an area that is made for one job
+//! ([`Area::helper`]).
 //!
 //! This file has the records: what the coordinator's `areas_*` tools and the user's commands
 //! change. [`builds`] has planned work, [`trying`] what the user tries. [`run`] moves a job from
@@ -7,6 +8,7 @@
 
 mod builds;
 mod db;
+mod helpers;
 mod pool;
 mod prompts;
 mod run;
@@ -26,6 +28,7 @@ use dovetail_api::area::{
     NOTES_MAX, Stage, area_agent, stage_names,
 };
 use dovetail_api::effort::{BuildId, MAX_PLANNED_JOBS, PLAN_MAX};
+use dovetail_api::model::DriverKind;
 use dovetail_api::project::RepoId;
 use dovetail_api::task::TaskId;
 use dovetail_tools::SocketResponseBody;
@@ -35,7 +38,7 @@ use dovetail_tools::area::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{DEFAULT_SLICE_MODEL, SliceError};
+use super::PickError;
 use crate::activity::inbox::Waiter;
 use crate::engine::{COORDINATOR, Core};
 use crate::mcp::tools::{error, ok};
@@ -124,6 +127,12 @@ pub(crate) enum AreaError {
     HasGo,
     #[error("its plan gives it to {0}")]
     OtherArea(String),
+    #[error("areas run on Claude Code: leave `driver` out, or `area` to have a helper made")]
+    AreaDriver,
+    #[error("name a `model` for a helper on {}", .0.as_str())]
+    DriverModel(DriverKind),
+    #[error("there is no {} here", .0.as_str())]
+    NoDriver(DriverKind),
     #[error("its build is with the user now: they say \"Good\" or what to change")]
     WithTheUser,
     #[error("there is no such build any more")]
@@ -157,7 +166,7 @@ pub(crate) enum AreaError {
     #[error("job {0} has not stopped: there is nothing to answer")]
     NotStopped(i64),
     #[error(transparent)]
-    Repo(#[from] SliceError),
+    Repo(#[from] PickError),
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -182,6 +191,8 @@ pub(crate) struct JobRun {
     pub(crate) pending: Option<String>,
     /// The session ended a turn without ending its stage and was reminded. Not stored.
     pub(crate) nudged: bool,
+    /// What its worker runs on. An area's is always Claude Code.
+    pub(crate) driver: DriverKind,
 }
 
 /// What became of a pull request that was not merged.
@@ -224,7 +235,8 @@ pub(crate) struct Areas {
 /// A job somebody asked for, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct JobRequest {
-    pub(crate) area: AreaId,
+    /// `None`: a helper is made for it.
+    pub(crate) area: Option<AreaId>,
     pub(crate) name: String,
     pub(crate) task: TaskId,
     pub(crate) build: Option<BuildId>,
@@ -234,21 +246,26 @@ pub(crate) struct JobRequest {
     pub(crate) goes_on: Option<(String, String)>,
     pub(crate) repo: Option<RepoId>,
     pub(crate) model: ModelChoice,
+    pub(crate) driver: DriverKind,
 }
 
 impl Areas {
+    /// The lasting areas: all but the helpers.
+    fn lasting(&self) -> impl Iterator<Item = &Area> {
+        self.all.values().filter(|a| !a.helper)
+    }
+
     fn names(&self) -> String {
-        if self.all.is_empty() {
+        let names: Vec<&str> = self.lasting().map(|a| a.name.as_str()).collect();
+        if names.is_empty() {
             return "none yet".into();
         }
-        let names: Vec<&str> = self.all.values().map(|a| a.name.as_str()).collect();
         names.join(", ")
     }
 
     fn named(&self, name: &str) -> Result<&Area, AreaError> {
         let name = name.trim();
-        self.all
-            .values()
+        self.lasting()
             .find(|a| a.name.eq_ignore_ascii_case(name))
             .ok_or_else(|| AreaError::NoArea(name.to_owned(), self.names()))
     }
@@ -299,6 +316,12 @@ impl Core {
         let done = match command {
             AreaCommand::SetNotes { area, notes, from } => self.set_notes(area, notes, &from).await,
             AreaCommand::StopJob { job } => self.give_up_job(job, "stopped by the user").await,
+            AreaCommand::StartHelper {
+                task,
+                name,
+                brief,
+                repo,
+            } => self.start_helper(task, &name, brief, repo).await,
             AreaCommand::Close { area } => self.close_area(area, None).await,
         };
         if let Err(e) = done {
@@ -331,32 +354,39 @@ impl Core {
         let sizes: Vec<_> = sizes
             .map(|s| json!({"size": s.size, "stages": s.names(s.try_first == Some(true))}))
             .collect();
-        if areas.all.is_empty() {
-            return format!(
-                "This project has no areas yet. Make them with `areas_create`. {}",
-                json!({ "sizes": sizes })
-            );
-        }
+        let jobs = |a: &Area| -> Vec<_> {
+            let jobs = a.jobs.iter().map(|j| {
+                json!({
+                    "job": j.id.0,
+                    "task": j.task.0,
+                    "state": j.state,
+                    "stage": j.stage.as_ref().map(Stage::name),
+                    "branch": j.branch,
+                    "summary": j.summary,
+                })
+            });
+            jobs.collect()
+        };
         let list: Vec<_> = areas
-            .all
-            .values()
+            .lasting()
             .map(|a| {
                 json!({
                     "name": a.name,
                     "paths": a.paths,
                     "notes": a.notes,
-                    "jobs": a.jobs.iter().map(|j| json!({
-                        "job": j.id.0,
-                        "task": j.task.0,
-                        "state": j.state,
-                        "stage": j.stage.as_ref().map(Stage::name),
-                        "branch": j.branch,
-                        "summary": j.summary,
-                    })).collect::<Vec<_>>(),
+                    "jobs": jobs(a),
                 })
             })
             .collect();
-        json!({ "areas": list, "sizes": sizes }).to_string()
+        let helpers = areas.all.values().filter(|a| a.helper);
+        let helpers: Vec<_> = helpers
+            .map(|a| json!({ "name": a.name, "jobs": jobs(a) }))
+            .collect();
+        let all = json!({ "areas": list, "helpers": helpers, "sizes": sizes });
+        if list.is_empty() {
+            return format!("This project has no areas yet. Make them with `areas_create`. {all}");
+        }
+        all.to_string()
     }
 
     /// A free, usable name for an area; `own` may keep its own.
@@ -377,8 +407,7 @@ impl Core {
             .rows
             .values()
             .any(|r| Some(&r.agent.id) != own_agent.as_ref() && r.agent.name == name);
-        let by_queued = self.agents.queue.iter().any(|r| r.name == name);
-        if by_area || by_agent || by_queued || name.eq_ignore_ascii_case(COORDINATOR) {
+        if by_area || by_agent || name.eq_ignore_ascii_case(COORDINATOR) {
             return Err(AreaError::Taken(name));
         }
         Ok(name)
@@ -393,13 +422,13 @@ impl Core {
 
     async fn create_area(&mut self, create: CreateArea) -> Result<String, AreaError> {
         let areas = &self.agents.areas;
-        if areas.all.len() >= MAX_AREAS {
+        if areas.lasting().count() >= MAX_AREAS {
             return Err(AreaError::TooMany(areas.names()));
         }
         let name = self.area_name(&create.name, None)?;
         self.check_paths(&create.paths)?;
         check_notes(&create.notes)?;
-        let used = |c: &u8| areas.all.values().filter(|a| a.colour == *c).count();
+        let used = |c: &u8| areas.lasting().filter(|a| a.colour == *c).count();
         let mut area = Area {
             id: AreaId(0),
             name,
@@ -408,6 +437,7 @@ impl Core {
             colour: (0..COLOURS).min_by_key(used).unwrap_or(0),
             last_on_ms: None,
             jobs: Vec::new(),
+            helper: false,
         };
         area.id = self.db.insert_area(area.clone()).await?;
         let (id, name) = (area.id, area.name.clone());
@@ -447,6 +477,7 @@ impl Core {
             .areas
             .all
             .get(&id)
+            .filter(|a| !a.helper)
             .cloned()
             .ok_or(AreaError::Gone)?;
         if area.notes != from {
@@ -566,11 +597,19 @@ impl Core {
         agent: &AgentId,
         start: StartJob,
     ) -> Result<String, AreaError> {
-        let area = self.agents.areas.named(&start.area)?.clone();
+        let area = start
+            .area
+            .as_deref()
+            .map(|name| self.agents.areas.named(name).cloned())
+            .transpose()?;
+        let driver = start.driver.unwrap_or(DriverKind::Claude);
+        if area.is_some() && driver != DriverKind::Claude {
+            return Err(AreaError::AreaDriver);
+        }
         let Some(task) = self.task(start.task).await else {
             return Err(AreaError::NoTask(start.task.0));
         };
-        let build = self.plan_for(&task, &area).await?;
+        let build = self.plan_for(&task, area.as_ref()).await?;
         let stages = match &build {
             Some(build) => build.job_stages(),
             None => self.unplanned(&start.size)?,
@@ -581,15 +620,15 @@ impl Core {
                 .project
                 .repo(build.repo)
                 .ok_or(AreaError::NoRepo)?,
-            None => self.job_repo(&area, start.repo.as_deref())?,
+            None => match &area {
+                Some(area) => self.job_repo(area, start.repo.as_deref())?,
+                None => self.pick_repo(start.repo.as_deref())?,
+            },
         };
-        let model = start
-            .model
-            .map_or_else(|| DEFAULT_SLICE_MODEL.to_owned(), |m| m.trim().to_owned());
-        self.check_model(dovetail_api::model::DriverKind::Claude, &model)?;
+        let model = self.model_for(driver, start.model.as_deref())?;
         let request = JobRequest {
-            area: area.id,
-            name: area.name.clone(),
+            area: area.as_ref().map(|a| a.id),
+            name: area.map_or_else(|| "a helper".into(), |a| a.name),
             task: start.task,
             brief: start.brief,
             build: build.as_ref().map(|b| b.id),
@@ -600,6 +639,7 @@ impl Core {
                 model,
                 effort: start.effort,
             },
+            driver,
         };
         let mode = self
             .agents
@@ -610,9 +650,14 @@ impl Core {
         if mode == PermissionMode::Auto || build.is_some() {
             return self.add_job(request).await;
         }
-        // Approval follows the coordinator's permission mode, as for a slice (ADR 0004).
+        // Approval follows the coordinator's permission mode (ADR 0004).
+        let who = if request.area.is_some() {
+            "an area"
+        } else {
+            "a helper"
+        };
         let input = json!({
-            "area": request.name,
+            "area": request.area.map(|_| &request.name),
             "task": request.task.0,
             "name": request.name,
             "brief": request.brief,
@@ -622,6 +667,7 @@ impl Core {
             "repo": repo.name,
             "model": request.model.model,
             "effort": request.model.effort,
+            "driver": request.driver,
         });
         let text = format!(
             "pending: the user is asked to approve the job for {}. The answer arrives as a \
@@ -633,7 +679,7 @@ impl Core {
             InboxKind::Permission {
                 tool: START_JOB_PERMISSION.into(),
                 input,
-                reason: Some("the coordinator wants to give an area a job".into()),
+                reason: Some(format!("the coordinator wants to give {who} a job")),
                 suggestions: Vec::new(),
             },
             Waiter::StartJob { request },
@@ -665,9 +711,14 @@ impl Core {
     async fn add_approved_job(&mut self, request: JobRequest) -> Result<String, AreaError> {
         let id = request.task;
         let task = self.task(id).await.ok_or(AreaError::NoTask(id.0))?;
-        let area = self.agents.areas.all.get(&request.area).cloned();
-        let area = area.ok_or(AreaError::Gone)?;
-        let planned = self.plan_for(&task, &area).await?;
+        let area = match request.area {
+            Some(id) => {
+                let area = self.agents.areas.all.get(&id).cloned();
+                Some(area.ok_or(AreaError::Gone)?)
+            }
+            None => None,
+        };
+        let planned = self.plan_for(&task, area.as_ref()).await?;
         if planned.is_some() {
             return Err(AreaError::PlannedSince);
         }
@@ -676,14 +727,17 @@ impl Core {
 
     /// Records a job; the loop starts it when its turn comes.
     async fn add_job(&mut self, request: JobRequest) -> Result<String, AreaError> {
-        let Some(area) = self.agents.areas.all.get(&request.area) else {
+        let (area, helper) = match request.area {
+            Some(id) => (id, false),
+            None => (self.make_helper().await?, true),
+        };
+        let Some(name) = self.agents.areas.all.get(&area).map(|a| a.name.clone()) else {
             return Err(AreaError::Gone);
         };
-        let name = area.name.clone();
         let (branch, from) = request.goes_on.unzip();
         let mut job = Job {
             id: JobId(0),
-            area: request.area,
+            area,
             task: request.task,
             build: request.build,
             brief: request.brief.trim().to_owned(),
@@ -706,14 +760,23 @@ impl Core {
             to_try: String::new(),
             pending: None,
             nudged: false,
+            driver: request.driver,
         };
-        job.id = self.db.insert_job(job.clone(), run.clone()).await?;
+        job.id = match self.db.insert_job(job.clone(), run.clone()).await {
+            Ok(id) => id,
+            Err(e) => {
+                if helper {
+                    self.close_helper(area);
+                }
+                return Err(e.into());
+            }
+        };
         let id = job.id;
         self.agents.areas.runs.insert(id, run);
-        if let Some(area) = self.agents.areas.all.get_mut(&request.area) {
+        if let Some(area) = self.agents.areas.all.get_mut(&area) {
             area.jobs.push(job.clone());
         }
-        self.area_changed(request.area);
+        self.area_changed(area);
         let waits = self.why_job_waits(&job).await;
         Ok(match waits {
             Some(why) => format!("queued: job {} for {name} starts when {why}.", id.0),

@@ -365,7 +365,7 @@ impl Core {
         );
         self.emit_tangent(task).await;
         let cwd = self.tangents_folder();
-        if let Err(e) = self.launch(&id, cwd, None) {
+        if let Err(e) = self.launch(&id, cwd) {
             // The question stays in Tangents; only the session is gone.
             self.closed(&id);
             return self.fail(e);

@@ -475,7 +475,7 @@ mod tests {
                 repo: two.repos[1].id,
             }))
             .unwrap();
-        assert!(failed(&link).contains("open slices (ui)"));
+        assert!(failed(&link).contains("works in this repo (ui)"));
         link.commands
             .send(Command::Project(ProjectCommand::RemoveRepo {
                 project: shop.id.clone(),

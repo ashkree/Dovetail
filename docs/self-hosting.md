@@ -1,6 +1,6 @@
 # Building Dovetail inside Dovetail
 
-From M10 on, the rest of the build runs inside Dovetail: the installed release drives the coordinator and the slices, and each slice works in its own git worktree. This page covers the daily flow, upgrading, recovering when something breaks, and dev builds inside a slice.
+From M10 on, the rest of the build runs inside Dovetail: the installed release drives the coordinator, the areas and the helpers, and each job is done in a code copy of its own. This page covers the daily flow, upgrading, recovering when something breaks, and dev builds inside a code copy.
 
 ## Once
 
@@ -11,10 +11,10 @@ From M10 on, the rest of the build runs inside Dovetail: the installed release d
 
 ## Daily flow
 
-- Open `dovetail` in the repo. The coordinator's session resumes at once; slices resume when you first open or message them.
-- Plan with the coordinator. It files tasks (`tasks_create`) and starts slices (`project_start_slice`). Outside auto mode each start asks you first, in Needs you.
-- Slices land their own finished work, here on `main` (see "How work lands"). The coordinator then pulls and archives the slice.
-- Archive a slice with `dd` on its row, or archive its task. Dovetail asks before removing a worktree with uncommitted or unpushed work.
+- Open `dovetail` in the repo. The coordinator's session resumes at once; a job that was cut off waits, and goes on at your next message to its worker.
+- Plan with the coordinator. It files tasks (`tasks_create`) and gives jobs to areas, or to a helper for small work outside them (`areas_start_job`). Outside auto mode each start without a go on a plan asks you first, in Needs you.
+- "Start a worker" in the window, and `:spawn` or `<leader>sn` in the TUI, start a helper yourself. It builds and lands, and is gone when it is done.
+- **Slices from before helpers** finish as they are. Close one with `dd` on its row, or archive its task. Dovetail asks before removing a worktree with uncommitted or unpushed work.
 - Quit with `:q`, or `Ctrl-C` twice. Either asks first if a turn is running. Every session ends with the app, and nothing runs in the background.
 - **End of day (ADR 0012).** On the first quit of a day Dovetail asks "Close the day?". `y` asks the coordinator for its handoff and writes `~/.local/share/dovetail/projects/<id>/journal/YYYY-MM-DD.md` (its Handoff plus Dovetail's Facts), then quits; `n` quits now; `Esc` stays. `:eod` does the same without quitting. A handoff file the coordinator wrote there by hand works too.
 - **Next morning** the coordinator starts as a new session, seeded with the newest journal file and your open tasks. Yesterday's transcript stays on disk; the coordinator's chat says where.
@@ -27,14 +27,14 @@ Each project picks a landing skill in its recipe, `~/.config/dovetail/projects/<
 skills = ["land-on-main"]        # or: skills = ["open-pull-request"]
 ```
 
-| The project has | A finished slice |
+| The project has | Finished work |
 |---|---|
 | `land-on-main` | Rebases, runs the project's checks, and pushes to the default branch |
 | `open-pull-request` | Rebases, runs the checks, pushes its own branch and opens a pull request with `gh`. You merge it |
 | Both | Opens a pull request |
 | Neither | Commits on its own branch and pushes nothing. The coordinator tells you which branch |
 
-`[repos.<name>] skills = [...]` adds one for a single repo. **A project made before this needs the line once.** It applies to sessions started or resumed after the change; a slice that is already running keeps the role prompt it started with.
+`[repos.<name>] skills = [...]` adds one for a single repo. **A project made before this needs the line once.** It applies to sessions started or resumed after the change; a session that is already running keeps what it started with.
 
 ## Trying finished work
 
@@ -51,13 +51,27 @@ How much runs at once follows the machine's memory, and can be set in `config.to
 | Setting | 24 GB and more | Less | What it limits |
 |---|---|---|---|
 | `max_builds` | 2 | 1 | Builds worked on |
-| `max_areas_on` | 3 | 2 | Areas that are on; each also takes one of the `max_slices` places |
+| `max_areas_on` | 3 | 2 | Areas, helpers and old slices at work in a project. `max_slices` does nothing any more |
 | `code_copies` | 2 | 1 | Code copies in use in a project |
 | `[memory] total_gb` | 20 | 9 | Memory of all sessions together, on Linux |
+| `[memory] heavy_gb` | 12 | 8 | One heavy check (below), on Linux |
 
 Each code copy is a whole checkout with its own build output, so a second one needs that much disk again.
 
 Once `to_try_limit` builds wait to be tried (5, in `config.toml`), a new plan says so and its button reads "Start anyway".
+
+## Heavy checks take turns
+
+A type check or a whole test run can need more memory than everything else together. List such commands in the project's recipe, and one runs at a time on the whole machine, whatever project it is for:
+
+```toml
+[checks]
+heavy = ["npm run typecheck"]
+```
+
+Workers are told to run each once, when their work is done, as `dovetail heavy -- npm run typecheck`. It waits for its turn, says so, and may then use `[memory] heavy_gb` of its own. You can run it that way in a terminal too, and it takes its turn with theirs. `[repos.<name>] heavy = [...]` replaces the list for one repo.
+
+This rests on what the worker is told: one that runs the command without `dovetail heavy` does not wait, and is held by its session's memory limit.
 
 ## Which sessions get which skills
 
@@ -65,9 +79,9 @@ Skills live in `~/.config/dovetail/skills/`: the ones Dovetail ships and your ow
 
 | Skill | Sessions that get it |
 |---|---|
-| `land-on-main`, `open-pull-request` | Slices, in projects that name it in `skills` |
+| `land-on-main`, `open-pull-request` | Areas and helpers, in projects that name it in `skills` |
 | `dovetail-mcp-skills` (changing MCP servers and skills) | The coordinator and Home, always |
-| `review-before-done` (a fresh reviewer checks finished work before you hear "done") | The coordinator, always |
+| `review-before-done` (a fresh reviewer checks what an old slice did, or landed work you want checked) | The coordinator, always |
 | `research-report` (findings with sources, then one recommendation) | The coordinator, always |
 | Your own, named in `default_skills` or a project's `skills` | Every session of the project, but not Home |
 
@@ -193,15 +207,15 @@ To make every project without a `profile` in its recipe use one named profile, s
 `~/.config/dovetail/config.toml` is read again whenever it changes; no restart is needed for most settings (task #59).
 
 - **Edits to the file** apply when you save, except the sensitive settings: `claude`, `[mcp.*]`, `[profiles]`, `default_profile`, `[home]`'s `driver` and `profile`, `default_mcps`, `default_skills` and `[suites]`. Agents can write the file too, so a change to one of those is held: everything else in the edit applies, and Needs you asks "config.toml changed: apply these sensitive changes?" with the lines and warnings. `y` applies them; `d` leaves them for the next restart and does not ask again until they change. If the file does not parse, the running settings stay and the status bar says what is wrong until you fix it. Sessions cannot edit or write anything under `~/.config/dovetail/` (a `--disallowedTools` rule on every Claude Code launch; agy has no per-path rule, and Bash is not covered).
-- **Agents** (the coordinator, effort leads and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; Warnings mark what runs a program (`[mcp.*]`, `claude`, `[home].driver`, `default_mcps`), widens what sessions get (`[suites]`, `default_skills`) or changes the billed account. `y` writes the file, keeping your comments, and reloads it, but only if the file still gives the lines you saw: if it changed meanwhile, nothing is written and you are asked again with the new lines. `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
-- **Applies now:** `max_slices`, `max_efforts`, `to_try_limit`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
+- **Agents** (the coordinator and Home) call `config_propose`. The change waits in Needs you with the exact lines it changes and how each one takes effect; Warnings mark what runs a program (`[mcp.*]`, `claude`, `[home].driver`, `default_mcps`), widens what sessions get (`[suites]`, `default_skills`) or changes the billed account. `y` writes the file, keeping your comments, and reloads it, but only if the file still gives the lines you saw: if it changed meanwhile, nothing is written and you are asked again with the new lines. `d` leaves it alone. Slices and side chats cannot propose changes. If you set `[suites]` lists yourself, add `"config"` to a role to give it the tool.
+- **Applies now:** `max_areas_on`, `max_builds`, `code_copies`, `max_efforts`, `to_try_limit`, `reading_width`, `extra_models`, and `[memory]`. New caps reach running sessions too (`systemctl --user set-property --runtime <scope> MemoryMax=…`), when memory caps are on.
 - **New or resumed sessions:** `default_model`, `side_chat_model`, `[suites]`, `default_mcps`, `default_skills`, `[mcp.*]`, and `[home]`'s model, effort and profile.
 - **Home and projects opened from now:** `[profiles]` and `default_profile`; this project's running sessions keep their account until a restart.
 - **Needs a restart:** `claude` and `[home].driver`.
 
-## Dev builds inside a slice
+## Dev builds inside a code copy
 
-A slice working on Dovetail builds and runs its own `dovetail` from its worktree. That dev build must never touch your live state. The recipe's `[env]` gives every slice its own directories:
+A worker on Dovetail builds and runs its own `dovetail` from its code copy. That dev build must never touch your live state. The recipe's `[env]` gives every copy its own directories:
 
 ```toml
 DOVETAIL_DATA_DIR = "{worktree}/target/dovetail-dev/data"
@@ -210,9 +224,9 @@ DOVETAIL_STATE_DIR = "{worktree}/target/dovetail-dev/state"
 DOVETAIL_RUNTIME_DIR = "/tmp/dvt-{worktree_hash}"
 ```
 
-- `{worktree}` is the slice's worktree, and `{worktree_hash}` is eight hex digits from its path.
+- `{worktree}` is the code copy, and `{worktree_hash}` is eight hex digits from its path.
 - The runtime directory holds unix sockets, whose paths are limited to about 108 bytes, so it stays short under `/tmp`.
-- These are Dovetail's own variables, not `XDG_*`. The slice's Claude Code session inherits its environment, and moving its `XDG_*` would also move Claude Code's files and the messaging sockets that link it to the coordinator.
-- The installed hook and MCP bridge are pinned to your live directories in their launch files, so the slice's dev variables never redirect them.
+- These are Dovetail's own variables, not `XDG_*`. The worker's Claude Code session inherits its environment, and moving its `XDG_*` would also move Claude Code's files and the messaging sockets that link it to the coordinator.
+- The installed hook and MCP bridge are pinned to your live directories in their launch files, so the worker's dev variables never redirect them.
 
 A dev build's state lives in the worktree's `target/`, which git ignores, and goes away with the worktree. Its socket directory under `/tmp` is cleared at reboot.

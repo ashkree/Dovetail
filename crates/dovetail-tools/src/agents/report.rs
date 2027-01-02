@@ -47,10 +47,9 @@ impl ReportTool {
             ReportTool::LogDecision(_) if role == Role::Ideate => Err(ToolError::DecisionOfIdea),
             ReportTool::LogDecision(d) => {
                 match (role, d.task) {
-                    // Coordinators, effort leads, side chats, and Home have no task to default to.
+                    // Coordinators, side chats, and Home have no task to default to.
                     (
                         Role::Coordinator
-                        | Role::EffortLead
                         | Role::Reviewer
                         | Role::SideChat
                         | Role::Ideate

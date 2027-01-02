@@ -6,24 +6,20 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{COORDINATOR, Harness, fixture, test_paths};
+use common::{COORDINATOR, Harness, fixture, give, helper_job, start_helper, test_paths};
 use dovetail_api::{
     Command, Event, Snapshot,
-    agent::{AgentCommand, AgentId},
+    agent::AgentId,
     app::AppCommand,
     conversation::{ConversationCommand, ConversationEvent},
     library::{LibraryCommand, LibraryEvent},
     project::{ProjectCommand, ProjectEvent, ProjectId, ProjectKind},
-    task::{NewTask, TaskCommand, TaskId},
+    task::{NewTask, TaskCommand},
     worktree::{WorktreeCommand, WorktreeEvent},
 };
 use dovetail_core::db::Db;
 use dovetail_core::paths::Paths;
 use dovetail_core::projects::{self, Project};
-use dovetail_tools::{
-    Tool,
-    project::{ProjectTool, StartSlice},
-};
 
 /// Registers the research project "Market sizing" and returns it as `dovetail project` opens
 /// it.
@@ -144,31 +140,17 @@ fn a_research_project_runs_no_slices_and_has_no_worktrees_or_git() {
     app.wait_for("the task", |s| !s.tasks.is_empty());
 
     // `:spawn` from the UI.
-    app.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "later".into(),
-        brief: "go".into(),
-    }));
+    start_helper(&app, None, "later");
     app.wait_until("the refusal", |a| !a.failures.is_empty());
     assert!(
         app.failures[0].contains("research project"),
         "{:?}",
         app.failures
     );
-    // `project_start_slice` from the coordinator.
-    let (text, is_error) = app.call(Tool::Project(ProjectTool::StartSlice(StartSlice {
-        title: None,
-        repo: None,
-        model: None,
-        effort: None,
-        driver: None,
-        task: TaskId(1),
-        name: "later".into(),
-        brief: "go".into(),
-    })));
+    // `areas_start_job` from the coordinator.
+    let (text, is_error) = app.call(give(helper_job(1, None, None)));
     assert!(is_error && text.contains("research project"), "{text}");
-    assert!(!app.snap.agents.iter().any(|a| a.name == "later"));
+    assert!(app.snap.areas.is_empty() && app.snap.tasks.len() == 1);
 
     // No worktree refresh, no `@` listing from git, no `:upgrade`.
     app.send(Command::Worktree(WorktreeCommand::Refresh));

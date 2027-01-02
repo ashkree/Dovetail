@@ -594,12 +594,12 @@ impl Core {
         self.put_build(build).await
     }
 
-    /// The build for which `area` may start a job on `task` now, which needs the user's go;
+    /// The build for which `area` (`None`: a helper) may start a job on `task` now, which needs the user's go;
     /// `None` when nothing is planned for the task.
     pub(super) async fn plan_for(
         &self,
         task: &Task,
-        area: &Area,
+        area: Option<&Area>,
     ) -> Result<Option<Build>, AreaError> {
         let effort = self.tracking.efforts.get(&task.effort);
         let build = effort
@@ -612,7 +612,7 @@ impl Core {
                 BuildStage::Build => {
                     let planned = build.jobs.iter().find(|j| j.task == task.id);
                     let planned = planned.map(|j| j.area);
-                    if planned != Some(area.id) {
+                    if area.is_none() || planned != area.map(|a| a.id) {
                         let other = planned.and_then(|a| self.agents.areas.all.get(&a));
                         return Err(AreaError::OtherArea(
                             other.map_or_else(|| "another".into(), |a| a.name.clone()),
@@ -1051,7 +1051,7 @@ impl Core {
             None => last.branch.clone(),
         };
         Ok(JobRequest {
-            area: area.id,
+            area: Some(area.id),
             name: area.name.clone(),
             task,
             build: Some(build.id),
@@ -1060,6 +1060,7 @@ impl Core {
             goes_on: goes_on.zip(last_commit(last)),
             repo: run.repo,
             model: run.model.clone(),
+            driver: run.driver,
         })
     }
 

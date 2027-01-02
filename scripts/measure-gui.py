@@ -263,7 +263,7 @@ class Trial:
         time.sleep(30)
         self.report("30 s later")
         for name in ("parser", "window", "notes"):
-            screen.send({"agent": {"new_slice": {"task": None, "name": name, "brief": f"Work on the {name}."}}})
+            screen.send({"area": {"start_helper": {"task": None, "repo": None, "name": name, "brief": f"Work on the {name}."}}})
         time.sleep(25)
         self.shot("workers")
         self.report("three workers moving")

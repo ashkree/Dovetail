@@ -15,7 +15,7 @@ pub enum SessionError {
     #[error("{0} cannot take a picture right now")]
     NoPicture(String),
     /// A slice whose session never started cannot be resumed.
-    #[error("slice {0} never started; archive it and start a new one")]
+    #[error("slice {0} never started; close it, and start a helper on its work")]
     NeverStarted(String),
     /// An Ask session starts with a question from reading mode (ADR 0018).
     #[error("{0} starts when you ask it something in reading mode")]

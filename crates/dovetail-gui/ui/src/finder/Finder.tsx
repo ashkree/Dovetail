@@ -113,7 +113,7 @@ function doing({ open, chat, talk, page, onMode }: FinderProps): { here: Hit[]; 
 function places(props: FinderProps): Hit[] {
   const { home, open, onMode } = props;
   const { here, any } = doing(props);
-  const workers = open?.side.workers.toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need")) ?? [];
+  const workers = [...(open?.side.areas ?? []), ...(open?.side.workers ?? [])].toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need"));
   const others = home.projects.filter((p) => p.id !== open?.id);
   const openChat = (agent: string | null) => () => void act({ do: "open_chat", agent });
   return [

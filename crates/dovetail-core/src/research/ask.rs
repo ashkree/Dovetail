@@ -108,7 +108,7 @@ impl Core {
         let images = crate::sessions::read_attachments(&attachments)?;
         let (dir, grounding) = self.grounding(task).await?;
         if !self.sessions.live.contains_key(id) {
-            self.launch(id, dir, None)?;
+            self.launch(id, dir)?;
         }
         let asked = self
             .agents

@@ -28,9 +28,16 @@ impl Db {
         self.run(move |c, now| {
             let c = c.state()?;
             c.execute(
-                "INSERT INTO areas (name, paths, notes, colour, created_ms) \
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![area.name, json(&area.paths)?, area.notes, area.colour, now],
+                "INSERT INTO areas (name, paths, notes, colour, created_ms, helper) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    area.name,
+                    json(&area.paths)?,
+                    area.notes,
+                    area.colour,
+                    now,
+                    area.helper
+                ],
             )?;
             Ok(AreaId(c.last_insert_rowid()))
         })
@@ -68,8 +75,8 @@ impl Db {
             let c = c.state()?;
             c.execute(
                 "INSERT INTO jobs (area_id, task_id, repo_id, brief, model, effort, state, \
-                 stages, summary, created_ms, build_id, branch, from_commit) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                 stages, summary, created_ms, build_id, branch, from_commit, driver) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     job.area.0,
                     job.task.0,
@@ -84,6 +91,7 @@ impl Db {
                     job.build.map(|b| b.0),
                     job.branch,
                     run.from,
+                    run.driver.as_str(),
                 ],
             )?;
             Ok(JobId(c.last_insert_rowid()))
@@ -180,7 +188,7 @@ fn save_area(c: &Connection, area: &Area) -> Result<(), DbError> {
 fn load(c: &Connection) -> Result<Stored, DbError> {
     let mut areas: Vec<Area> = c
         .prepare(
-            "SELECT id, name, paths, notes, colour, last_on_ms FROM areas \
+            "SELECT id, name, paths, notes, colour, last_on_ms, helper FROM areas \
              WHERE closed_ms IS NULL ORDER BY id",
         )?
         .query_map([], |r| {
@@ -191,10 +199,11 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
                 r.get(3)?,
                 r.get(4)?,
                 r.get(5)?,
+                r.get(6)?,
             ))
         })?
         .map(|row| {
-            let (id, name, paths, notes, colour, last_on_ms) = row?;
+            let (id, name, paths, notes, colour, last_on_ms, helper) = row?;
             Ok(Area {
                 id: AreaId(id),
                 name,
@@ -203,6 +212,7 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
                 colour,
                 last_on_ms,
                 jobs: Vec::new(),
+                helper,
             })
         })
         .collect::<Result<_, DbError>>()?;
@@ -229,7 +239,7 @@ fn load(c: &Connection) -> Result<Stored, DbError> {
 /// What [`job`] reads.
 const JOBS: &str = "SELECT id, area_id, task_id, repo_id, brief, model, effort, state, stages, \
                     stage, branch, base, pending, summary, created_ms, finished_ms, build_id, \
-                    from_commit, merge, to_try, placed FROM jobs";
+                    from_commit, merge, to_try, placed, driver FROM jobs";
 
 /// The jobs `rest` finds, a condition with one parameter and an order.
 fn jobs_where(
@@ -294,6 +304,7 @@ fn job(r: &Row) -> Result<(Job, JobRun), DbError> {
         to_try: r.get(19)?,
         placed: r.get(20)?,
         nudged: false,
+        driver: from_word("a job's driver", r.get(21)?)?,
     };
     Ok((job, run))
 }

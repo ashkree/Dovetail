@@ -5,8 +5,7 @@
 //! - **Running now**: the agents at work, grouped by effort (Unsorted last). An agent counts
 //!   while it works or sets up, while it waits on the user, and while its finished turn waits
 //!   to be read. The coordinator's own subagents fold into one helpers row.
-//! - **Queued**: slice starts waiting for a slot (`max_slices`), then the Now bucket's tasks
-//!   nobody has started.
+//! - **Queued**: the Now bucket's tasks nobody has started.
 //! - **Idle**: open efforts with nothing running, then Unsorted's leftover tasks as one line.
 //!
 //! An empty section is left out.
@@ -16,7 +15,7 @@ use std::collections::HashSet;
 use dovetail_api::{
     Snapshot,
     activity::inbox::{InboxItem, InboxKind},
-    agents::agent::{Agent, AgentId, AgentKind, AgentStatus, QueuedSlice},
+    agents::agent::{Agent, AgentId, AgentKind, AgentStatus},
     tracking::effort::{
         Criterion, CriterionId, CriterionState, Effort, EffortId, EffortStatus, UNSORTED_EFFORT,
     },
@@ -65,8 +64,6 @@ pub enum RowKey {
     Effort(EffortId),
     /// A running agent.
     Agent(AgentId),
-    /// A slice start waiting for a slot, by name.
-    QueuedSlice(String),
     /// A Now task nobody has started.
     QueuedTask(TaskId),
     /// An effort with nothing running.
@@ -111,8 +108,6 @@ pub enum Entry<'a> {
         /// How it stands.
         state: RunState,
     },
-    /// A slice start waiting for a slot.
-    QueuedSlice(&'a QueuedSlice, Option<&'a Task>),
     /// A Now task nobody has started.
     QueuedTask(&'a Task),
     /// An open effort with nothing running.
@@ -131,7 +126,6 @@ impl Entry<'_> {
             Entry::Helpers { .. } => RowKey::Helpers,
             Entry::Effort { id, .. } => RowKey::Effort(*id),
             Entry::Agent { agent, .. } => RowKey::Agent(agent.id.clone()),
-            Entry::QueuedSlice(q, _) => RowKey::QueuedSlice(q.name.clone()),
             Entry::QueuedTask(t) => RowKey::QueuedTask(t.id),
             Entry::IdleEffort(e) => RowKey::IdleEffort(e.id),
             Entry::IdleUnsorted(_) => RowKey::IdleUnsorted,
@@ -144,8 +138,7 @@ impl Entry<'_> {
         match self {
             Entry::Criterion(e, _) | Entry::IdleEffort(e) => Some(e.id),
             Entry::Effort { id, .. } => Some(*id),
-            Entry::Agent { agent, task, .. } => agent.effort_id.or(task.map(of_task)),
-            Entry::QueuedSlice(_, task) => task.map(of_task),
+            Entry::Agent { task, .. } => task.map(of_task),
             Entry::QueuedTask(t) => Some(of_task(t)),
             Entry::IdleUnsorted(_) => Some(UNSORTED_EFFORT),
             Entry::Item(item) => {
@@ -153,7 +146,7 @@ impl Entry<'_> {
                 let task = agent
                     .task
                     .and_then(|id| snap.tasks.iter().find(|t| t.id == id));
-                agent.effort_id.or(task.map(of_task))
+                task.map(of_task)
             }
             Entry::Header(..) | Entry::Helpers { .. } => None,
         }
@@ -190,7 +183,7 @@ fn run_state(agent: &Agent, finished: &HashSet<&AgentId>) -> Option<RunState> {
 /// panel; subagents show through their parent. An area shows while it has a job.
 fn listed(agent: &Agent) -> bool {
     match agent.kind {
-        AgentKind::Slice | AgentKind::EffortLead => true,
+        AgentKind::Slice => true,
         AgentKind::Area | AgentKind::Reviewer => agent.task.is_some(),
         _ => false,
     }
@@ -261,10 +254,8 @@ pub fn entries<'a>(snap: &'a Snapshot, folded: &HashSet<EffortId>) -> Vec<Entry<
         .filter(|a| listed(a))
         .filter_map(|a| Some((a, run_state(a, &finished)?)))
         .map(|(a, state)| {
-            let effort = a
-                .effort_id
-                .map(|e| resolve_effort(snap, e))
-                .or_else(|| task(a.task).map(|t| resolve_effort(snap, t.effort)))
+            let effort = task(a.task)
+                .map(|t| resolve_effort(snap, t.effort))
                 .unwrap_or(UNSORTED_EFFORT);
             (effort, a, state)
         })
@@ -313,23 +304,18 @@ pub fn entries<'a>(snap: &'a Snapshot, folded: &HashSet<EffortId>) -> Vec<Entry<
         .filter(|a| a.status != AgentStatus::Done)
         .filter_map(|a| a.task)
         .collect();
-    let in_queue: HashSet<TaskId> = snap.slice_queue.iter().filter_map(|q| q.task).collect();
     let mut now: Vec<&Task> = snap
         .tasks
         .iter()
         .filter(|t| t.bucket == Some(Bucket::Now) && t.status == TaskStatus::Todo)
-        .filter(|t| !started.contains(&t.id) && !in_queue.contains(&t.id))
+        .filter(|t| !started.contains(&t.id))
         .collect();
     now.sort_by_key(|t| (t.p_level.is_none(), t.p_level, t.order, t.id));
     let queued_tasks: HashSet<TaskId> = now.iter().map(|t| t.id).collect();
     section(
         &mut out,
         Section::Queued,
-        snap.slice_queue
-            .iter()
-            .map(|q| Entry::QueuedSlice(q, task(q.task)))
-            .chain(now.into_iter().map(Entry::QueuedTask))
-            .collect(),
+        now.into_iter().map(Entry::QueuedTask).collect(),
     );
 
     // Idle.
@@ -345,7 +331,7 @@ pub fn entries<'a>(snap: &'a Snapshot, folded: &HashSet<EffortId>) -> Vec<Entry<
     let leftover = effort_tasks(snap, UNSORTED_EFFORT)
         .into_iter()
         .filter(|t| !closed(t))
-        .filter(|t| !running_tasks.contains(&t.id) && !in_queue.contains(&t.id))
+        .filter(|t| !running_tasks.contains(&t.id))
         .filter(|t| !queued_tasks.contains(&t.id))
         .count();
     if leftover > 0 {
@@ -405,7 +391,6 @@ mod tests {
             kind,
             parent: None,
             task: task.map(TaskId),
-            effort_id: None,
             worktree: None,
             status,
             status_line: String::new(),
@@ -615,18 +600,6 @@ mod tests {
             rows.iter()
                 .any(|e| matches!(e, Entry::Header(Section::Running, 2)))
         );
-    }
-
-    #[test]
-    fn queued_slices_come_first_and_their_tasks_are_not_listed_twice() {
-        let mut snap = world();
-        snap.slice_queue = vec![QueuedSlice {
-            name: "billing-1".into(),
-            task: Some(TaskId(12)),
-        }];
-        let keys = keys(&snap);
-        assert!(keys.contains(&RowKey::QueuedSlice("billing-1".into())));
-        assert!(!keys.contains(&RowKey::QueuedTask(TaskId(12))));
     }
 
     #[test]

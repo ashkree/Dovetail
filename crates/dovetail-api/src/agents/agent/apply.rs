@@ -23,6 +23,5 @@ pub(crate) fn apply(state: &mut Snapshot, event: AgentEvent) {
         AgentEvent::CommandsChanged { agent, commands } => {
             state.commands.insert(agent, commands);
         }
-        AgentEvent::QueueChanged(queue) => state.slice_queue = queue,
     }
 }

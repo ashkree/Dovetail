@@ -216,13 +216,13 @@ mod tests {
         let root = temp_root("new");
         let paths = paths_in(&root);
         std::fs::create_dir_all(&paths.config).unwrap();
-        std::fs::write(paths.config.join("config.toml"), "max_slices = 2\n").unwrap();
+        std::fs::write(paths.config.join("config.toml"), "max_builds = 2\n").unwrap();
         let config = Config::load(&paths).unwrap();
         let dir = ensure_profile(&paths, &config, "maveron").unwrap();
         assert_eq!(dir, paths.profiles().join("maveron"));
         assert!(dir.is_dir());
         let config = Config::load(&paths).unwrap();
-        assert_eq!(config.max_slices, 2);
+        assert_eq!(config.max_builds, Some(2));
         assert_eq!(
             config.claude_home(Some("maveron")).unwrap().dir,
             paths.profiles().join("maveron")

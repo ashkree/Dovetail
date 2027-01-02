@@ -43,7 +43,7 @@ impl Core {
         self.agents.rows.insert(id.clone(), row);
         self.save_agent(&id);
         let cwd = self.tracking.project.coordinator_folder(&self.paths);
-        if let Err(e) = self.launch(&id, cwd, None) {
+        if let Err(e) = self.launch(&id, cwd) {
             self.closed(&id);
             self.fail(e);
             return;

@@ -211,10 +211,7 @@ impl Core {
     ) {
         let answer = match tool {
             TaskTool::Create(task) => {
-                let effort = task
-                    .effort
-                    .or_else(|| self.agents.rows.get(agent).and_then(|r| r.agent.effort_id));
-                let resolved_effort = effort.unwrap_or(UNSORTED_EFFORT);
+                let resolved_effort = task.effort.unwrap_or(UNSORTED_EFFORT);
                 let new = NewTask {
                     title: task.title,
                     p_level: task.p_level,
@@ -223,7 +220,7 @@ impl Core {
                     follow_up_of: task.follow_up_of,
                     pr: None,
                     related: task.related,
-                    effort,
+                    effort: Some(resolved_effort),
                     criterion: task.criterion,
                 };
                 let bucket = match new.bucket {
@@ -279,7 +276,7 @@ impl Core {
                     &tasks,
                     &self.tracking.efforts,
                     &filter,
-                    |id| self.live_slices(id),
+                    |id| self.live_workers(id),
                 )),
                 Err(e) => error(format!("could not read the tasks: {e}")),
             },
@@ -289,7 +286,7 @@ impl Core {
                     Ok(decisions) => ok(read::task_detail(
                         &task,
                         &self.tracking.efforts,
-                        &self.live_slices(task.id),
+                        &self.live_workers(task.id),
                         &decisions,
                     )),
                     Err(e) => error(format!("could not read the decisions: {e}")),
@@ -428,7 +425,7 @@ impl Core {
         let line = changed
             .iter()
             .find(|t| t.id == id)
-            .map(|task| read::task_line(task, &self.live_slices(id), &self.tracking.efforts));
+            .map(|task| read::task_line(task, &self.live_workers(id), &self.tracking.efforts));
         if !described.is_empty() {
             self.task_activity(id, &changed, &described);
         }
@@ -439,17 +436,17 @@ impl Core {
         }
     }
 
-    /// The live slices on task `id`, by name.
-    fn live_slices(&self, id: TaskId) -> Vec<&Agent> {
-        let mut slices: Vec<&Agent> = self
+    /// Who works on task `id`, by name.
+    fn live_workers(&self, id: TaskId) -> Vec<&Agent> {
+        let mut workers: Vec<&Agent> = self
             .agents
             .rows
             .values()
             .map(|r| &r.agent)
-            .filter(|a| a.kind == AgentKind::Slice && a.task == Some(id))
+            .filter(|a| matches!(a.kind, AgentKind::Slice | AgentKind::Area) && a.task == Some(id))
             .collect();
-        slices.sort_by(|a, b| a.name.cmp(&b.name));
-        slices
+        workers.sort_by(|a, b| a.name.cmp(&b.name));
+        workers
     }
 
     /// Creates a task and tells the UI.
@@ -526,7 +523,7 @@ impl Core {
     }
 
     /// Archives task `id`: its `slices` first (normally [`Core::task_slices`]), with the
-    /// usual unsaved-work rule, then the task, then its queued slice starts.
+    /// usual unsaved-work rule, then the task.
     pub(crate) async fn archive_task(&mut self, id: TaskId, slices: &[AgentId]) {
         for slice in slices {
             self.close_slice(slice, false);
@@ -543,21 +540,7 @@ impl Core {
         self.release_research_for_archive(id).await;
         self.update_task(id, vec![TaskChange::Status(TaskStatus::Archived)])
             .await;
-        let dropped: Vec<i64> = self
-            .agents
-            .queue
-            .iter()
-            .filter(|q| q.task == Some(id))
-            .map(|q| q.id)
-            .collect();
-        self.agents.queue.retain(|q| q.task != Some(id));
         // Digest §4: the lists Dovetail created go with their task.
         self.delete_task_todos(id);
-        if !dropped.is_empty() {
-            self.queue_changed();
-        }
-        for queued in dropped {
-            self.persist("the slice queue", self.db.dequeue_slice(queued));
-        }
     }
 }

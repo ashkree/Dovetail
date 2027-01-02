@@ -133,8 +133,6 @@ pub struct Launch {
     pub resume: bool,
     /// Working directory.
     pub cwd: PathBuf,
-    /// `--worktree <name>`, for a new slice in a git project (Claude Code only).
-    pub worktree: Option<String>,
     /// `--add-dir` / `additionalDirectories`: the repos of a session in the coordinator's folder (ADR 0021).
     pub add_dirs: Vec<PathBuf>,
     /// Starting permission mode.
@@ -306,7 +304,7 @@ pub fn sync_skill_symlinks(skills_dir: &Path, skills: &[ResolvedSkill]) -> std::
 }
 
 /// Single-quotes a word for `sh`.
-fn shell_quote(word: &str) -> String {
+pub(crate) fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
@@ -446,8 +444,6 @@ mod tests {
                 "efforts_set_where_was_i",
                 "efforts_propose_close",
                 "efforts_propose_plan",
-                "project_start_slice",
-                "project_archive_slice",
                 "project_add",
                 "areas_list",
                 "areas_create",
@@ -477,8 +473,6 @@ mod tests {
                 "get_task",
                 "update_task",
                 "archive_task",
-                "start_slice",
-                "archive_slice",
                 "add_project",
             ],
             &messaging,
@@ -514,13 +508,7 @@ mod tests {
         };
         std::fs::create_dir_all(paths.config.join("roles")).unwrap();
         let config = paths.config.to_string_lossy().into_owned();
-        for role in [
-            Role::Coordinator,
-            Role::EffortLead,
-            Role::Slice,
-            Role::SideChat,
-            Role::Home,
-        ] {
+        for role in [Role::Coordinator, Role::Slice, Role::SideChat, Role::Home] {
             std::fs::write(paths.role_prompt(role.as_str()), "x").unwrap();
             let launch = Launch {
                 project_key: "proj".into(),
@@ -532,7 +520,6 @@ mod tests {
                 session_id: "s1".into(),
                 resume: false,
                 cwd: dir.path().join("home"),
-                worktree: None,
                 add_dirs: Vec::new(),
                 mode: CliMode::Auto,
                 task_list_id: "tl".into(),
@@ -585,7 +572,6 @@ mod tests {
             session_id: "s1".into(),
             resume: false,
             cwd: dir.path().join("home"),
-            worktree: Some("ignored".into()),
             add_dirs: vec![dir.path().join("repo")],
             mode: CliMode::Auto,
             task_list_id: "tl".into(),
@@ -633,7 +619,6 @@ mod tests {
         );
         assert!(!s.agy.allowed_tools.iter().any(|t| t.contains("__")));
         assert_eq!(s.append_system_prompt_file, Some(prompt));
-        assert_eq!(s.claude.worktree, None);
         assert!(!s.env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"));
         assert!(s.env.contains(&("CUSTOM".into(), "1".into())));
 
@@ -655,7 +640,6 @@ mod tests {
             session_id: "s1".into(),
             resume: false,
             cwd: dir.join("home"),
-            worktree: None,
             add_dirs: vec![dir.join("repo")],
             mode: CliMode::Auto,
             task_list_id: "tl".into(),

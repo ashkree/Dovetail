@@ -14,8 +14,7 @@ use dovetail_tools::{
 };
 use tokio::sync::oneshot;
 
-use crate::agents::SliceError;
-use crate::agents::slice::{ArchiveCall, SliceStart};
+use crate::agents::slice::ArchiveCall;
 use crate::engine::Core;
 use crate::mcp::socket::ToolCall;
 
@@ -33,22 +32,7 @@ pub(crate) fn error(text: impl Into<String>) -> SocketResponseBody {
     }
 }
 
-/// `project_start_slice`'s answer: `started`, `queued` or `denied` first, then what to do next.
-pub(crate) fn slice_reply(result: Result<SliceStart, SliceError>) -> SocketResponseBody {
-    match result {
-        Ok(SliceStart::Started(name)) => ok(format!(
-            "started: slice {name} is setting up. Wait for \"slice {name} ready\" before you \
-             message it."
-        )),
-        Ok(SliceStart::Queued(name)) => ok(format!(
-            "queued: the maximum number of slices is running; {name} starts when one is \
-             archived, and you will get \"slice {name} ready\" then."
-        )),
-        Err(reason) => error(format!("denied: {reason}")),
-    }
-}
-
-/// Answers a settled `project_archive_slice` / `tasks_archive` call: `archived` or `waiting_for_user`
+/// Answers a settled `tasks_archive` call: `archived` or `waiting_for_user`
 /// first, or an error.
 pub(crate) fn answer_archive(call: ArchiveCall) {
     let _ = call.reply.send(archive_reply(
@@ -160,14 +144,7 @@ impl Core {
             Tool::Design(tool) => self.handle_design_tool(&agent, tool).await,
             Tool::Research(tool) => self.handle_research_tool(&agent, tool).await,
             Tool::Effort(tool) => self.handle_effort_tool(&agent, tool).await,
-            Tool::Project(ProjectTool::StartSlice(start)) => {
-                self.handle_start_slice_tool(&agent, start).await
-            }
             Tool::Project(ProjectTool::AddProject(_)) => self.handle_add_project_tool(&agent).await,
-            Tool::Project(ProjectTool::ArchiveSlice(archive)) => {
-                self.handle_archive_slice_tool(archive, reply).await;
-                return;
-            }
             Tool::Task(tool) => {
                 self.handle_task_tool(&agent, tool, reply).await;
                 return;
@@ -185,26 +162,12 @@ mod tests {
     use dovetail_tools::Role;
 
     #[test]
-    fn start_slice_answers_lead_with_the_outcome() {
-        let text = |body| match body {
-            SocketResponseBody::ToolResult { text, .. } => text,
-            other => panic!("{other:?}"),
-        };
-        assert!(text(slice_reply(Ok(SliceStart::Started("a".into())))).starts_with("started"));
-        assert!(text(slice_reply(Ok(SliceStart::Queued("a".into())))).starts_with("queued"));
-        assert!(text(slice_reply(Err(SliceError::Reserved))).starts_with("denied"));
-    }
-
-    #[test]
     fn suites_are_checked_with_the_shared_rule_for_new_and_old_names() {
         let slice = Role::Slice.default_suites();
         let coordinator = Role::Coordinator.default_suites();
         for name in [
-            "project_start_slice",
-            "start_slice",
             "project_add",
             "add_project",
-            "project_archive_slice",
             "tasks_archive",
             "tasks_list",
             "tasks_get",

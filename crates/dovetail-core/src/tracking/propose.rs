@@ -223,7 +223,7 @@ impl Core {
             TaskStatus::Archived => return error(format!("task #{} is archived", id.0)),
             TaskStatus::InProgress => {
                 return error(format!(
-                    "task #{} is in progress: its slice has not reported done yet",
+                    "task #{} is in progress: the work on it is not finished yet",
                     id.0
                 ));
             }

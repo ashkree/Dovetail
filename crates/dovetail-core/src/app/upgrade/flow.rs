@@ -270,14 +270,14 @@ impl Core {
         self.app.upgrade.waiting = None;
     }
 
-    /// The agents a restart would cut off: a session mid-turn or setting up, one held by a
+    /// The agents a restart would cut off: a session mid-turn, one held by a
     /// permission request, one native `claude` has.
     fn agents_not_idle(&self) -> Vec<String> {
         let mut names: Vec<String> = self
             .sessions
             .live
             .iter()
-            .filter(|(_, live)| live.setting_up || live.turn.busy())
+            .filter(|(_, live)| live.turn.busy())
             .map(|(id, _)| self.name_of(id))
             .chain(
                 self.agents

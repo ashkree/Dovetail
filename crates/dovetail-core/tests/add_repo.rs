@@ -132,7 +132,7 @@ fn a_repo_nested_in_a_plain_working_dir_is_added_by_itself() {
         "fingerprint: 1 root commit(s), 1 remote(s)",
         "nothing is written into the repo now",
         "the coordinator sees it from its next start: it is inside",
-        "new slices get a worktree in",
+        "new jobs get a code copy in",
         "open slice journey-lab-2 keeps running in",
         "2. a note for the coordinator and an Activity note",
     ] {

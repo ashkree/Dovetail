@@ -22,18 +22,23 @@ try = "scripts/dev.sh --window"
 research_dir = "docs/research"
 
 [worktree]
-# Paths relative to the repo root, symlinked (never copied) into each new slice worktree.
+# Paths relative to the repo root, symlinked (never copied) into each new code copy.
 symlink = []
-# Commands run in order in the new worktree before the slice's first prompt.
+# Commands run in order in the new copy before the worker's first prompt.
 # Each must be safe to re-run: an interrupted setup runs again.
 setup = ["cargo fetch"]
 
+[checks]
+# Checks that need much memory or time. A worker runs each as `dovetail heavy -- <command>`: one
+# runs at a time on the machine, and may use [memory] heavy_gb of config.toml.
+heavy = ["scripts/check.sh"]
+
 [env]
-# Set for the setup commands and the slice's session. Placeholders: {worktree} is the slice's
-# worktree, {worktree_hash} eight hex digits from its path.
-# Each slice builds into its own target/ for now (decided 2026-11-05).
+# Set for the setup commands and the worker's session. Placeholders: {worktree} is the code
+# copy, {worktree_hash} eight hex digits from its path.
+# Each copy builds into its own target/ for now (decided 2026-11-05).
 #
-# Self-hosting (M10): a dev build of Dovetail run inside a slice uses its own state under the
+# Self-hosting (M10): a dev build of Dovetail run by a worker uses its own state under the
 # worktree's target/ (gitignored), never your live Dovetail. These are Dovetail's own variables,
 # not XDG_*: changing XDG_* would also move Claude Code's files and messaging sockets. The
 # installed hook and MCP bridge are pinned to your live state, so they ignore these.

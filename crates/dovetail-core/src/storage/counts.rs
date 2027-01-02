@@ -27,15 +27,16 @@ fn open_ro(path: &Path) -> Result<Option<Connection>, DbError> {
     Ok(Some(conn))
 }
 
-/// The open slices of the `state.db` at `path` that work in repo `repo`; `first`: it is the
-/// project's first repo, which slices with no repo stored (from before ADR 0021) use. A missing
+/// The open slices, and the areas with a job, of the `state.db` at `path` that work in repo `repo`; `first`: it is the
+/// project's first repo, which those with no repo stored (from before ADR 0021) use. A missing
 /// file has none.
 pub(super) fn slices_in_repo(path: &Path, repo: i64, first: bool) -> Result<Vec<String>, DbError> {
     let Some(conn) = open_ro(path)? else {
         return Ok(Vec::new());
     };
     let mut stmt = conn.prepare(
-        "SELECT name FROM agents WHERE kind = 'slice' AND closed_ms IS NULL \
+        "SELECT name FROM agents WHERE closed_ms IS NULL \
+         AND (kind = 'slice' OR (kind = 'area' AND task_id IS NOT NULL)) \
          AND (repo_id = ?1 OR (repo_id IS NULL AND ?2)) ORDER BY name",
     )?;
     let names = stmt
@@ -59,7 +60,8 @@ pub(super) fn read(path: &Path) -> Result<ProjectCounts, DbError> {
             "SELECT COUNT(DISTINCT e.id) FROM efforts e \
              JOIN tasks t ON t.effort_id = e.id \
              JOIN agents a ON a.task_id = t.id \
-             WHERE e.status = 'open' AND e.id != ?1 AND a.kind = 'slice' AND a.closed_ms IS NULL",
+             WHERE e.status = 'open' AND e.id != ?1 AND a.kind IN ('slice', 'area') \
+             AND a.closed_ms IS NULL",
         )?,
         needs_you: count(
             "SELECT (SELECT COUNT(*) FROM inbox_items \

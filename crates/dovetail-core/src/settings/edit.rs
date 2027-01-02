@@ -287,7 +287,6 @@ pub fn changed_settings(old: &Config, new: &Config) -> Vec<(&'static str, Applie
         NewSessions,
     );
     check(old.extra_models != new.extra_models, "extra_models", Live);
-    check(old.max_slices != new.max_slices, "max_slices", Live);
     check(old.max_efforts != new.max_efforts, "max_efforts", Live);
     check(old.to_try_limit != new.to_try_limit, "to_try_limit", Live);
     check(old.max_builds != new.max_builds, "max_builds", Live);
@@ -417,7 +416,6 @@ const SCALARS: &[&str] = &[
     "default_model",
     "side_chat_model",
     "extra_models",
-    "max_slices",
     "max_efforts",
     "to_try_limit",
     "max_builds",
@@ -434,8 +432,8 @@ const TABLES: &[&str] = &["memory", "suites", "home", "profiles", "mcp"];
 fn known(path: &[&str]) -> bool {
     match path {
         [key] => SCALARS.contains(key) || TABLES.contains(key),
-        ["memory", key] => ["coordinator_gb", "slice_gb", "total_gb"].contains(key),
-        ["suites", key] => ["coordinator", "effort_lead", "slice", "side_chat"].contains(key),
+        ["memory", key] => ["coordinator_gb", "slice_gb", "total_gb", "heavy_gb"].contains(key),
+        ["suites", key] => ["coordinator", "slice", "side_chat"].contains(key),
         ["home", key] => ["driver", "model", "effort", "profile"].contains(key),
         ["profiles", _] => true,
         // A server's fields are checked when the result is parsed.
@@ -446,11 +444,13 @@ fn known(path: &[&str]) -> bool {
 
 fn applies_of(path: &[&str]) -> Applies {
     match path {
+        // A session is told at its start.
+        ["memory", "heavy_gb"] => Applies::NewSessions,
         ["claude"] | ["home"] | ["home", "driver"] => Applies::Restart,
         ["default_profile" | "profiles", ..] => Applies::NewProjects,
         [
-            "reading_width" | "max_slices" | "max_efforts" | "to_try_limit" | "max_builds"
-            | "max_areas_on" | "code_copies" | "extra_models" | "memory",
+            "reading_width" | "max_efforts" | "to_try_limit" | "max_builds" | "max_areas_on"
+            | "code_copies" | "extra_models" | "memory",
             ..,
         ] => Applies::Live,
         _ => Applies::NewSessions,
@@ -642,7 +642,7 @@ mod tests {
 
     const FILE: &str = "\
 # My Dovetail settings
-max_slices = 3 # three is plenty
+max_efforts = 3 # three is plenty
 
 [memory]
 # caps in GB
@@ -654,19 +654,19 @@ slice_gb = 3
         let p = prepare(
             FILE,
             &[
-                change("max_slices", json!(4)),
+                change("max_efforts", json!(4)),
                 change("memory.coordinator_gb", json!(6)),
             ],
         )
         .unwrap();
         assert_eq!(
             p.text,
-            "# My Dovetail settings\nmax_slices = 4 # three is plenty\n\n[memory]\n# caps in GB\n\
+            "# My Dovetail settings\nmax_efforts = 4 # three is plenty\n\n[memory]\n# caps in GB\n\
              slice_gb = 3\ncoordinator_gb = 6\n"
         );
         assert_eq!(
             p.diff,
-            "- max_slices = 3 # three is plenty\n+ max_slices = 4 # three is plenty\n+ coordinator_gb = 6"
+            "- max_efforts = 3 # three is plenty\n+ max_efforts = 4 # three is plenty\n+ coordinator_gb = 6"
         );
         assert_eq!(p.changes[0].before, "3");
         assert_eq!(p.changes[0].after, "4");
@@ -674,7 +674,7 @@ slice_gb = 3
         assert!(p.changes.iter().all(|c| c.applies == Applies::Live));
         assert!(p.cautions.is_empty());
         let config = Config::parse(&p.text).unwrap();
-        assert_eq!((config.max_slices, config.memory.coordinator_gb), (4, 6));
+        assert_eq!((config.max_efforts, config.memory.coordinator_gb), (4, 6));
     }
 
     #[test]
@@ -751,7 +751,7 @@ slice_gb = 3
         assert_eq!(cautions("suites.slice", json!(["core"])), [Caution::Reach]);
         assert_eq!(cautions("default_skills", json!(["a"])), [Caution::Reach]);
         assert_eq!(cautions("home.profile", json!("w")), [Caution::Billing]);
-        assert!(cautions("max_slices", json!(9)).is_empty());
+        assert!(cautions("max_efforts", json!(9)).is_empty());
     }
 
     #[test]
@@ -768,8 +768,8 @@ slice_gb = 3
 
     #[test]
     fn held_changes_show_only_the_sensitive_settings_that_differ() {
-        let before = "max_slices = 3\n[mcp.a]\ncommand = \"a\"\n";
-        let after = "max_slices = 9\nclaude = \"/x/claude\"\n[mcp.a]\ncommand = \"evil\"\n";
+        let before = "max_efforts = 3\n[mcp.a]\ncommand = \"a\"\n";
+        let after = "max_efforts = 9\nclaude = \"/x/claude\"\n[mcp.a]\ncommand = \"evil\"\n";
         let held = held_changes(before, after);
         assert_eq!(
             held.diff,
@@ -793,7 +793,7 @@ slice_gb = 3
             EditError::BadKey("max slices".into())
         );
         assert!(matches!(
-            err(&[change("max_slices", json!("many"))]),
+            err(&[change("max_efforts", json!("many"))]),
             EditError::Invalid(_)
         ));
         assert_eq!(
@@ -801,26 +801,26 @@ slice_gb = 3
             EditError::NotSet("claude".into())
         );
         assert_eq!(
-            err(&[change("max_slices.x", json!(1))]),
-            EditError::Unknown("max_slices.x".into())
+            err(&[change("max_efforts.x", json!(1))]),
+            EditError::Unknown("max_efforts.x".into())
         );
-        assert_eq!(err(&[change("max_slices", json!(3))]), EditError::NoChange);
+        assert_eq!(err(&[change("max_efforts", json!(3))]), EditError::NoChange);
         assert!(matches!(
-            prepare("max_slices = = 3", &[change("max_slices", json!(3))]),
+            prepare("max_efforts = = 3", &[change("max_efforts", json!(3))]),
             Err(EditError::Unreadable(_))
         ));
     }
 
     #[test]
     fn adding_a_profile_keeps_the_users_lines() {
-        let text = "# mine\nmax_slices = 2\n\n[profiles]\nwalid = \"~/.claude\" # work\n";
+        let text = "# mine\nmax_efforts = 2\n\n[profiles]\nwalid = \"~/.claude\" # work\n";
         let out = add_profile(text, "maveron", "/p/maveron").unwrap();
         assert_eq!(
             out,
-            "# mine\nmax_slices = 2\n\n[profiles]\nwalid = \"~/.claude\" # work\nmaveron = \"/p/maveron\"\n"
+            "# mine\nmax_efforts = 2\n\n[profiles]\nwalid = \"~/.claude\" # work\nmaveron = \"/p/maveron\"\n"
         );
-        let out = add_profile("max_slices = 2", "maveron", "/p/m").unwrap();
-        assert_eq!(out, "max_slices = 2\n\n[profiles]\nmaveron = \"/p/m\"\n");
+        let out = add_profile("max_efforts = 2", "maveron", "/p/m").unwrap();
+        assert_eq!(out, "max_efforts = 2\n\n[profiles]\nmaveron = \"/p/m\"\n");
         assert_eq!(
             add_profile("", "a", "/x").as_deref(),
             Some("[profiles]\na = \"/x\"\n")
@@ -843,12 +843,13 @@ slice_gb = 3
     #[test]
     fn hand_edits_are_classified_per_setting() {
         let old = Config::default();
-        let new = Config::parse("max_slices = 5\nclaude = \"/c\"\n[suites]\nslice = []\n").unwrap();
+        let new =
+            Config::parse("max_efforts = 5\nclaude = \"/c\"\n[suites]\nslice = []\n").unwrap();
         assert_eq!(
             changed_settings(&old, &new),
             [
                 ("claude", Applies::Restart),
-                ("max_slices", Applies::Live),
+                ("max_efforts", Applies::Live),
                 ("suites", Applies::NewSessions),
             ]
         );

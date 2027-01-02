@@ -294,7 +294,6 @@ mod tests {
             kind,
             parent: None,
             task: None,
-            effort_id: None,
             worktree: None,
             status: AgentStatus::Idle,
             status_line: String::new(),

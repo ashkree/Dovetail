@@ -5,6 +5,7 @@ pub(crate) mod command;
 pub mod copies;
 mod files;
 pub mod fingerprint;
+pub mod heavy;
 pub mod migrate;
 pub mod worktree;
 mod worktree_changes;

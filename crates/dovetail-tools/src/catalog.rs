@@ -8,8 +8,6 @@ use serde::{Deserialize, Serialize};
 pub enum Role {
     /// The coordinator: every suite.
     Coordinator,
-    /// An opt-in effort lead: coordination suites without Design (ADR 0035).
-    EffortLead,
     /// A slice: Core, Coordination and Design.
     Slice,
     /// An area: what a slice gets (ADR 0038).
@@ -31,7 +29,6 @@ impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Coordinator => "coordinator",
-            Role::EffortLead => "effort-lead",
             Role::Slice => "slice",
             Role::Area => "area",
             Role::Reviewer => "reviewer",
@@ -46,7 +43,6 @@ impl Role {
     pub fn from_env_value(value: &str) -> Role {
         match value {
             "coordinator" => Role::Coordinator,
-            "effort-lead" => Role::EffortLead,
             "area" => Role::Area,
             "reviewer" => Role::Reviewer,
             "side-chat" => Role::SideChat,
@@ -70,16 +66,6 @@ impl Role {
                 Suite::Research,
                 Suite::Canvas,
                 Suite::Design,
-                Suite::Config,
-            ],
-            Role::EffortLead => &[
-                Suite::Core,
-                Suite::Tasks,
-                Suite::Efforts,
-                Suite::Project,
-                Suite::Coordination,
-                Suite::Research,
-                Suite::Canvas,
                 Suite::Config,
             ],
             Role::Slice | Role::Area => &[Suite::Core, Suite::Coordination, Suite::Design],
@@ -289,16 +275,6 @@ pub const TOOLS: &[ToolSpec] = &[
         name: "efforts_propose_plan",
         suite: Suite::Efforts,
         old_name: None,
-    },
-    ToolSpec {
-        name: "project_start_slice",
-        suite: Suite::Project,
-        old_name: Some("start_slice"),
-    },
-    ToolSpec {
-        name: "project_archive_slice",
-        suite: Suite::Project,
-        old_name: Some("archive_slice"),
     },
     ToolSpec {
         name: "project_add",

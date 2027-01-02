@@ -18,6 +18,7 @@ use dovetail_api::area::{
     Area, AreaId, Job, JobId, JobState, MAX_SENT_BACK, PassedStage, Stage, StageResult, area_agent,
     reviewed_job, reviewer_agent,
 };
+use dovetail_api::model::DriverKind;
 use dovetail_api::task::{TaskChange, TaskStatus};
 use dovetail_tools::SocketResponseBody;
 use dovetail_tools::coordination::FinishStage;
@@ -26,12 +27,12 @@ use tokio::sync::oneshot;
 use super::builds::{Landing, Unmerged};
 use super::pool::Giving;
 use super::{AreaError, JobRun, Merge, check_notes, prompts};
-use crate::agents::new_agent;
+use crate::agents::{DEFAULT_WORKER_MODEL, new_agent};
 use crate::code::copies;
 use crate::engine::{COORDINATOR, Core, Input};
 use crate::mcp::tools::{error, ok};
 use crate::projects;
-use crate::storage::{AgentRow, now_ms};
+use crate::storage::{AgentRow, ModelChoice, now_ms};
 use crate::worktree::{self, WorktreeError};
 
 /// How long a session whose stage is over gets to finish its turn before it is stopped.
@@ -93,7 +94,7 @@ impl Core {
         run.pending = Some(match &job.stage {
             Some(Stage::Review) => self.whole_review_prompt(&job).await,
             None | Some(Stage::Land) => {
-                prompts::land_good(self.prompts(), &job, task.as_ref(), &area.notes)
+                prompts::land_good(self.prompts(), &job, task.as_ref(), &area)
             }
             Some(stage) => prompts::first(
                 self.prompts(),
@@ -133,6 +134,7 @@ impl Core {
         row.task_list_id = Some(self.task_list_id(Some(job.task), &area.name));
         row.model_choice = Some(run.model.clone());
         row.repo = run.repo;
+        row.agent.driver = run.driver;
         row.agent.task = Some(job.task);
         row.agent.worktree = worktree;
         row.agent.status_line = String::new();
@@ -311,7 +313,14 @@ impl Core {
             tool_use_id: None,
             claude_home: None,
             takeover: None,
-            model_choice: Some(run.model.clone()),
+            // Only Claude Code holds a reviewer to reading.
+            model_choice: Some(match run.driver {
+                DriverKind::Claude => run.model.clone(),
+                _ => ModelChoice {
+                    model: DEFAULT_WORKER_MODEL.to_owned(),
+                    effort: None,
+                },
+            }),
             repo: run.repo,
         };
         self.agents.rows.insert(id.clone(), row);
@@ -361,7 +370,9 @@ impl Core {
             }
         };
         if stage == Stage::Land && finish.result == StageResult::Pass {
-            let problem = if finish.notes.trim().is_empty() {
+            let problem = if self.is_helper(agent) {
+                None
+            } else if finish.notes.trim().is_empty() {
                 Some("give your `notes`, whole: they are all that lasts of this job".to_owned())
             } else {
                 check_notes(&finish.notes).err().map(|e| e.to_string())
@@ -553,7 +564,7 @@ impl Core {
             (StageResult::Blocked, _) => {
                 job.state = JobState::Waiting;
                 job.summary = why.clone();
-                told = Some(stopped(&job, &self.area_name_of(&job), &why, &page));
+                told = Some(stopped(&job, &self.worker_of(&job), &why, &page));
                 ends = stage.is_review();
                 if !ends {
                     answer = "The job waits for an answer, which arrives as a message. End your \
@@ -585,7 +596,7 @@ impl Core {
                     job.state = JobState::Waiting;
                     job.summary = format!("Reviews sent it back {backs} times: {why}");
                     let why = job.summary.clone();
-                    told = Some(stopped(&job, &self.area_name_of(&job), &why, &page));
+                    told = Some(stopped(&job, &self.worker_of(&job), &why, &page));
                 }
             }
             (StageResult::Pass, Some(next)) if next.is_review() => {
@@ -614,7 +625,8 @@ impl Core {
                 job.summary = why.clone();
                 job.finished_ms = Some(now_ms());
                 if stage == Stage::Land {
-                    area = self.agents.areas.all.get(&job.area).cloned().map(|mut a| {
+                    let kept = self.agents.areas.all.get(&job.area).filter(|a| !a.helper);
+                    area = kept.cloned().map(|mut a| {
                         a.notes = finish.notes.trim().to_owned();
                         a
                     });
@@ -629,10 +641,9 @@ impl Core {
                     format!("a fresh reviewer passed the whole build: {why}\n\n{page}")
                 } else {
                     format!(
-                        "job {} of area {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: \
-                     {}. The area is off again.",
+                        "job {} of {} on task #{} is finished: {why}\n\n{page}\n\n{}Its branch: {}.{}",
                         id.0,
-                        self.area_name_of(&job),
+                        self.worker_of(&job),
                         job.task.0,
                         if job.stages.iter().any(Stage::is_review) {
                             "A fresh reviewer passed it. "
@@ -642,9 +653,14 @@ impl Core {
                             "Its size has no review. "
                         },
                         job.branch.as_deref().unwrap_or("none"),
+                        if self.is_helper(agent) {
+                            ""
+                        } else {
+                            " The area is off again."
+                        },
                     )
                 });
-                answer = if stage == Stage::Land {
+                answer = if area.is_some() {
                     "The job is finished and your notes are kept. End your turn now.".into()
                 } else {
                     "The job is finished. End your turn now.".into()
@@ -733,9 +749,8 @@ impl Core {
             return prompts::work_stage(self.prompts(), stage, tried);
         }
         let area = self.agents.areas.all.get(&job.area);
-        let notes = area.map_or("", |a| &a.notes);
         let onto = self.lands_on(job);
-        prompts::land(self.prompts(), job, notes, onto.as_deref())
+        prompts::land(self.prompts(), job, area, onto.as_deref())
     }
 
     fn review_prompt(
@@ -767,6 +782,20 @@ impl Core {
             .all
             .get(&job.area)
             .map_or_else(|| format!("{}", job.area.0), |a| a.name.clone())
+    }
+
+    /// Who does `job`, as the coordinator is told.
+    pub(super) fn worker_of(&self, job: &Job) -> String {
+        let name = self.area_name_of(job);
+        match self.agents.areas.all.get(&job.area) {
+            Some(a) if a.helper => name,
+            _ => format!("area {name}"),
+        }
+    }
+
+    /// Whether `agent` is a helper, which has no notes to keep.
+    pub(crate) fn is_helper(&self, agent: &AgentId) -> bool {
+        self.agents.areas.of_agent(agent).is_some_and(|a| a.helper)
     }
 
     /// What an area's session is told about itself, after its role prompt.
@@ -809,7 +838,7 @@ impl Core {
         };
         job.state = JobState::Waiting;
         job.summary = why.to_owned();
-        let text = stopped(&job, &self.area_name_of(&job), why, page);
+        let text = stopped(&job, &self.worker_of(&job), why, page);
         self.put_job(job, run, None);
         self.tell_coordinator(text);
     }
@@ -898,6 +927,8 @@ impl Core {
                 self.end_session(&session, GIVE_UP);
             }
             self.area_off(area);
+        } else {
+            self.close_helper(area);
         }
         if let Some(build) = build {
             self.settle_build(build).await;
@@ -1148,11 +1179,11 @@ impl Core {
     }
 }
 
-fn stopped(job: &Job, area: &str, why: &str, page: &str) -> String {
+fn stopped(job: &Job, worker: &str, why: &str, page: &str) -> String {
     let page = page.trim();
     let gap = if page.is_empty() { "" } else { "\n\n" };
     format!(
-        "job {} of area {area} on task #{} has stopped in the stage {}: {why}{gap}{page}\n\nAnswer \
+        "job {} of {worker} on task #{} has stopped in the stage {}: {why}{gap}{page}\n\nAnswer \
          it with `areas_decide_job`; bring the user in if only they can say.",
         job.id.0,
         job.task.0,

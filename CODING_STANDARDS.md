@@ -31,7 +31,7 @@ The project is maintained for the long term, so code is judged on how easy it is
 - **Reuse before writing.** Search for an existing function, type, component or helper that does the job or nearly does. Extend it rather than adding a parallel one.
 - **Consolidate what you touch.** Two pieces of code doing the same thing in the area a change touches become one. Consolidation outside that area is proposed to the coordinator as its own task, never slipped into another change.
 - **Extension points only where the roadmap names the next step.** For example, ADR 0030's order of work says the page and the daemon come next, so clients stay behind the `Snapshot`/`Command` boundary. No generic layers, plugin hooks or configuration for needs nobody has named.
-- **Say what was reused.** A slice's `done` report names what it reused or extended, or why the code had to be new. The review checks that claim.
+- **Say what was reused.** The page a worker ends its build with names what it reused or extended, or why the code had to be new. The review checks that claim.
 - Spikes and other throwaway code are exempt.
 
 ## Readability (the user has poor eyesight: a requirement, not polish)
@@ -52,4 +52,4 @@ When tests are due is in `AGENTS.md` ("Which skill when"). What they cover:
 
 ## Pull requests
 
-- **Choices beyond the brief are questions.** Behaviour a slice chose that its brief did not ask for is listed under "Questions" in its PR, so the user decides.
+- **Choices beyond the brief are questions.** Behaviour a worker chose that its brief did not ask for is listed under "Questions" in its PR, so the user decides.

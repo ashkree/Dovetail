@@ -157,7 +157,6 @@ pub(super) fn configure(
     spec.claude
         .extra_args
         .extend(["--disallowedTools".to_string(), denied.join(",")]);
-    spec.claude.worktree = launch.worktree.clone();
     spec.env = vec![
         ("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()),
         // `system/session_state_changed`: Claude Code says when it is idle (task #62).

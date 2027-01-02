@@ -155,11 +155,11 @@ impl Core {
         let Some(row) = self.agents.rows.get(agent) else {
             return Err(PreviewError(format!("no agent {}", agent.0)));
         };
-        if row.agent.kind != AgentKind::Slice {
-            return Err(PreviewError("only a slice has a preview".into()));
+        if !matches!(row.agent.kind, AgentKind::Slice | AgentKind::Area) {
+            return Err(PreviewError("only a worker has a preview".into()));
         }
         let Some(worktree) = row.agent.worktree.as_ref().map(|w| w.path.clone()) else {
-            return Err(PreviewError("this slice has no worktree yet".into()));
+            return Err(PreviewError("it has no code copy right now".into()));
         };
         let recipe = Recipe::load(&self.paths.recipe(self.tracking.project.key()))
             .map_err(|e| PreviewError(format!("reading the recipe: {e}")))?;

@@ -346,7 +346,7 @@ fn an_agent_proposes_a_stage_and_the_user_decides() {
     // What would be a mistake is refused at once.
     let (text, failed) = propose_change(&h, vec![change("pipeline.medium", stages.clone())], "x");
     assert!(failed && text.contains("add [stage.safe]"), "{text}");
-    let (text, failed) = propose_change(&h, vec![change("max_slices", json!(3))], "x");
+    let (text, failed) = propose_change(&h, vec![change("max_areas_on", json!(3))], "x");
     assert!(failed, "{text}");
 
     let (text, failed) = propose_change(&h, changes(), "Look for harm.");

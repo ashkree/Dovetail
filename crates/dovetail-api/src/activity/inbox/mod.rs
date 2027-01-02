@@ -219,12 +219,9 @@ pub enum InboxKind {
     },
 }
 
-/// The `tool` of the Permission item Dovetail raises itself for a `project_start_slice` that needs
-/// approval (ADR 0004). Its input is `{task, name, brief}`.
-pub const START_SLICE_PERMISSION: &str = "start_slice";
-
 /// The `tool` of the Permission item Dovetail raises itself for an `areas_start_job` that needs
-/// approval (ADR 0040). Its input is `{area, task, name, brief, size, repo, model, effort}`.
+/// approval (ADR 0040). Its input is `{area, task, name, brief, size, repo, model,
+/// effort, driver}`; a helper's has no `area`.
 pub const START_JOB_PERMISSION: &str = "start_job";
 
 /// The `tool` of the Permission item with a build's plan, raised by `efforts_propose_plan` (ADR

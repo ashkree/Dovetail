@@ -278,24 +278,32 @@ pub(super) fn reviewed(job: &Job) -> String {
 }
 
 /// The area lands its work. `onto`: the branch it lands on in place of the default branch.
-pub(super) fn land(prompts: Prompts, job: &Job, notes: &str, onto: Option<&str>) -> String {
+pub(super) fn land(prompts: Prompts, job: &Job, area: Option<&Area>, onto: Option<&str>) -> String {
+    let notes = match area {
+        Some(a) if a.helper => NO_NOTES.to_owned(),
+        Some(a) if !a.notes.is_empty() => format!("# Your notes as they are now\n\n{}", a.notes),
+        _ => "# Your notes as they are now\n\nNone yet.".to_owned(),
+    };
     format!(
-        "Job {} is ready to land.\n\n{}{}\n\n# Your notes as they are now\n\n{}",
+        "Job {} is ready to land.\n\n{}{}\n\n{notes}",
         job.id.0,
         onto.map(onto_branch).unwrap_or_default(),
         prompts.stage(&Stage::Land),
-        if notes.is_empty() { "None yet." } else { notes },
     )
 }
 
+/// The stage's prompt is for areas, which write notes at the end.
+const NO_NOTES: &str = "You are a helper: leave out the step about your notes, and give no `notes` \
+                        when you end the stage. What others should know goes in `page`.";
+
 /// The user tried the work of an earlier job and it is good: this one only lands it. The area may
 /// have a fresh chat, so it is told what the work is.
-pub(super) fn land_good(prompts: Prompts, job: &Job, task: Option<&Task>, notes: &str) -> String {
+pub(super) fn land_good(prompts: Prompts, job: &Job, task: Option<&Task>, area: &Area) -> String {
     format!(
         "The user tried this work and it is good. It was built and reviewed before.\n\n{}\n\n{}\n\n{}",
         work(job, task),
         place(job),
-        land(prompts, job, notes, None),
+        land(prompts, job, Some(area), None),
     )
 }
 
@@ -322,6 +330,9 @@ pub(super) fn fix(job: &Job, why: &str, page: &str) -> String {
 
 /// Added to an area's role prompt: what it looks after, and its notes.
 pub(super) fn about(area: &Area) -> String {
+    if area.helper {
+        return format!("# You are {}\n", area.name);
+    }
     let paths: Vec<String> = area
         .paths
         .iter()

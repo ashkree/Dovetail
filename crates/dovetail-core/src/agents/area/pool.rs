@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use dovetail_api::activity::inbox::{InboxKind, REMOVE_WORKTREE_PERMISSION};
-use dovetail_api::agents::agent::{AgentId, AgentStatus, WorktreeRef};
+use dovetail_api::agents::agent::{AgentId, AgentKind, AgentStatus, WorktreeRef};
 use dovetail_api::agents::conversation::EntryKind;
 use dovetail_api::area::{Area, AreaId, Job, JobId, JobState, Stage, area_agent, reviewed_job};
 use dovetail_api::effort::BuildId;
@@ -107,8 +107,7 @@ impl Core {
             || !self.sessions_of(area.id).is_empty()
     }
 
-    /// How many areas are on, also ones that are only ending. Each takes one of the `max_slices`
-    /// places.
+    /// How many areas are on, also ones that are only ending.
     pub(crate) fn areas_on(&self) -> usize {
         let areas = self.agents.areas.all.values();
         areas.filter(|a| self.is_on(a)).count()
@@ -175,9 +174,11 @@ impl Core {
         if areas.all.get(&job.area).is_some_and(|a| self.is_on(a)) {
             return Some(Turn::Area);
         }
-        if self.areas_on() >= limits.areas_on
-            || self.places_taken() >= self.config.max_slices as usize
-        {
+        // A slice from before helpers takes a place as long as it runs.
+        let slices = self.agents.rows.values().filter(|r| {
+            r.agent.kind == AgentKind::Slice && self.sessions.live.contains_key(&r.agent.id)
+        });
+        if self.areas_on() + slices.count() >= limits.areas_on {
             return Some(Turn::Place);
         }
         if let Some(build) = job.build {
@@ -621,10 +622,10 @@ impl Core {
         let job = self.agents.areas.all.get(&area).and_then(Area::active_job);
         if let Some(job) = job {
             self.tell_coordinator(format!(
-                "job {} of area {} waits for an answer and keeps its code copy, which another \
+                "job {} of {} waits for an answer and keeps its code copy, which another \
                  job needs: its work is not committed. Answer it with `areas_decide_job`.",
                 job.id.0,
-                self.area_name_of(job)
+                self.worker_of(job)
             ));
         }
     }
@@ -670,6 +671,8 @@ impl Core {
         };
         let job = record.active_job().or(record.jobs.first());
         let onto = job.and_then(|j| self.lands_on(j));
+        // The preview runs in the copy.
+        self.stop_preview(&area_agent(area), true);
         // First: cut off here, the job has its copy made ready again.
         let active = self.active_job_of(area).and_then(|id| self.job_and_run(id));
         if let Some((job, mut run)) = active {
@@ -703,8 +706,9 @@ impl Core {
             self.agents.areas.giving.remove(&area);
             self.update_agent(&area_agent(area), |row| row.agent.worktree = None);
         }
-        if let Some(id) = active {
-            self.advance(id);
+        match active {
+            Some(id) => self.advance(id),
+            None => self.close_helper(area),
         }
     }
 
@@ -731,7 +735,7 @@ impl Core {
         let agent = area_agent(area);
         let row = self.agents.rows.get(&agent);
         if !row.is_some_and(|r| r.agent.task.is_some() || r.agent.worktree.is_some()) {
-            return;
+            return self.close_helper(area);
         }
         self.update_agent(&agent, |row| {
             row.agent.task = None;
@@ -739,5 +743,6 @@ impl Core {
             row.agent.status = AgentStatus::Idle;
         });
         self.hand_back(area);
+        self.close_helper(area);
     }
 }

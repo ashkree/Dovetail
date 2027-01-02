@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use dovetail_api::area::AreaCommand;
 use dovetail_api::{
     ApplyResult, Command, Event, PROTOCOL_VERSION, ServerMsg, Snapshot,
     agent::{AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus},
@@ -109,10 +110,10 @@ fn some_command(state: &Snapshot, round: usize) -> Option<Command> {
         }))),
         4 => task.map(|id| Command::Task(TaskCommand::Reorder { id, delta: 1 })),
         5 => slice.map(|agent| Command::Agent(AgentCommand::CyclePermissionMode { agent })),
-        _ => Some(Command::Agent(AgentCommand::NewSlice {
+        _ => Some(Command::Area(AreaCommand::StartHelper {
             repo: None,
             task,
-            name: format!("slice-{round}"),
+            name: format!("help-{round}"),
             brief: "Do the thing.".into(),
         })),
     }
@@ -296,7 +297,7 @@ fn spawned_core_opens_with_hello_and_stops_on_quit() {
 }
 
 #[test]
-fn starting_a_slice_on_a_todo_task_marks_it_in_progress() {
+fn starting_a_helper_on_a_todo_task_marks_it_in_progress() {
     let mut core = MockCore::new(config(1));
     let todo = core
         .state()
@@ -305,7 +306,7 @@ fn starting_a_slice_on_a_todo_task_marks_it_in_progress() {
         .find(|t| t.status == TaskStatus::Todo)
         .map(|t| t.id)
         .expect("the starting world has a to-do task");
-    core.handle(Command::Agent(AgentCommand::NewSlice {
+    core.handle(Command::Area(AreaCommand::StartHelper {
         repo: None,
         task: Some(todo),
         name: "reading-column".into(),
@@ -326,9 +327,10 @@ fn starting_a_slice_on_a_todo_task_marks_it_in_progress() {
         .find(|t| t.id == todo)
         .and_then(|t| t.bucket);
     assert_eq!(bucket, Some(Bucket::Now));
-    core.handle(Command::Agent(AgentCommand::CloseSlice {
-        agent: AgentId("reading-column".into()),
-    }));
+    let helper = |core: &MockCore| core.state().areas.iter().find(|a| a.helper).cloned();
+    let job = helper(&core).expect("the helper").jobs[0].id;
+    core.handle(Command::Area(AreaCommand::StopJob { job }));
+    assert_eq!(helper(&core), None, "a helper goes with its job");
     assert_eq!(status(&core), Some(TaskStatus::InProgress));
 }
 

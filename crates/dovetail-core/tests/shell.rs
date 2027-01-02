@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use common::{
     COORDINATOR, Harness, call_coordinator, committed_repo, finished_turns, fixture, fresh_fixture,
-    journal, make_task, prompt, start_on, test_paths, wait_started,
+    give, helper_job, journal, make_task, prompt, test_paths, wait_started,
 };
 use dovetail_api::{
     Command, Snapshot,
@@ -176,18 +176,18 @@ fn cwd_slice_runs_in_slice_worktree() {
     let fake = fixture("plain_turn");
     let mut h = Harness::start_project(fake, paths, project);
     make_task(&mut h);
-    let (_, is_err) = call_coordinator(&h, start_on("worker", None, None));
+    let (_, is_err) = call_coordinator(&h, give(helper_job(1, None, None)));
     assert!(!is_err);
-    h.wait_for("slice appears with worktree", |s| {
+    h.wait_for("the helper's code copy", |s| {
         s.agents
             .iter()
-            .any(|a| a.kind == AgentKind::Slice && a.name == "worker" && a.worktree.is_some())
+            .any(|a| a.kind == AgentKind::Area && a.worktree.is_some())
     });
     let slice = h
         .snap
         .agents
         .iter()
-        .find(|a| a.kind == AgentKind::Slice && a.name == "worker")
+        .find(|a| a.kind == AgentKind::Area)
         .expect("slice");
     let slice_id = slice.id.0.clone();
     let worktree: PathBuf = slice
@@ -195,8 +195,7 @@ fn cwd_slice_runs_in_slice_worktree() {
         .as_ref()
         .map(|w| w.path.clone())
         .expect("slice worktree");
-    // FakeDriver does not materialize the worktree directory on disk; create it so `sh` can chdir.
-    std::fs::create_dir_all(&worktree).expect("worktree dir");
+    h.wait_for("the copy on disk", |_| worktree.is_dir());
     let expected = worktree.canonicalize().expect("canonical worktree");
 
     run_shell(&h, &slice_id, "pwd -P");

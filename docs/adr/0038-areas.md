@@ -1,8 +1,8 @@
 # Work belongs to areas, and an area outlives its jobs
 
-**Status: Accepted; being built with the pipeline ([ADR 0040](0040-pipeline.md), which changes parts of it).** Grilled with the user and approved by them on 2026-12-25. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
+**Status: Accepted and built, with the pipeline ([ADR 0040](0040-pipeline.md), which changes parts of it).** Grilled with the user and approved by them on 2026-12-25. Grill record: `docs/plan/area-system.md`. Evidence: `docs/research/area-sessions.md`.
 
-Replaces, once built (until then the running code follows the older decisions):
+Replaces:
 - the **slice** as the standing worker (`docs/design-v2.md`, ADR 0004): one worker, one job, then archived;
 - **effort leads** (ADR 0035 §3);
 - **one worktree per worker** (Decision 12, ADR 0034). The place, `<repo>/.worktrees/`, stays.
@@ -41,9 +41,9 @@ The user says go. Core switches on, does job 1, writes its notes and switches of
 
 ## Consequences
 
-- This belongs to the backend rework. The TUI keeps slices until then.
+- This belongs to the backend rework. The TUI starts helpers where it started slices.
 - The cap on running slices becomes a cap on code copies and on areas that are on at the same time.
-- `GLOSSARY.md`, the role prompts and `AGENTS.md` change when this is built, not before.
+- A small job outside every area goes to a **helper**: a worker for that one job, without notes, named by a number. It does not count toward the six areas. Slices open when helpers came finish as they are.
 - The evidence for areas is one day and two areas. The first real use should count second jobs per area, fresh starts, work that fell between areas, and times the user had to step in. If areas rarely get a second job, this decision was wrong.
 
 ## Alternatives rejected

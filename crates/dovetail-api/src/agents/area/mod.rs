@@ -1,7 +1,7 @@
 //! The `area` feature: the project's lasting workers and the jobs they do (ADR 0038, ADR 0040).
 //!
 //! An area is a stored record. Its session runs only while it has a job; what lasts is its page
-//! of notes.
+//! of notes. A helper is an area that is made for one job and closed after it.
 
 mod apply;
 mod command;
@@ -49,6 +49,9 @@ pub struct Area {
     pub last_on_ms: Option<i64>,
     /// Its latest finished job, if any, then the open ones in the order they run.
     pub jobs: Vec<Job>,
+    /// A helper: it has no paths and no notes, and is closed when its one job is over.
+    #[serde(default)]
+    pub helper: bool,
 }
 
 impl Job {

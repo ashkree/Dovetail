@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use common::*;
 use dovetail_api::{
     Command, Event,
-    agent::{AgentCommand, AgentKind},
+    agent::AgentKind,
     project::{ProjectCommand, ProjectEvent, ProjectId},
 };
 use dovetail_core::paths::Paths;
@@ -246,15 +246,11 @@ fn moving_a_repo_with_idle_slices_keeps_the_project_and_repairs_everything() {
     assert_eq!(again.add_dirs, vec![new.clone()]);
     wait_sent_containing(&fake, "moved from");
 
-    // A new slice starts in the new checkout.
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        task: None,
-        name: "ui".into(),
-        brief: "go".into(),
-        repo: None,
-    }));
+    // A new helper starts in the new checkout.
+    start_helper(&h, None, "ui");
     wait_specs_while(&mut h, 3);
-    assert_eq!(fake.started_specs()[2].cwd, new);
+    let cwd = &fake.started_specs()[2].cwd;
+    assert!(cwd.starts_with(new.join(".worktrees")), "{cwd:?}");
     h.quit();
 }
 

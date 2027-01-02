@@ -69,27 +69,35 @@ The coordinator's single conversation for a whole project, where every message c
 _Avoid_: effort chat, thread (a filtered view of one effort's messages), coordinator chat (accepted as a synonym)
 
 **Effort tag** (v2):
-The effort a chat message belongs to: the focused effort for the user's messages, the slice's task's effort for slice reports.
+The effort a chat message belongs to: the focused effort for the user's messages, the task's effort for a worker's reports.
 _Avoid_: label, channel, topic
 
-**Effort lead** (v2, ADR 0035):
-An opt-in session for one open effort (never `Unsorted`), created only when the user asks for it. It runs in the project's working directory (or internal folder when unset) with every repo attached, holds the same coordination tools as the coordinator plus `coordination_report`, and reports milestones or cross-effort blockers back to the project coordinator.
-_Avoid_: effort chat (the conversation, not the agent/role), sub-coordinator
+**Effort lead** (ADR 0035; gone since helpers, ADR 0038):
+A second coordinator for one effort. Old usage records still name it.
+_Avoid_: using it for anything that exists
 
-**Slice** (changed in v2):
-A long-lived session that owns one piece of work in exactly one repo, with exactly one worktree of its own. An effort may have slices in several repos.
-_Avoid_: worker, worker session
+**Slice** (until helpers):
+A worker from before areas and helpers: a session with one piece of work in one repo and a worktree of its own. Those open at the update finish their work; no new ones start.
+_Avoid_: using it for an area or a helper
 
 **Area** (ADR 0038):
 A lasting part of the project with one worker: its paths, its colour and one page of notes. It is off unless it has a job. At most six per project.
 _Avoid_: slice, module, worker (in code)
+
+**Helper** (ADR 0038):
+A worker for one small job without an area: a fresh session in a borrowed code copy, with no notes, gone when the job is over. It is named by a number ("Helper 1").
+_Avoid_: slice, subagent, temporary area
+
+**Worker**:
+Whoever does a job: an area or a helper. Also an old slice.
+_Avoid_: agent (every session and subagent is one)
 
 **Notes** (of an area):
 The one page an area rewrites at the end of each job, and starts the next one with. The user can read and change it.
 _Avoid_: memory, handoff
 
 **Job** (ADR 0040):
-One piece of work an area does on one task, from its brief to its landing. An area has one at a time; how many run in a project follows the limits in `config.toml`, and the others wait.
+One piece of work an area or a helper does on one task, from its brief to its landing. A worker has one at a time; how many run in a project follows the limits in `config.toml`, and the others wait.
 _Avoid_: slice
 
 **Build** (ADR 0040):
@@ -166,11 +174,11 @@ A subagent that cannot have to-do items and appears as one node with its descrip
 _Avoid_: background task
 
 **Driver**:
-The headless CLI backend that runs a session behind `SessionDriver`, either Claude Code (`claude`, stream-json) or agy (`agy`, ACP JSON-RPC). Each coordinator or slice runs on one driver at a time.
+The headless CLI backend that runs a session behind `SessionDriver`, either Claude Code (`claude`, stream-json) or agy (`agy`, ACP JSON-RPC). Each coordinator or worker runs on one driver at a time.
 _Avoid_: backend, provider, runner
 
 **Driver switch**:
-Moving the coordinator from one driver to another through the `:fresh` flow, seeded with a handoff (or Dovetail's facts and the old transcript path when the outgoing session cannot answer) or as a clean start. Only the coordinator switches driver; slices stay on the driver they started with.
+Moving the coordinator from one driver to another through the `:fresh` flow, seeded with a handoff (or Dovetail's facts and the old transcript path when the outgoing session cannot answer) or as a clean start. Only the coordinator switches driver; a helper stays on the driver it started with, and areas run on Claude Code.
 _Avoid_: live migration, hot swap
 
 **Quota group**:
@@ -298,7 +306,7 @@ A question that does not belong to the current project, answered in Tangents, a 
 _Avoid_: side chat (which is project-scoped), aside
 
 **Tool group**:
-The workspace object a Dovetail MCP tool acts on, written as the start of its name: `inbox_ask`, `efforts_get`, `slices_start`. A group only names; each tool is granted to roles one by one (ADR 0029).
+The workspace object a Dovetail MCP tool acts on, written as the start of its name: `inbox_ask`, `efforts_get`, `areas_start_job`. A group only names; each tool is granted to roles one by one (ADR 0029).
 _Avoid_: suite (ADR 0016's grant unit, retired), toolset, namespace
 
 **Altitude**:
@@ -349,8 +357,12 @@ Built-in visual maps (`dovetail-maps`, `maps_draw`, map shelf, structure and swi
 
 ### Build
 
+**Heavy check**:
+A check that needs much memory or time, listed in the recipe (`[checks] heavy`). Workers run it as `dovetail heavy -- <command>`: one at a time on the machine, under its own memory limit.
+_Avoid_: slow test, build
+
 **Landing skill**:
-The skill that says how a project's slices land finished work: `land-on-main` or `open-pull-request`. Without one, the work stays on the slice's branch.
+The skill that says how a project's finished work lands: `land-on-main` or `open-pull-request`. Without one, the work stays on its job's branch.
 _Avoid_: merge strategy, landing mode, delivery
 
 **Worktree recipe**:

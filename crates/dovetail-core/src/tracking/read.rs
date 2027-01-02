@@ -52,12 +52,12 @@ fn planned(build: &Build) -> String {
     format!("{word} {}", ids(&tasks))
 }
 
-fn slices_note(slices: &[&Agent]) -> String {
-    match slices {
+fn workers_note(workers: &[&Agent]) -> String {
+    match workers {
         [] => String::new(),
-        [one] => format!(" (slice {})", one.name),
+        [one] => format!(" (worker {})", one.name),
         many => format!(
-            " (slices {})",
+            " (workers {})",
             many.iter()
                 .map(|a| a.name.as_str())
                 .collect::<Vec<_>>()
@@ -67,12 +67,12 @@ fn slices_note(slices: &[&Agent]) -> String {
 }
 
 /// `tasks_list`'s answer: one line per matching task, Now, Next, Unsorted, Later, then by
-/// priority (none last) and id. `slices` gives a task's live slices.
+/// priority (none last) and id. `workers` gives who works on a task.
 pub(crate) fn task_list<'a>(
     tasks: &[Task],
     efforts: &BTreeMap<EffortId, Effort>,
     filter: &ListTasks,
-    slices: impl Fn(TaskId) -> Vec<&'a Agent>,
+    workers: impl Fn(TaskId) -> Vec<&'a Agent>,
 ) -> String {
     let mut shown: Vec<&Task> = tasks
         .iter()
@@ -98,16 +98,16 @@ pub(crate) fn task_list<'a>(
     });
     shown
         .into_iter()
-        .map(|task| task_line(task, &slices(task.id), efforts))
+        .map(|task| task_line(task, &workers(task.id), efforts))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 /// One task as a line of `tasks_list` (also `tasks_update`'s answer):
-/// `#3 [in_progress · now · P2 · effort:providers · criterion:1] title (slice work)`.
+/// `#3 [in_progress · now · P2 · effort:providers · criterion:1] title (worker work)`.
 pub(crate) fn task_line(
     task: &Task,
-    slices: &[&Agent],
+    workers: &[&Agent],
     efforts: &BTreeMap<EffortId, Effort>,
 ) -> String {
     let mut tags = vec![word(task.status), bucket_word(task.bucket)];
@@ -133,7 +133,7 @@ pub(crate) fn task_line(
         task.id.0,
         tags.join(" · "),
         title,
-        slices_note(slices)
+        workers_note(workers)
     )
 }
 
@@ -144,12 +144,12 @@ fn author(by: &DecisionAuthor) -> String {
     }
 }
 
-/// `tasks_get`'s answer: the task in compact markdown, its effort and criterion, its live slices,
+/// `tasks_get`'s answer: the task in compact markdown, its effort and criterion, its workers,
 /// and its decision log oldest first, each entry marked with what superseded it.
 pub(crate) fn task_detail(
     task: &Task,
     efforts: &BTreeMap<EffortId, Effort>,
-    slices: &[&Agent],
+    workers: &[&Agent],
     decisions: &[Decision],
 ) -> String {
     let mut out = format!("# #{} {}\n\n", task.id.0, task.title);
@@ -209,13 +209,13 @@ pub(crate) fn task_detail(
     }
 
     out.push_str("\n## Agents\n\n");
-    if slices.is_empty() {
-        out.push_str("No live slices.\n");
+    if workers.is_empty() {
+        out.push_str("Nobody works on it.\n");
     }
-    for slice in slices {
-        let _ = write!(out, "- slice {}: {}", slice.name, word(slice.status));
-        if !slice.status_line.is_empty() {
-            let _ = write!(out, ", \"{}\"", slice.status_line);
+    for worker in workers {
+        let _ = write!(out, "- {}: {}", worker.name, word(worker.status));
+        if !worker.status_line.is_empty() {
+            let _ = write!(out, ", \"{}\"", worker.status_line);
         }
         out.push('\n');
     }
@@ -558,7 +558,7 @@ mod tests {
             "Follow-up of: #9",
             "Related: #3, #4",
             "Do the thing.",
-            "No live slices.",
+            "Nobody works on it.",
             "- D1 (user): use A [superseded by D2]",
             "  Why: simple",
             "  Rejected: B, because slow",

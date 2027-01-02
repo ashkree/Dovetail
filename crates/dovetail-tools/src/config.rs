@@ -94,7 +94,7 @@ pub struct PromptFile {
 /// One change: a dotted key and its new value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigChange {
-    /// The dotted key, such as `max_slices`, `memory.slice_gb` or `mcp.context7`.
+    /// The dotted key, such as `max_areas_on`, `memory.slice_gb` or `mcp.context7`.
     pub key: String,
     /// The new value as JSON (an object becomes a table); `null` removes the key.
     #[serde(default)]

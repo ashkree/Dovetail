@@ -5,7 +5,6 @@ pub(crate) mod agy_models;
 pub(crate) mod area;
 pub(crate) mod attachments;
 pub(crate) mod completion;
-pub(crate) mod effort_lead;
 pub(crate) mod ideas;
 pub(crate) mod journal;
 pub(crate) mod report;
@@ -15,13 +14,12 @@ pub(crate) mod slice;
 pub(crate) mod tangents;
 pub(crate) mod todos;
 
-pub use slice::{SetupFailure, SliceError};
+pub(crate) use slice::PickError;
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use dovetail_api::Event;
-use dovetail_api::activity::inbox::{InboxKind, START_SLICE_PERMISSION};
 use dovetail_api::agents::{
     agent::{
         Agent, AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, PermissionMode,
@@ -37,23 +35,16 @@ use dovetail_api::agents::{
 };
 use dovetail_api::snapshot::CONVERSATION_TAIL;
 use dovetail_api::tracking::task::TaskId;
-use dovetail_tools::{
-    SocketResponseBody,
-    project::{ArchiveSlice, StartSlice, archive_result::ARCHIVED},
-    report::ReportStatus,
-};
-use serde_json::json;
-use tokio::sync::oneshot;
+use dovetail_tools::{SocketResponseBody, report::ReportStatus};
 
-use crate::activity::inbox::Waiter;
 use crate::engine::{Core, EntryTag, Input};
-use crate::mcp::tools::{error, ok, slice_reply};
-use crate::storage::{AgentRow, Db, ModelChoice, QueuedSlice, now_ms};
+use crate::mcp::tools::ok;
+use crate::storage::{AgentRow, Db, now_ms};
 
 /// The streaming coalescing window (≤ ~30 fps).
 const DELTA_WINDOW: Duration = Duration::from_millis(33);
 /// The model a coordinator-started slice gets when it names none (task #42).
-const DEFAULT_SLICE_MODEL: &str = "sonnet";
+pub(crate) const DEFAULT_WORKER_MODEL: &str = "sonnet";
 /// Most characters of a status line (B17).
 const STATUS_MAX: usize = 120;
 
@@ -65,13 +56,11 @@ pub(crate) struct AgentState {
     /// Streamed text not yet sent, coalesced to at most ~30 updates a second.
     pub(crate) deltas: BTreeMap<(AgentId, EntryId), String>,
     pub(crate) flush_at: Option<tokio::time::Instant>,
-    /// Slice starts over the `max_slices` cap, oldest first (ADR 0004).
-    pub(crate) queue: VecDeque<QueuedSlice>,
     /// The project's areas and their jobs (ADR 0038, `area`).
     pub(crate) areas: area::Areas,
     /// The project's ideas (ADR 0040, `ideas`).
     pub(crate) ideas: ideas::Ideas,
-    /// `project_archive_slice` / `tasks_archive` calls waiting for their slices' outcomes (task #9).
+    /// `tasks_archive` calls waiting for their slices' outcomes (task #9).
     pub(crate) archive_calls: Vec<slice::ArchiveCall>,
     /// Slices whose archive call returned `waiting_for_user`: the coordinator is told how the
     /// user decided.
@@ -117,7 +106,6 @@ impl Default for AgentState {
             next_entry: 1,
             deltas: BTreeMap::new(),
             flush_at: None,
-            queue: VecDeque::new(),
             areas: Default::default(),
             ideas: Default::default(),
             archive_calls: Vec::new(),
@@ -146,7 +134,6 @@ pub(crate) fn new_agent(id: AgentId, name: String, kind: AgentKind, task: Option
         kind,
         parent: None,
         task,
-        effort_id: None,
         worktree: None,
         status: AgentStatus::Idle,
         status_line: String::new(),
@@ -172,29 +159,7 @@ impl Core {
             AgentCommand::CyclePermissionMode { agent } => self.change_mode(&agent, None),
             AgentCommand::SetPermissionMode { agent, mode } => self.change_mode(&agent, Some(mode)),
             AgentCommand::NewSideChat { question } => self.start_side_chat(question),
-            AgentCommand::NewSlice {
-                task,
-                name,
-                brief,
-                repo,
-            } => {
-                let request = slice::SliceRequest {
-                    task,
-                    name,
-                    brief,
-                    by_coordinator: false,
-                    repo,
-                    model_choice: None,
-                    driver: DriverKind::Claude,
-                };
-                if let Err(message) = self.request_slice(request).await {
-                    self.fail(message);
-                }
-            }
             AgentCommand::CloseSlice { agent } => self.close_slice(&agent, false),
-            AgentCommand::StartEffortLead { effort, brief } => {
-                self.start_effort_lead(effort, brief).await;
-            }
         }
     }
 
@@ -292,108 +257,6 @@ impl Core {
         ok("Status set.")
     }
 
-    pub(crate) async fn handle_start_slice_tool(
-        &mut self,
-        agent: &AgentId,
-        start: StartSlice,
-    ) -> SocketResponseBody {
-        let driver = start.driver.unwrap_or(DriverKind::Claude);
-        let title = start.title.clone();
-        if driver == DriverKind::Agy && start.model.is_none() && start.effort.is_some() {
-            return error("denied: `effort` on an agy slice requires `model`");
-        }
-        let model_choice = match driver {
-            // Always explicit for Claude: a slice never runs on Claude Code's own default.
-            DriverKind::Claude => Some(ModelChoice {
-                model: start
-                    .model
-                    .map_or_else(|| DEFAULT_SLICE_MODEL.to_owned(), |m| m.trim().to_owned()),
-                effort: start.effort,
-            }),
-            DriverKind::Agy => start.model.map(|m| ModelChoice {
-                model: m.trim().to_owned(),
-                effort: start.effort,
-            }),
-        };
-        let request = slice::SliceRequest {
-            task: Some(start.task),
-            name: start.name.trim().to_owned(),
-            brief: start.brief,
-            by_coordinator: true,
-            repo: start.repo,
-            model_choice,
-            driver,
-        };
-        if let Err(reason) = self.check_slice(&request).await {
-            return error(format!("denied: {reason}"));
-        }
-        let mode = self
-            .agents
-            .rows
-            .get(agent)
-            .map_or(PermissionMode::Manual, |r| r.agent.permission_mode);
-        if mode != PermissionMode::Auto {
-            // Approval follows the coordinator's permission mode (ADR 0004).
-            let name = request.name.clone();
-            let input = json!({
-                "task": request.task.map(|t| t.0),
-                "name": request.name,
-                "brief": request.brief,
-                "repo": request.repo,
-                "driver": request.driver,
-                "model": request.model_choice.as_ref().map(|c| &c.model),
-                "effort": request.model_choice.as_ref().and_then(|c| c.effort),
-            });
-            self.raise_titled(
-                agent,
-                InboxKind::Permission {
-                    tool: START_SLICE_PERMISSION.into(),
-                    input,
-                    reason: Some("the coordinator wants to start a slice".into()),
-                    suggestions: Vec::new(),
-                },
-                Waiter::StartSlice { request },
-                title.as_deref(),
-            );
-            // The call returns at once; the answer comes as a message (decided
-            // 2026-11-06, ADR 0004).
-            return ok(format!(
-                "pending: the user is asked to approve slice {name}. The answer arrives \
-                 as a message: \"project_start_slice {name} approved\" (then wait for \"slice \
-                 {name} ready\") or \"project_start_slice {name} denied\"."
-            ));
-        }
-        let result = self.request_slice(request).await;
-        slice_reply(result)
-    }
-
-    pub(crate) async fn handle_archive_slice_tool(
-        &mut self,
-        archive: ArchiveSlice,
-        reply: oneshot::Sender<SocketResponseBody>,
-    ) {
-        let name = archive.name.trim().to_owned();
-        if let Some(at) = self.agents.queue.iter().position(|q| q.name == name) {
-            // Not started yet: dropping the queued start is all there is to archive.
-            if let Some(queued) = self.agents.queue.remove(at) {
-                self.persist("the slice queue", self.db.dequeue_slice(queued.id));
-                self.queue_changed();
-            }
-            let _ = reply.send(ok(format!(
-                "{ARCHIVED}: slice {name} was still queued; its start is dropped."
-            )));
-        } else {
-            match self.slice_named(&name) {
-                Err(reason) => {
-                    let _ = reply.send(error(reason.to_string()));
-                }
-                Ok(slice) => {
-                    self.archive_for_tool(vec![slice], None, reply).await;
-                }
-            }
-        }
-    }
-
     /// Removes saved paste attachments older than a week that no live agent in any project
     /// names, on a blocking thread so the first frame never waits for it.
     pub(crate) fn sweep_attachments(&self) {
@@ -473,11 +336,11 @@ impl Core {
 
     /// Resolves the working directory for a `!` shell command (Decision #82):
     /// - slices run in their worktree (`Core::session_cwd`);
-    /// - coordinator, effort lead, and side chat run in the project's sole git repo when there is
+    /// - the coordinator and side chats run in the project's sole git repo when there is
     ///   exactly one, otherwise fall back to `Core::session_cwd` (the coordinator folder).
     pub(crate) fn shell_cwd(&self, agent: &Agent) -> std::path::PathBuf {
         match agent.kind {
-            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::SideChat => {
+            AgentKind::Coordinator | AgentKind::SideChat => {
                 let repos: Vec<_> = self
                     .tracking
                     .project
@@ -722,17 +585,13 @@ impl Core {
             .inbox
             .values()
             .any(|p| &p.item.agent == id && p.waiter.holds_agent());
-        let (setting_up, busy) = match self.sessions.live.get(id) {
-            Some(live) => (live.setting_up, live.turn.busy()),
-            None => (false, false),
-        };
+        let busy = self.sessions.live.get(id).is_some_and(|l| l.turn.busy());
         let failed = self
             .agents
             .rows
             .get(id)
             .is_some_and(|r| r.agent.status == AgentStatus::Error);
         let status = crate::sessions::state::StatusInputs {
-            setting_up,
             needs_you,
             busy,
             failed,

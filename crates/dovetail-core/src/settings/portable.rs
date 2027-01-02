@@ -744,7 +744,7 @@ mod tests {
         assert_eq!(skills(Role::Slice, &recipe), ["mine", "land-on-main"]);
         let coordinators = [&[SETTINGS], &WORKING[..], &["mine"]].concat();
         assert_eq!(skills(Role::Coordinator, &recipe), coordinators);
-        for role in [Role::EffortLead, Role::SideChat, Role::Ask] {
+        for role in [Role::SideChat, Role::Ask] {
             assert_eq!(skills(role, &recipe), ["mine"], "{role:?}");
         }
 

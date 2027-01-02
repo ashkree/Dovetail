@@ -32,16 +32,13 @@ impl CoordinationTool {
     pub(crate) fn validate(&self, role: Role) -> Result<(), ToolError> {
         match self {
             CoordinationTool::Report(r) => {
-                if !matches!(role, Role::Slice | Role::Area | Role::EffortLead) {
+                if !matches!(role, Role::Slice | Role::Area) {
                     return Err(ToolError::ReportFromNonSlice);
                 }
                 text("summary", &r.summary)
             }
             CoordinationTool::ClaimCriterion(c) => {
-                if !matches!(
-                    role,
-                    Role::Slice | Role::Area | Role::Coordinator | Role::EffortLead
-                ) {
+                if !matches!(role, Role::Slice | Role::Area | Role::Coordinator) {
                     return Err(ToolError::ClaimFromOtherRole);
                 }
                 if c.criterion.0 <= 0 {

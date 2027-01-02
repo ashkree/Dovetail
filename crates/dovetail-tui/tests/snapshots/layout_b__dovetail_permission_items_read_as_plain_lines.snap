@@ -1,6 +1,5 @@
 ---
 source: crates/dovetail-tui/tests/layout_b.rs
-assertion_line: 156
 expression: all
 ---
 ┌ overview ─────────────────────────────────┐
@@ -10,7 +9,7 @@ expression: all
 │ ⚠ Remove worktree · dovetail/demo-1 · 1   │
 │   unpushed commit · no uncommitted chang… │
 │   remove worktree · slice-4               │
-│ ⚠ start slice demo-1 on #1 business       │
+│ ⚠ job for a helper on #1 business surface │
 ----
 │ ␣c session · ␣e efforts · ␣R research · ␣r reading
 └──────────────────────────────────────────────────────────────────────────

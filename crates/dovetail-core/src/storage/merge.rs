@@ -384,6 +384,8 @@ const RULES: &[TableRule] = &[
             ("created_ms", Keep),
             ("last_on_ms", Keep),
             ("closed_ms", Keep),
+            // Its job ends here, so it is closed when the project opens (`Core::restore_jobs`).
+            ("helper", Keep),
         ],
     },
     // A build whose job ends here is put right when the project opens (`Core::settle_builds`).
@@ -446,6 +448,7 @@ const RULES: &[TableRule] = &[
             ("merge", Keep),
             ("to_try", Keep),
             ("placed", Keep),
+            ("driver", Keep),
         ],
     },
     TableRule {

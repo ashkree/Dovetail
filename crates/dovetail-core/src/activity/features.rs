@@ -108,10 +108,8 @@ fn command_name(command: &Command) -> Option<&'static str> {
             AgentCommand::CyclePermissionMode { .. } | AgentCommand::SetPermissionMode { .. } => {
                 "agent.permission_mode"
             }
-            AgentCommand::NewSlice { .. } => "agent.new_slice",
             AgentCommand::CloseSlice { .. } => "agent.close",
             AgentCommand::NewSideChat { .. } => "agent.new_side_chat",
-            AgentCommand::StartEffortLead { .. } => "agent.start_effort_lead",
         },
         Command::Idea(c) => match c {
             IdeaCommand::Start { .. } => "idea.start",
@@ -122,6 +120,7 @@ fn command_name(command: &Command) -> Option<&'static str> {
         Command::Area(c) => match c {
             AreaCommand::SetNotes { .. } => "area.set_notes",
             AreaCommand::StopJob { .. } => "area.stop_job",
+            AreaCommand::StartHelper { .. } => "area.start_helper",
             AreaCommand::Close { .. } => "area.close",
         },
         Command::Conversation(c) => match c {

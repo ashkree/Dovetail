@@ -1,6 +1,6 @@
 # Effort chats (effort leads) and the Efforts TUI
 
-**Status: Accepted.** Grilled with the user and approved in the session of 2026-12-02 (D53).
+**Status: Accepted. Point 3 (effort leads) is replaced by [ADR 0038](0038-areas.md), and effort leads are gone.** Grilled with the user and approved in the session of 2026-12-02 (D53).
 
 Refines:
 - **`docs/design-v2.md` §3–§4**, specifically §4's "One coordinator chat per project, not one per effort";

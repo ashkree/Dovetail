@@ -19,7 +19,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dovetail_api::area::{Area, AreaCommand, AreaEvent, area_agent};
+use dovetail_api::area::{Area, AreaCommand, AreaEvent, AreaId, JobId, area_agent};
 use dovetail_api::idea::{IdeaCommand, IdeaEvent, IdeaId, idea_agent};
 use dovetail_api::{
     ApplyResult, Command, CoreLink, Event, PROTOCOL_VERSION, ServerMsg, Snapshot,
@@ -176,7 +176,7 @@ impl MockCore {
                 default_model: Some("opus".into()),
                 side_chat_model: Some("sonnet".into()),
                 home_model: None,
-                max_slices: 3,
+                areas_on: 3,
                 max_efforts: 4,
                 coordinator_gb: 4,
                 slice_gb: 3,
@@ -308,9 +308,16 @@ impl MockCore {
 
     /// A stopped job ends at once: the mock's areas have no queue.
     fn change_area(&mut self, command: AreaCommand) {
+        let command = match command {
+            AreaCommand::StartHelper {
+                task, name, brief, ..
+            } => return self.start_helper(task, &name, brief),
+            other => other,
+        };
         let find = |areas: &[Area], command: &AreaCommand| {
             let found = areas.iter().find(|a| match command {
                 AreaCommand::SetNotes { area, .. } | AreaCommand::Close { area } => a.id == *area,
+                AreaCommand::StartHelper { .. } => false,
                 AreaCommand::StopJob { job } => a.jobs.iter().any(|j| j.id == *job),
             });
             found.cloned()
@@ -319,7 +326,12 @@ impl MockCore {
             return self.fail("this area is gone".into());
         };
         match command {
+            AreaCommand::StartHelper { .. } => {}
             AreaCommand::SetNotes { notes, .. } => area.notes = notes,
+            AreaCommand::StopJob { .. } if area.helper => {
+                self.remove_agent(&area_agent(area.id));
+                return self.emit(Event::Area(AreaEvent::Removed(area.id)));
+            }
             AreaCommand::StopJob { .. } => {
                 area.jobs.clear();
                 self.update_agent(&area_agent(area.id), |a| {
@@ -331,6 +343,41 @@ impl MockCore {
             AreaCommand::Close { area } => return self.emit(Event::Area(AreaEvent::Removed(area))),
         }
         self.emit(Event::Area(AreaEvent::Upserted(area)));
+    }
+
+    fn start_helper(&mut self, task: Option<TaskId>, name: &str, brief: String) {
+        let task = match task {
+            Some(task) => match self.task(task) {
+                Some(task) => task,
+                None => return self.fail("that task is gone".into()),
+            },
+            None => {
+                let id = self.state.tasks.iter().map(|t| t.id.0).max().unwrap_or(0) + 1;
+                let order = self.state.tasks.len() as i64;
+                world::task(id, name, TaskStatus::Todo, None, None, order)
+            }
+        };
+        let now = self.state.now_ms;
+        let next = |most: Option<i64>| most.unwrap_or(0) + 1;
+        let areas = &self.state.areas;
+        let id = AreaId(next(areas.iter().map(|a| a.id.0).max()));
+        let jobs = areas.iter().flat_map(|a| &a.jobs);
+        let job = JobId(next(jobs.map(|j| j.id.0).max()));
+        let number = 1 + areas.iter().filter(|a| a.helper).count();
+        let (helper, agent) = world::helper(id, job, number, task.id, &brief, now);
+        let agent_id = agent.id.clone();
+        self.emit(Event::Area(AreaEvent::Upserted(helper)));
+        self.emit(Event::Agent(AgentEvent::Upserted(agent)));
+        // Starting work on a task marks it started and puts it in Now (plan B4, task #7).
+        let mut started = task;
+        if started.status != TaskStatus::Done {
+            started.status = TaskStatus::InProgress;
+            started.bucket = Some(Bucket::Now);
+        }
+        self.emit(Event::Task(TaskEvent::Upserted(started)));
+        self.append(&agent_id, EntryKind::User, brief);
+        self.refresh_totals();
+        self.after(2_500, move |core| core.finish_setup(&agent_id));
     }
 
     /// The mock's ideas write no pages of their own.
@@ -563,41 +610,6 @@ impl MockCore {
             Command::Agent(AgentCommand::SetPermissionMode { agent, mode }) => {
                 self.update_agent(&agent, |a| a.permission_mode = mode);
             }
-            Command::Agent(AgentCommand::NewSlice {
-                task, name, brief, ..
-            }) => {
-                if self.agent(&agent_id(&name)).is_some() {
-                    return self.fail(format!("a slice named {name} exists"));
-                }
-                let mut slice = world::session(
-                    &name,
-                    AgentKind::Slice,
-                    AgentStatus::SettingUp,
-                    self.state.now_ms,
-                );
-                slice.task = task;
-                slice.worktree = Some(world::worktree(&name));
-                slice.status_line = "setup: cargo fetch".into();
-                self.emit(Event::Agent(AgentEvent::Upserted(slice)));
-                // Starting work on a task marks it started and puts it in Now; nothing moves it
-                // back (plan B4, task #7).
-                if let Some(mut started) = task.and_then(|t| self.task(t)) {
-                    let before = started.clone();
-                    if started.status == TaskStatus::Todo {
-                        started.status = TaskStatus::InProgress;
-                    }
-                    if started.status != TaskStatus::Done {
-                        started.bucket = Some(Bucket::Now);
-                    }
-                    if started != before {
-                        self.emit(Event::Task(TaskEvent::Upserted(started)));
-                    }
-                }
-                self.append(&agent_id(&name), EntryKind::User, brief);
-                self.refresh_totals();
-                let id = agent_id(&name);
-                self.after(2_500, move |core| core.finish_setup(&id));
-            }
             Command::Journal(JournalCommand::Handoff) => {
                 let coordinator = agent_id(COORDINATOR);
                 if self
@@ -664,7 +676,7 @@ impl MockCore {
                 self.append(
                     &agent,
                     EntryKind::Notice,
-                    "Fresh start: a new effort lead session, seeded with the handoff.".into(),
+                    "Fresh start: a new session, seeded with the handoff.".into(),
                 );
                 self.update_agent(&agent, |a| a.context_pct = Some(3));
             }
@@ -678,7 +690,7 @@ impl MockCore {
                 self.append(
                     &agent,
                     EntryKind::Notice,
-                    "Fresh session: a new effort lead session with no handoff.".into(),
+                    "Fresh session: a new session with no handoff.".into(),
                 );
                 self.update_agent(&agent, |a| a.context_pct = Some(0));
             }
@@ -693,43 +705,6 @@ impl MockCore {
                 self.append(&id, EntryKind::User, question);
                 self.refresh_totals();
                 self.schedule_reply(id, true);
-            }
-            Command::Agent(AgentCommand::StartEffortLead { effort, brief }) => {
-                if effort == dovetail_api::effort::UNSORTED_EFFORT {
-                    return self.fail("cannot start an effort lead for Unsorted".into());
-                }
-                let Some(e) = self.state.efforts.iter().find(|e| e.id == effort).cloned() else {
-                    return self.fail(format!("no effort {}", effort.0));
-                };
-                if e.status != dovetail_api::effort::EffortStatus::Open {
-                    return self.fail(format!("effort {} is closed", e.name));
-                }
-                if self.state.agents.iter().any(|a| {
-                    a.kind == AgentKind::EffortLead
-                        && a.effort_id == Some(effort)
-                        && a.status != AgentStatus::Done
-                }) {
-                    return self.fail(format!(
-                        "effort {} already has an active effort lead",
-                        e.name
-                    ));
-                }
-                let name = format!("effort-{}", e.name);
-                let mut lead = world::session(
-                    &name,
-                    AgentKind::EffortLead,
-                    AgentStatus::Idle,
-                    self.state.now_ms,
-                );
-                lead.effort_id = Some(effort);
-                let id = lead.id.clone();
-                self.emit(Event::Agent(AgentEvent::Upserted(lead)));
-                let intro = match brief.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
-                    Some(b) => format!("Effort lead started for {}: {b}", e.name),
-                    None => format!("Effort lead started for {}.", e.name),
-                };
-                self.append(&id, EntryKind::Notice, intro);
-                self.refresh_totals();
             }
             Command::Agent(AgentCommand::CloseSlice { agent }) => {
                 let Some(found) = self.agent(&agent) else {
@@ -1189,7 +1164,7 @@ impl MockCore {
             Setting::DefaultModel(model) => settings.default_model = model,
             Setting::SideChatModel(model) => settings.side_chat_model = model,
             Setting::HomeModel(model) => settings.home_model = model,
-            Setting::MaxSlices(n) => settings.max_slices = n,
+            Setting::AreasOn(n) => settings.areas_on = n,
             Setting::MaxEfforts(n) => settings.max_efforts = n,
             Setting::CoordinatorGb(n) => settings.coordinator_gb = n,
             Setting::SliceGb(n) => settings.slice_gb = n,

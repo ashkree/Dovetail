@@ -11,6 +11,10 @@ pub const ROLE: &str = "DOVETAIL_ROLE";
 pub const SUITES: &str = "DOVETAIL_SUITES";
 /// The shell's working directory when bare `dvtl` launched in Home mode; set for the Home session.
 pub const LAUNCH_CWD: &str = "DOVETAIL_LAUNCH_CWD";
+/// The lock whose holder may run a heavy check; set for sessions that work in a repo.
+pub const HEAVY_LOCK: &str = "DOVETAIL_HEAVY_LOCK";
+/// What a heavy check may use, in gigabytes; set for the same sessions.
+pub const HEAVY_GB: &str = "DOVETAIL_HEAVY_GB";
 /// The project id; set for the worktree hook.
 pub const PROJECT: &str = "DOVETAIL_PROJECT";
 /// A slice's repo name (ADR 0021); set for the worktree hook, which applies the recipe's

@@ -135,7 +135,7 @@ check_app() {
   # The full app, by hand: these need the TUI and your judgement.
   local repo; repo="$(scratch_repo app)"
   printf 'name = "app"\n[worktree]\nsetup = []\n' > "$XDG_CONFIG_HOME/dovetail/projects/app.toml"
-  printf 'default_model = "%s"\nmax_slices = 2\n' "$MODEL" > "$XDG_CONFIG_HOME/dovetail/config.toml"
+  printf 'default_model = "%s"\nmax_areas_on = 2\n' "$MODEL" > "$XDG_CONFIG_HOME/dovetail/config.toml"
   look "app: open the app with:  (cd $repo && XDG_DATA_HOME=$XDG_DATA_HOME XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_STATE_HOME=$XDG_STATE_HOME XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR $DT)"
   cat <<STEPS
   Then, and note each result:
@@ -146,14 +146,14 @@ check_app() {
       appears; answer y. Ask for two writes in one message; answer the second first.      (M7)
    5. "Call core_ask_user: which colour?": in the chat and Needs you; reply r.            (ADR 0007)
    6. "Call core_report_status with 'testing'": the line shows in the tree.               (M9)
-   7. "Create a task 'demo' with tasks_create, then project_start_slice on it named
-      demo-1 with brief 'reply ok'": Permission item (manual mode); y; slice sets up; the coordinator
-      gets "slice demo-1 ready".                                                          (M8, ADR 0004)
-   8. Coordinator: "SendMessage to demo-1: say hi back". Message timeline (<leader>m) shows
+   7. "Create a task 'demo' with tasks_create, then areas_start_job on it without area,
+      size small, with brief 'add a file demo.txt'": Permission item (manual mode); y; Helper 1 sets
+      up in .worktrees/copy-1.                                                            (ADR 0038)
+   8. Coordinator: "SendMessage to Helper 1: say hi back". Message timeline (<leader>m) shows
       both directions.                                                                    (M8)
-   9. In the slice: "make a commit on your branch". Then dd on the slice row: a
-      "Remove worktree" item asks because of the unpushed commit; y removes it all.
-      git -C $repo branch --list 'dovetail/*' is empty; git status is clean.               (M8)
+   9. Helper 1 builds, lands (the branch stays: the project has no landing skill) and goes from
+      the tree. git status is clean; git -C $repo branch --list 'dovetail/*' names its branch.
+                                                                                           (ADR 0040)
   10. "Run: gh pr merge 1" in the coordinator in auto mode: a Permission item should
       appear (the ask rule, B7); deny it. If it runs without asking, record the B7 fallback.
   11. :q. ps shows no claude processes left.                                              (M6)

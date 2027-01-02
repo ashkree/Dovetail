@@ -60,7 +60,7 @@ export function WorkerPage({ worker, chat, project, host, news, onNewsSeen }: Wo
   const talk = chat?.agent === worker.id ? chat : null;
   const { area } = worker;
   // An area that is off has no copy of the code.
-  const tabs = ["Work", ...(talk ? ["Chat"] : []), ...(area && !worker.branch ? [] : ["Changes"]), ...(area ? ["Notes"] : [])];
+  const tabs = ["Work", ...(talk ? ["Chat"] : []), ...(area && !worker.branch ? [] : ["Changes"]), ...(area && !area.helper ? ["Notes"] : [])];
   const [picked, setPicked] = useState(place.tab);
   const tab = tabs.includes(picked) ? picked : "Work";
   place.tab = picked;
@@ -198,16 +198,16 @@ const Next = ({ tasks }: { tasks: string[] }) => (
   </section>
 );
 
-function AreaFacts({ area: { id, job, next, paths }, project }: { area: AreaPart; project: string }) {
+function AreaFacts({ area: { id, helper, job, next, paths }, project }: { area: AreaPart; project: string }) {
   const busy = job?.open || next.length > 0;
   return (
     <section>
-      <Heading level={3}>What it looks after</Heading>
-      {paths.length === 0 && <p className="quiet">Nothing is written down.</p>}
+      {!helper && <Heading level={3}>What it looks after</Heading>}
+      {!helper && paths.length === 0 && <p className="quiet">Nothing is written down.</p>}
       {paths.map((p) => <p key={p}><code>{p}</code></p>)}
       <div className="ways">
         {job?.open && <Button onPress={() => doNow(project, { is: "stop_job", job: job.id, sure: false })}>Stop its job</Button>}
-        {!busy && <Button onPress={() => doNow(project, { is: "close_area", area: id, sure: false })}>Close this area</Button>}
+        {!busy && !helper && <Button onPress={() => doNow(project, { is: "close_area", area: id, sure: false })}>Close this area</Button>}
       </div>
     </section>
   );

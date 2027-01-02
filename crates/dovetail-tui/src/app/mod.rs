@@ -33,6 +33,7 @@ use dovetail_api::{
     activity::inbox::{InboxCommand, InboxKind, PermissionAnswer},
     activity::status::{StatusEvent, UsageLimits},
     agents::agent::{AgentCommand, AgentEvent, AgentId, AgentKind, AgentStatus, SlashCommand},
+    agents::area::AreaCommand,
     agents::conversation::{ConversationCommand, ConversationEvent},
     agents::journal::JournalCommand,
     agents::mcp::McpEvent,
@@ -1210,10 +1211,10 @@ impl App {
                     patch: vec![TaskChange::Title(text)],
                 }))
             }
-            InputTarget::SliceName if !text.is_empty() => {
-                self.start_input(InputTarget::SliceBrief(text), "");
+            InputTarget::HelperName if !text.is_empty() => {
+                self.start_input(InputTarget::HelperBrief(text), "");
             }
-            InputTarget::SliceBrief(name) => self.new_slice(name, text),
+            InputTarget::HelperBrief(name) => self.start_helper(name, text),
             InputTarget::SideChatQuestion if !text.is_empty() => self.new_side_chat(text),
             InputTarget::TangentQuestion if !text.is_empty() => self.new_tangent(text),
             InputTarget::Search => self.start_search(text),
@@ -1263,9 +1264,9 @@ impl App {
             .push(Command::Agent(AgentCommand::NewSideChat { question }));
     }
 
-    fn new_slice(&mut self, name: String, brief: String) {
+    fn start_helper(&mut self, name: String, brief: String) {
         let task = self.focused_task();
-        self.outbox.push(Command::Agent(AgentCommand::NewSlice {
+        self.outbox.push(Command::Area(AreaCommand::StartHelper {
             task,
             name,
             brief,
@@ -1318,24 +1319,21 @@ impl App {
         self.focus_mode
     }
 
-    /// `:handoff` and `:fresh` (also `/handoff`, `/fresh`): act on the coordinator or an active
-    /// effort lead. `from` is the session whose chat bar typed it, else the session the keys now
+    /// `:handoff` and `:fresh` (also `/handoff`, `/fresh`): act on the coordinator or Home. `from` is the session whose chat bar typed it, else the session the keys now
     /// talk to. For any other session this sets a note and sends nothing. Returns whether the
     /// command ran.
     fn run_on_coordinator(&mut self, from: Option<&AgentId>, action: Action) -> bool {
         let target = from.cloned().or_else(|| self.chat_target());
         let is_coordinator = target.is_none() || target == self.coordinator();
-        // The Home greeter restarts the way an effort lead does: by agent.
+        // The Home greeter restarts by agent.
         let by_agent = target.as_ref().is_some_and(|id| {
             self.snapshot()
                 .agents
                 .iter()
-                .any(|a| &a.id == id && matches!(a.kind, AgentKind::EffortLead | AgentKind::Home))
+                .any(|a| &a.id == id && a.kind == AgentKind::Home)
         });
         if !is_coordinator && !by_agent {
-            self.note = Some(
-                "`:handoff` and `:fresh` act on the coordinator, an effort lead or Home".into(),
-            );
+            self.note = Some("`:handoff` and `:fresh` act on the coordinator or Home".into());
             return false;
         }
         match (action, by_agent, target) {
@@ -1434,7 +1432,6 @@ impl App {
             Action::EffortReopen => self.effort_set_status(EffortStatus::Open),
             Action::EffortMoveTask => self.effort_move_task(),
             Action::EffortFocus => self.effort_focus(""),
-            Action::StartEffortLead => self.effort_start_lead(None),
             Action::ShowHome if self.regions.buffer(RegionId::Main) == BufferKind::Home => {
                 self.toggle_main(BufferKind::Home);
             }
@@ -1478,7 +1475,7 @@ impl App {
                 };
                 self.regions.show(RegionId::Main, back);
             }
-            Action::NewSlice => self.run_with_arg(Action::NewSlice, ""),
+            Action::StartHelper => self.run_with_arg(Action::StartHelper, ""),
             Action::NewSideChat => self.run_with_arg(Action::NewSideChat, ""),
             Action::ToggleSidePanel => self.toggle_side_panel(),
             Action::NewTangent => self.run_with_arg(Action::NewTangent, ""),
@@ -1668,7 +1665,7 @@ fn shows_in_layout_b(action: Action) -> bool {
             | Action::NewSideChat
             | Action::NewTangent
             | Action::ShowTangents
-            | Action::NewSlice
+            | Action::StartHelper
             | Action::ListResearch
             | Action::EnterInsert
     )

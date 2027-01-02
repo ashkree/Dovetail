@@ -15,14 +15,14 @@ pub enum JournalCommand {
     /// `:fresh`: a new coordinator session with no handoff and no seed message. Refused while a
     /// turn runs. The previous session stays resumable through the same Needs-you item.
     FreshSession,
-    /// `:handoff` on a specific session (used for opt-in effort leads, ADR 0035).
+    /// `:handoff` on a specific session (Home).
     HandoffAgent {
-        /// The session to hand off (coordinator or effort lead).
+        /// The session to hand off (coordinator or Home).
         agent: AgentId,
     },
-    /// `:fresh` on a specific session (used for opt-in effort leads, ADR 0035).
+    /// `:fresh` on a specific session (Home).
     FreshAgent {
-        /// The session to restart fresh (coordinator or effort lead).
+        /// The session to restart fresh (coordinator or Home).
         agent: AgentId,
     },
 }

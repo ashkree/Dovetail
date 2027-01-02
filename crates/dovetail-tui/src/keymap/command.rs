@@ -39,7 +39,7 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("upgrade", Action::Upgrade),
     ("round", Action::StartRound),
     ("research", Action::ListResearch),
-    ("spawn", Action::NewSlice),
+    ("spawn", Action::StartHelper),
     ("ask", Action::NewSideChat),
     ("tangent", Action::NewTangent),
     ("tangents", Action::ShowTangents),
@@ -62,7 +62,6 @@ pub const COMMANDS: &[(&str, Action)] = &[
     ("effort reopen", Action::EffortReopen),
     ("effort move", Action::EffortMoveTask),
     ("effort focus", Action::EffortFocus),
-    ("effort chat", Action::StartEffortLead),
     ("home", Action::ShowHome),
     ("worktree", Action::OpenSliceWorktree),
     ("worktree-path", Action::CopySliceWorktreePath),
@@ -138,7 +137,7 @@ pub const fn args_of(action: Action) -> Option<CommandArgs> {
             prompt: Some("Research round (<task> <brief> | close) › "),
             required: true,
         }),
-        Action::NewSlice => Some(CommandArgs {
+        Action::StartHelper => Some(CommandArgs {
             syntax: "<name> [brief]",
             prompt: None,
             required: true,
@@ -175,11 +174,6 @@ pub const fn args_of(action: Action) -> Option<CommandArgs> {
         }),
         Action::EffortFocus => Some(CommandArgs {
             syntax: "[name]",
-            prompt: None,
-            required: false,
-        }),
-        Action::StartEffortLead => Some(CommandArgs {
-            syntax: "[brief]",
             prompt: None,
             required: false,
         }),
@@ -269,7 +263,6 @@ pub fn parse(line: &str) -> Result<Parsed, CommandError> {
             ("reopen", Action::EffortReopen),
             ("move", Action::EffortMoveTask),
             ("focus", Action::EffortFocus),
-            ("chat", Action::StartEffortLead),
         ] {
             if let Some(rest) = arg.strip_prefix(sub)
                 && (rest.is_empty() || rest.starts_with(char::is_whitespace))

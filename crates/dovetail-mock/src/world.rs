@@ -80,7 +80,6 @@ pub(crate) fn session(id: &str, kind: AgentKind, status: AgentStatus, now_ms: i6
         kind,
         parent: None,
         task: None,
-        effort_id: None,
         worktree: None,
         status,
         status_line: String::new(),
@@ -214,6 +213,7 @@ fn areas(now_ms: i64) -> Vec<Area> {
         colour: id as u8 + 2,
         last_on_ms: Some(now_ms - 40 * 60_000),
         jobs: Vec::new(),
+        helper: false,
     };
     let mut storage = area(
         1,
@@ -262,6 +262,49 @@ fn areas(now_ms: i64) -> Vec<Area> {
     vec![storage, screens]
 }
 
+/// Helper `number` with its one job, and its session.
+pub(crate) fn helper(
+    id: AreaId,
+    job: JobId,
+    number: usize,
+    task: TaskId,
+    brief: &str,
+    now_ms: i64,
+) -> (Area, Agent) {
+    let name = format!("Helper {number}");
+    let mut agent = session(&name, AgentKind::Area, AgentStatus::SettingUp, now_ms);
+    agent.id = area_agent(id);
+    agent.task = Some(task);
+    agent.worktree = Some(worktree(&format!("copy-{}", id.0)));
+    agent.status_line = "setup: cargo fetch".into();
+    let job = Job {
+        id: job,
+        area: id,
+        task,
+        build: None,
+        brief: brief.into(),
+        state: JobState::Running,
+        stages: vec![Stage::Build, Stage::Land],
+        stage: Some(Stage::Build),
+        branch: Some(format!("dovetail/helper-{number}-{}", job.0)),
+        summary: String::new(),
+        passed: Vec::new(),
+        created_ms: now_ms,
+        finished_ms: None,
+    };
+    let area = Area {
+        id,
+        name,
+        paths: Vec::new(),
+        notes: String::new(),
+        colour: (id.0 % 6) as u8,
+        last_on_ms: Some(now_ms),
+        jobs: vec![job],
+        helper: true,
+    };
+    (area, agent)
+}
+
 pub(crate) fn worktree(name: &str) -> WorktreeRef {
     WorktreeRef {
         path: format!("{WORKTREES_DIR}/{name}").into(),
@@ -276,7 +319,6 @@ pub(crate) fn subagent(id: &str, parent: &Agent, background: bool, now_ms: i64) 
         kind: AgentKind::Subagent { background },
         parent: Some(parent.id.clone()),
         task: parent.task,
-        effort_id: None,
         worktree: None,
         status: AgentStatus::Working,
         status_line: String::new(),
@@ -790,7 +832,6 @@ pub(crate) fn initial(now_ms: i64) -> Snapshot {
             home,
         ],
         todos,
-        slice_queue: Vec::new(),
         inbox,
         activity,
         messages,

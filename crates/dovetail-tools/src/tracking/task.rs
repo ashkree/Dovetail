@@ -213,7 +213,8 @@ impl UpdateTask {
     }
 }
 
-/// `tasks_archive`: archive a task, and first its live slices, with `project_archive_slice`'s rules.
+/// `tasks_archive`: archive a task, and first its live slices. Their unsaved work waits for the
+/// user's yes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchiveTask {
     /// The task.

@@ -119,6 +119,7 @@ pub(crate) const STATE_MIGRATIONS: &[Migration] = &[
     migration!("state", "0030_large_builds.sql"),
     migration!("state", "0031_build_stages.sql"),
     migration!("state", "0032_ideas.sql"),
+    migration!("state", "0033_helpers.sql"),
 ];
 
 /// Migrations of `usage.db`, in order.
@@ -2563,64 +2564,43 @@ mod tests {
     }
 
     #[test]
-    fn migration_0024_preserves_existing_agents_and_roundtrips_effort_lead() {
+    fn migration_0033_closes_effort_leads_and_keeps_running_slices() {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("state.db");
         let mut conn = Connection::open(&db_path).unwrap();
-        // Run migrations 0001..=0023 first, insert a legacy agent row, then run 0024.
-        let before_24 = STATE_MIGRATIONS.len() - 1;
-        migrate(&mut conn, &db_path, &STATE_MIGRATIONS[..before_24]).unwrap();
-        conn.execute(
-            "INSERT INTO agents (id, kind, name, status, status_line, permission_mode, cost_usd, \
-             created_ms, last_activity_ms, subagent_tokens, driver) \
-             VALUES ('coordinator', 'coordinator', 'coordinator', 'idle', '', 'auto', 0.0, 1, 1, 0, 'claude')",
-            [],
+        let before = STATE_MIGRATIONS
+            .iter()
+            .position(|(name, _)| name.contains("0033"))
+            .unwrap();
+        migrate(&mut conn, &db_path, &STATE_MIGRATIONS[..before]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO agents (id, kind, name, parent_id, status, permission_mode, created_ms) VALUES
+               ('coordinator', 'coordinator', 'coordinator', NULL, 'idle', 'auto', 1),
+               ('effort-pay', 'effort_lead', 'effort-pay', NULL, 'idle', 'auto', 2),
+               ('sub-1', 'subagent', 'look', 'effort-pay', 'idle', 'auto', 3),
+               ('slice-work', 'slice', 'work', NULL, 'idle', 'auto', 4),
+               ('sub-2', 'subagent', 'look', 'slice-work', 'idle', 'auto', 5);
+             INSERT INTO inbox_items (agent_id, kind, payload, created_ms) VALUES
+               ('effort-pay', 'question', '{}', 1), ('sub-1', 'question', '{}', 1),
+               ('slice-work', 'question', '{}', 1);",
         )
         .unwrap();
         migrate(&mut conn, &db_path, STATE_MIGRATIONS).unwrap();
 
-        let loaded = sessions::load_agents(&mut conn).unwrap();
-        assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].agent.id, AgentId("coordinator".into()));
-        assert_eq!(loaded[0].agent.effort_id, None);
-
-        let effort = efforts::create_effort(
-            &mut conn,
-            NewEffort {
-                name: "efforts-tui".into(),
-                kind: dovetail_api::effort::EffortKind::Feature,
-                question_or_goal: "Ship effort leads".into(),
-            },
-            10,
-        )
-        .unwrap();
-        let mut lead = crate::engine::new_agent(
-            AgentId("effort-efforts-tui".into()),
-            "effort-efforts-tui".into(),
-            dovetail_api::agent::AgentKind::EffortLead,
-            None,
-        );
-        lead.effort_id = Some(effort.id);
-        let row = AgentRow {
-            agent: lead,
-            session_id: Some("sess-lead".into()),
-            transcript_path: None,
-            task_list_id: None,
-            created_ms: 20,
-            tool_use_id: None,
-            claude_home: None,
-            takeover: None,
-            model_choice: None,
-            repo: None,
-        };
-        sessions::upsert_agent(&mut conn, &row).unwrap();
-        let loaded = sessions::load_agents(&mut conn).unwrap();
-        let found = loaded
-            .iter()
-            .find(|r| r.agent.id == AgentId("effort-efforts-tui".into()))
-            .expect("effort lead loaded");
-        assert_eq!(found.agent.kind, dovetail_api::agent::AgentKind::EffortLead);
-        assert_eq!(found.agent.effort_id, Some(effort.id));
+        let open: Vec<String> = sessions::load_agents(&mut conn)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.agent.id.0)
+            .collect();
+        assert_eq!(open, ["coordinator", "slice-work", "sub-2"]);
+        let asks: Vec<String> = conn
+            .prepare("SELECT agent_id FROM inbox_items WHERE resolved_ms IS NULL")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(asks, ["slice-work"]);
     }
 
     #[test]

@@ -9,7 +9,7 @@
 //! 2. holds a note for the coordinator and posts one Activity note.
 //!
 //! Nothing is written into the repo: `.worktrees/` goes into its `.git/info/exclude` when the
-//! first slice worktree is made there (ADR 0034). The recipe is not touched.
+//! first code copy is made there (ADR 0034). The recipe is not touched.
 
 use std::path::{Path, PathBuf};
 
@@ -148,7 +148,7 @@ impl AddRepoPlan {
                 self.repo.git_common_dir.display()
             ),
             "   nothing is written into the repo now: .worktrees/ goes into its \
-             .git/info/exclude when the first slice worktree is made; the recipe is unchanged"
+             .git/info/exclude when the first code copy is made; the recipe is unchanged"
                 .to_owned(),
         ];
         lines.push(if self.add_dir {
@@ -165,7 +165,7 @@ impl AddRepoPlan {
         });
         if self.had_folder_slices {
             lines.push(format!(
-                "   new slices get a worktree in {}/.worktrees/ instead of working in the shared \
+                "   new jobs get a code copy in {}/.worktrees/ instead of working in the shared \
                  folder {}",
                 self.repo.path.display(),
                 self.coordinator.display()

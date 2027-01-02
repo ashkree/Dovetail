@@ -5,7 +5,7 @@ use dovetail_api::inbox::InboxKind;
 use dovetail_api::model::ReasoningEffort;
 use dovetail_api::task::{PLevel, TaskStatus};
 use dovetail_tools::coordination::{ClaimCriterion, CoordinationTool, Report, ReportState};
-use dovetail_tools::project::{ProjectTool, StartSlice};
+
 use dovetail_tools::report::{AskUser, ReportTool};
 use dovetail_tools::socket::{SocketRequest, SocketRequestBody};
 use dovetail_tools::task::{BucketFilter, TaskTool};
@@ -24,7 +24,7 @@ fn roundtrip<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(valu
 #[test]
 fn old_tool_names_parse_as_the_new_tools() {
     let renamed: Vec<_> = TOOLS.iter().filter(|t| t.old_name.is_some()).collect();
-    assert_eq!(renamed.len(), 11);
+    assert_eq!(renamed.len(), 9);
     for spec in renamed {
         let old = spec.old_name.unwrap_or_default();
         assert!(
@@ -219,10 +219,6 @@ fn propose_tools_are_gated_by_suite_and_need_their_text() {
             T::allowed(name, Role::Coordinator.default_suites()),
             "{name}"
         );
-        assert!(
-            T::allowed(name, Role::EffortLead.default_suites()),
-            "{name}"
-        );
         for role in [Role::Slice, Role::SideChat, Role::Ask, Role::Home] {
             assert!(!T::allowed(name, role.default_suites()), "{name} {role:?}");
         }
@@ -267,71 +263,55 @@ fn review_is_a_status_and_agents_cannot_set_status() {
     assert_eq!(other.validate(Role::Coordinator), Ok(()));
 }
 
+/// Without an area the job is a helper's, and only a helper's may run on another driver.
 #[test]
-fn start_slice_takes_an_optional_model_and_an_optional_effort() {
-    let base = json!({"task": 3, "name": "x", "brief": "go"});
-    // Left out: nothing changes for old callers.
-    let plain = Tool::parse("project_start_slice", base.clone()).expect("parses");
-    assert!(matches!(
-        &plain,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            model: None,
-            effort: None,
-            ..
-        }))
-    ));
-    assert_eq!(plain.validate(Role::Coordinator), Ok(()));
-    // Given: an alias and a level.
-    let mut args = base.clone();
-    args["model"] = json!("haiku");
-    args["effort"] = json!("low");
-    let chosen = Tool::parse("project_start_slice", args).expect("parses");
-    match &chosen {
-        Tool::Project(ProjectTool::StartSlice(s)) => {
-            assert_eq!(s.model.as_deref(), Some("haiku"));
-            assert_eq!(s.effort, Some(ReasoningEffort::Low));
-        }
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(chosen.validate(Role::Coordinator), Ok(()));
-    // An unknown level is refused when parsed; an effort alone is fine (the model defaults).
-    let mut bad = base.clone();
-    bad["model"] = json!("haiku");
-    bad["effort"] = json!("bogus");
-    assert!(Tool::parse("project_start_slice", bad).is_err());
-    let mut alone = base;
-    alone["effort"] = json!("low");
-    let alone = Tool::parse("project_start_slice", alone).expect("parses");
-    assert_eq!(alone.validate(Role::Coordinator), Ok(()));
-}
-
-#[test]
-fn start_slice_takes_an_optional_driver() {
+fn a_job_takes_an_optional_area_model_effort_and_driver() {
     use dovetail_api::model::DriverKind;
+    use dovetail_tools::area::{AreaTool, StartJob};
+    let base = json!({"task": 3, "brief": "go", "size": "small"});
+    let parse = |extra: serde_json::Value| {
+        let mut args = base.clone();
+        for (key, value) in extra.as_object().expect("an object") {
+            args[key] = value.clone();
+        }
+        Tool::parse("areas_start_job", args)
+    };
+    let started = |tool: &Tool| match tool {
+        Tool::Area(AreaTool::StartJob(start)) => StartJob::clone(start),
+        other => panic!("{other:?}"),
+    };
+    let plain = parse(json!({})).expect("parses");
+    let job = started(&plain);
+    assert_eq!(
+        (job.area, job.model, job.effort, job.driver),
+        (None, None, None, None)
+    );
+    assert_eq!(plain.validate(Role::Coordinator), Ok(()));
+    roundtrip(&plain);
 
-    let base = json!({"task": 3, "name": "x", "brief": "go"});
-    let without = Tool::parse("project_start_slice", base.clone()).expect("parses");
-    assert!(matches!(
-        &without,
-        Tool::Project(ProjectTool::StartSlice(StartSlice { driver: None, .. }))
-    ));
-    let wire = serde_json::to_value(&without).unwrap();
-    assert!(wire["project"]["start_slice"].get("driver").is_none());
-    roundtrip(&without);
+    let chosen = parse(json!({
+        "area": "core", "model": "haiku", "effort": "low",
+    }))
+    .expect("parses");
+    let job = started(&chosen);
+    assert_eq!(job.area.as_deref(), Some("core"));
+    assert_eq!(job.model.as_deref(), Some("haiku"));
+    assert_eq!(job.effort, Some(ReasoningEffort::Low));
+    assert_eq!(chosen.validate(Role::Coordinator), Ok(()));
 
-    let mut with_agy = base;
-    with_agy["driver"] = json!("agy");
-    with_agy["model"] = json!("gemini-3.8-flash");
-    let with = Tool::parse("project_start_slice", with_agy).expect("parses");
-    assert!(matches!(
-        &with,
-        Tool::Project(ProjectTool::StartSlice(StartSlice {
-            driver: Some(DriverKind::Agy),
-            ..
-        }))
+    let agy = parse(json!({"driver": "agy", "model": "gemini-3.8-flash"})).expect("parses");
+    assert_eq!(started(&agy).driver, Some(DriverKind::Agy));
+    assert_eq!(agy.validate(Role::Coordinator), Ok(()));
+    roundtrip(&agy);
+
+    assert!(parse(json!({"effort": "bogus"})).is_err());
+    assert!(!Tool::allowed(
+        "areas_start_job",
+        Role::Slice.default_suites()
     ));
-    assert_eq!(with.validate(Role::Coordinator), Ok(()));
-    roundtrip(&with);
+    for gone in ["project_start_slice", "project_archive_slice"] {
+        assert!(Tool::parse(gone, base.clone()).is_err(), "{gone}");
+    }
 }
 
 #[test]
@@ -343,9 +323,8 @@ fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
         UpdateCriterion, UpdateEffort,
     };
 
-    // Suite gating: Coordinator and EffortLead get Suite::Efforts; Slice, SideChat, Ask do not.
+    // Suite gating: the Coordinator gets Suite::Efforts; Slice, SideChat, Ask do not.
     assert!(Role::Coordinator.default_suites().contains(&Suite::Efforts));
-    assert!(Role::EffortLead.default_suites().contains(&Suite::Efforts));
     for role in [Role::Slice, Role::SideChat, Role::Ask] {
         assert!(!role.default_suites().contains(&Suite::Efforts), "{role:?}");
     }
@@ -361,10 +340,6 @@ fn efforts_tools_parse_roundtrip_validate_and_gate_by_role() {
     ] {
         assert!(
             Tool::allowed(name, Role::Coordinator.default_suites()),
-            "{name}"
-        );
-        assert!(
-            Tool::allowed(name, Role::EffortLead.default_suites()),
             "{name}"
         );
         assert!(!Tool::allowed(name, Role::Slice.default_suites()), "{name}");
@@ -627,7 +602,7 @@ fn home_role_and_suite_gate_home_tools_and_roundtrip() {
         "tasks_create",
         "tasks_list",
         "efforts_list",
-        "project_start_slice",
+        "areas_start_job",
         "project_add",
         "coordination_report",
         "research_start_round",
@@ -638,13 +613,7 @@ fn home_role_and_suite_gate_home_tools_and_roundtrip() {
     }
 
     // Non-home roles never get home_* tools.
-    for role in [
-        Role::Coordinator,
-        Role::EffortLead,
-        Role::Slice,
-        Role::SideChat,
-        Role::Ask,
-    ] {
+    for role in [Role::Coordinator, Role::Slice, Role::SideChat, Role::Ask] {
         for tool in [
             "home_list_projects",
             "home_project_summary",
@@ -729,14 +698,14 @@ fn home_role_and_suite_gate_home_tools_and_roundtrip() {
     );
 }
 
-/// Task #59: `config_propose` goes to coordinators, effort leads and Home, never to slices or
+/// Task #59: `config_propose` goes to coordinators and Home, never to slices or
 /// side chats; it parses, and needs a reason and at least one keyed change.
 #[test]
 fn config_propose_is_for_the_leading_roles_only() {
     use dovetail_tools::Suite;
     use dovetail_tools::config::{ConfigChange, ConfigTool, ProposeConfig};
 
-    for role in [Role::Coordinator, Role::EffortLead, Role::Home] {
+    for role in [Role::Coordinator, Role::Home] {
         assert!(
             Tool::allowed("config_propose", role.default_suites()),
             "{role:?}"
@@ -780,6 +749,6 @@ fn config_propose_is_for_the_leading_roles_only() {
         json!({"changes": [{"key": " ", "value": 1}], "why": "x"})
     ));
     assert!(bad(
-        json!({"changes": [{"key": "max_slices", "value": 1}], "why": " "})
+        json!({"changes": [{"key": "max_areas_on", "value": 1}], "why": " "})
     ));
 }

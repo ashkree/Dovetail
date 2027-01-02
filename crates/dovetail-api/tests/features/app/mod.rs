@@ -38,7 +38,7 @@ fn settings() -> Settings {
         default_model: None,
         side_chat_model: Some("sonnet".into()),
         home_model: Some("haiku".into()),
-        max_slices: 3,
+        areas_on: 3,
         max_efforts: 4,
         coordinator_gb: 4,
         slice_gb: 3,
@@ -61,7 +61,7 @@ fn app_commands_and_events_roundtrip() {
         Command::App(AppCommand::Resync),
         Command::App(AppCommand::LoadSettings),
         Command::App(AppCommand::ChangeSetting(Setting::HomeModel(None))),
-        Command::App(AppCommand::ChangeSetting(Setting::MaxSlices(5))),
+        Command::App(AppCommand::ChangeSetting(Setting::AreasOn(5))),
         Command::App(AppCommand::Quit {
             end_sessions: false,
         }),

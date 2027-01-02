@@ -178,7 +178,7 @@ pub enum Action {
     /// Open the Activity or message item's agent.
     FeedOpen,
     /// Start a slice: asks for a name, then a brief.
-    NewSlice,
+    StartHelper,
     /// Interrupt the focused agent's turn.
     Interrupt,
     /// Cycle the focused session's permission mode: auto, acceptEdits, manual.
@@ -280,8 +280,6 @@ pub enum Action {
     EffortAddCriterion,
     /// Edit the open effort's goal (`e` in EffortDetail).
     EffortEditGoal,
-    /// Start an opt-in effort lead session for the selected effort (`L` in Tree/Efforts/EffortDetail, `:effort chat`).
-    StartEffortLead,
     // --- efforts tree ---
     /// Fold the selected node, or move to its parent when it is folded or has nothing to fold.
     /// Where there is no parent, it focuses the region to the left, as `h` does elsewhere.
@@ -486,7 +484,7 @@ registry! {
     ShowHome: Views, "home: recent projects and actions";
     BackToConversation: Views, "back to the conversation";
     FeedOpen: Views, "open the item's agent";
-    NewSlice: Agents, "start a slice (name, then brief)";
+    StartHelper: Agents, "start a helper (name, then brief)";
     Interrupt: Agents, "interrupt the agent's turn";
     CyclePermissionMode: Agents, "cycle permission mode: auto, acceptEdits, manual";
     PickModel: Agents, "pick the session's model and effort";
@@ -513,7 +511,7 @@ registry! {
     PanelNextSection: Move, "next section";
     PanelPrevSection: Move, "previous section";
     PanelOpenEffort: Views, "open the row's effort";
-    PanelStart: Agents, "start a slice on the queued task";
+    PanelStart: Agents, "start a helper on the queued task";
     TreeOpen: Tasks, "open the agent or task";
     TreeToggleFold: Tasks, "fold or unfold";
     TaskEditTitle: Tasks, "edit the task's title (on a slice: open its worktree in the editor)";
@@ -532,7 +530,6 @@ registry! {
     EffortReturnCriterion: Tasks, "send the selected acceptance criterion back";
     EffortAddCriterion: Tasks, "add an acceptance criterion";
     EffortEditGoal: Tasks, "edit the effort's goal";
-    StartEffortLead: Tasks, "start an effort lead session (:effort chat)";
     TreeCollapse: Tasks, "fold, or go to the parent";
     TreeExpand: Tasks, "unfold, or go to the first child";
     OpenSliceWorktree: Agents, "open the slice's worktree in the editor";

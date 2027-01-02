@@ -135,10 +135,6 @@ impl Tool {
             "efforts_set_where_was_i" => {
                 Tool::Effort(EffortTool::SetWhereWasI(args(name, arguments)?))
             }
-            "project_start_slice" => Tool::Project(ProjectTool::StartSlice(args(name, arguments)?)),
-            "project_archive_slice" => {
-                Tool::Project(ProjectTool::ArchiveSlice(args(name, arguments)?))
-            }
             "project_add" => Tool::Project(ProjectTool::AddProject(args(name, arguments)?)),
             "areas_list" => Tool::Area(AreaTool::List(args(name, arguments)?)),
             "areas_create" => Tool::Area(AreaTool::Create(args(name, arguments)?)),

@@ -345,18 +345,6 @@ pub(crate) enum Input {
         generation: u64,
         event: DriverEvent,
     },
-    /// A slice's worktree hook finished: the worktree path, or why it failed.
-    SetupFinished {
-        agent: AgentId,
-        generation: u64,
-        outcome: Result<PathBuf, crate::agents::SetupFailure>,
-    },
-    /// An `agy` slice's blocking `worktree::create` finished.
-    AgyWorktreeCreated {
-        agent: AgentId,
-        brief: String,
-        result: Result<crate::worktree::Created, WorktreeError>,
-    },
     /// The code copy for a job was made ready, or could not be.
     CopyPrepared {
         job: dovetail_api::area::JobId,
@@ -720,7 +708,7 @@ impl Core {
         self.reconcile(restored).await;
         self.watch_config();
         self.resume_upgrade();
-        self.start_queued().await;
+        self.adopt_queued_slices().await;
         self.start_next_job().await;
         if self.tracking.project.registered().is_some()
             && let Some(prompt) = self.options.initial_prompt.take()
@@ -812,19 +800,6 @@ impl Core {
                     generation,
                     event,
                 } => self.on_driver(agent, generation, event).await,
-                // During quit nothing new starts, and no signal wakes the coordinator.
-                Input::SetupFinished { .. } | Input::AgyWorktreeCreated { .. }
-                    if self.quitting.is_some() => {}
-                Input::SetupFinished {
-                    agent,
-                    generation,
-                    outcome,
-                } => self.on_setup(agent, generation, outcome).await,
-                Input::AgyWorktreeCreated {
-                    agent,
-                    brief,
-                    result,
-                } => self.on_agy_worktree_created(agent, brief, result),
                 Input::CopyPrepared { job, result } => self.on_copy_prepared(job, result),
                 Input::CopyRemoved { job, result } => self.on_copy_removed(job, result),
                 Input::CopyFreed { area, result } => self.on_copy_freed(area, result),
@@ -909,7 +884,6 @@ impl Core {
                 } => self.on_shell_finished(agent, entry, result),
             }
             if self.quitting.is_none() {
-                self.start_queued().await;
                 self.start_next_try();
                 self.start_next_job().await;
             }
@@ -989,8 +963,6 @@ impl Core {
                 .insert(row.agent.id.clone(), ConversationTail { entries, has_more });
             self.agents.rows.insert(row.agent.id.clone(), row);
         }
-        // Queued starts survive a restart and run when a slot frees (decided 2026-11-06).
-        self.agents.queue = self.db.load_queue().await?.into();
         self.load_areas().await?;
         self.load_ideas().await?;
         // Signals the coordinator missed while it could not be woken.
@@ -1204,7 +1176,6 @@ impl Core {
             conversations: self.agents.tails.clone(),
             warnings: self.activity.warnings.clone(),
             todos: self.agents.todos.items(),
-            slice_queue: self.queue_summary(),
             usage: self.current_usage(),
             profile: self.profile_name(),
             account: self.account(),

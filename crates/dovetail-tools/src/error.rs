@@ -122,7 +122,7 @@ impl std::fmt::Display for ToolError {
                  the user to mark it done",
             ),
             ToolError::ReportFromNonSlice => {
-                f.write_str("`coordination_report` is for slices: it reports to the coordinator")
+                f.write_str("`coordination_report` is for workers: it reports to the coordinator")
             }
             ToolError::NothingToUpdateArea => {
                 f.write_str("give at least one field to change: `name`, `paths` or `notes`")
@@ -132,7 +132,7 @@ impl std::fmt::Display for ToolError {
             ),
             ToolError::BadFinish(why) => f.write_str(why),
             ToolError::ClaimFromOtherRole => {
-                f.write_str("`coordination_claim_criterion` is for slices and the coordinator")
+                f.write_str("`coordination_claim_criterion` is for workers and the coordinator")
             }
             ToolError::NotACriterionId => {
                 f.write_str("`criterion` must be a criterion id (a positive integer)")
@@ -160,7 +160,7 @@ impl std::fmt::Display for ToolError {
             }
             ToolError::BadCard(why) => f.write_str(why),
             ToolError::DeclareFromNonSlice => f.write_str(
-                "`design_declare_variants` is for slices: they declare the variants of the page they build",
+                "`design_declare_variants` is for workers: they declare the variants of the page they build",
             ),
             ToolError::BadVariants(why) => write!(f, "bad variants: {why}"),
             ToolError::BadWhat(text) => write!(

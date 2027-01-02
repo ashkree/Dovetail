@@ -20,6 +20,7 @@ pub fn area() -> Area {
         notes: "Mind the lock order.".into(),
         colour: 2,
         last_on_ms: Some(1_700_000_000_000),
+        helper: false,
         jobs: vec![Job {
             id: JobId(9),
             area: AreaId(3),

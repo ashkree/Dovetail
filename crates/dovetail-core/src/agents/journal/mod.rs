@@ -177,31 +177,31 @@ pub(crate) fn open_tasks(tasks: &[Task]) -> String {
     out.trim_end().to_owned()
 }
 
-/// Dovetail's facts for the day's block: open tasks by bucket, slices and their status, and
+/// Dovetail's facts for the day's block: open tasks by bucket, who works and their status, and
 /// what is left in Needs you.
 pub(crate) fn facts(tasks: &[Task], agents: &[&Agent], inbox: &[&InboxItem]) -> String {
-    let mut out = format!("### Open tasks\n\n{}\n\n### Slices\n\n", open_tasks(tasks));
-    let slices: Vec<&&Agent> = agents
-        .iter()
-        .filter(|a| a.kind == AgentKind::Slice)
-        .collect();
-    if slices.is_empty() {
-        out.push_str("No slices.\n");
+    let mut out = format!("### Open tasks\n\n{}\n\n### Workers\n\n", open_tasks(tasks));
+    // An area has a task only while it has a job.
+    let works =
+        |a: &Agent| a.kind == AgentKind::Slice || (a.kind == AgentKind::Area && a.task.is_some());
+    let workers: Vec<&&Agent> = agents.iter().filter(|a| works(a)).collect();
+    if workers.is_empty() {
+        out.push_str("Nobody works.\n");
     }
-    for slice in slices {
-        let task = slice
+    for worker in workers {
+        let task = worker
             .task
             .map(|t| format!(" on #{}", t.0))
             .unwrap_or_default();
-        let line = if slice.status_line.is_empty() {
+        let line = if worker.status_line.is_empty() {
             String::new()
         } else {
-            format!(": {}", slice.status_line)
+            format!(": {}", worker.status_line)
         };
         out.push_str(&format!(
             "- {}{task}, {}{line}\n",
-            slice.name,
-            status_word(slice.status)
+            worker.name,
+            status_word(worker.status)
         ));
     }
     out.push_str("\n### Needs you\n\n");
@@ -356,7 +356,7 @@ fn fresh_notice(kind: &Fresh, old_transcript: Option<&Path>) -> String {
 /// exited ([`Core::coordinator_exited`] or [`Core::fresh_agent_exited`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingFresh {
-    /// The session being restarted (coordinator or effort lead).
+    /// The session being restarted (coordinator or Home).
     pub(crate) agent: AgentId,
     kind: Fresh,
     /// `None` for a clean start: the new session gets no first message.
@@ -389,7 +389,7 @@ fn seed_prompt(
 /// A `:handoff` or driver switch waiting for the outgoing session's handoff reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closing {
-    /// The session writing the handoff (coordinator or effort lead).
+    /// The session writing the handoff (coordinator or Home).
     pub(crate) agent: AgentId,
     /// The local date when the handoff started.
     pub(crate) date: Date,
@@ -430,17 +430,14 @@ impl Core {
         self.handoff_start_for(AgentId(COORDINATOR.into()));
     }
 
-    /// `:handoff` for a specific session (coordinator or effort lead).
+    /// `:handoff` for a specific session (coordinator or Home).
     pub(crate) fn handoff_start_for(&mut self, id: AgentId) {
         let Some(row) = self.agents.rows.get(&id) else {
             self.fail(format!("no agent {}", id.0));
             return;
         };
-        if !matches!(
-            row.agent.kind,
-            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::Home
-        ) {
-            self.fail("`:handoff` acts only on the coordinator, an effort lead, or Home");
+        if !matches!(row.agent.kind, AgentKind::Coordinator | AgentKind::Home) {
+            self.fail("`:handoff` acts only on the coordinator or Home");
             return;
         }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -461,17 +458,14 @@ impl Core {
         self.fresh_session_for(AgentId(COORDINATOR.into()));
     }
 
-    /// `:fresh` for a specific session (coordinator or effort lead).
+    /// `:fresh` for a specific session (coordinator or Home).
     pub(crate) fn fresh_session_for(&mut self, id: AgentId) {
         let Some(row) = self.agents.rows.get(&id) else {
             self.fail(format!("no agent {}", id.0));
             return;
         };
-        if !matches!(
-            row.agent.kind,
-            AgentKind::Coordinator | AgentKind::EffortLead | AgentKind::Home
-        ) {
-            self.fail("`:fresh` acts only on the coordinator, an effort lead, or Home");
+        if !matches!(row.agent.kind, AgentKind::Coordinator | AgentKind::Home) {
+            self.fail("`:fresh` acts only on the coordinator or Home");
             return;
         }
         if self.sessions.live.get(&id).is_some_and(|l| l.turn.running) {
@@ -621,7 +615,6 @@ impl Core {
             return;
         };
         let is_coordinator = agent.0 == COORDINATOR;
-        let effort_id = self.agents.rows.get(&agent).and_then(|r| r.agent.effort_id);
         let tasks = match self.db.load_tasks().await {
             Ok(tasks) => tasks,
             Err(e) => {
@@ -629,13 +622,9 @@ impl Core {
                 Vec::new()
             }
         };
-        let scoped_tasks: Vec<Task> = match effort_id {
-            Some(eid) => tasks.iter().filter(|t| t.effort == eid).cloned().collect(),
-            None => tasks.clone(),
-        };
         let agents: Vec<&Agent> = self.agents.rows.values().map(|r| &r.agent).collect();
         let inbox: Vec<&InboxItem> = self.activity.inbox.values().map(|e| &e.item).collect();
-        let facts = facts(&scoped_tasks, &agents, &inbox);
+        let facts = facts(&tasks, &agents, &inbox);
         // A same-driver `:handoff` without a handoff would lose the context it exists to carry
         // over: the old session stays, and nothing is written. A driver switch proceeds on facts
         // alone so a session at its limit cannot trap the user.
@@ -680,38 +669,14 @@ impl Core {
             time: time.clone(),
         };
         let seed = match (&reply, &switch) {
-            (Ok(handoff), _) => {
-                let mut tasks_section = open_tasks(&scoped_tasks);
-                if let Some(eid) = effort_id
-                    && let Some(effort) = self.tracking.efforts.get(&eid)
-                {
-                    let w = &effort.where_was_i;
-                    let mut card = String::new();
-                    if !w.last_done.trim().is_empty() {
-                        card.push_str(&format!("- Last done: {}\n", w.last_done.trim()));
-                    }
-                    if !w.waits_on_you.trim().is_empty() {
-                        card.push_str(&format!("- Waits on you: {}\n", w.waits_on_you.trim()));
-                    }
-                    if !w.next_step.trim().is_empty() {
-                        card.push_str(&format!("- Next step: {}\n", w.next_step.trim()));
-                    }
-                    if !card.is_empty() {
-                        tasks_section = format!(
-                            "## Where was I ({})\n\n{card}\n## Tasks\n\n{tasks_section}",
-                            effort.name
-                        );
-                    }
-                }
-                seed_prompt(
-                    today(),
-                    &time,
-                    date,
-                    handoff.trim(),
-                    &tasks_section,
-                    old_transcript.as_deref(),
-                )
-            }
+            (Ok(handoff), _) => seed_prompt(
+                today(),
+                &time,
+                date,
+                handoff.trim(),
+                &open_tasks(&tasks),
+                old_transcript.as_deref(),
+            ),
             (Err(why), Some(_)) => {
                 fallback_seed_prompt(today(), &time, why, &facts, old_transcript.as_deref())
             }
@@ -928,7 +893,7 @@ impl Core {
         );
     }
 
-    /// Gives `id` (coordinator or effort lead) a new session and sends it `seed`. The old session
+    /// Gives `id` (coordinator or Home) a new session and sends it `seed`. The old session
     /// id and transcript stay on disk; the notice names the transcript when it is known.
     fn fresh_agent(
         &mut self,
@@ -943,8 +908,6 @@ impl Core {
         };
         let old_transcript = row.transcript_path.clone();
         let switched = switch.is_some();
-        let is_coordinator = id.0 == COORDINATOR;
-        let is_home = row.agent.kind == AgentKind::Home;
         self.agents.pending_shell.remove(id);
         self.update_agent(id, |row| {
             row.session_id = Some(uuid::Uuid::new_v4().to_string());
@@ -964,20 +927,9 @@ impl Core {
         }
         tracing::info!(%date, agent = %id.0, ?kind, switched, "fresh session");
         self.notice(id, fresh_notice(kind, old_transcript.as_deref()));
-        let started = if let Some(seed) = seed {
-            if is_coordinator || is_home {
-                self.send_text(id, seed, EntryKind::ToAgent, format!("Dovetail: {seed}"))
-            } else {
-                let cwd = self.tracking.project.coordinator_folder(&self.paths);
-                self.launch(id, cwd, None).and_then(|()| {
-                    self.send_text(id, seed, EntryKind::ToAgent, format!("Dovetail: {seed}"))
-                })
-            }
-        } else if is_coordinator || is_home {
-            self.ensure_live(id)
-        } else {
-            let cwd = self.tracking.project.coordinator_folder(&self.paths);
-            self.launch(id, cwd, None)
+        let started = match seed {
+            Some(seed) => self.send_text(id, seed, EntryKind::ToAgent, format!("Dovetail: {seed}")),
+            None => self.ensure_live(id),
         };
         if let Err(e) = started {
             self.fail(e);
@@ -1015,7 +967,7 @@ impl Core {
         }
     }
 
-    /// An effort lead stopped for `:handoff` / `:fresh`: start its replacement session now.
+    /// Home stopped for `:handoff` / `:fresh`: start its replacement session now.
     pub(crate) fn fresh_agent_exited(&mut self) {
         if let Some(PendingFresh {
             agent,

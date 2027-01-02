@@ -1,6 +1,6 @@
 # ADR 0040: The pipeline says what happens next, areas say who does it
 
-Date: 2026-12-30. Status: accepted (the user settled the concept and gave the go on the same day). Built in milestones: [`docs/plan/areas-and-pipeline.md`](../plan/areas-and-pipeline.md).
+Date: 2026-12-30. Status: accepted (the user settled the concept and gave the go on the same day). Built, in six milestones: [`docs/plan/areas-and-pipeline.md`](../plan/areas-and-pipeline.md).
 
 ## Context
 

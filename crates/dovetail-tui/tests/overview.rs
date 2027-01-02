@@ -4,10 +4,11 @@
 mod support;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use dovetail_api::area::AreaCommand;
 use dovetail_api::{
     Command, Snapshot,
     activity::inbox::{InboxId, InboxItem, InboxKind},
-    agents::agent::{AgentCommand, AgentKind, AgentStatus, QueuedSlice},
+    agents::agent::{AgentKind, AgentStatus},
     tracking::effort::{
         Criterion, CriterionId, CriterionState, Effort, EffortId, EffortKind, EffortStatus,
         WhereWasI,
@@ -20,7 +21,7 @@ use support::*;
 const EVAL_KEYS: EffortId = EffortId(3);
 
 /// The b.png world plus what the other sections need: two coordinator helpers, a Now task
-/// nobody started, a slice waiting for a slot, an idle effort with criteria, and a titled item.
+/// nobody started, an idle effort with criteria, and a titled item.
 fn panel_world() -> Snapshot {
     let mut snap = world();
     for (id, name) in [("help-1", "scan docs"), ("help-2", "grep callers")] {
@@ -45,17 +46,7 @@ fn panel_world() -> Snapshot {
     wire.status = TaskStatus::Todo;
     wire.bucket = Some(Bucket::Now);
     wire.pr = None;
-    snap.tasks.push(wire.clone());
-    let mut parser = wire;
-    parser.id = TaskId(7);
-    parser.title = "parser rewrite".into();
-    parser.bucket = Some(Bucket::Next);
-    parser.effort = Default::default();
-    snap.tasks.push(parser);
-    snap.slice_queue = vec![QueuedSlice {
-        name: "parser".into(),
-        task: Some(TaskId(7)),
-    }];
+    snap.tasks.push(wire);
     snap.efforts.push(Effort {
         build: None,
         id: EVAL_KEYS,
@@ -142,8 +133,7 @@ fn rows_sit_in_needs_you_running_queued_and_idle_in_that_order() {
         "coordinator: 2 helpers running",
         "▾ business-surface",
         "#1 business surface",
-        "Queued 2",
-        "parser",
+        "Queued 1",
         "#6 wire the CLI",
         "Idle 2",
         "eval-keys",
@@ -152,14 +142,6 @@ fn rows_sit_in_needs_you_running_queued_and_idle_in_that_order() {
     let at: Vec<usize> = order.iter().map(|n| position(&lines, n)).collect();
     assert!(at.windows(2).all(|w| w[0] < w[1]), "{}", lines.join("\n"));
     assert!(line(&lines, "eval-keys").contains("1/2"));
-    // The queued slice's task is not listed again as a queued task.
-    assert_eq!(
-        lines
-            .iter()
-            .filter(|l| l.contains("parser rewrite"))
-            .count(),
-        1
-    );
     // The coordinator's helpers are one row; their names stay out of the panel.
     assert!(!lines.iter().any(|l| l.contains("scan docs")));
     insta::assert_snapshot!(lines.join("\n"));
@@ -259,7 +241,7 @@ fn tab_jumps_to_the_next_section_and_shift_tab_back_around_the_ends() {
     );
     tab(&mut app, false);
     assert!(
-        row_text(&mut app).contains("parser"),
+        row_text(&mut app).contains("wire the CLI"),
         "{}",
         row_text(&mut app)
     );
@@ -278,7 +260,7 @@ fn tab_jumps_to_the_next_section_and_shift_tab_back_around_the_ends() {
     assert!(row_text(&mut app).contains("eval-keys"), "and back around");
     tab(&mut app, true);
     assert!(
-        row_text(&mut app).contains("parser"),
+        row_text(&mut app).contains("wire the CLI"),
         "{}",
         row_text(&mut app)
     );
@@ -345,7 +327,7 @@ fn enter_folds_an_effort_and_o_opens_its_view() {
 }
 
 #[test]
-fn enter_on_a_queued_task_shows_it_and_s_starts_a_slice_on_it() {
+fn enter_on_a_queued_task_shows_it_and_s_starts_a_helper_on_it() {
     let mut app = app_with(panel_world());
     select_panel(&mut app, "#6 wire the CLI");
     app.on_key(enter(), 0);
@@ -355,7 +337,7 @@ fn enter_on_a_queued_task_shows_it_and_s_starts_a_slice_on_it() {
     assert_eq!(
         app.mode(),
         Mode::Insert,
-        "s asks for the slice's name, then its brief"
+        "s asks for the work's name, then its brief"
     );
     type_keys(&mut app, "cli");
     app.on_key(enter(), 1);
@@ -365,7 +347,7 @@ fn enter_on_a_queued_task_shows_it_and_s_starts_a_slice_on_it() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Command::Agent(AgentCommand::NewSlice {
+            [Command::Area(AreaCommand::StartHelper {
                 task: Some(TaskId(6)),
                 ..
             })]
@@ -375,11 +357,8 @@ fn enter_on_a_queued_task_shows_it_and_s_starts_a_slice_on_it() {
 }
 
 #[test]
-fn s_on_a_queued_slice_or_a_running_row_explains_itself() {
+fn s_on_a_running_row_explains_itself() {
     let mut app = app_with(panel_world());
-    select_panel(&mut app, "parser");
-    assert!(press(&mut app, "s").is_empty());
-    assert!(app.note().is_some_and(|n| n.contains("queued already")));
     select_panel(&mut app, "#1 business surface");
     assert!(press(&mut app, "s").is_empty());
     assert!(app.note().is_some_and(|n| n.contains("queued task")));

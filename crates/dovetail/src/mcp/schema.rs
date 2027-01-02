@@ -35,7 +35,7 @@ pub(super) fn tools_list(suites: &[Suite]) -> Vec<Value> {
 /// The `title` every tool that raises a Needs you item takes (task #69): the short gist the
 /// overview lists, so the user knows at a glance what each item is about.
 fn title_property() -> Value {
-    json!({"type": "string", "maxLength": 80, "description": "What the user is asked, as a gist of about 60 characters, read first in Needs you: \"Merge the auth refactor?\", \"Allow slice parser on #12\"."})
+    json!({"type": "string", "maxLength": 80, "description": "What the user is asked, as a gist of about 60 characters, read first in Needs you: \"Merge the auth refactor?\", \"Start a helper on #12\"."})
 }
 
 /// The answers `core_ask_user` offers on a question.
@@ -141,7 +141,7 @@ fn tool_defs() -> Vec<ToolDef> {
                 coordinator-created until the user has seen it; it never goes straight into \
                 Now. Optionally assign it to an `effort` (defaults to the session's effort or \
                 Unsorted) and a `criterion` of that effort. Returns the new task's id; pass that \
-                id to `project_start_slice` or `core_log_decision`.",
+                id to `areas_start_job` or `core_log_decision`.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "title": {"type": "string", "description": "Short title, 6 words at most."},
@@ -161,10 +161,10 @@ fn tool_defs() -> Vec<ToolDef> {
                 conversation. Use it when you or the user settle a design choice, scope cut or \
                 approach, in one line, with the reason and the alternatives that lost. Entries \
                 are append-only; to change an earlier decision, log a new one that supersedes \
-                it. Slices log on their own task by default; the coordinator must name `task`.",
+                it. A worker logs on its own task by default; the coordinator must name `task`.",
             schema: || {
                 json!({"type": "object", "properties": {
-                    "task": {"type": "integer", "description": "Task id. Required for the coordinator; slices default to their own task."},
+                    "task": {"type": "integer", "description": "Task id. Required for the coordinator; a worker's own task is the default."},
                     "decision": {"type": "string", "description": "The decision, one line."},
                     "why": {"type": "string", "description": "The reason."},
                     "alternatives": {"type": "array", "description": "Options considered and rejected.", "items": {
@@ -177,37 +177,6 @@ fn tool_defs() -> Vec<ToolDef> {
             },
         },
         ToolDef {
-            name: "project_start_slice",
-            description: "Start a slice session (its own git worktree) on an existing task. \
-                For new work call `tasks_create` first. Returns at once with `started`, \
-                `queued` (the maximum number of slices is running; it starts when one is \
-                archived), `denied`, or `pending` (the user is asked to approve; the answer \
-                arrives later as a message, \"project_start_slice <name> approved\" or \"... \
-                denied\"). Do not message the slice until Dovetail sends you \"slice <name> \
-                ready\"; a setup failure arrives the same way. The brief becomes the slice's \
-                first prompt, so make it complete: goal, scope, files, checks to run. The \
-                slice works in one of the project's repos: name it with `repo` when the \
-                project has several (refused without it); with one it may be left out. Pick \
-                `driver` (`claude` by default, or `agy`; an agy slice cannot receive \
-                SendMessage), the session's `model` (optional, default `sonnet` on `claude`, \
-                or an agy family such as `claude-opus-5-5` or `gemini-3.8-flash` on `agy`), and \
-                `effort` for the work. An unknown model is `denied`; if the model or effort did not take, \
-                you are told in a message. `title` is the gist the user reads first in Needs you \
-                when the start waits for approval, about 60 characters.",
-            schema: || {
-                json!({"type": "object", "properties": {
-                    "title": title_property(),
-                    "task": {"type": "integer", "description": "Id of an existing task."},
-                    "name": {"type": "string", "description": "Short slice name, used for the branch and worktree."},
-                    "brief": {"type": "string", "description": "The slice's first prompt."},
-                    "repo": {"type": "string", "description": "The repo it works in, by name, as Dovetail listed it to you. Required when the project has several repos."},
-                    "driver": {"type": "string", "enum": ["claude", "agy"], "description": "Optional, default claude. Set to `agy` to run the slice on agy (note: an agy slice cannot receive SendMessage)."},
-                    "model": {"type": "string", "description": "Optional (default sonnet on claude, or agy's default on agy). The model the slice runs on: a Claude alias/id, or an agy family (`claude-opus-5-5`, `gemini-3.8-flash`)."},
-                    "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The slice's effort level. Left out, the driver's default applies."}
-                }, "required": ["title", "task", "name", "brief"]})
-            },
-        },
-        ToolDef {
             name: "project_add",
             description: "Make the folder you run in a Dovetail project, so its tasks, inbox \
                 and this conversation are kept. Call it only when the user asks for that. Until \
@@ -216,26 +185,12 @@ fn tool_defs() -> Vec<ToolDef> {
             schema: || json!({"type": "object", "properties": {}}),
         },
         ToolDef {
-            name: "project_archive_slice",
-            description: "Archive a slice once its work is done, normally right after its PR \
-                is merged and you have pulled. It stops the slice's session and removes its \
-                worktree and `dovetail/*` branch, freeing a place for a queued slice. Returns \
-                `archived` when it is gone, or `waiting_for_user` when the worktree has \
-                uncommitted or unpushed work: the user is asked before anything is lost, and \
-                their answer arrives later as a message (\"slice <name> archived\" or \"... \
-                kept\"). Fails for an unknown or already archived name.",
-            schema: || {
-                json!({"type": "object", "properties": {
-                    "name": {"type": "string", "description": "The slice's name, as given to `project_start_slice`."}
-                }, "required": ["name"]})
-            },
-        },
-        ToolDef {
             name: "tasks_archive",
-            description: "Archive a finished task. Its live slices are archived first, with \
-                `project_archive_slice`'s rules (unsaved work waits for the user), and its queued \
-                slice starts are dropped. Returns `archived`, or `waiting_for_user` if a slice \
-                still waits for the user.",
+            description: "Archive a finished task. A job on it is given up, and its branch stays. A slice, a worker \
+                from before helpers, is closed first: its session ends, and its worktree and \
+                branch go. Returns `archived`, or `waiting_for_user` when that slice has \
+                uncommitted or unpushed work: the user is asked before anything is lost, and \
+                their answer arrives later as a message.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "id": {"type": "integer", "description": "The task's id."}
@@ -245,7 +200,7 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "tasks_list",
             description: "Find tasks: one line each with id, status, bucket, priority, effort, \
-                criterion id (if set), title and live slice, ordered Now, Next, Unsorted, Later, \
+                criterion id (if set), title and worker, ordered Now, Next, Unsorted, Later, \
                 then by priority. Archived tasks are left out unless asked for. Use `tasks_get` \
                 for one task's notes, criterion text and decisions.",
             schema: || {
@@ -259,9 +214,9 @@ fn tool_defs() -> Vec<ToolDef> {
         ToolDef {
             name: "tasks_get",
             description: "Read one task in full: status, bucket, priority, effort, criterion \
-                (id and text), notes, follow-up and related ids, its live slices, and its \
+                (id and text), notes, follow-up and related ids, its workers, and its \
                 decision log oldest first (text, why, rejected alternatives, what superseded \
-                what, user or agent). Use it to brief a slice or hand a reviewer the decisions \
+                what, user or agent). Use it to brief a worker or hand a reviewer the decisions \
                 as spec.",
             schema: || {
                 json!({"type": "object", "properties": {
@@ -274,7 +229,7 @@ fn tool_defs() -> Vec<ToolDef> {
             description: "Change a task's bucket, priority, title, notes, effort or criterion; \
                 only the fields you give change. Use it to re-sort, re-prioritise, or move a \
                 task to another effort or criterion. Status is not yours to set: Dovetail moves \
-                a task to in progress, review and done from what its slice and pull request do. \
+                a task to in progress, review and done from what its worker and pull request do. \
                 Moving a task into Now is allowed; the user sees it flagged as new until they \
                 look at it. Moving to a different effort without `criterion` clears the previous \
                 criterion; pass `criterion: null` to clear it explicitly. To archive a task use \
@@ -294,7 +249,7 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "tasks_propose_done",
-            description: "Ask the user to mark a task done (not while its slice is still in \
+            description: "Ask the user to mark a task done (not while its worker is still in \
                 progress). The user answers y/n in Needs you and you get a message; give \
                 evidence they can check. `title` is the gist the user reads first in Needs you, \
                 about 60 characters.",
@@ -525,25 +480,28 @@ fn tool_defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "areas_start_job",
-            description: "Give an area a job on an existing task. Dovetail runs it: the area \
-                builds, a fresh reviewer checks, the area lands it and writes its notes. You get \
+            description: "Give an area a job on an existing task, or a helper when you leave out \
+                `area`: a fresh worker with no notes, closed when the job is over. Dovetail runs \
+                it: they build, a fresh reviewer checks, they land it. You get \
                 a message when it is finished or stops. It waits for its turn (`queued`) while its \
                 area works, a job it depends on is not finished, or as much runs as this machine \
-                allows; small work goes first, then builds in the user's order. Give all jobs of \
+                allows; small work goes first, then builds in the user's order. A job of a plan \
+                belongs to the plan's area. Give all jobs of \
                 a build at once. Answers `pending` when the user must approve first. The brief is \
-                all the area and the reviewer get, so make it complete: goal, what done means, \
+                all the worker and the reviewer get, so make it complete: goal, what done means, \
                 scope, files.",
             schema: || {
                 json!({"type": "object", "properties": {
                     "title": title_property(),
-                    "area": {"type": "string", "description": "The area, by name."},
+                    "area": {"type": "string", "description": "The area, by name. Left out: a helper."},
                     "task": {"type": "integer", "description": "Id of an existing task."},
                     "brief": {"type": "string", "description": "What to do and what done means."},
                     "size": {"type": "string", "description": "Only for work without a plan: `small`, for a clear job with no open choices, or a size of the user's own that has no `shape` among its stages (`areas_list` shows them). Everything else needs the user's go on a plan first (`efforts_propose_plan`), and its size is the plan's."},
                     "repo": {"type": "string", "description": "The repo, by name. Left out: the repo of the area's paths, or the only one."},
-                    "model": {"type": "string", "description": "`haiku`, `sonnet` (default), `opus` or a full model id."},
-                    "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "Left out: Claude Code's default."}
-                }, "required": ["title", "area", "task", "brief"]})
+                    "model": {"type": "string", "description": "`haiku`, `sonnet` (default), `opus` or a full model id. On `agy`, one of its own, such as `gemini-3.8-flash`, and required."},
+                    "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh", "max"], "description": "Left out: the program's default."},
+                    "driver": {"type": "string", "enum": ["claude", "agy"], "description": "What a helper runs on: `claude` (default) or `agy`. Not for an area."}
+                }, "required": ["title", "task", "brief"]})
             },
         },
         ToolDef {
@@ -657,7 +615,7 @@ fn tool_defs() -> Vec<ToolDef> {
                 page. The user mixes options freely, then presses \"Keep this combination\": \
                 you then get a message naming the chosen options. Make them permanent, delete \
                 the other options and the switching code, and call this tool again with what \
-                is left (`slots: []` when nothing is). Slice only. Every problem with the list \
+                is left (`slots: []` when nothing is). Workers only. Every problem with the list \
                 comes back at once.",
             schema: || {
                 json!({"type": "object", "properties": {
@@ -805,7 +763,7 @@ fn tool_defs() -> Vec<ToolDef> {
                 json!({"type": "object", "properties": {
                     "file": {"type": "string", "enum": ["config", "pipeline", "project_pipeline"], "description": "`config` (default) is config.toml. `pipeline` is the sizes and stages of work in every project, `project_pipeline` replaces parts of it for this one."},
                     "changes": {"type": "array", "items": {"type": "object", "properties": {
-                        "key": {"type": "string", "description": "Dotted key: max_slices, memory.slice_gb, suites.slice, mcp.<name>. In a pipeline file: pipeline.<size> with the list of its stages, such as [\"shape\", \"build\", \"security\", \"review\", \"land\", \"try\"], and stage.<name> with {\"who\": \"worker\" or \"reviewer\", \"prompt\": \"<name>.md\"} for a stage of the user's own."},
+                        "key": {"type": "string", "description": "Dotted key: max_areas_on, memory.slice_gb, suites.slice, mcp.<name>. In a pipeline file: pipeline.<size> with the list of its stages, such as [\"shape\", \"build\", \"security\", \"review\", \"land\", \"try\"], and stage.<name> with {\"who\": \"worker\" or \"reviewer\", \"prompt\": \"<name>.md\"} for a stage of the user's own."},
                         "value": {"description": "New value (an object becomes a table); null removes the key."}
                     }, "required": ["key", "value"]}},
                     "prompts": {"type": "array", "description": "For a pipeline file: the prompt files to write with it, new or changed, each whole. How a stage ends is added by Dovetail.", "items": {"type": "object", "properties": {
@@ -848,7 +806,6 @@ mod tests {
         // `core_ask_user` is not among them: a round has a title on each question, and a schema
         // cannot require one only for a single question.
         let raising = [
-            "project_start_slice",
             "areas_start_job",
             "tasks_propose_done",
             "efforts_propose_close",
@@ -903,10 +860,9 @@ mod tests {
             || n.starts_with("efforts_")
             || n.starts_with("config_")));
         let coordinator = names(Role::Coordinator.default_suites());
-        assert_eq!(coordinator.len(), TOOLS.len() - 4 + 11, "{coordinator:?}");
+        assert_eq!(coordinator.len(), TOOLS.len() - 4 + 9, "{coordinator:?}");
         assert!(!coordinator.iter().any(|n| n.starts_with("home_")));
         assert!(coordinator.contains(&"config_propose".to_owned()));
-        assert!(names(Role::EffortLead.default_suites()).contains(&"config_propose".to_owned()));
         let home = names(Role::Home.default_suites());
         assert_eq!(
             home,
@@ -926,14 +882,14 @@ mod tests {
                 "log_decision",
             ]
         );
-        let alias = tools_list(&[Suite::Project])
+        let alias = tools_list(&[Suite::Core])
             .into_iter()
-            .find(|t| t["name"] == "start_slice")
+            .find(|t| t["name"] == "ask_user")
             .expect("the old name is listed");
         assert!(
             alias["description"]
                 .as_str()
-                .is_some_and(|d| d.contains("`project_start_slice`"))
+                .is_some_and(|d| d.contains("`core_ask_user`"))
         );
     }
 }

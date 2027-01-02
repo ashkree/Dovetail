@@ -6,8 +6,8 @@ use dovetail_api::{
     activity::inbox::{
         CLOSE_EFFORT_PERMISSION, CONFIG_CHANGE_PERMISSION, InboxId, InboxItem, InboxKind,
         PLAN_PERMISSION, PermissionAnswer, RELEASE_TAKEOVER_PERMISSION, REMOVE_WORKTREE_PERMISSION,
-        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, START_SLICE_PERMISSION,
-        TASK_DONE_PERMISSION, UPGRADE_READY_PERMISSION,
+        REOPEN_EFFORT_PERMISSION, START_JOB_PERMISSION, TASK_DONE_PERMISSION,
+        UPGRADE_READY_PERMISSION,
     },
     agents::agent::AgentId,
     agents::conversation::EntryKind,
@@ -35,7 +35,6 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
     match tool {
         "Bash" => field("command").map(str::to_string),
         "Edit" | "Write" | "Read" | "MultiEdit" => field("file_path").map(str::to_string),
-        START_SLICE_PERMISSION => Some(start_summary("start slice", snap, input)),
         START_JOB_PERMISSION => Some(start_summary("job for", snap, input)),
         REMOVE_WORKTREE_PERMISSION => Some(remove_worktree_summary(input)),
         UPGRADE_READY_PERMISSION => Some(upgrade_summary(input)),
@@ -63,7 +62,7 @@ pub(crate) fn input_summary(snap: &Snapshot, tool: &str, input: &serde_json::Val
             }
             text
         }),
-        // `memory.slice_gb, max_slices · More room for the refactor`
+        // `memory.slice_gb, max_builds · More room for the refactor`
         CONFIG_CHANGE_PERMISSION => {
             let keys: Vec<&str> = input
                 .get("changes")
@@ -190,9 +189,6 @@ fn remove_worktree_summary(input: &serde_json::Value) -> String {
 /// The item's glyph and what kind of thing it is, as the detail heading says it.
 pub(crate) fn item_label(item: &InboxItem) -> (&'static str, String) {
     match &item.kind {
-        InboxKind::Permission { tool, .. } if tool == START_SLICE_PERMISSION => {
-            ("⚠", "Start slice".into())
-        }
         InboxKind::Permission { tool, .. } if tool == START_JOB_PERMISSION => {
             ("⚠", "Start job".into())
         }
@@ -237,7 +233,7 @@ pub(crate) fn row_title(snap: &Snapshot, item: &InboxItem) -> String {
         InboxKind::Permission { tool, input, .. } => {
             let summary = input_summary(snap, tool, input);
             let summary = fmt::first_line(summary.trim());
-            if tool == START_SLICE_PERMISSION || tool == START_JOB_PERMISSION {
+            if tool == START_JOB_PERMISSION {
                 summary.to_string()
             } else {
                 format!("{tool} · {summary}")

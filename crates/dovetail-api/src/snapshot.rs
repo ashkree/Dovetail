@@ -1,7 +1,7 @@
 //! The full client-visible snapshot and its tail caps.
 
 use crate::activity::{ActivityItem, AgentMessage};
-use crate::agent::{Agent, AgentId, QueuedSlice, SlashCommand, TodoItem};
+use crate::agent::{Agent, AgentId, SlashCommand, TodoItem};
 use crate::area::{Area, SizeStages};
 use crate::canvas::{Block, Card, CardLink};
 use crate::conversation::ConversationTail;
@@ -57,9 +57,6 @@ pub struct Snapshot {
     pub ideas: Vec<Idea>,
     /// To-do items from Claude's native lists.
     pub todos: Vec<TodoItem>,
-    /// Slice starts waiting for a slot (`max_slices`), in the order they will start.
-    #[serde(default)]
-    pub slice_queue: Vec<QueuedSlice>,
     /// Needs you: everything waiting on the user.
     pub inbox: Vec<InboxItem>,
     /// The Activity feed, oldest first, bounded to [`ACTIVITY_TAIL`] items.

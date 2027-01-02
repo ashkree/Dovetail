@@ -1,7 +1,7 @@
 //! What Dovetail does by itself when the user presses it, without an agent: tasks, goals, a
 //! session's model, the project, the settings. Nothing here can send a prompt.
 
-use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, AgentStatus, PermissionMode};
+use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, PermissionMode};
 use dovetail_api::app::{AppCommand, Setting};
 use dovetail_api::area::{AreaCommand, AreaId, JobId, JobSize};
 use dovetail_api::effort::{BuildId, CriterionId, EffortCommand, EffortId};
@@ -20,9 +20,6 @@ use crate::view::{Answer, Question, Shown, board, home, idea};
 
 /// What a worker is told when its task says everything.
 const BRIEF: &str = "Do this task.";
-/// The most characters of a worker's name that comes from its task's title: what fits in the
-/// sidebar beside what the worker does.
-const NAME: usize = 20;
 
 /// One of these things. `sure`: the user has said yes to the question that the first press asks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,10 +304,12 @@ pub fn perform(what: Direct, snap: &Snapshot, shown: &mut Shown) -> Vec<Effect> 
             if several && repo.is_none() {
                 return board::open(board::Board::Task { task }, snap, shown);
             }
-            worker_name(task, snap).map(|name| {
-                Command::Agent(AgentCommand::NewSlice {
+            let known = snap.tasks.iter().any(|t| t.id.0 == task);
+            known.then(|| {
+                Command::Area(AreaCommand::StartHelper {
                     task: Some(TaskId(task)),
-                    name,
+                    // Only a new task takes its title from it.
+                    name: String::new(),
                     brief: BRIEF.into(),
                     repo,
                 })
@@ -572,37 +571,4 @@ fn question(what: &Direct, snap: &Snapshot) -> Option<Question> {
         )),
         _ => None,
     }
-}
-
-/// A name for the worker on `task`, from the task's title and like no other's; `None` when the
-/// task is gone. It is also the name of the branch.
-fn worker_name(task: i64, snap: &Snapshot) -> Option<String> {
-    let title = &snap.tasks.iter().find(|t| t.id.0 == task)?.title;
-    let mut name = String::new();
-    for word in title
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-    {
-        if name.len() + 1 + word.len() > NAME {
-            break;
-        }
-        if !name.is_empty() {
-            name.push('-');
-        }
-        name.push_str(word);
-    }
-    if name.is_empty() {
-        name = format!("task-{task}");
-    }
-    let taken = |name: &str| {
-        let open = snap.agents.iter().filter(|a| a.status != AgentStatus::Done);
-        open.map(|a| &a.name)
-            .chain(snap.slice_queue.iter().map(|q| &q.name))
-            .any(|n| n == name)
-    };
-    let numbered = (2..).map(|n| format!("{name}-{n}"));
-    std::iter::once(name.clone())
-        .chain(numbered)
-        .find(|n| !taken(n))
 }

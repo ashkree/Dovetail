@@ -29,6 +29,8 @@ pub struct AreaPart {
     /// Its id, for `Act`.
     #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
+    /// It is a helper: it goes when its job is over, and has no files and no notes.
+    pub helper: bool,
     /// The files it looks after.
     pub paths: Vec<String>,
     /// Its notes, as they are written.
@@ -200,6 +202,7 @@ pub fn part(snap: &Snapshot, area: &Area) -> AreaPart {
         .or_else(|| area.jobs.iter().find(|j| !j.state.is_open()));
     AreaPart {
         id: area.id.0,
+        helper: area.helper,
         paths: area
             .paths
             .iter()

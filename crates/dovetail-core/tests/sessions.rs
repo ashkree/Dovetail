@@ -133,7 +133,7 @@ fn a_plain_turn_streams_into_the_conversation_and_survives_a_restart() {
     assert!(
         spec.claude
             .allowed_tools
-            .contains(&"mcp__dovetail__project_start_slice".to_string())
+            .contains(&"mcp__dovetail__areas_start_job".to_string())
     );
     assert!(
         spec.env
@@ -636,13 +636,14 @@ fn at_restart_permissions_expire_and_questions_stay_answerable() {
 
 #[test]
 fn on_reopen_the_coordinator_resumes_at_once_and_a_slice_on_first_touch() {
-    let mut h = Harness::start(fixture("plain_turn"), true, Config::default());
+    let (_dir, paths) = folder_with_slices(0, &[("later", None)]);
+    let mut h = Harness::start_on(fixture("plain_turn"), paths);
     prompt(&h, "hello");
-    h.send(Command::Agent(AgentCommand::NewSlice {
-        repo: None,
-        task: None,
-        name: "later".into(),
-        brief: "go".into(),
+    h.send(Command::Conversation(ConversationCommand::Prompt {
+        agent: AgentId("slice-later".into()),
+        text: "go".into(),
+        attachments: Vec::new(),
+        effort: None,
     }));
     // Both sessions have run once their replies are in.
     h.wait_for("both sessions to have run", |s| {

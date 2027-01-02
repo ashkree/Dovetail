@@ -5,6 +5,7 @@
 mod support;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use dovetail_api::area::AreaCommand;
 use dovetail_api::{
     Command, Event, ServerMsg, Snapshot,
     activity::inbox::{InboxCommand, InboxId},
@@ -54,7 +55,7 @@ fn cell_fg(app: &mut dovetail_tui::App, needle: &str) -> ratatui::style::Color {
 // --- command mode ---
 
 #[test]
-fn spawn_with_a_name_and_brief_starts_a_slice_on_the_focused_task() {
+fn spawn_with_a_name_and_brief_starts_a_helper_on_the_focused_task() {
     let mut app = app_with(world());
     select(&mut app, "get_decision 500");
     type_keys(
@@ -64,7 +65,7 @@ fn spawn_with_a_name_and_brief_starts_a_slice_on_the_focused_task() {
     app.on_key(enter(), 99);
     assert_eq!(
         app.take_commands(),
-        vec![Command::Agent(AgentCommand::NewSlice {
+        vec![Command::Area(AreaCommand::StartHelper {
             repo: None,
             task: Some(TaskId(2)),
             name: "eval-fix".into(),
@@ -74,13 +75,13 @@ fn spawn_with_a_name_and_brief_starts_a_slice_on_the_focused_task() {
 }
 
 #[test]
-fn spawn_with_no_task_in_focus_makes_a_slice_with_no_task() {
+fn spawn_with_no_task_in_focus_starts_a_helper_with_no_task() {
     let mut app = app_with(world());
     type_keys(&mut app, ":spawn scratch");
     app.on_key(enter(), 99);
     assert_eq!(
         app.take_commands(),
-        vec![Command::Agent(AgentCommand::NewSlice {
+        vec![Command::Area(AreaCommand::StartHelper {
             repo: None,
             task: None,
             name: "scratch".into(),
@@ -95,7 +96,7 @@ fn leader_s_n_asks_for_a_name_then_a_brief() {
     select(&mut app, "idea: eval key flow");
     leader(&mut app, "sn");
     assert_eq!(app.mode(), Mode::Insert);
-    assert!(render(&mut app, 120, 40).contains("slice name ›"));
+    assert!(render(&mut app, 120, 40).contains("helper's work, in a few words ›"));
     type_keys(&mut app, "keyflow");
     app.on_key(enter(), 50);
     assert!(render(&mut app, 120, 40).contains("brief for keyflow ›"));
@@ -103,7 +104,7 @@ fn leader_s_n_asks_for_a_name_then_a_brief() {
     app.on_key(enter(), 100);
     assert_eq!(
         app.take_commands(),
-        vec![Command::Agent(AgentCommand::NewSlice {
+        vec![Command::Area(AreaCommand::StartHelper {
             repo: None,
             task: Some(TaskId(3)),
             name: "keyflow".into(),
@@ -114,7 +115,7 @@ fn leader_s_n_asks_for_a_name_then_a_brief() {
 }
 
 #[test]
-fn an_empty_slice_name_starts_nothing() {
+fn an_empty_name_starts_nothing() {
     let mut app = app_with(world());
     leader(&mut app, "sn");
     app.on_key(enter(), 50);

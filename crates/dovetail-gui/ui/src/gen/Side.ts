@@ -17,11 +17,11 @@ export type Side = {
  */
 project: string | null, 
 /**
- * The running workers, in the order they started.
+ * The workers from before helpers that still run, in the order they started.
  */
 workers: Array<Worker>, 
 /**
- * The areas that have a job.
+ * The areas that have a job, and the helpers.
  */
 areas: Array<Worker>, 
 /**
@@ -49,7 +49,7 @@ claims: number,
  */
 ideas: Array<IdeaRow>, 
 /**
- * Builds waiting for their turn, the next one first, then workers waiting for a free place.
+ * Builds waiting for their turn, the next one first.
  */
 queue: Array<Queued>, 
 /**

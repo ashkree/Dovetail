@@ -3,23 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use dovetail_api::agents::area::{
-    AreaPath, Job, JobId, JobSize, JobState, Stage, StageResult, area_agent,
-};
+use dovetail_api::agents::area::{AreaPath, Job, JobId, JobState, Stage, StageResult};
 use dovetail_api::effort::{Build, BuildStage};
 use dovetail_api::inbox::{InboxCommand, PLAN_PERMISSION, PermissionAnswer};
-use dovetail_driver::{DriverEvent, ExitInfo, ReplayOptions};
-use dovetail_tools::area::{AreaTool, CreateArea, StartJob};
+use dovetail_driver::{DriverEvent, ExitInfo};
+use dovetail_tools::area::CreateArea;
 use dovetail_tools::coordination::FinishStage;
 use dovetail_tools::effort::{EffortTool, PlanJob, ProposePlan};
-
-/// Sessions that stay open until the test ends them.
-pub fn open_sessions() -> FakeDriver {
-    fixture("plain_turn").with_options(ReplayOptions {
-        pause_before: vec![0],
-        ..ReplayOptions::default()
-    })
-}
 
 /// A project on a real repo that lands on its default branch, its coordinator running, with
 /// task #1.
@@ -125,7 +115,7 @@ pub fn ask_for_job(h: &Harness, area: &str, size: JobSize) -> (String, bool) {
 
 pub fn ask_for_job_on(h: &Harness, area: &str, task: i64, size: JobSize) -> (String, bool) {
     h.call(Tool::Area(AreaTool::StartJob(StartJob {
-        area: area.into(),
+        area: Some(area.into()),
         title: None,
         task: TaskId(task),
         brief: "Make the greeting friendly.".into(),
@@ -133,6 +123,7 @@ pub fn ask_for_job_on(h: &Harness, area: &str, task: i64, size: JobSize) -> (Str
         repo: None,
         model: None,
         effort: None,
+        driver: None,
     })))
 }
 

@@ -23,16 +23,16 @@ use dovetail_api::{
     status::StatusEvent,
     task::TaskCommand,
 };
-use dovetail_tools::project::ProjectTool;
+use dovetail_tools::area::{AreaTool, StartJob};
+use dovetail_tools::task::{ArchiveTask, TaskTool};
 
-use dovetail_tools::{
-    SocketRequest, SocketRequestBody, SocketResponse, SocketResponseBody, Tool, project::StartSlice,
-};
+use dovetail_tools::{SocketRequest, SocketRequestBody, SocketResponse, SocketResponseBody, Tool};
 
 use dovetail_api::{
     Command, CoreLink, ServerMsg, Snapshot,
     agent::{AgentId, AgentKind, PermissionMode},
     apply,
+    area::{AreaCommand, AreaId, JobSize, area_agent},
     conversation::EntryKind,
     inbox::InboxKind,
     task::{NewTask, TaskId},
@@ -53,7 +53,6 @@ use dovetail_driver::{FakeDriver, ReplayOptions, Sent};
 use dovetail_api::{agent::AgentCommand, effort::EffortCommand, inbox::InboxId, task::TaskStatus};
 use dovetail_tools::{
     coordination::CoordinationTool,
-    project::ArchiveSlice,
     report::{AskUser, ReportTool},
 };
 use tempfile::TempDir;
@@ -700,7 +699,6 @@ pub fn session_row(
             kind,
             parent: None,
             task: None,
-            effort_id: None,
             worktree: worktree.map(|path| dovetail_api::agent::WorktreeRef {
                 path,
                 branch: "dovetail/s4".into(),
@@ -759,23 +757,94 @@ pub fn fresh_fixture(pause_before: usize) -> FakeDriver {
         })
 }
 
-// --- slices started on a chosen model and effort (task #42) ---
+// --- helpers and slices ---
 
-pub fn start_on(
-    name: &str,
+/// Sessions that stay open until the test ends them.
+pub fn open_sessions() -> FakeDriver {
+    fixture("plain_turn").with_options(dovetail_driver::ReplayOptions {
+        pause_before: vec![0],
+        ..dovetail_driver::ReplayOptions::default()
+    })
+}
+
+/// The coordinator gives a helper a job on task `task`.
+pub fn helper_job(
+    task: i64,
     model: Option<&str>,
     effort: Option<dovetail_api::model::ReasoningEffort>,
-) -> Tool {
-    Tool::Project(ProjectTool::StartSlice(StartSlice {
+) -> StartJob {
+    StartJob {
+        area: None,
         title: None,
+        task: TaskId(task),
+        brief: "go".into(),
+        size: JobSize::SMALL,
         repo: None,
         model: model.map(str::to_owned),
         effort,
         driver: None,
-        task: TaskId(1),
+    }
+}
+
+pub fn give(job: StartJob) -> Tool {
+    Tool::Area(AreaTool::StartJob(job))
+}
+
+/// The user starts a helper on `task`, or on a new one called `name`.
+pub fn start_helper(h: &Harness, task: Option<i64>, name: &str) {
+    h.send(Command::Area(AreaCommand::StartHelper {
+        task: task.map(TaskId),
         name: name.into(),
         brief: "go".into(),
-    }))
+        repo: None,
+    }));
+}
+
+/// The agent of the `n`th area or helper that was made.
+pub fn helper(n: i64) -> AgentId {
+    area_agent(AreaId(n))
+}
+
+/// The state of a project in a folder without git, with the tasks `t1`, `t2` and so on, and
+/// slices from before helpers, each on its task.
+pub fn folder_with_slices(tasks: i64, slices: &[(&str, Option<i64>)]) -> (TempDir, Paths) {
+    let dir = real_tempdir();
+    std::fs::create_dir_all(dir.path().join("work")).expect("work dir");
+    let paths = Paths {
+        data: dir.path().join("data"),
+        config: dir.path().join("config"),
+        state: dir.path().join("state"),
+        runtime: dir.path().join("run"),
+    };
+    let db = dovetail_core::db::Db::open(&paths, Some("p")).expect("db");
+    for n in 1..=tasks {
+        seed_task(&db, &format!("t{n}"));
+    }
+    for (name, task) in slices {
+        let id = format!("slice-{name}");
+        let home = dir.path().join("claude");
+        let mut row = session_row(&id, AgentKind::Slice, None, &home, PathBuf::new(), None);
+        row.agent.task = task.map(TaskId);
+        row.transcript_path = Some(dir.path().join(format!("{id}.jsonl")));
+        row.claude_home = None;
+        db.upsert_agent(row).wait().expect("agent");
+    }
+    (dir, paths)
+}
+
+fn seed_task(db: &dovetail_core::db::Db, title: &str) -> TaskId {
+    let new = NewTask {
+        title: title.into(),
+        p_level: None,
+        bucket: None,
+        notes: String::new(),
+        follow_up_of: None,
+        pr: None,
+        related: Vec::new(),
+        effort: None,
+        criterion: None,
+    };
+    db.create_task(new, false).wait().expect("task")[0].id
 }
 
 pub fn make_task(h: &mut Harness) {
@@ -866,7 +935,7 @@ pub fn open_questions(s: &Snapshot) -> Vec<InboxId> {
         .collect()
 }
 
-/// Raises a pending `project_start_slice` approval: the coordinator to acceptEdits, a task, the call.
+/// Raises a pending `areas_start_job` approval: the coordinator to acceptEdits, a task, the call.
 pub fn pending_start(h: &mut Harness) {
     h.send(Command::Agent(AgentCommand::CyclePermissionMode {
         agent: AgentId(COORDINATOR.into()),
@@ -890,19 +959,7 @@ pub fn pending_start(h: &mut Harness) {
     });
     let (text, _) = result_text(socket_call(
         &h.socket(),
-        tool(
-            COORDINATOR,
-            Tool::Project(ProjectTool::StartSlice(StartSlice {
-                title: None,
-                repo: None,
-                model: None,
-                effort: None,
-                driver: None,
-                task: TaskId(1),
-                name: "later".into(),
-                brief: "go".into(),
-            })),
-        ),
+        tool(COORDINATOR, give(helper_job(1, None, None))),
     ));
     assert!(text.starts_with("pending"), "{text}");
 }
@@ -918,7 +975,7 @@ pub fn sent_users(fake: &FakeDriver) -> Vec<String> {
 }
 
 pub const EXPIRED: &str =
-    "project_start_slice later expired at restart; call it again if still needed";
+    "areas_start_job a helper expired at restart; call it again if still needed";
 
 /// A temp folder by its real path, as projects and git give paths: macOS's temp folder is behind
 /// a symlink.
@@ -958,7 +1015,6 @@ pub fn repo_with_slices(names: &[&str]) -> (TempDir, PathBuf, Paths) {
             kind: AgentKind::Slice,
             parent: None,
             task: None,
-            effort_id: None,
             worktree: Some(dovetail_api::agent::WorktreeRef { path: wt, branch }),
             status: dovetail_api::agent::AgentStatus::Idle,
             status_line: String::new(),
@@ -994,6 +1050,34 @@ pub fn repo_with_slices(names: &[&str]) -> (TempDir, PathBuf, Paths) {
     (dir, repo, paths)
 }
 
+/// Slices `names` in a git repo, each on its own task (ids from 1, in order), all in progress.
+/// With `shared`, every slice works on task 1.
+pub fn repo_with_task_slices(names: &[&str], shared: bool) -> (TempDir, PathBuf, Paths) {
+    use dovetail_api::task::TaskChange;
+    let (dir, repo, paths) = repo_with_slices(names);
+    let db = dovetail_core::db::Db::open(&paths, Some("p")).expect("db");
+    let mut rows = db.load_agents().wait().expect("agents");
+    for (index, name) in names.iter().enumerate() {
+        let task = if shared && index > 0 {
+            TaskId(1)
+        } else {
+            let id = seed_task(&db, &format!("task for {name}"));
+            db.update_task(id, vec![TaskChange::Status(TaskStatus::InProgress)])
+                .wait()
+                .expect("status");
+            id
+        };
+        let row = rows
+            .iter_mut()
+            .find(|r| r.agent.name == *name)
+            .expect("slice row");
+        row.agent.task = Some(task);
+        db.upsert_agent(row.clone()).wait().expect("agent");
+    }
+    drop(db);
+    (dir, repo, paths)
+}
+
 /// A git repo with one commit at `<dir>/<name>`, by its canonical path.
 pub fn committed_repo(dir: &Path, name: &str) -> PathBuf {
     let repo = dir.join(name);
@@ -1005,10 +1089,18 @@ pub fn committed_repo(dir: &Path, name: &str) -> PathBuf {
     repo.canonicalize().unwrap()
 }
 
-pub fn archive_slice(name: &str) -> Tool {
-    Tool::Project(ProjectTool::ArchiveSlice(ArchiveSlice {
-        name: name.into(),
-    }))
+pub fn archive_task(task: i64) -> Tool {
+    Tool::Task(TaskTool::Archive(ArchiveTask { id: TaskId(task) }))
+}
+
+/// The user closes the slice `name`.
+pub fn close_slice(h: &mut Harness, name: &str) {
+    h.send(Command::Agent(AgentCommand::CloseSlice {
+        agent: AgentId(format!("slice-{name}")),
+    }));
+    h.wait_for("the slice closed", |s| {
+        !s.agents.iter().any(|a| a.name == name)
+    });
 }
 
 pub fn profiles_config(dir: &Path) -> Config {
@@ -1136,4 +1228,15 @@ pub fn problems(paths: &Paths) -> Vec<Problem> {
         .expect("query")
         .collect::<Result<_, _>>()
         .expect("rows")
+}
+
+pub fn branch_exists(repo: &Path, branch: &str) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["rev-parse", "--verify", "--quiet", branch])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("git")
+        .success()
 }

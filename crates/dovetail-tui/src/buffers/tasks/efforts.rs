@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use dovetail_api::{
     Snapshot,
-    agents::agent::{Agent, AgentKind, AgentStatus},
+    agents::agent::AgentStatus,
     tracking::effort::{Effort, EffortId, EffortKind, EffortStatus, UNSORTED_EFFORT},
     tracking::task::{Task, TaskId, TaskStatus},
 };
@@ -115,22 +115,13 @@ pub(super) fn status_rank(status: TaskStatus) -> u8 {
 }
 
 /// Slices still running on the effort's tasks.
-pub(super) fn running_slices(snap: &Snapshot, tasks: &[&Task]) -> usize {
+pub(super) fn at_work(snap: &Snapshot, tasks: &[&Task]) -> usize {
     let ids: HashSet<TaskId> = tasks.iter().map(|t| t.id).collect();
     snap.agents
         .iter()
         .filter(|a| a.kind.works_in_repo() && a.status != AgentStatus::Done)
         .filter(|a| a.task.is_some_and(|t| ids.contains(&t)))
         .count()
-}
-
-/// The active (non-`Done`) effort lead for `effort`, if one is running.
-pub(super) fn effort_lead(snap: &Snapshot, effort: EffortId) -> Option<&Agent> {
-    snap.agents.iter().find(|a| {
-        a.kind == AgentKind::EffortLead
-            && a.effort_id == Some(effort)
-            && a.status != AgentStatus::Done
-    })
 }
 
 /// An effort's kind in a single word.

@@ -1,6 +1,6 @@
 ---
 name: review-before-done
-description: Have a fresh reviewer check finished work against its plan and the project's standards, and get it fixed. Use when a slice reports done, before you tell the user or archive the slice.
+description: Have a fresh reviewer check finished work against its plan and the project's standards, and get it fixed. Use when a slice, a worker from before helpers, reports done, before you tell the user or archive its task, or when the user wants landed work checked.
 ---
 
 # Review before done
@@ -33,7 +33,7 @@ Look at the code behind each finding; a reviewer can be wrong. Drop what does no
 
 ## 4. Get them fixed
 
-Send the slice everything that must be fixed in one message, and wait for its next `done`. An `agy` slice cannot receive messages: start another slice on the same task, whose brief has the findings and the commits to build on.
+Send the slice everything that must be fixed in one message, and wait for its next `done`. An `agy` slice cannot receive messages, and a finished job's worker is gone: start a job on the same task with `areas_start_job`, whose brief has the findings and the commits to build on.
 
 Then have the reviewer check the new commits against its own findings. Two rounds of fixes are enough; what is still open after that goes in your answer.
 
@@ -44,4 +44,4 @@ Then have the reviewer check the new commits against its own findings. Two round
 - **Not fixed:** each finding that is left, with why. If there are none, say so.
 - What nobody could check.
 
-Then archive the slice if its work has landed, and `tasks_propose_done` with the review as part of the evidence.
+Then `tasks_propose_done` with the review as part of the evidence. Once the work has landed and the user has said yes, `tasks_archive` closes the slice with its task.

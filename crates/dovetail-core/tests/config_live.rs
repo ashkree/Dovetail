@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 const FILE: &str = "\
 # Mine: keep this comment
-max_slices = 3 # three is plenty
+max_areas_on = 3 # three is plenty
 reading_width = 100
 
 [memory]
@@ -32,7 +32,7 @@ fn propose(changes: &[(&str, Value)]) -> Tool {
     Tool::Config(ConfigTool::Propose(ProposeConfig {
         file: Default::default(),
         prompts: Vec::new(),
-        title: Some("Allow more slices?".into()),
+        title: Some("Allow more areas?".into()),
         changes: changes
             .iter()
             .map(|(key, value)| ConfigChange {
@@ -95,7 +95,7 @@ fn answer(h: &Harness, item: InboxId, yes: bool) {
 fn an_approved_proposal_writes_the_file_with_its_comments_and_applies_live() {
     let mut h = start_with_file(None);
     let (text, is_error) = h.call(propose(&[
-        ("max_slices", json!(5)),
+        ("max_areas_on", json!(5)),
         ("max_efforts", json!(6)),
         ("claude", json!("/opt/claude")),
     ]));
@@ -104,7 +104,7 @@ fn an_approved_proposal_writes_the_file_with_its_comments_and_applies_live() {
     let (item, input) = config_item(&h.snap).unwrap();
     let diff = input["diff"].as_str().unwrap();
     assert!(
-        diff.contains("- max_slices = 3 # three is plenty\n+ max_slices = 5 # three is plenty"),
+        diff.contains("- max_areas_on = 3 # three is plenty\n+ max_areas_on = 5 # three is plenty"),
         "{diff}"
     );
     let applies: Vec<&str> = input["changes"]
@@ -123,10 +123,10 @@ fn an_approved_proposal_writes_the_file_with_its_comments_and_applies_live() {
     answer(&h, item, true);
     h.wait_for("the new effort limit", |s| s.effort_limit == 6);
     let written = std::fs::read_to_string(config_file(&h)).unwrap();
-    assert!(written.starts_with("# Mine: keep this comment\nmax_slices = 5 # three is plenty\n"));
+    assert!(written.starts_with("# Mine: keep this comment\nmax_areas_on = 5 # three is plenty\n"));
     assert!(written.contains("claude = \"/opt/claude\""), "{written}");
     let note = h.wait_for_note("config_propose: the user approved");
-    assert!(note.contains("max_slices: 3 → 5 (applies now)"), "{note}");
+    assert!(note.contains("max_areas_on: 3 → 5 (applies now)"), "{note}");
     assert!(
         note.contains("claude: (unset) → \"/opt/claude\" (needs a Dovetail restart)"),
         "{note}"
@@ -184,7 +184,7 @@ fn bad_proposals_are_refused_before_the_user_sees_them() {
         is_error && text.contains("not a Dovetail setting"),
         "{text}"
     );
-    let (text, is_error) = h.call(propose(&[("max_slices", json!("lots"))]));
+    let (text, is_error) = h.call(propose(&[("max_areas_on", json!("lots"))]));
     assert!(is_error && text.contains("not be a valid config"), "{text}");
     let (text, is_error) = h.call(propose(&[]));
     assert!(is_error && text.contains("changes"), "{text}");
@@ -429,17 +429,22 @@ fn a_proposal_cannot_ride_on_top_of_a_held_edit() {
 #[test]
 fn an_approval_over_a_changed_file_asks_again_with_the_new_diff() {
     let mut h = start_with_file(None);
-    h.call(propose(&[("max_slices", json!(5))]));
+    h.call(propose(&[("max_areas_on", json!(5))]));
     h.wait_for("the item", |s| config_item(s).is_some());
     let (first, input) = config_item(&h.snap).unwrap();
-    assert!(input["diff"].as_str().unwrap().contains("- max_slices = 3"));
+    assert!(
+        input["diff"]
+            .as_str()
+            .unwrap()
+            .contains("- max_areas_on = 3")
+    );
     // Someone edits the very line while the item waits.
-    let edited = FILE.replace("max_slices = 3", "max_slices = 4");
+    let edited = FILE.replace("max_areas_on = 3", "max_areas_on = 4");
     std::fs::write(config_file(&h), &edited).unwrap();
     h.wait_for("the reload", |s| {
         s.activity
             .iter()
-            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("max_slices"))
+            .any(|a| a.text.starts_with("config.toml reloaded:") && a.text.contains("max_areas_on"))
     });
     answer(&h, first, true);
     let note = h.wait_for_note("the diff the user approved no longer matches");
@@ -447,7 +452,7 @@ fn an_approval_over_a_changed_file_asks_again_with_the_new_diff() {
     assert_eq!(std::fs::read_to_string(config_file(&h)).unwrap(), edited);
     h.wait_for("the new item", |s| {
         config_item(s).is_some_and(|(id, i)| {
-            id != first && i["diff"].as_str().unwrap().contains("- max_slices = 4")
+            id != first && i["diff"].as_str().unwrap().contains("- max_areas_on = 4")
         })
     });
     // Asked again under the title the proposer gave.
@@ -459,14 +464,14 @@ fn an_approval_over_a_changed_file_asks_again_with_the_new_diff() {
             .find(|i| i.id == id)
             .and_then(|i| i.title.clone())
     };
-    assert_eq!(title(second).as_deref(), Some("Allow more slices?"));
+    assert_eq!(title(second).as_deref(), Some("Allow more areas?"));
     // Approving what the user now sees writes it.
     answer(&h, second, true);
     h.wait_for_note("the user approved; config.toml is written");
     assert!(
         std::fs::read_to_string(config_file(&h))
             .unwrap()
-            .contains("max_slices = 5 # three is plenty")
+            .contains("max_areas_on = 5 # three is plenty")
     );
     h.quit();
 }

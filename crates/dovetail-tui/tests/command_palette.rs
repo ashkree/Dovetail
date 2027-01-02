@@ -4,7 +4,7 @@ mod support;
 
 use dovetail_api::{
     Command,
-    agents::agent::AgentCommand,
+    area::AreaCommand,
     tracking::effort::{EffortCommand, EffortKind, NewEffort},
 };
 use dovetail_tui::Mode;
@@ -137,7 +137,7 @@ fn typing_command_with_args_directly_in_palette_executes_immediately() {
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.take_commands().iter().any(|c| matches!(
         c,
-        Command::Agent(AgentCommand::NewSlice { name, brief, .. })
+        Command::Area(AreaCommand::StartHelper { name, brief, .. })
             if name == "scratch" && brief == "quick spike"
     )));
 }
