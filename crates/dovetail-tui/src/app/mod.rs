@@ -1265,7 +1265,12 @@ impl App {
     }
 
     fn start_helper(&mut self, name: String, brief: String) {
-        let task = self.focused_task();
+        // A task somebody already has a job on is not what the new work is about.
+        let taken = |task: &_| {
+            let mut jobs = self.snap.areas.iter().flat_map(|a| &a.jobs);
+            jobs.any(|j| j.state.is_open() && j.task == *task)
+        };
+        let task = self.focused_task().filter(|t| !taken(t));
         self.outbox.push(Command::Area(AreaCommand::StartHelper {
             task,
             name,

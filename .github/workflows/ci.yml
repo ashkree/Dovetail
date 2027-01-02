@@ -113,7 +113,7 @@ jobs:
           export HOME="$(mktemp -d)"
           unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
           /bin/bash scripts/bootstrap.sh
-          test -f "$HOME/.config/dovetail/roles/slice.md"
+          test -f "$HOME/.config/dovetail/roles/helper.md"
           mkdir -p "$HOME/.local/bin"
           /bin/bash scripts/install.sh --check
           cp target/debug/dovetail "$HOME/.local/bin/dovetail"

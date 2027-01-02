@@ -313,13 +313,13 @@ The user, 2026-12-30: "I want it to be somewhat usable after each milestone so c
 **Settled while building:**
 
 - A helper is an `areas` row with `helper = 1` that lasts for one job. It is called "Helper 1", the lowest number that is free, counts toward `max_areas_on` and not toward the six areas, and closes once its job is over and its copy is handed back.
-- It starts with `areas_start_job` without `area`, with "Start a worker" in the window, and with `:spawn` or `<leader>sn` in the TUI. Work without a task gets one. What the user starts is small: built and landed, not reviewed.
+- It starts with `areas_start_job` without `area`, with "Start a worker" in the window, and with `:spawn` or `<leader>sn` in the TUI. Work without a task gets one. What the user starts is small: built and landed, not reviewed. It runs on `default_model` from `config.toml`, otherwise `sonnet`. A task that has an open job gets no second one this way.
 - A helper may run on `agy`, if a model is named. An area cannot, and a helper's reviewer is always on Claude Code.
 - `slice.md` became `helper.md`. An installed `slice.md` stays for the slices that still run.
-- Slices that waited in the queue at the update become helpers when the project opens, and the coordinator is told. An old slice at work takes one of the `max_areas_on` places. `tasks_archive` or the user closes it.
+- Slices that waited in the queue at the update become helpers when the project opens, and the coordinator is told. An old slice at work takes one of the `max_areas_on` places; an idle one does not. `tasks_archive` or the user closes it.
 - Effort leads that were open are closed by migration 0033, with what they still asked. The kind stays for old usage records.
 - `max_slices` in a `config.toml` is named once as doing nothing. "Workers at once" in the window's settings is `max_areas_on`.
-- There is one turn for heavy checks on the machine, across projects. The command keeps it when `dovetail heavy` itself is killed. `heavy_gb` holds for the check, apart from its session's limit; on a Mac there is no limit. A change of it reaches new sessions only.
+- There is one turn for heavy checks on the machine, across projects. The command keeps it when `dovetail heavy` itself is killed. When a session ends, Dovetail ends its heavy checks too, also one that waits, so none goes on in a copy that is another's by then. On a Mac they run to their end. `heavy_gb` holds for the check, apart from its session's limit; on a Mac there is no limit. A change of it reaches new sessions only.
 - An area or a helper can show a web preview, as slices could, until its copy is handed back.
 - A helper also works in a project folder without git: in the folder itself, one at a time.
 

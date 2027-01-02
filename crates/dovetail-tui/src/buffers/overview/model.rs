@@ -303,6 +303,13 @@ pub fn entries<'a>(snap: &'a Snapshot, folded: &HashSet<EffortId>) -> Vec<Entry<
         .iter()
         .filter(|a| a.status != AgentStatus::Done)
         .filter_map(|a| a.task)
+        .chain(
+            snap.areas
+                .iter()
+                .flat_map(|a| &a.jobs)
+                .filter(|j| j.state.is_open())
+                .map(|j| j.task),
+        )
         .collect();
     let mut now: Vec<&Task> = snap
         .tasks

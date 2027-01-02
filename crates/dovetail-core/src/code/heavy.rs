@@ -5,6 +5,8 @@
 //! end and so reads as empty, as its input: when `dovetail heavy` is killed while the command goes
 //! on, the command still holds the turn. When it ends in the ordinary way the turn is given back
 //! at once, whatever it left running.
+//!
+//! A check does not outlive the session that runs it: [`stop_those_of`].
 
 use std::ffi::OsString;
 use std::fs::{File, TryLockError};
@@ -49,12 +51,54 @@ pub enum HeavyError {
 
 /// What a session is told through its environment, so that a check in it takes its turn with
 /// those of the app that runs it, whatever folders the project's recipe points a dev build at.
-pub(crate) fn session_env(paths: &Paths, config: &Config) -> [(String, String); 2] {
+pub(crate) fn session_env(paths: &Paths, config: &Config, session: &str) -> [(String, String); 3] {
     let lock = paths.heavy_lock().to_string_lossy().into_owned();
     [
         (env::HEAVY_LOCK.into(), lock),
         (env::HEAVY_GB.into(), config.limits().heavy_gb.to_string()),
+        (env::HEAVY_OWNER.into(), session.to_owned()),
     ]
+}
+
+/// Ends the heavy checks of a session that has ended, also one that waits for its turn: each has a
+/// memory scope of its own, so nothing else reaches it, and the code copy may be another's next.
+/// They are found by their environment in `/proc`; without one, as on a Mac, they run to their end.
+pub(crate) fn stop_those_of(session: &str) {
+    use rustix::process::{Pid, Signal, kill_process};
+    // Again while there are any: a process may have started another one meanwhile.
+    for _ in 0..5 {
+        let found = processes_of(Path::new("/proc"), session);
+        if found.is_empty() {
+            return;
+        }
+        for pid in found.into_iter().filter_map(Pid::from_raw) {
+            // One that has just ended is fine.
+            let _ = kill_process(pid, Signal::KILL);
+        }
+    }
+}
+
+/// The processes of a session's heavy checks: `dovetail heavy` itself, and what it runs.
+fn processes_of(proc: &Path, session: &str) -> Vec<i32> {
+    let owner = format!("{}={session}", env::HEAVY_OWNER);
+    let run = format!("{}={session}", env::HEAVY_RUN);
+    let has = |file: PathBuf, text: &str| {
+        let all = std::fs::read(file).unwrap_or_default();
+        all.split(|b| *b == 0).any(|part| part == text.as_bytes())
+    };
+    let entries = std::fs::read_dir(proc).into_iter().flatten().flatten();
+    entries
+        .filter_map(|e| Some((e.file_name().to_str()?.parse().ok()?, e.path())))
+        .filter(|(_, dir)| {
+            let environ = dir.join("environ");
+            has(environ.clone(), &run)
+                || has(environ, &owner) && {
+                    let words = std::fs::read(dir.join("cmdline")).unwrap_or_default();
+                    words.split(|b| *b == 0).nth(1) == Some(b"heavy".as_slice())
+                }
+        })
+        .map(|(pid, _)| pid)
+        .collect()
 }
 
 /// What a worker is told about the heavy checks of its repo. `exe`: this `dovetail`.
@@ -135,6 +179,9 @@ pub fn run(command: &[OsString]) -> Result<i32, HeavyError> {
             cmd
         }
     };
+    if let Some(owner) = std::env::var_os(env::HEAVY_OWNER) {
+        cmd.env(env::HEAVY_RUN, owner);
+    }
     let mut child = cmd
         .stdin(Stdio::from(turn.try_clone()?))
         .spawn()
@@ -277,6 +324,40 @@ mod tests {
         left.kill().unwrap();
         let out = left.wait_with_output().unwrap();
         assert!(out.stdout.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_checks_of_a_session_end_with_it_and_others_go_on() {
+        let start = |key: &str, session: &str, script: &str, arg: &str| {
+            Command::new("sh")
+                .args(["-c", script, arg])
+                .env(key, session)
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        // The background process holds the output open until it ends too.
+        let forks = "sleep 60 & wait";
+        let mut mine = start(env::HEAVY_RUN, "ended", forks, "x");
+        let mut other = start(env::HEAVY_RUN, "goes-on", forks, "x");
+        let mut shell = start(env::HEAVY_OWNER, "ended", "exec sleep 60", "x");
+        while processes_of(Path::new("/proc"), "ended").len() < 2
+            || processes_of(Path::new("/proc"), "goes-on").len() < 2
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        stop_those_of("ended");
+        assert_eq!(mine.wait().unwrap().signal(), Some(9));
+        let mut out = mine.stdout.take().unwrap();
+        std::io::Read::read_to_end(&mut out, &mut Vec::new()).unwrap();
+        // Only its heavy checks: what else a session started is not Dovetail's to end.
+        assert!(shell.try_wait().unwrap().is_none());
+        assert!(other.try_wait().unwrap().is_none());
+        stop_those_of("goes-on");
+        other.wait().unwrap();
+        shell.kill().unwrap();
+        shell.wait().unwrap();
     }
 
     #[test]

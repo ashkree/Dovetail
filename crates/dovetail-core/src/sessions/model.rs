@@ -191,18 +191,17 @@ impl Core {
                 problems.join(" and ")
             );
             self.notice(agent, text.clone());
-            if self.is_slice(agent) {
-                self.tell_coordinator(format!("slice {text}"));
+            if self.is_worker(agent) {
+                self.tell_coordinator(text);
             }
         }
         kept
     }
 
-    pub(crate) fn is_slice(&self, agent: &AgentId) -> bool {
-        self.agents
-            .rows
-            .get(agent)
-            .is_some_and(|r| r.agent.kind == AgentKind::Slice)
+    /// Whether the coordinator hears how its session started.
+    pub(crate) fn is_worker(&self, agent: &AgentId) -> bool {
+        let row = self.agents.rows.get(agent);
+        row.is_some_and(|r| matches!(r.agent.kind, AgentKind::Slice | AgentKind::Area))
     }
 
     /// `get_settings`' answer: the start-up read (`switch` is `None`) or the end of a switch.

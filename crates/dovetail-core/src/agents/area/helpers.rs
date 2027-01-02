@@ -20,8 +20,18 @@ impl Core {
         brief: String,
         repo: Option<String>,
     ) -> Result<(), AreaError> {
+        let mut brief = brief;
+        if let Some(task) = task {
+            if let Some(job) = self.open_job_on(task) {
+                return Err(AreaError::JobOpen(job.0, task.0));
+            }
+            // A new task takes its title from `name`; on one there is, it is part of the brief.
+            brief = format!("{}\n\n{}", name.trim(), brief.trim())
+                .trim()
+                .to_owned();
+        }
         let model = ModelChoice {
-            model: DEFAULT_WORKER_MODEL.to_owned(),
+            model: self.own_model(),
             effort: None,
         };
         self.give_helper(task, name, brief, repo, model, DriverKind::Claude)
@@ -98,10 +108,14 @@ impl Core {
             } = queued;
             let model = match model_choice {
                 Some(choice) => Ok(choice),
-                None => self.model_for(driver, None).map(|model| ModelChoice {
-                    model,
-                    effort: None,
-                }),
+                None => {
+                    let own = (driver == DriverKind::Claude).then(|| self.own_model());
+                    let model = self.model_for(driver, own.as_deref());
+                    model.map(|model| ModelChoice {
+                        model,
+                        effort: None,
+                    })
+                }
             };
             let given = match model {
                 Ok(model) => {
@@ -122,6 +136,12 @@ impl Core {
             });
             self.persist("the slices that waited", self.db.dequeue_slice(id));
         }
+    }
+
+    /// The model of a helper nobody chose one for: the user's default, if `config.toml` has one.
+    fn own_model(&self) -> String {
+        let own = self.config.default_model.as_deref();
+        own.unwrap_or(DEFAULT_WORKER_MODEL).to_owned()
     }
 
     /// The model a worker on `driver` gets.

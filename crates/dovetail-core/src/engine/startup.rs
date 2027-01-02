@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn missing_files_each_give_one_warning() {
         assert!(roles(&[]).is_none());
-        assert!(roles(&["slice"]).unwrap().text.contains("slice"));
+        assert!(roles(&["helper"]).unwrap().text.contains("helper"));
         assert!(skills(&[]).is_none());
         let both = skills(&["land-on-main", "open-pull-request"]).unwrap();
         assert!(both.text.contains("land-on-main, open-pull-request"));

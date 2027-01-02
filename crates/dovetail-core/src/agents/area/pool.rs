@@ -174,9 +174,14 @@ impl Core {
         if areas.all.get(&job.area).is_some_and(|a| self.is_on(a)) {
             return Some(Turn::Area);
         }
-        // A slice from before helpers takes a place as long as it runs.
+        // A slice from before helpers takes a place while it is at work, not between its turns.
         let slices = self.agents.rows.values().filter(|r| {
-            r.agent.kind == AgentKind::Slice && self.sessions.live.contains_key(&r.agent.id)
+            r.agent.kind == AgentKind::Slice
+                && self.sessions.live.contains_key(&r.agent.id)
+                && !matches!(
+                    r.agent.status,
+                    AgentStatus::Idle | AgentStatus::Done | AgentStatus::Error
+                )
         });
         if self.areas_on() + slices.count() >= limits.areas_on {
             return Some(Turn::Place);

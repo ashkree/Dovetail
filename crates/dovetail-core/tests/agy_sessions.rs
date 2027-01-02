@@ -404,28 +404,6 @@ fn switch_driver_clean_start_and_refusal_for_a_helper() {
     prompt(&h, "first");
     h.wait_for("first reply", |s| finished_turns(s) == 1);
 
-    // Refused for a non-coordinator agent.
-    start_helper(&h, None, "work");
-    h.wait_for("the helper", |s| {
-        s.agents.iter().any(|a| a.name == "Helper 1")
-    });
-    h.send(Command::Model(ModelCommand::SwitchDriver {
-        agent: helper(1),
-        driver: DriverKind::Agy,
-        model: "gemini-3.8-flash".into(),
-        effort: None,
-        handoff: false,
-    }));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !h
-        .failures
-        .iter()
-        .any(|f| f.contains("only the coordinator can switch driver"))
-    {
-        assert!(Instant::now() < deadline, "no refusal: {:?}", h.failures);
-        h.drain(Duration::from_millis(20));
-    }
-
     // Clean start on coordinator: no journal, no seed, starts on agy.
     h.send(Command::Model(ModelCommand::SwitchDriver {
         agent: AgentId(COORDINATOR.into()),
@@ -459,6 +437,28 @@ fn switch_driver_clean_start_and_refusal_for_a_helper() {
         !h.paths.handoff("p").exists(),
         "clean start writes no handoff.md"
     );
+
+    // Refused for a non-coordinator agent.
+    start_helper(&h, None, "work");
+    h.wait_for("the helper", |s| {
+        s.agents.iter().any(|a| a.name == "Helper 1")
+    });
+    h.send(Command::Model(ModelCommand::SwitchDriver {
+        agent: helper(1),
+        driver: DriverKind::Agy,
+        model: "gemini-3.8-flash".into(),
+        effort: None,
+        handoff: false,
+    }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !h
+        .failures
+        .iter()
+        .any(|f| f.contains("only the coordinator can switch driver"))
+    {
+        assert!(Instant::now() < deadline, "no refusal: {:?}", h.failures);
+        h.drain(Duration::from_millis(20));
+    }
     h.quit();
 }
 

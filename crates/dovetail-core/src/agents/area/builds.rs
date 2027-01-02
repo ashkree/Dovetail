@@ -357,7 +357,7 @@ impl Core {
             .map(|j| j.id)
     }
 
-    fn open_job_on(&self, task: TaskId) -> Option<JobId> {
+    pub(super) fn open_job_on(&self, task: TaskId) -> Option<JobId> {
         let mut jobs = self.agents.areas.all.values().flat_map(|a| &a.jobs);
         jobs.find(|j| j.state.is_open() && j.task == task)
             .map(|j| j.id)

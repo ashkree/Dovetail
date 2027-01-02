@@ -15,6 +15,10 @@ pub const LAUNCH_CWD: &str = "DOVETAIL_LAUNCH_CWD";
 pub const HEAVY_LOCK: &str = "DOVETAIL_HEAVY_LOCK";
 /// What a heavy check may use, in gigabytes; set for the same sessions.
 pub const HEAVY_GB: &str = "DOVETAIL_HEAVY_GB";
+/// The session a heavy check belongs to; set for the same sessions.
+pub const HEAVY_OWNER: &str = "DOVETAIL_HEAVY_OWNER";
+/// The same, set for what `dovetail heavy` runs, so that it can be found when the session ends.
+pub const HEAVY_RUN: &str = "DOVETAIL_HEAVY_RUN";
 /// The project id; set for the worktree hook.
 pub const PROJECT: &str = "DOVETAIL_PROJECT";
 /// A slice's repo name (ADR 0021); set for the worktree hook, which applies the recipe's

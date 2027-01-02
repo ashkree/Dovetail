@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::areas::*;
 use common::*;
-use dovetail_api::agent::{AgentCommand, AgentId, AgentKind};
+use dovetail_api::agent::{AgentCommand, AgentId, AgentKind, AgentStatus};
 use dovetail_api::area::{AreaCommand, JobSize, JobState, MAX_AREAS, Stage, StageResult};
 use dovetail_api::conversation::ConversationCommand;
 use dovetail_api::inbox::InboxKind;
@@ -180,6 +180,61 @@ fn the_user_starts_a_helper_on_new_work() {
             .iter()
             .any(|t| t.id == task.id && t.status == TaskStatus::InProgress)
     });
+}
+
+/// An old slice between two turns is open, and takes no place from a helper.
+#[test]
+fn an_old_slice_that_is_idle_takes_no_place() {
+    let (_dir, repo, paths) = repo_with_slices(&["old"]);
+    let db = Db::open(&paths, Some("p")).expect("db");
+    let mut row = db.load_agents().wait().expect("rows").remove(0);
+    row.session_id = Some("old-session".into());
+    row.transcript_path = Some(paths.data.join("old-session.jsonl"));
+    db.upsert_agent(row).wait().expect("row");
+    drop(db);
+    let config = Config {
+        max_areas_on: Some(1),
+        ..Config::default()
+    };
+    let mut h = Harness::start_with(fixture("plain_turn"), paths, Some(repo), config);
+    make_task(&mut h);
+    h.send(Command::Conversation(ConversationCommand::Prompt {
+        agent: AgentId("slice-old".into()),
+        text: "hello".into(),
+        attachments: Vec::new(),
+        effort: None,
+    }));
+    h.wait_for("the slice's turn", |s| finished_turns(s) == 1);
+    h.wait_for("the slice idle", |s| {
+        let mut agents = s.agents.iter();
+        agents.any(|a| a.id.0 == "slice-old" && a.status == AgentStatus::Idle)
+    });
+    let text = small(&h, 1);
+    assert!(text.starts_with("started"), "{text}");
+}
+
+#[test]
+fn the_user_gives_a_task_once_and_their_words_and_model_reach_the_helper() {
+    let (_dir, repo, paths) = repo_with_slices(&[]);
+    let config = Config {
+        default_model: Some("opus".into()),
+        ..Config::default()
+    };
+    let mut h = Harness::start_with(open_sessions(), paths, Some(repo), config);
+    make_task(&mut h);
+    start_helper(&h, Some(1), "the footer link");
+    h.wait_for("the helper", |s| {
+        at(s, 1, JobState::Running, Some(Stage::Build))
+    });
+    assert_eq!(job(&h.snap, 1).unwrap().brief, "the footer link\n\ngo");
+    wait_specs(&h.fake, 1);
+    assert_eq!(h.fake.started_specs()[0].model.as_deref(), Some("opus"));
+    // Pressed twice: nobody starts a second one on it.
+    start_helper(&h, Some(1), "again");
+    h.wait_until("the refusal", |h| {
+        h.failures.iter().any(|t| t.contains("already"))
+    });
+    assert_eq!(h.snap.areas.len(), 1);
 }
 
 #[test]

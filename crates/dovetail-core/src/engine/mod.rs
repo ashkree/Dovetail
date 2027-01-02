@@ -1071,11 +1071,15 @@ impl Core {
 
     /// Status-bar warnings known at start.
     fn startup_warnings(&mut self) {
+        // Only for the slices from before helpers that still run.
+        let slices = self.agents.rows.values();
+        let slices = slices.filter(|r| r.agent.kind == AgentKind::Slice).count();
         let checks = [
             startup::messaging(|v| std::env::var(v).ok()),
             startup::roles(
-                &["coordinator", "slice", "area", "reviewer", "home"]
+                &["coordinator", "helper", "area", "reviewer", "home"]
                     .into_iter()
+                    .chain((slices > 0).then_some("slice"))
                     .filter(|r| !self.paths.role_prompt(r).exists())
                     .collect::<Vec<_>>(),
             ),

@@ -357,6 +357,40 @@ fn enter_on_a_queued_task_shows_it_and_s_starts_a_helper_on_it() {
 }
 
 #[test]
+fn a_task_whose_helper_waits_for_its_turn_is_not_queued_for_a_start() {
+    use dovetail_api::area::{Area, AreaId, Job, JobId, JobState};
+    let mut snap = panel_world();
+    let mut app = app_with(snap.clone());
+    assert!(render(&mut app, 120, 40).contains("#6 wire the CLI"));
+    snap.areas.push(Area {
+        id: AreaId(1),
+        name: "Helper 1".into(),
+        paths: Vec::new(),
+        notes: String::new(),
+        colour: 0,
+        last_on_ms: None,
+        helper: true,
+        jobs: vec![Job {
+            id: JobId(1),
+            area: AreaId(1),
+            task: TaskId(6),
+            build: None,
+            brief: String::new(),
+            state: JobState::Queued,
+            stages: Vec::new(),
+            stage: None,
+            branch: None,
+            summary: String::new(),
+            passed: Vec::new(),
+            created_ms: 0,
+            finished_ms: None,
+        }],
+    });
+    let mut app = app_with(snap);
+    assert!(!render(&mut app, 120, 40).contains("#6 wire the CLI"));
+}
+
+#[test]
 fn s_on_a_running_row_explains_itself() {
     let mut app = app_with(panel_world());
     select_panel(&mut app, "#1 business surface");

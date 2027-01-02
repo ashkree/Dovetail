@@ -240,6 +240,8 @@ pub(crate) struct PendingSend {
 /// A running session process and what Dovetail tracks about it.
 pub(crate) struct Live {
     pub(crate) session: Box<dyn Session>,
+    /// What it was started as; the row may have another by the time it ends.
+    pub(crate) session_id: String,
     /// Tells this process's events from an earlier one's.
     pub(crate) generation: u64,
     pub(crate) turn: Turn,
@@ -419,7 +421,11 @@ impl Core {
             if let Some(repo) = repo {
                 env.push((dovetail_tools::env::REPO.into(), repo.name));
             }
-            env.extend(crate::code::heavy::session_env(&self.paths, &self.config));
+            env.extend(crate::code::heavy::session_env(
+                &self.paths,
+                &self.config,
+                &session_id,
+            ));
             env
         } else {
             Vec::new()
@@ -741,7 +747,7 @@ impl Core {
             }
         }
         let (row, session_id, resume) = self.resume_plan(driver, id, &cwd)?;
-        let spec = self.session_spec(id, cwd, session_id, resume)?;
+        let spec = self.session_spec(id, cwd, session_id.clone(), resume)?;
         let account = match driver {
             DriverKind::Claude => self.claude_home_for(id)?.label().to_owned(),
             DriverKind::Agy => DEFAULT_ACCOUNT.to_owned(),
@@ -782,6 +788,7 @@ impl Core {
             id.clone(),
             Live {
                 session,
+                session_id,
                 generation,
                 turn: Turn::default(),
                 totals: turn_share::Totals::default(),
@@ -1892,6 +1899,11 @@ impl Core {
         let Some(live) = self.sessions.live.remove(agent) else {
             return;
         };
+        // Before the code copy it runs in is handed back.
+        let row = self.agents.rows.get(agent);
+        if row.is_some_and(|r| r.agent.kind.works_in_repo()) {
+            crate::code::heavy::stop_those_of(&live.session_id);
+        }
         let driver = self
             .agents
             .rows
@@ -1934,9 +1946,9 @@ impl Core {
             }
             let hint = refused_model_hint(&live, driver);
             text.push_str(&hint);
-            if !hint.is_empty() && self.is_slice(agent) {
+            if !hint.is_empty() && self.is_worker(agent) {
                 let name = self.agent_name(agent);
-                self.tell_coordinator(format!("slice {name} ended right after it started.{hint}"));
+                self.tell_coordinator(format!("{name} ended right after it started.{hint}"));
             }
             let item = self.raise(agent, InboxKind::Error { text }, crate::inbox::Waiter::None);
             // An out-of-memory kill counted later turns this into one (`on_oom_kills`).
